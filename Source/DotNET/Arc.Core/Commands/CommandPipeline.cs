@@ -10,6 +10,7 @@ using Cratis.Arc.Observability;
 using Cratis.Arc.Validation;
 using Cratis.DependencyInjection;
 using Cratis.Execution;
+using Cratis.Monads;
 using Cratis.Traces;
 using Cratis.Types;
 using Microsoft.Extensions.DependencyInjection;
@@ -1049,6 +1050,7 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => UnwrapValue(CommandUnionValue.Active(union)),
 #endif
+            IMonadValue monad => UnwrapValue(monad.Value!),
             IOneOf oneOf => UnwrapValue(oneOf.Value),
             _ => value
         };
@@ -1061,6 +1063,7 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => CanHandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
+            IMonadValue monad => valueHandlers.CanHandle(commandContext, monad) || CanHandleValue(monad.Value!, commandContext),
             IOneOf oneOf => CanHandleOneOfValue(oneOf, commandContext),
             ITuple tuple => CanHandleTuple(tuple, commandContext),
             _ => valueHandlers.CanHandle(commandContext, value)
@@ -1108,7 +1111,8 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => await ProcessResponseValue(CommandUnionValue.Active(union), commandContext, correlationId, result),
 #endif
-            IOneOf oneOf => await ProcessOneOfResponse(oneOf, commandContext, correlationId, result),
+            IMonadValue monad => await ProcessResponseValue(monad.Value!, commandContext, correlationId, result),
+            IOneOf oneOf => await ProcessResponseValue(oneOf.Value, commandContext, correlationId, result),
             _ => await ProcessSimpleResponse(response, commandContext, correlationId, result)
         };
     }
@@ -1188,16 +1192,6 @@ public class CommandPipeline(
         }
     }
 
-    async Task<(CommandContext CommandContext, CommandResult Result)> ProcessOneOfResponse(
-        IOneOf oneOf,
-        CommandContext commandContext,
-        CorrelationId correlationId,
-        CommandResult result)
-    {
-        var innerValue = oneOf.Value;
-        return await ProcessResponseValue(innerValue, commandContext, correlationId, result);
-    }
-
     async Task<(CommandContext CommandContext, CommandResult Result)> ProcessSimpleResponse(
         object response,
         CommandContext commandContext,
@@ -1225,6 +1219,7 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => await HandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
+            IMonadValue monad => await HandleValue(monad.Value!, commandContext),
             IOneOf oneOf => await HandleValue(oneOf.Value, commandContext),
             _ => await valueHandlers.Handle(commandContext, value)
         };

@@ -88,6 +88,7 @@ internal static class CommandUnionDeclarations
         if (IsNativeUnion(type, compilation)) return CaseTypes(type);
         if (type.IsTupleType) return type.TupleElements.Select(element => element.Type);
         if (IsWrapper(type)) return type.TypeArguments;
+        if (MonadSymbols.IsMonad(type)) return MonadSymbols.Cases(type, compilation);
         if (OneOfArguments(type) is { IsDefault: false } arguments) return arguments;
         return type.AllInterfaces.Where(IsEnumerable).Select(contract => contract.TypeArguments[0]);
     }

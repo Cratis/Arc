@@ -255,7 +255,7 @@ public sealed class CommandDecisionReadAnalyzer : DiagnosticAnalyzer
             return cases.Any(@case => ProducesEvents(@case, traversal));
         }
 
-        // The command pipeline awaits Task/ValueTask, then unwraps IOneOf branches (Result, OneOf) and tuple elements, so mirror
+        // The command pipeline awaits Task/ValueTask, then unwraps monad and OneOf branches and tuple elements, so mirror
         // that nesting: Task<Result<EventsWithConcurrencyScopes, ValidationResult>> still produces events.
         if (type is INamedTypeSymbol { IsGenericType: true } named)
         {
@@ -280,7 +280,7 @@ public sealed class CommandDecisionReadAnalyzer : DiagnosticAnalyzer
         type.Name == "Task" || type.Name == "ValueTask" || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
     static bool IsEventUnion(INamedTypeSymbol type) =>
-        type.Name == "Result" || type.Name == "OneOf" || type.AllInterfaces.Any(IsOneOfInterface);
+        MonadSymbols.IsMonad(type) || type.Name == "Result" || type.Name == "OneOf" || type.AllInterfaces.Any(IsOneOfInterface);
 
     static bool IsOneOfInterface(INamedTypeSymbol type) =>
         type.Name == "IOneOf" && type.ContainingNamespace.ToDisplayString() == "OneOf";

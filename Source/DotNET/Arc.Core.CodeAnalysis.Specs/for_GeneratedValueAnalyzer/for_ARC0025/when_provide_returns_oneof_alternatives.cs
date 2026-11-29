@@ -11,6 +11,11 @@ public class when_provide_returns_oneof_alternatives : given.a_generated_value_a
     [InlineData("OneOf.OneOf<(CartId Id, int Count), string>")]
     [InlineData("(int Count, OneOf.OneOf<CartId, string> Id)")]
     [InlineData("ProvidedId")]
+    [InlineData("Cratis.Monads.Result<CartId>")]
+    [InlineData("Cratis.Monads.Result<string, CartId>")]
+    [InlineData("Cratis.Monads.Option<CartId>")]
+    [InlineData("Cratis.Monads.Catch<CartId>")]
+    [InlineData("Task<Cratis.Monads.Catch<string, CartId>>")]
     public async Task should_warn_for_a_generated_type_in_a_runtime_unwrapped_alternative(string returnType) => await VerifyDiagnostic(
         $@"
         namespace OneOf
@@ -18,6 +23,14 @@ public class when_provide_returns_oneof_alternatives : given.a_generated_value_a
             public interface IOneOf {{ }}
             public readonly struct OneOf<T0, T1> : IOneOf {{ }}
             public abstract class OneOfBase<T0, T1> : IOneOf {{ }}
+        }}
+        namespace Cratis.Monads
+        {{
+            public struct Result<TError> {{ }}
+            public struct Result<TValue, TError> {{ }}
+            public struct Option<TValue> {{ }}
+            public struct Catch<TValue> {{ }}
+            public struct Catch<TValue, TError> {{ }}
         }}
         public class ProvidedId : OneOf.OneOfBase<CartId, string>;
         [Command]

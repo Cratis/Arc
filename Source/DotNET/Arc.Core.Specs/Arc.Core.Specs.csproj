@@ -18,6 +18,7 @@
         <ProjectReference Include="../Arc.Core.Generators/Arc.Core.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
         <ProjectReference Include="Fixtures/SliceLocationConsumer/SliceLocationConsumer.csproj" />
         <ProjectReference Include="Fixtures/VerifiedCallerConsumer/VerifiedCallerConsumer.csproj" />
+        <PackageReference Include="OneOf" />
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../Specs.Shared/OnBehalfOfAssertionsForSpecs.cs" Link="Identity/OnBehalfOfAssertionsForSpecs.cs" />

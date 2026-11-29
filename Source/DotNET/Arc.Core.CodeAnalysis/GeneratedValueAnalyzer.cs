@@ -114,19 +114,19 @@ public class GeneratedValueAnalyzer : DiagnosticAnalyzer
             ? parameter.Locations.FirstOrDefault() ?? Location.None
             : LocationOf(parameter, attribute, cancellationToken);
 
-    static IEnumerable<ITypeSymbol> ProducedTypes(ITypeSymbol type)
+    static IEnumerable<ITypeSymbol> ProducedTypes(ITypeSymbol type, Compilation compilation)
     {
         if (type is INamedTypeSymbol named && Namespace(named) == "System.Threading.Tasks" && (named.Name == "Task" || named.Name == "ValueTask"))
         {
-            return named.TypeArguments.Length == 1 ? FlattenTypes(named.TypeArguments[0]) : [];
+            return named.TypeArguments.Length == 1 ? FlattenTypes(named.TypeArguments[0], compilation) : [];
         }
 
-        return FlattenTypes(type);
+        return FlattenTypes(type, compilation);
     }
 
-    static IEnumerable<ITypeSymbol> FlattenTypes(ITypeSymbol type) =>
-        UnwrapAlternatives(type).SelectMany(alternative => TupleElements(alternative) is { } elements
-            ? elements.SelectMany(UnwrapAlternatives)
+    static IEnumerable<ITypeSymbol> FlattenTypes(ITypeSymbol type, Compilation compilation) =>
+        UnwrapAlternatives(type, compilation).SelectMany(alternative => TupleElements(alternative) is { } elements
+            ? elements.SelectMany(element => UnwrapAlternatives(element, compilation))
             : [alternative]);
 
     static IEnumerable<ITypeSymbol>? TupleElements(ITypeSymbol type)
@@ -146,12 +146,17 @@ public class GeneratedValueAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    static IEnumerable<ITypeSymbol> UnwrapAlternatives(ITypeSymbol type)
+    static IEnumerable<ITypeSymbol> UnwrapAlternatives(ITypeSymbol type, Compilation compilation)
     {
         // A non-null Nullable<T> is boxed as T before the runtime unwraps or flattens it.
         if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
         {
-            return UnwrapAlternatives(nullable.TypeArguments[0]);
+            return UnwrapAlternatives(nullable.TypeArguments[0], compilation);
+        }
+
+        if (type is INamedTypeSymbol monad && MonadSymbols.IsMonad(monad))
+        {
+            return MonadSymbols.Cases(monad, compilation).SelectMany(alternative => UnwrapAlternatives(alternative, compilation));
         }
 
         if (type is not INamedTypeSymbol named || !named.AllInterfaces.Any(contract => contract.Name == "IOneOf" && Namespace(contract) == "OneOf"))
@@ -163,11 +168,11 @@ public class GeneratedValueAnalyzer : DiagnosticAnalyzer
         {
             if (Namespace(candidate) == "OneOf" && (candidate.Name == "OneOf" || candidate.Name == "OneOfBase"))
             {
-                return candidate.TypeArguments.SelectMany(UnwrapAlternatives);
+                return candidate.TypeArguments.SelectMany(alternative => UnwrapAlternatives(alternative, compilation));
             }
         }
 
-        return named.TypeArguments.SelectMany(UnwrapAlternatives);
+        return named.TypeArguments.SelectMany(alternative => UnwrapAlternatives(alternative, compilation));
     }
 
     static bool IsAssignableTo(ITypeSymbol source, ITypeSymbol destination) =>
@@ -225,7 +230,7 @@ public class GeneratedValueAnalyzer : DiagnosticAnalyzer
 
             var names = new HashSet<string>(StringComparer.Ordinal);
             var providedTypes = FindMethod(command, "Provide") is { } provide
-                ? ProducedTypes(provide.ReturnType).Where(type => !IsControlType(type)).ToArray()
+                ? ProducedTypes(provide.ReturnType, context.Compilation).Where(type => !IsControlType(type)).ToArray()
                 : [];
             foreach (var declaration in handle.Parameters.Select(parameter => (Parameter: parameter, Attribute: EffectiveAttributeOf(parameter)))
                 .Where(declaration => declaration.Attribute is not null))

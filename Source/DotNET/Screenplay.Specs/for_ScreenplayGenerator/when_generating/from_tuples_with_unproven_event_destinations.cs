@@ -15,6 +15,7 @@ public class from_tuples_with_unproven_event_destinations : a_generated_document
     [InlineData("public (AuthorRegistered, OneOf.OneOf<EventSourceId, string>) Handle() => (new AuthorRegistered(Name), new OneOf.OneOf<EventSourceId, string>());")]
     [InlineData("public (AuthorRegistered, OneOf.OneOf<string, OneOf.OneOf<EventSourceId, int>>) Handle() => (new(Name), new());")]
     [InlineData("public (AuthorRegistered, Cratis.Monads.Result<EventSourceId, string>) Handle() => (new(Name), new());")]
+    [InlineData("public (AuthorRegistered, Cratis.Monads.Option<EventSourceId>) Handle() => (new(Name), new());")]
     [InlineData("public (AuthorRegistered, CustomUnion) Handle() => (new(Name), new());")]
     [InlineData("public (AuthorRegistered, RecursiveUnion) Handle() => (new(Name), new());")]
     [InlineData("public void Handle() { var unused = (new AuthorRegistered(Name), Name); }")]
@@ -39,6 +40,10 @@ public class from_tuples_with_unproven_event_destinations : a_generated_document
     [InlineData("OneOf.OneOf<string, string>")]
     [InlineData("OneOf.OneOf<string, OneOf.OneOf<int, bool>>")]
     [InlineData("Cratis.Monads.Result<string, int>")]
+    [InlineData("Cratis.Monads.Option<string>")]
+    [InlineData("Cratis.Monads.Catch")]
+    [InlineData("Cratis.Monads.Catch<string>")]
+    [InlineData("Cratis.Monads.Catch<string, int>")]
     public void should_keep_the_command_identity_when_every_union_branch_is_proven_safe(string response)
     {
         var source = IdentifierSources.With($$"""
@@ -62,7 +67,11 @@ public class from_tuples_with_unproven_event_destinations : a_generated_document
         }
         namespace Cratis.Monads
         {
-            public struct Result<T0, T1> : OneOf.IOneOf { public object Value => default(T0)!; }
+            public struct Result<T0, T1> { }
+            public struct Option<T0> { }
+            public struct Catch { }
+            public struct Catch<T0> { }
+            public struct Catch<T0, T1> { }
         }
         namespace Library.Authors.Registration
         {

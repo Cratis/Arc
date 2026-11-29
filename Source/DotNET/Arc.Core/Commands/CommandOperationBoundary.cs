@@ -5,6 +5,7 @@ using System.Reflection;
 #if NET11_0_OR_GREATER
 using System.Runtime.CompilerServices;
 #endif
+using Cratis.Monads;
 using OneOf;
 
 namespace Cratis.Arc.Commands;
@@ -133,6 +134,6 @@ public static class CommandOperationBoundary
             return true;
         }
 
-        return typeof(IOneOf).IsAssignableFrom(type) || type.GetGenericTypeDefinition() == typeof(Nullable<>);
+        return MonadTypes.IsMonad(type) || typeof(IOneOf).IsAssignableFrom(type) || type.GetGenericTypeDefinition() == typeof(Nullable<>);
     }
 }

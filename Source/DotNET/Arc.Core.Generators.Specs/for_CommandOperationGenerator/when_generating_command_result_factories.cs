@@ -46,6 +46,9 @@ public class when_generating_command_result_factories : Specification
                 [Command] public record ReturnsTuple { public (Receipt Receipt, Created Event) Handle() => (new("1"), new("n")); }
                 [Command] public record ReturnsOneOf { public OneOf<Outcome, Rejected> Handle() => Outcome.Accepted; }
                 [Command] public record ReturnsResult { public Result<Fact, Rejected> Handle() => new Fact("f"); }
+                [Command] public record ReturnsEmptyResult { public Result<Rejected> Handle() => Result<Rejected>.Success(); }
+                [Command] public record ReturnsEmptyOption { public Option<Fact> Handle() => Option<Fact>.None(); }
+                [Command] public record ReturnsEmptyCatch { public Cratis.Monads.Catch Handle() => Cratis.Monads.Catch.Success(); }
                 [Command] public record ReturnsCollection { public List<Receipt> Handle() => []; }
                 [Command] public record ReturnsNullableReference { public string? Handle() => null; }
                 [Command] public record ReturnsNothing { public void Handle() { } }
@@ -128,6 +131,7 @@ public class when_generating_command_result_factories : Specification
     [Fact] void should_not_register_types_of_non_commands() => _source.ShouldNotContain("DateTimeOffset");
     [Fact] void should_wrap_a_reference_type_in_its_exact_result_type() => Wrap("Results.Receipt", "1").GetType().ShouldEqual(typeof(CommandResult<>).MakeGenericType(_assembly.GetType("Results.Receipt")!));
     [Fact] void should_wrap_a_value_type_in_its_exact_result_type() => Wrap(42).ShouldBeOfExactType<CommandResult<int>>();
+    [Fact] void should_preserve_the_bridge_empty_response_type() => Wrap(default(OneOf.Types.None)).ShouldBeOfExactType<CommandResult<OneOf.Types.None>>();
     [Fact] void should_keep_the_response() => ((CommandResult<int>)Wrap(42)).Response.ShouldEqual(42);
     [Fact] void should_keep_the_correlation_id() => Wrap(42).CorrelationId.ShouldEqual(_correlationId);
     [Fact] void should_dispatch_to_the_generated_assembly_not_reflection() => CommandResultFactories.For(_assembly.GetType("Results.Receipt")!)!.Method.DeclaringType!.Assembly.ShouldEqual(_assembly);

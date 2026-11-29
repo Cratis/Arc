@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Cratis.Monads;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -60,6 +61,7 @@ internal sealed class CommandOperationExecution
 #if NET11_0_OR_GREATER
         IUnion union => Flatten(CommandUnionValue.Active(union)),
 #endif
+        IMonadValue monad => Flatten(monad.Value),
         IOneOf oneOf => Flatten(oneOf.Value),
         ITuple tuple => Enumerable.Range(0, tuple.Length).SelectMany(index => Flatten(tuple[index])),
         _ => [value]

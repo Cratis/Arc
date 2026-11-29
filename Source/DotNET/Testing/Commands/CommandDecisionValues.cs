@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Validation;
+using Cratis.Monads;
 using OneOf;
 
 namespace Cratis.Arc.Testing.Commands;
@@ -32,6 +33,7 @@ internal static class CommandDecisionValues
 #if NET11_0_OR_GREATER
         IUnion union => Unwrap(union.Value),
 #endif
+        IMonadValue monad => Unwrap(monad.Value),
         IOneOf union => Unwrap(union.Value),
         _ => value
     };
@@ -114,6 +116,8 @@ internal static class CommandDecisionValues
             case IUnion union:
                 return Expand(union.Value);
 #endif
+            case IMonadValue monad:
+                return Expand(monad.Value);
             case IOneOf union:
                 return Expand(union.Value);
             case ITuple tuple:

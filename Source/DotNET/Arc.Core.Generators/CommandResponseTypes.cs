@@ -12,7 +12,7 @@ namespace Cratis.Arc.Generators;
 /// </summary>
 /// <remarks>
 /// The pipeline wraps a response by its runtime type after awaiting the Handle result and taking values out of tuples
-/// and OneOf values. Only types a runtime value can have exactly - not interfaces, abstract types or object - and that
+/// and union values. Only types a runtime value can have exactly - not interfaces, abstract types or object - and that
 /// generated code in the compilation can name are returned; any other response keeps the reflection path.
 /// </remarks>
 internal static class CommandResponseTypes
@@ -28,7 +28,7 @@ internal static class CommandResponseTypes
         var types = new List<ITypeSymbol>();
         foreach (var handle in CommandOperationConvention.Methods(command, "Handle").Where(method => !method.IsStatic && !method.ReturnsVoid))
         {
-            Collect(handle.ReturnType, types, 0);
+            Collect(handle.ReturnType, types, compilation, 0);
         }
 
         return types
@@ -36,7 +36,7 @@ internal static class CommandResponseTypes
             .Select(type => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
     }
 
-    static void Collect(ITypeSymbol type, List<ITypeSymbol> types, int depth, bool insideTuple = false)
+    static void Collect(ITypeSymbol type, List<ITypeSymbol> types, Compilation compilation, int depth, bool insideTuple = false)
     {
         if (depth > 8)
         {
@@ -57,7 +57,7 @@ internal static class CommandResponseTypes
 
         if (HasSingleWrappedValue(named))
         {
-            Collect(named.TypeArguments[0], types, depth + 1, insideTuple);
+            Collect(named.TypeArguments[0], types, compilation, depth + 1, insideTuple);
             return;
         }
 
@@ -69,13 +69,13 @@ internal static class CommandResponseTypes
                 types.Add(named.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
             }
 
-            CollectEach(elements, types, depth + 1, true);
+            CollectEach(elements, types, compilation, depth + 1, true);
             return;
         }
 
-        if (UnionCases(named) is { IsDefault: false } arms)
+        if (UnionCases(named, compilation) is { IsDefault: false } arms)
         {
-            CollectEach(arms, types, depth + 1, insideTuple);
+            CollectEach(arms, types, compilation, depth + 1, insideTuple);
             return;
         }
 
@@ -93,15 +93,15 @@ internal static class CommandResponseTypes
         return string.Equals(definition, task, StringComparison.Ordinal) || string.Equals(definition, valueTask, StringComparison.Ordinal);
     }
 
-    static void CollectEach(ImmutableArray<ITypeSymbol> elements, List<ITypeSymbol> types, int depth, bool insideTuple)
+    static void CollectEach(ImmutableArray<ITypeSymbol> elements, List<ITypeSymbol> types, Compilation compilation, int depth, bool insideTuple)
     {
         foreach (var element in elements)
         {
-            Collect(element, types, depth, insideTuple);
+            Collect(element, types, compilation, depth, insideTuple);
         }
     }
 
-    static ImmutableArray<ITypeSymbol> UnionCases(INamedTypeSymbol type)
+    static ImmutableArray<ITypeSymbol> UnionCases(INamedTypeSymbol type, Compilation compilation)
     {
         // Use metadata names so the generator remains loadable by hosts without the .NET 11 contracts.
         if (type.AllInterfaces.Any(contract => contract.ToDisplayString() == "System.Runtime.CompilerServices.IUnion"))
@@ -111,7 +111,7 @@ internal static class CommandResponseTypes
                 .Select(constructor => constructor.Parameters[0].Type)];
         }
 
-        return OneOfArguments(type);
+        return MonadSymbols.IsMonad(type) ? MonadSymbols.Cases(type, compilation) : OneOfArguments(type);
     }
 
     static bool IsUnionCaseConstructor(IMethodSymbol constructor) => constructor.DeclaredAccessibility == Accessibility.Public &&

@@ -10,4 +10,7 @@
         <ProjectReference Include="../Arc.Core/Arc.Core.csproj" />
         <InternalsVisibleTo Include="Cratis.Arc.Testing.Specs" />
     </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="OneOf" />
+    </ItemGroup>
 </Project>

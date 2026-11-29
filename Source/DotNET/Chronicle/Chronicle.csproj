@@ -27,6 +27,7 @@
     <ItemGroup>
         <PackageReference Include="System.Collections.Immutable" />
         <PackageReference Include="Cratis.Chronicle" />
+        <PackageReference Include="OneOf" />
     </ItemGroup>
 
     <ItemGroup>
