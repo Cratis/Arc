@@ -77,6 +77,7 @@
 
     <ItemGroup>
         <Compile Include="$(MSBuildThisFileDirectory)../../Shared/UnionCaseConvention.cs" Link="Commands/UnionCaseConvention.cs" />
+        <Compile Include="$(MSBuildThisFileDirectory)../../Shared/MonadTypeNames.cs" Link="Commands/MonadTypeNames.cs" />
         <Compile Include="$(MSBuildThisFileDirectory)../../Shared/QueryArgumentsModelConvention.cs" Link="Queries/QueryArgumentsModelConvention.cs" />
         <Compile Include="$(MSBuildThisFileDirectory)../../Shared/QueryArgumentDescriptor.cs" Link="Queries/QueryArgumentDescriptor.cs" />
         <Compile Include="$(MSBuildThisFileDirectory)../../Shared/ModelBoundQueryMethod.cs" Link="Queries/ModelBound/ModelBoundQueryMethod.cs" />
