@@ -15,92 +15,91 @@ namespace Cratis.Arc.Mcp.for_McpVectors.given;
 /// </summary>
 public static class McpVectorRunner
 {
-    /// <summary>
-    /// The number of vectors the pinned file holds.
-    /// </summary>
-    public const int VectorCount = 48;
-
     const string Verifier = "Credential verification and verifier selection belong to the identity verifiers, not the MCP endpoint.";
-    const string Client = "Describes MCP client behavior.";
-    const string AuthorizationServer = "Describes authorization server behavior.";
+    const string Client = "Describes how the MCP client consumes discovery or performs retry and PKCE.";
+    const string AuthorizationServer = "Describes authorization server resource selection, token issuance, or PKCE enforcement.";
 
-    static readonly int[] _unauthorized = [0, 4, 10, 27];
-    static readonly int[] _metadata = [1, 5, 11];
-    static readonly int[] _insufficientScope = [18, 19];
-    static readonly int[] _forbidden = [25, 26];
-    static readonly int[] _invalidRequest = [40, 41, 46, 47];
+    const string CallerBinding = "Arc caller construction and credential verification are not exercised by these response checks.";
+    const string Audience = "OAuth verifier audience and branch selection are not exercised by the MCP response runner.";
 
-    static readonly Dictionary<int, string> _notApplicable = new()
+    static readonly string[] _unauthorized = ["pat-only-missing-credential", "oauth-only-missing-credential", "combined-missing-credential", "mcp-errors-never-redirect"];
+    static readonly string[] _metadata = ["pat-only-no-oauth-discovery", "oauth-only-resource-discovery", "combined-resource-discovery"];
+    static readonly string[] _insufficientScope = ["oauth-only-scope-step-up", "combined-scope-step-up"];
+    static readonly string[] _forbidden = ["pat-policy-denial-no-oauth-step-up", "oauth-scopes-do-not-grant-product-roles"];
+    static readonly string[] _invalidRequest = ["cookie-plus-bearer-is-ambiguous", "unbound-envelope-plus-bearer-is-ambiguous", "multiple-credentials-rejected", "query-credential-rejected"];
+
+    static readonly Dictionary<string, string> _notReplayed = new(StringComparer.Ordinal)
     {
-        [2] = Verifier,
-        [3] = Verifier,
-        [6] = Verifier,
-        [7] = Verifier,
-        [8] = Verifier,
-        [9] = Verifier,
-        [12] = Verifier,
-        [13] = Client,
-        [14] = Client,
-        [15] = AuthorizationServer,
-        [16] = AuthorizationServer,
-        [17] = AuthorizationServer,
-        [20] = Client,
-        [21] = Client,
-        [22] = Client,
-        [23] = Client,
-        [24] = Verifier,
-        [28] = Verifier,
-        [29] = Verifier,
-        [30] = Verifier,
-        [31] = Verifier,
-        [32] = Verifier,
-        [33] = Verifier,
-        [34] = Verifier,
-        [35] = Verifier,
-        [36] = Client,
-        [37] = AuthorizationServer,
-        [38] = AuthorizationServer,
-        [39] = AuthorizationServer,
-        [42] = Verifier,
-        [43] = Verifier,
-        [44] = Verifier,
-        [45] = Verifier
+        ["pat-only-accepts-pat"] = Verifier,
+        ["pat-only-rejects-oauth"] = Verifier,
+        ["oauth-only-accepts-oauth"] = Verifier,
+        ["oauth-only-rejects-pat"] = Verifier,
+        ["combined-accepts-pat"] = Verifier,
+        ["combined-accepts-oauth"] = Verifier,
+        ["combined-invalid-pat-no-fallback"] = Verifier,
+        ["oauth-only-audience-mismatch"] = Audience,
+        ["combined-audience-mismatch-no-fallback"] = Audience,
+        ["authorization-resource-inferred"] = AuthorizationServer,
+        ["token-resource-inherited"] = AuthorizationServer,
+        ["token-resource-must-match"] = AuthorizationServer,
+        ["oauth-only-step-up-retry-limit"] = Client,
+        ["combined-step-up-retry-limit"] = Client,
+        ["client-requires-pkce-metadata"] = Client,
+        ["client-selects-s256"] = Client,
+        ["unbound-client-does-not-require-dpop"] = Verifier,
+        ["bound-token-requires-proof"] = Verifier,
+        ["bound-token-requires-matching-key"] = Verifier,
+        ["dpop-rejects-replayed-jti"] = Verifier,
+        ["dpop-requires-matching-target"] = Verifier,
+        ["dpop-requires-matching-token-hash"] = Verifier,
+        ["unknown-bearer-rejected-before-verification"] = CallerBinding,
+        ["dpop-requires-fresh-iat"] = Verifier,
+        ["dpop-requires-matching-method"] = Verifier,
+        ["discovery-resource-must-match"] = Client,
+        ["authorization-requires-registered-resource"] = AuthorizationServer,
+        ["authorization-rejects-plain-pkce"] = AuthorizationServer,
+        ["authorization-requires-pkce"] = AuthorizationServer,
+        ["bound-envelope-builds-caller-from-bearer"] = CallerBinding,
+        ["envelope-kind-must-match-bearer"] = CallerBinding,
+        ["revoked-pat-envelope-no-oauth-fallback"] = CallerBinding,
+        ["envelope-subject-must-match-bearer"] = CallerBinding
     };
 
     /// <summary>
-    /// Gets the indexes of the vectors that describe the resource server.
+    /// Gets the IDs of the vectors that describe the resource server.
     /// </summary>
-    public static IEnumerable<int> Applicable =>
+    public static IEnumerable<string> Applicable =>
         _unauthorized.Concat(_metadata).Concat(_insufficientScope).Concat(_forbidden).Concat(_invalidRequest);
 
     /// <summary>
-    /// Gets the indexes of the vectors that describe another party, with the reason.
+    /// Gets the excluded IDs and the surface outside this response runner.
     /// </summary>
-    public static IReadOnlyDictionary<int, string> NotApplicable => _notApplicable;
+    public static IReadOnlyDictionary<string, string> NotReplayed => _notReplayed;
 
     /// <summary>
     /// Checks one applicable vector.
     /// </summary>
-    /// <param name="index">The vector index.</param>
+    /// <param name="id">The vector ID.</param>
     /// <param name="vector">The vector.</param>
+    /// <param name="defaults">The fixture configuration from the case file.</param>
     /// <param name="publicRefusal">Whether to exercise the public refusal writer.</param>
     /// <returns>The mismatches found; empty when the vector holds.</returns>
-    public static async Task<IEnumerable<string>> Check(int index, JsonNode vector, bool publicRefusal = false)
+    public static async Task<IEnumerable<string>> Check(string id, JsonNode vector, JsonNode defaults, bool publicRefusal = false)
     {
         var mismatches = new List<string>();
         foreach (var profile in Profiles(vector["given"]!))
         {
-            var options = OptionsFor(profile);
-            var context = publicRefusal ? await RespondPublic(index, vector, options) : await Respond(index, vector, options);
+            var options = OptionsFor(profile, defaults);
+            var context = publicRefusal ? await RespondPublic(id, vector, options) : await Respond(id, vector, options);
             if (publicRefusal)
             {
-                var existing = await Respond(index, vector, options);
+                var existing = await Respond(id, vector, options);
                 if (!((MemoryStream)context.Response.Body).ToArray().SequenceEqual(((MemoryStream)existing.Response.Body).ToArray()))
                 {
-                    mismatches.Add($"#{index}: public refusal body bytes differ from Arc's internal writer");
+                    mismatches.Add($"{id}: public refusal body bytes differ from Arc's internal writer");
                 }
             }
-            mismatches.AddRange(Compare(vector["then"]!, context).Select(_ => $"#{index} ({profile}): {_}"));
+            mismatches.AddRange(Compare(vector["then"]!, context).Select(_ => $"{id} ({profile}): {_}"));
         }
 
         return mismatches;
@@ -120,31 +119,32 @@ public static class McpVectorRunner
         });
     }
 
-    static McpOptions OptionsFor(McpProfile profile)
+    static McpOptions OptionsFor(McpProfile profile, JsonNode defaults)
     {
+        var resource = defaults["resource"]!.GetValue<string>();
         var options = new McpOptions
         {
             Profile = profile,
             ApplicationName = "direct",
-            Resource = "https://direct.example.test/mcp",
-            PublicOrigin = "https://direct.example.test",
+            Resource = resource,
+            PublicOrigin = new Uri(resource).GetLeftPart(UriPartial.Authority),
             ReadScope = "direct:read",
             WriteScope = "direct:write"
         };
-        options.AuthorizationServers.Add("https://login.example.test");
+        options.AuthorizationServers.Add(defaults["issuer"]!.GetValue<string>());
         return options;
     }
 
-    static async Task<HttpContext> RespondPublic(int index, JsonNode vector, McpOptions options)
+    static async Task<HttpContext> RespondPublic(string id, JsonNode vector, McpOptions options)
     {
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
-        if (_insufficientScope.Contains(index))
+        if (_insufficientScope.Contains(id, StringComparer.Ordinal))
         {
             var scopes = vector["when"]!["requiredScopes"]!.AsArray().Select(_ => _!.GetValue<string>());
             await McpRefusals.InsufficientScope(context, options, scopes, stepUp: true);
         }
-        else if (_forbidden.Contains(index))
+        else if (_forbidden.Contains(id, StringComparer.Ordinal))
         {
             await McpRefusals.Forbidden(context);
         }
@@ -156,7 +156,7 @@ public static class McpVectorRunner
         return context;
     }
 
-    static async Task<HttpContext> Respond(int index, JsonNode vector, McpOptions options)
+    static async Task<HttpContext> Respond(string id, JsonNode vector, McpOptions options)
     {
         var context = new DefaultHttpContext
         {
@@ -165,11 +165,11 @@ public static class McpVectorRunner
         context.Response.Body = new MemoryStream();
         var writer = new McpRefusalWriter(Options.Create(options));
 
-        if (_metadata.Contains(index))
+        if (_metadata.Contains(id, StringComparer.Ordinal))
         {
             await McpProtectedResourceMetadata.Serve(context);
         }
-        else if (_insufficientScope.Contains(index))
+        else if (_insufficientScope.Contains(id, StringComparer.Ordinal))
         {
             var scopes = vector["when"]!["requiredScopes"]!.AsArray().Select(_ => _!.GetValue<string>());
             var challenge = McpChallenge.InsufficientScope(options, scopes, stepUp: true);
@@ -177,8 +177,8 @@ public static class McpVectorRunner
         }
         else
         {
-            var status = _forbidden.Contains(index) ? StatusCodes.Status403Forbidden
-                : _invalidRequest.Contains(index) ? StatusCodes.Status400BadRequest
+            var status = _forbidden.Contains(id, StringComparer.Ordinal) ? StatusCodes.Status403Forbidden
+                : _invalidRequest.Contains(id, StringComparer.Ordinal) ? StatusCodes.Status400BadRequest
                 : StatusCodes.Status401Unauthorized;
             await writer.Write(context, new CapabilityRefusal(status, null));
         }

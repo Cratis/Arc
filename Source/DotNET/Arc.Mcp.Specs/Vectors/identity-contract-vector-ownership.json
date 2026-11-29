@@ -1,0 +1,37 @@
+{
+  "$comment": "Copyright (c) Cratis. All rights reserved. Licensed under the MIT license. See LICENSE file in the project root for full license information.",
+  "folders": {
+    "arc-delegation-v1": { "fileCount": 1, "reason": "Not replayed: Identity owns allocation, grant issuance and budgets; Arc's use of verified grant facts and enforcement at the receiving application still need a bundle reader." },
+    "arc-forwarded-identity-v2": { "fileCount": 220, "reason": "Arc verifies its upstream aggregate independently; the Identity export is not an input to that suite." },
+    "arc-mcp-authorization-v1": { "fileCount": 5, "reason": "MCP response cases execute by ID; the runner lists the remaining cases and their owning surfaces. Baselines, manifest and changelog are supporting files." },
+    "arc-mcp-authorization-v1-overlay-2.1.0": { "fileCount": 5, "reason": "Replay the overlay MCP response cases by ID and account for the overlay catalog cases separately. Manifest, baseline and changelog are supporting files." },
+    "arc-pat-format-v1": { "fileCount": 1, "reason": "Parser checks only, rows 0–3. Arc verification, lifetime and dispatch need further replay; Identity owns live record state, policy and recovery epoch decisions." },
+    "arc-scope-catalog-v1": { "fileCount": 1, "reason": "Identity owns the installed scope catalog, consent and exchange rules; audience verification and live product policy run outside the MCP response writer." },
+    "arc-verified-caller-v1": { "fileCount": 1, "reason": "Construction checks at rows 15–21 and credential presentation at row 28 only. Other Arc construction, presentation and capability checks still need replay; workload verification is the host's responsibility." },
+    "identity-access-freshness-v1": { "fileCount": 10, "reason": "Identity owns access projections, recovery epochs and priority fences. Arc receives credential facts from the configured verifier." },
+    "identity-access-token-v1": { "fileCount": 26, "reason": "These cases target Identity token issuance and access-token verifier behavior. Arc's MCP response specs use verified facts rather than decoding access tokens." },
+    "identity-contract-v1": { "fileCount": 15, "reason": "Identity owns account linking, claim/alias lifecycle and source account migrations." },
+    "identity-credential-record-v1": { "fileCount": 9, "reason": "Identity owns credential record resolution and revocation. Arc enforces binding of verified facts at caller construction, not by querying credential records." },
+    "identity-dpop-v1": { "fileCount": 25, "reason": "Issuance and nonce/proof validation are accounted for by action; Arc backend enforcement of verified proof obligations is separate from validating DPoP proofs." },
+    "identity-events-v1": { "fileCount": 2, "reason": "Identity owns persisted event schemas and PII markings." },
+    "identity-federation-v1": { "fileCount": 11, "reason": "Identity owns federation connection provisioning, account migration, linking and assurance mapping." },
+    "identity-revocation-v1": { "fileCount": 25, "reason": "Identity owns issuing and recovering revocations across its stores. The separate Arc PAT and caller specs do not replay that issuer lifecycle." },
+    "identity-tenant-model-v1": { "fileCount": 6, "reason": "Identity owns tenant selection and membership; bundle replay at Arc's receiving tenant/capability boundary remains open." }
+  },
+  "overlayCatalog": {
+    "direct-read-allowed": "Requires the installed application's live read policy.",
+    "direct-write-role-denied": "Requires the installed application's live product roles.",
+    "studio-audience-denied": "Requires the configured token verifier's audience enforcement.",
+    "direct-scope-catalog-denied": "Requires the receiving installation's scope catalog.",
+    "stage-audience-denied": "Requires the other receiving application's audience enforcement.",
+    "wildcard-scope-denied": "Requires Identity's scope catalog validation.",
+    "admin-scope-denied": "Requires Identity's scope catalog validation.",
+    "consent-not-widened": "Requires Identity's grant and consent state.",
+    "exchange-without-mapping-denied": "Requires Identity's configured token exchange mappings."
+  },
+  "dpopActions": {
+    "issue_tokens_at_identity": { "fileCount": 3, "reason": "Identity authorization server issuance and exchange." },
+    "validate_at_authproxy_and_forward_v2": { "fileCount": 21, "reason": "AuthProxy proof validation and signing; receiving envelope verification is separate Arc behavior." },
+    "validate_nonce_cases": { "fileCount": 1, "reason": "Nonce issuer and proof verifier lifecycle, not Arc consuming verified sender-binding facts." }
+  }
+}

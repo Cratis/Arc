@@ -54,6 +54,23 @@ There is no MCP session: the transport is stateless and each request is verified
 - Implement `IMcpToolAuthorizer` for rules a scope cannot express, such as "only members of this organisation". See [Tool sources and authorizers](advanced.md#tool-authorizers).
 - Commands that require approval are never exposed.
 
+## Which Identity vectors Arc checks
+
+Arc pins the published [Identity contract vector bundle 1.0.0](https://github.com/Cratis/Identity/releases/tag/vectors/identity-contract-vectors/v1.0.0) in its specs. The MCP specs read both the 2.0.0 base and the 2.1.0 overlay directly from that archive. They run the same 15 case IDs against each version's own input:
+
+| Arc surface | Case IDs |
+|---|---|
+| Missing credentials and no redirects | `pat-only-missing-credential`, `oauth-only-missing-credential`, `combined-missing-credential`, `mcp-errors-never-redirect` |
+| Protected-resource metadata | `pat-only-no-oauth-discovery`, `oauth-only-resource-discovery`, `combined-resource-discovery` |
+| Scope and policy refusals | `oauth-only-scope-step-up`, `combined-scope-step-up`, `pat-policy-denial-no-oauth-step-up`, `oauth-scopes-do-not-grant-product-roles` |
+| Invalid-request responses | `cookie-plus-bearer-is-ambiguous`, `unbound-envelope-plus-bearer-is-ambiguous`, `multiple-credentials-rejected`, `query-credential-rejected` |
+
+These are response checks: the specs exercise Arc's metadata handler and refusal writers, not an end-to-end credential flow. For the invalid-request cases, they check how Arc renders a refusal, not how it selects or counts credentials. The public refusal writer replays eight cases: the four missing-credential and no-redirect IDs and the four scope and policy IDs. The remaining 33 MCP IDs per version and the nine overlay scope-catalog IDs are not replayed by these specs. In particular, the overlay's `direct-mcp` audience expectations apply to issuance, not to the metadata and refusal cases above.
+
+The same archive supplies `arc-pat-format-v1/dispatch-and-policy.json` rows 0–3 for PAT parsing and `arc-verified-caller-v1/principals-and-workload.json` rows 15–21 and 28 for caller construction and credential presentation, using zero-based row numbers. Those assertions cover the parser, verified facts accepted by the builder, and the presentation gate. They do not cover PAT credential verification, DPoP proof validation, or workload verification. Arc's separate forwarded identity specs still use the Arc-published aggregate, not this bundle. The pin does not establish full bundle conformance.
+
+To refresh the pin, download the next tagged release archive and its `.sha256` sidecar from [Identity releases](https://github.com/Cratis/Identity/releases). Verify the archive SHA-256 against the sidecar before using it, record the archive and root manifest digests in `identity-contract-vectors.pin.json`, and check in the unchanged archive. Review the case bindings and ownership ledger before running the suites. Specs validate the pin from embedded resources without downloading anything.
+
 ## Related
 
 - [Verified callers](../asp-net-core/verified-callers.md)

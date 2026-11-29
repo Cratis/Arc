@@ -9,7 +9,9 @@
     <ItemGroup>
         <Compile Remove="Fixtures/**/*.cs" />
         <EmbeddedResource Include="../../../Documentation/backend/csharp/asp-net-core/forwarded-identity-v2/forwarded-identity-v2-vectors.json" LogicalName="ForwardedIdentityV2Vectors.json" />
-        <EmbeddedResource Include="Identity/Callers/Vectors/principals-and-workload-construction.json" LogicalName="CallerConstructionVectors.json" />
+        <EmbeddedResource Include="../Arc.Mcp.Specs/Vectors/identity-contract-vectors.pin.json" LogicalName="IdentityVectorPin.json" />
+        <EmbeddedResource Include="../Arc.Mcp.Specs/Vectors/identity-contract-vectors-1.0.0.tar.gz" LogicalName="IdentityVectorBundle.tar.gz" />
+        <Compile Include="../Specs.Shared/IdentityVectorBundle.cs" Link="Vectors/IdentityVectorBundle.cs" />
         <PackageReference Include="Microsoft.Extensions.Telemetry" />
         <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
         <ProjectReference Include="../Arc.Core/Arc.Core.csproj" />

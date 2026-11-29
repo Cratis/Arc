@@ -6,13 +6,15 @@ namespace Cratis.Arc.PersonalAccessTokens.for_PatFormat;
 public class when_parsing_locked_vectors : Specification
 {
     [Theory]
-    [InlineData("direct")]
-    [InlineData("studio")]
-    [InlineData("stage-atlas")]
-    void should_parse_the_exact_locked_checksum(string resourceKey)
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    void should_parse_the_exact_locked_checksum(int index)
     {
+        var vector = FormatVectors.Vector(index);
+        var resourceKey = vector.GetProperty("given").GetProperty("resourceKey").GetString()!;
         var token = FormatVectors.Token(resourceKey);
-        PatFormat.TryParse(token, out var parsed).ShouldBeTrue();
+        PatFormat.TryParse(token, out var parsed).ShouldEqual(vector.GetProperty("then").GetProperty("checksumValid").GetBoolean());
         parsed!.ResourceKey.Value.ShouldEqual(resourceKey);
         parsed.Secret.Length.ShouldEqual(32);
         parsed.Secret.ToArray().All(value => value == 0).ShouldBeTrue();
@@ -22,8 +24,10 @@ public class when_parsing_locked_vectors : Specification
     [Fact]
     void should_refuse_the_locked_bad_checksum()
     {
-        var token = FormatVectors.Token("direct");
-        PatFormat.TryParse(token[..^1] + "9", out var parsed).ShouldBeFalse();
+        var vector = FormatVectors.Vector(3);
+        var token = FormatVectors.Token(vector.GetProperty("given").GetProperty("resourceKey").GetString()!);
+        var checksum = vector.GetProperty("when").GetProperty("replaceChecksumWith").GetString();
+        PatFormat.TryParse(token[..^8] + checksum, out var parsed).ShouldEqual(vector.GetProperty("then").GetProperty("accepted").GetBoolean());
         parsed.ShouldBeNull();
     }
 }

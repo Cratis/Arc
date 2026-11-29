@@ -1,0 +1,9 @@
+{
+  "$comment": "Copyright (c) Cratis. All rights reserved. Licensed under the MIT license. See LICENSE file in the project root for full license information.",
+  "bundle": "identity-contract-vectors",
+  "version": "1.0.0",
+  "tag": "vectors/identity-contract-vectors/v1.0.0",
+  "archiveUrl": "https://github.com/Cratis/Identity/releases/download/vectors/identity-contract-vectors/v1.0.0/identity-contract-vectors-1.0.0.tar.gz",
+  "archiveSha256": "10d3b559d5d6b8dc222228b7666d7cbeb180549855409769520e3bb9c555f546",
+  "manifestSha256": "5ba8b9caadf2efa0d694d06968a5fe64301be10f6dd6cbbfcd534d02dd2f65cd"
+}

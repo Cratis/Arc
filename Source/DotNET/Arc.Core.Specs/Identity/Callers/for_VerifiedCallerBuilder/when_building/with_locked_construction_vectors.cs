@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Cratis.Arc.Identity.Callers.given;
+using Cratis.Arc.Specs;
 
 namespace Cratis.Arc.Identity.Callers.for_VerifiedCallerBuilder.when_building;
 
@@ -16,19 +17,13 @@ public class with_locked_construction_vectors : Specification
 
     void Because()
     {
-        using var stream = typeof(with_locked_construction_vectors).Assembly.GetManifestResourceStream("CallerConstructionVectors.json")!;
-        using var document = JsonDocument.Parse(stream);
-        document.RootElement.GetProperty("commit").GetString().ShouldEqual("bc7402b9e9a53e8b7114117f0f6022b3690419b8");
-        foreach (var vector in document.RootElement.GetProperty("vectors").EnumerateArray())
+        var vectors = IdentityVectorBundle.Pinned.Json("arc-verified-caller-v1/principals-and-workload.json").GetProperty("given").GetProperty("vectors");
+        foreach (var row in Enumerable.Range(15, 7))
         {
-            var row = vector.GetProperty("row").GetInt32();
-            if (row == 28)
-            {
-                continue; // Credential cardinality is the presentation gate's, see with_locked_cardinality_vector.
-            }
+            var vector = vectors[row];
             var facts = Facts(row, vector.GetProperty("given"));
             var result = new VerifiedCallerBuilder(verified_facts.Catalog).Build(facts, verified_facts.Installation, verified_facts.Tenant);
-            _results.Add(row, (vector.GetProperty("then").Clone(), result));
+            _results.Add(row, (vector.GetProperty("then"), result));
         }
     }
 
