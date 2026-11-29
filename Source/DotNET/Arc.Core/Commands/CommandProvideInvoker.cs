@@ -10,6 +10,7 @@ using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.DependencyInjection;
 using Cratis.Arc.Observability;
 using Cratis.DependencyInjection;
+using Cratis.Monads;
 using Cratis.Tasks;
 using Cratis.Traces;
 using Microsoft.Extensions.DependencyInjection;
@@ -133,6 +134,7 @@ public class CommandProvideInvoker : ICommandProvideInvoker
 
     static object? Unwrap(object? value) => value switch
     {
+        IMonadValue monad => Unwrap(monad.Value),
         IOneOf oneOf => Unwrap(oneOf.Value),
         _ => value
     };

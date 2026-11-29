@@ -30,5 +30,8 @@
             <Reference Include="@(Analyzer->WithMetadataValue('Filename', 'Cratis.Chronicle.CodeAnalysis'))" />
         </ItemGroup>
     </Target>
+    <ItemGroup>
+        <PackageReference Include="OneOf" />
+    </ItemGroup>
 </Project>
 

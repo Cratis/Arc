@@ -15,5 +15,6 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
         <ProjectReference Include="../Arc.Core.Generators/Arc.Core.Generators.csproj" />
         <ProjectReference Include="../Arc.Core/Arc.Core.csproj" />
+        <PackageReference Include="OneOf" />
     </ItemGroup>
 </Project>

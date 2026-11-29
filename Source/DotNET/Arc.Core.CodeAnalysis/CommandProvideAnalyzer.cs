@@ -81,7 +81,7 @@ public class CommandProvideAnalyzer : DiagnosticAnalyzer
             return named.TupleElements.SelectMany(element => GetProducedTypes(element.Type));
         }
 
-        if (IsOneOf(named))
+        if (named.Arity > 0 && (MonadSymbols.IsMonad(named) || IsOneOf(named)))
         {
             return named.TypeArguments.SelectMany(GetProducedTypes);
         }

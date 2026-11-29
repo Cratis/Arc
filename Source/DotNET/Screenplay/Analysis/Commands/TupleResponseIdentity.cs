@@ -31,6 +31,12 @@ internal static class TupleResponseIdentity
                 return false;
             }
 
+            if (MonadSymbols.IsMonad(current))
+            {
+                return current.TypeArguments.All(branch =>
+                    CannotOverrideIdentity(branch, new HashSet<ITypeSymbol>(visited, SymbolEqualityComparer.Default)));
+            }
+
             if (IsUnion(current))
             {
                 return current.TypeArguments.Length > 0 && current.TypeArguments.All(branch =>

@@ -7,6 +7,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Validation;
+using Cratis.Monads;
 using OneOf;
 
 namespace Cratis.Arc.Testing.Commands;
@@ -71,7 +72,7 @@ sealed class CommandWiringHandleBindings(Type command)
 
     static bool IsFrameworkUnion(Type type) => type.Assembly == typeof(IOneOf).Assembly && typeof(IOneOf).IsAssignableFrom(type);
 
-    static bool IsOpaqueComposite(Type type) => typeof(ITuple).IsAssignableFrom(type) || typeof(IOneOf).IsAssignableFrom(type);
+    static bool IsOpaqueComposite(Type type) => MonadTypes.IsMonad(type) || typeof(ITuple).IsAssignableFrom(type) || typeof(IOneOf).IsAssignableFrom(type);
 
     static CommandWiringVerdict InspectGenerated(Type dependency) =>
         GeneratedValueParameters.IsGeneratableInContext(dependency)

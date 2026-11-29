@@ -7,6 +7,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Validation;
+using Cratis.Monads;
 using OneOf;
 
 namespace Cratis.Arc.Chronicle.ReadModels;
@@ -85,6 +86,10 @@ internal static class InjectedHandleParameters
     static IEnumerable<Type[]> CandidateSets(Type type, bool flattenTuple)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
+        if (MonadTypes.IsMonad(type))
+        {
+            return MonadTypes.GetCaseTypes(type).SelectMany(argument => CandidateSets(argument, flattenTuple));
+        }
         if (typeof(IOneOf).IsAssignableFrom(type))
         {
             return UnionArguments(type).SelectMany(argument => CandidateSets(argument, flattenTuple));

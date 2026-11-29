@@ -25,6 +25,10 @@ public class when_classifying_event_return_shapes : Specification
     [InlineData("ValueTask<Changed>")]
     [InlineData("OneOf.OneOf<int, Changed>")]
     [InlineData("Cratis.Monads.Result<int, Changed>")]
+    [InlineData("Cratis.Monads.Result<Changed>")]
+    [InlineData("Cratis.Monads.Option<Changed>")]
+    [InlineData("Cratis.Monads.Catch<Changed>")]
+    [InlineData("Task<Cratis.Monads.Catch<int, Changed>>")]
     [InlineData("Choice<Changed, string>")]
     public Task should_report_the_plain_model_for_event_shapes(string returnType) =>
         AnalyzerVerifier<CommandDecisionReadAnalyzer>.VerifyAnalyzerAsync(
@@ -44,6 +48,7 @@ public class when_classifying_event_return_shapes : Specification
     [InlineData("(int, string)")]
     [InlineData("Task<Cratis.Monads.Result<int, string>>")]
     [InlineData("Choice<int, string>")]
+    [InlineData("Cratis.Monads.Catch")]
     public Task should_not_report_the_plain_model_for_non_event_shapes(string returnType) =>
         AnalyzerVerifier<CommandDecisionReadAnalyzer>.VerifyAnalyzerAsync(Source(returnType));
 
@@ -58,6 +63,15 @@ public class when_classifying_event_return_shapes : Specification
         public record Change
         {
             public {{returnType}} Handle(State state) => default!;
+        }
+        namespace Cratis.Monads
+        {
+            public record Result<TError>;
+            public record Result<TValue, TError>;
+            public record Option<TValue>;
+            public record Catch;
+            public record Catch<TValue>;
+            public record Catch<TValue, TError>;
         }
         """;
 }

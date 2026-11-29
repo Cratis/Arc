@@ -22,6 +22,8 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
         <Compile Include="../Shared/UnionCaseConvention.cs" Link="UnionCaseConvention.cs" />
         <Compile Include="../Shared/CommandOperationConvention.cs" Link="CommandOperationConvention.cs" />
+        <Compile Include="../Shared/MonadTypeNames.cs" Link="MonadTypeNames.cs" />
+        <Compile Include="../Shared/MonadSymbols.cs" Link="MonadSymbols.cs" />
         <Compile Include="../Shared/ModelBoundQueryMethodSymbols.cs" Link="ModelBoundQueryMethodSymbols.cs" />
         <Compile Include="../Shared/ArcGeneratorDiagnostics.cs" Link="ArcGeneratorDiagnostics.cs" />
         <Compile Include="../Shared/QuerySelectionPolicy.cs" Link="QuerySelectionPolicy.cs" />

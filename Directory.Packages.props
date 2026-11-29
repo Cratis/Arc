@@ -23,7 +23,7 @@
     <PackageVersion Include="Cratis.Chronicle" Version="19.184.3" />
     <PackageVersion Include="Cratis.Chronicle.AspNetCore" Version="19.184.3" />
     <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.184.3" />
-    <PackageVersion Include="Cratis.Fundamentals" Version="7.34.5" />
+    <PackageVersion Include="Cratis.Fundamentals" Version="7.35.0" />
     <PackageVersion Include="Cratis.Metrics.Roslyn" Version="7.34.4" />
     <PackageVersion Include="Cratis.Screenplay" Version="7.1.0" />
     <!-- Cratis.Screenplay.Generation.DotNet 0.22.0 and later require Microsoft.CodeAnalysis.CSharp 5.12.0. The global 5.9.0 floor
@@ -70,6 +70,7 @@
     <!-- Held at 3.13.0: with 3.14.1 the MongoDBWatcher spec "should watch each deployment on a stream of its own" times out; 3.13.0 passes. -->
     <PackageVersion Include="MongoDB.Driver" Version="3.13.0" />
     <PackageVersion Include="Neo4j.Driver" Version="6.5.1" />
+    <PackageVersion Include="OneOf" Version="3.0.271" />
     <!-- 0.50.4 is the newest version listed on nuget.org. 1.0.0 exists in the flat container but is
          unlisted, so it is invisible to search and to anyone auditing the dependency - and because
          NuGet still orders it above 0.50.4, depending on it forces every consumer that also pulls a

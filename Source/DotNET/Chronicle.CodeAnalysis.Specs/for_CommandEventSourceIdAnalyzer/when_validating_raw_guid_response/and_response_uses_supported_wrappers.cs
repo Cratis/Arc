@@ -23,4 +23,22 @@ public class and_response_uses_supported_wrappers
     [InlineData("(Guid, OneOf<EventForEventSourceId, E>)", "=> (Guid.NewGuid(), new E());")]
     public async Task should_warn_about_the_bare_event_branch(string signature, string body) =>
         await VerifyCS.VerifyAnalyzerAsync(Command(signature, body), Warning());
+
+    [Theory]
+    [InlineData("Cratis.Monads.Result<(Guid, E), Failure>", true)]
+    [InlineData("Cratis.Monads.Option<(Guid, E)>", false)]
+    [InlineData("Cratis.Monads.Catch<(Guid, E)>", false)]
+    public Task should_keep_the_same_diagnostic_coverage_without_one_of(string returnType, bool shouldWarn)
+    {
+        const string Declarations = @"
+            namespace Cratis.Monads
+            {
+                public record Result<TValue, TError>;
+                public record Option<TValue>;
+                public record Catch<TValue>;
+            }
+            ";
+        var source = Command(returnType, "=> new();") + Declarations;
+        return VerifyCS.VerifyAnalyzerAsync(source, shouldWarn ? [Warning()] : []);
+    }
 }

@@ -200,11 +200,9 @@ static class RawGuidResponseAnalysis
         type is INamedTypeSymbol named && IsKnownUnion(named, compilation) ? named.TypeArguments : default;
 
     static bool IsKnownUnion(INamedTypeSymbol type, Compilation compilation) =>
-        IsKnownUnionDefinition(type, compilation) &&
-        type.AllInterfaces.Any(contract => IsType(contract, "OneOf.IOneOf", compilation));
-
-    static bool IsKnownUnionDefinition(INamedTypeSymbol type, Compilation compilation) =>
-        IsType(type, $"OneOf.OneOf`{type.Arity}", compilation) || IsType(type, "Cratis.Monads.Result`2", compilation);
+        IsType(type, MonadTypeNames.ResultWithValue, compilation) ||
+        (IsType(type, $"OneOf.OneOf`{type.Arity}", compilation) &&
+         type.AllInterfaces.Any(contract => IsType(contract, "OneOf.IOneOf", compilation)));
 
     static bool HasExactScopes(ITypeSymbol type, Compilation compilation, ResponseTypeTraversal traversal) =>
         traversal.Visit(type, () => BranchHasExactScopes(type, compilation, traversal), false);

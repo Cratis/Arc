@@ -115,7 +115,7 @@ public static partial class TypeExtensions
     /// <returns>The selected response candidate, or null if none remains.</returns>
     internal static Type? GetBestOneOfResponseType(this Type type, bool appliesResponseValueHandlers)
     {
-        if (!type.IsOneOf() && !type.IsNativeUnion())
+        if (!type.IsCratisMonad() && !type.IsOneOf() && !type.IsNativeUnion())
         {
             return null;
         }
@@ -224,6 +224,14 @@ public static partial class TypeExtensions
     /// <param name="type">The union type to inspect.</param>
     /// <returns>The declared case types.</returns>
     internal static IEnumerable<Type> NativeUnionCases(this Type type) => UnionCaseConvention.CaseTypes(type);
+
+    /// <summary>
+    /// Identifies a Cratis monad by metadata name; inspected types may come from a MetadataLoadContext.
+    /// </summary>
+    /// <param name="type">The response type.</param>
+    /// <returns>Whether the type is a supported monad.</returns>
+    internal static bool IsCratisMonad(this Type type) =>
+        MonadTypeNames.IsMonad((type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName);
 
     static bool ContainsBareCommandOperationCollection(Type type, HashSet<Type> visited)
     {
@@ -371,7 +379,7 @@ public static partial class TypeExtensions
             return type.GetBestTupleType(appliesResponseValueHandlers);
         }
 
-        if (type.IsOneOf() || type.IsNativeUnion())
+        if (type.IsCratisMonad() || type.IsOneOf() || type.IsNativeUnion())
         {
             return type.GetBestOneOfResponseType(appliesResponseValueHandlers);
         }
