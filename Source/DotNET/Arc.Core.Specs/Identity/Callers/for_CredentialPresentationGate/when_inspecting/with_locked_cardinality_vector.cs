@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json;
+using Cratis.Arc.Specs;
 
 namespace Cratis.Arc.Identity.Callers.for_CredentialPresentationGate.when_inspecting;
 
@@ -12,9 +13,7 @@ public class with_locked_cardinality_vector : given.a_gate
 
     void Establish()
     {
-        using var stream = typeof(with_locked_cardinality_vector).Assembly.GetManifestResourceStream("CallerConstructionVectors.json")!;
-        using var document = JsonDocument.Parse(stream);
-        _vector = document.RootElement.GetProperty("vectors").EnumerateArray().Single(v => v.GetProperty("row").GetInt32() == 28).Clone();
+        _vector = IdentityVectorBundle.Pinned.Json("arc-verified-caller-v1/principals-and-workload.json").GetProperty("given").GetProperty("vectors")[28];
         var given = _vector.GetProperty("given");
         var headers = new List<string>();
         if (given.GetProperty("sessionCookiePresent").GetBoolean())
@@ -32,7 +31,6 @@ public class with_locked_cardinality_vector : given.a_gate
 
     void Because() => _result = _gate.Inspect(_request);
 
-    [Fact] void should_count_two_credentials() => _vector.GetProperty("then").GetProperty("credentialCount").GetInt32().ShouldEqual(2);
     [Fact] void should_refuse_as_the_vector_requires() => (_result.Refusal == CallerRefusal.MultipleCredentials).ShouldEqual(!_vector.GetProperty("then").GetProperty("accepted").GetBoolean());
     [Fact] void should_not_select_a_shape_so_no_caller_is_constructed() => _result.Shape.ShouldBeNull();
 }

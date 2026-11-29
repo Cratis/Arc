@@ -6,6 +6,7 @@
 *.dll   binary
 *.exe   binary
 *.ttf   binary
+Source/DotNET/Arc.Mcp.Specs/Vectors/identity-contract-vectors-*.tar.gz binary
 
 *.cs diff=csharp
 *.sln text eol=crlf

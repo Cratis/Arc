@@ -18,7 +18,10 @@
                           PrivateAssets="all" />
     </ItemGroup>
     <ItemGroup>
-        <EmbeddedResource Include="Vectors/arc-mcp-authorization-v1.profiles-and-discovery.json" />
+        <EmbeddedResource Include="Vectors/identity-contract-vectors.pin.json" LogicalName="IdentityVectorPin.json" />
+        <EmbeddedResource Include="Vectors/identity-contract-vectors-1.0.0.tar.gz" LogicalName="IdentityVectorBundle.tar.gz" />
+        <EmbeddedResource Include="Vectors/identity-contract-vector-ownership.json" LogicalName="IdentityVectorOwnership.json" />
+        <Compile Include="../Specs.Shared/IdentityVectorBundle.cs" Link="Vectors/IdentityVectorBundle.cs" />
         <Compile Include="../Specs.Shared/VerifiedCredentialSourceForSpecs.cs" Link="Identity/VerifiedCredentialSourceForSpecs.cs" />
     </ItemGroup>
 </Project>
