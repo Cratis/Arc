@@ -6,6 +6,7 @@ using System.Text.Json;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Queries;
+using Cratis.Arc.Queries.ControllerBased;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -137,6 +138,11 @@ internal sealed class McpOperations(
         if (!performers.TryGetPerformersFor(name, out var performer))
         {
             throw new McpArgumentsInvalid(call.Tool.Name);
+        }
+
+        if (performer is ControllerQueryPerformer { RequiresMvcAuthorization: true })
+        {
+            return McpToolResult.Error(Unsupported);
         }
 
         RejectUndeclared(call);

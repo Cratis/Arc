@@ -92,6 +92,11 @@ public class ControllerQueryPerformer(
     /// <inheritdoc/>
     public bool HasIndependentLegacyVerdict => _authorizeFromScope is null;
 
+    /// <summary>
+    /// Gets a value indicating whether the action depends on authorization implemented by MVC filters.
+    /// </summary>
+    internal bool RequiresMvcAuthorization { get; } = actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization);
+
     /// <inheritdoc/>
     public bool IsAuthorized(QueryContext context) => _authorizeFromScope is not null
         ? _authorizeFromScope(context)
