@@ -84,6 +84,20 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         return Path.Combine(AppContext.BaseDirectory, fileSystemPath);
     }
 
+    static string? FindDefaultFile(string root, string directory, IEnumerable<string> defaultFileNames)
+    {
+        foreach (var name in defaultFileNames)
+        {
+            var path = StaticFilePath.InRoot(root, Path.Combine(directory, name));
+            if (path is not null && File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
     static async Task ServeFileAsync(HttpListenerContext context, string filePath)
     {
         context.Response.ContentType = MimeTypes.GetMimeTypeFromPath(filePath);
@@ -105,30 +119,19 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
                 continue;
             }
 
-            var fileSystemPath = GetAbsoluteFileSystemPath(config.FileSystemPath);
-            var filePath = Path.Combine(fileSystemPath, relativePath.TrimStart('/'));
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(GetAbsoluteFileSystemPath(config.FileSystemPath)));
+            var candidatePath = Path.Combine(root, relativePath.TrimStart('/'));
+            var filePath = StaticFilePath.InRoot(root, candidatePath);
+            if (filePath is null)
+            {
+                logger.StaticFileNotFound(candidatePath, false, false);
+                continue;
+            }
 
-            // Handle directory requests with default files
             var directoryExists = Directory.Exists(filePath);
             if (directoryExists && config.ServeDefaultFiles)
             {
-                foreach (var defaultFileName in config.DefaultFileNames)
-                {
-                    var defaultFilePath = Path.Combine(filePath, defaultFileName);
-                    if (File.Exists(defaultFilePath))
-                    {
-                        filePath = defaultFilePath;
-                        break;
-                    }
-                }
-            }
-
-            // Ensure the resolved path is still within the configured file system path (prevent directory traversal)
-            var fullResolvedPath = Path.GetFullPath(filePath);
-            var fullBasePath = Path.GetFullPath(fileSystemPath);
-            if (!fullResolvedPath.StartsWith(fullBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
+                filePath = FindDefaultFile(root, filePath, config.DefaultFileNames) ?? filePath;
             }
 
             var fileExists = File.Exists(filePath);

@@ -7,7 +7,7 @@ Cratis Arc.Core can serve public files and a single-page application (SPA) from 
 
 Start with the [Core host setup](getting-started.md) and place your built frontend assets in `wwwroot` or another dedicated public directory. Arc serves those files; it does not build a frontend bundle. The examples use `using Cratis.Arc;`. Configuration fragments assume an existing builder or app; the complete SPA example includes both.
 
-Only put public assets in a served directory. Static-file requests do not pass through command or query authorization checks.
+Only put public assets in a served directory. Static-file requests do not pass through command or query authorization checks. Arc rejects symbolic links and reparse points beneath the configured root, including in default-file paths. Keep the root and its contents writable only by trusted deployment processes.
 
 ## Basic Usage
 
