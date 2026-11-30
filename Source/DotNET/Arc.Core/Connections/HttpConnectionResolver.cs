@@ -101,8 +101,8 @@ public class HttpConnectionResolver : IConnectionResolver
         TimeProvider timeProvider)
     {
         _options = options;
-        _transport = transport;
         _endpoint = GetEndpoint(options);
+        _transport = ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport);
         _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
     }
 

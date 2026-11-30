@@ -17,6 +17,23 @@ static class ConnectionResolutionHttpClient
         PooledConnectionLifetime = TimeSpan.FromMinutes(2)
     });
 
+    static HttpClient Loopback { get; } = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+    });
+
+    /// <summary>
+    /// Chooses a transport for an already validated endpoint. Plain HTTP must stay on the local host.
+    /// </summary>
+    /// <param name="endpoint">The validated endpoint.</param>
+    /// <param name="transport">The regular HTTPS transport.</param>
+    /// <param name="loopbackTransport">An optional internal transport for loopback HTTP requests.</param>
+    /// <returns>The transport to use.</returns>
+    internal static HttpMessageInvoker ForEndpoint(Uri endpoint, HttpMessageInvoker transport, HttpMessageInvoker? loopbackTransport = null) =>
+        endpoint.Scheme == Uri.UriSchemeHttp ? loopbackTransport ?? Loopback : transport;
+
     /// <summary>
     /// Rejects an external client whose handler and redirect policy cannot be verified.
     /// </summary>

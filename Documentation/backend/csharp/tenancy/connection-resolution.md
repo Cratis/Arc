@@ -106,7 +106,7 @@ Configuring both `Authentication` and an `Authorization` header under `Http:Head
 
 ### Client credentials
 
-`TokenEndpoint` must use HTTPS. For local development only, set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`).
+`TokenEndpoint` must use HTTPS. For local development only, set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Arc bypasses configured proxies for both types of loopback HTTP request.
 
 `ClientCredentials` works with any OAuth 2.0 provider and needs nothing beyond Arc:
 

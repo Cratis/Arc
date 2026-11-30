@@ -20,6 +20,7 @@ namespace Cratis.Arc.Connections;
 public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTokenProvider
 {
     readonly HttpMessageInvoker _transport;
+    readonly HttpMessageInvoker? _loopbackTransport;
     readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -55,10 +56,12 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
     /// </summary>
     /// <param name="transport">The internal HTTP transport.</param>
     /// <param name="timeProvider">The clock used to compute token expiry.</param>
-    internal ClientCredentialsAccessTokenProvider(HttpMessageInvoker transport, TimeProvider timeProvider)
+    /// <param name="loopbackTransport">An optional internal transport for loopback HTTP requests.</param>
+    internal ClientCredentialsAccessTokenProvider(HttpMessageInvoker transport, TimeProvider timeProvider, HttpMessageInvoker? loopbackTransport = null)
     {
         _transport = transport;
         _timeProvider = timeProvider;
+        _loopbackTransport = loopbackTransport;
     }
 
     /// <inheritdoc/>
@@ -90,7 +93,8 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
         }
 
         using var message = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint) { Content = new FormUrlEncodedContent(form) };
-        using var response = await _transport.SendAsync(message, cancellationToken);
+        var transport = ConnectionResolutionHttpClient.ForEndpoint(tokenEndpoint, _transport, _loopbackTransport);
+        using var response = await transport.SendAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new ConnectionResolverAccessTokenRequestFailed(tokenEndpoint, clientId, options.Scope, response.StatusCode);
