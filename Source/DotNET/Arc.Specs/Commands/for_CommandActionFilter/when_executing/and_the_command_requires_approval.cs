@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Identity.Approvals;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +35,11 @@ public class and_the_command_requires_approval : given.a_post_request_for_a_comm
         if (registerFlow) registrations.AddSingleton(flow);
         await using var services = registrations.BuildServiceProvider();
         _actionContext.HttpContext.RequestServices = services;
-        if (validateOnly) _actionContext.HttpContext.Request.Path = "/commands/validate";
+        if (validateOnly)
+        {
+            var metadata = new EndpointMetadataCollection(new CommandValidationEndpointMetadata());
+            _actionContext.HttpContext.SetEndpoint(new Endpoint(null, metadata, null));
+        }
         var nextCalled = false;
         await _filter.OnActionExecutionAsync(_actionContext, () =>
         {

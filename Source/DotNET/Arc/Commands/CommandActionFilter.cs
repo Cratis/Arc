@@ -237,8 +237,9 @@ public class CommandActionFilter(
         }
     }
 
-    static bool IsValidationRequest(ActionExecutingContext context)
-        => context.HttpContext.Request.Path.Value?.EndsWith("/validate", StringComparison.OrdinalIgnoreCase) == true;
+    static bool IsValidationRequest(ActionExecutingContext context) =>
+        context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<CommandValidationEndpointMetadata>() is not null ||
+        context.ActionDescriptor.EndpointMetadata.OfType<CommandValidationEndpointMetadata>().Any();
 
     static bool GetIgnoreWarningsFromRequest(ActionExecutingContext context)
     {
