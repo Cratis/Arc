@@ -11,6 +11,8 @@ namespace Cratis.Arc.Queries;
 
 public partial class ObservableQueryDemultiplexer
 {
+    const int MaxWebSocketMessageSize = 64 * 1024;
+
     /// <inheritdoc/>
     public async Task HandleWebSocketConnection(IHttpRequestContext context)
     {
@@ -23,7 +25,7 @@ public partial class ObservableQueryDemultiplexer
         }
 
         var connectionId = $"ws-{Interlocked.Increment(ref _nextConnectionId)}";
-        var webSocket = await context.WebSockets.AcceptWebSocket(context.RequestAborted);
+        using var webSocket = await context.WebSockets.AcceptWebSocket(context.RequestAborted);
         var subscriptions = new ObservableQuerySubscriptionStates();
         var writeLock = new SemaphoreSlim(1, 1);
 
@@ -92,6 +94,11 @@ public partial class ObservableQueryDemultiplexer
 
     static async Task<WebSocketReceiveResult?> TryReceiveWebSocketMessage(IWebSocket webSocket, byte[] buffer, CancellationToken token)
     {
+        if (token.IsCancellationRequested || webSocket.State != WebSocketState.Open)
+        {
+            return null;
+        }
+
         try
         {
             return await webSocket.Receive(new ArraySegment<byte>(buffer), token);
@@ -106,38 +113,62 @@ public partial class ObservableQueryDemultiplexer
         }
     }
 
+    static async Task CloseOversizedWebSocketMessage(WebSocketConnection connection, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        await connection.WriteLock.WaitAsync(deadline.Token);
+        try
+        {
+            await connection.WebSocket.Close(WebSocketCloseStatus.MessageTooBig, "Message exceeds 64 KiB", deadline.Token);
+        }
+        finally
+        {
+            connection.WriteLock.Release();
+        }
+    }
+
     async Task ReadWebSocketMessages(WebSocketConnection connection, CancellationToken token)
     {
         var webSocket = connection.WebSocket;
         var buffer = new byte[WebSocketBufferSize];
+        await using var message = new MemoryStream();
 
-        while (!token.IsCancellationRequested && webSocket.State == WebSocketState.Open)
+        while (await TryReceiveWebSocketMessage(webSocket, buffer, token) is { } received)
         {
-            var received = await TryReceiveWebSocketMessage(webSocket, buffer, token);
-            if (received is null)
-            {
-                break;
-            }
-
             if (received.CloseStatus.HasValue)
             {
                 await webSocket.Close(received.CloseStatus.Value, received.CloseStatusDescription, token);
                 break;
             }
 
-            if (received.MessageType == System.Net.WebSockets.WebSocketMessageType.Text)
+            if (received.MessageType != System.Net.WebSockets.WebSocketMessageType.Text)
             {
-                await TryProcessWebSocketText(connection, buffer, received.Count, token);
+                continue;
+            }
+
+            if (message.Length + received.Count > MaxWebSocketMessageSize)
+            {
+                await CloseOversizedWebSocketMessage(connection, token);
+                break;
+            }
+
+            await message.WriteAsync(buffer.AsMemory(0, received.Count), token);
+            if (received.EndOfMessage)
+            {
+                await TryProcessWebSocketText(connection, message, token);
+                message.SetLength(0);
             }
         }
     }
 
-    async Task TryProcessWebSocketText(WebSocketConnection connection, byte[] buffer, int count, CancellationToken token)
+    async Task TryProcessWebSocketText(WebSocketConnection connection, MemoryStream buffer, CancellationToken token)
     {
         try
         {
-            var json = System.Text.Encoding.UTF8.GetString(buffer, 0, count);
-            var message = JsonSerializer.Deserialize(json, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
+            var message = JsonSerializer.Deserialize(
+                buffer.GetBuffer().AsSpan(0, (int)buffer.Length),
+                arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
 
             if (message is not null)
             {
