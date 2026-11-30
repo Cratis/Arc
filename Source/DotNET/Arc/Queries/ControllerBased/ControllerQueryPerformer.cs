@@ -92,11 +92,6 @@ public class ControllerQueryPerformer(
     /// <inheritdoc/>
     public bool HasIndependentLegacyVerdict => _authorizeFromScope is null;
 
-    /// <summary>
-    /// Gets a value indicating whether the action depends on authorization implemented by MVC filters.
-    /// </summary>
-    internal bool RequiresMvcAuthorization { get; } = actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization);
-
     /// <inheritdoc/>
     public bool IsAuthorized(QueryContext context) => _authorizeFromScope is not null
         ? _authorizeFromScope(context)
@@ -130,6 +125,15 @@ public class ControllerQueryPerformer(
     }
 
 #pragma warning disable SA1204 // Static members should appear before non-static members
+    /// <summary>
+    /// Checks whether running the action outside MVC could bypass filter or mapped endpoint authorization.
+    /// </summary>
+    /// <param name="services">The services for the executing request.</param>
+    /// <returns>Whether MVC must execute the action.</returns>
+    internal bool RequiresMvcAuthorization(IServiceProvider services) =>
+        actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization) ||
+        ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(actionDescriptor, services.GetService<EndpointDataSource>());
+
     static async ValueTask DisposeController(object controller)
     {
         switch (controller)

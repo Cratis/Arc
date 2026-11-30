@@ -10,10 +10,10 @@ namespace Cratis.Arc.Mcp.for_McpEndpoint.given;
 [NonController]
 [ApiController]
 [Route("filtered-controller-queries")]
-[AllowAnonymous]
 public class FilteredControllerQueries(McpProbe probe) : ControllerBase
 {
     [HttpGet("restricted")]
+    [AllowAnonymous]
     [TypeFilter(typeof(DenyForSpecs))]
     public string ReadRestricted()
     {
@@ -22,10 +22,27 @@ public class FilteredControllerQueries(McpProbe probe) : ControllerBase
     }
 
     [HttpGet("ordinary")]
+    [AllowAnonymous]
     public string ReadOrdinary()
     {
         probe.Record("ordinary", null, null);
         return "ordinary";
+    }
+
+    [HttpGet("endpoint-policy")]
+    [Cratis.Arc.Authorization.AllowAnonymous]
+    public string ReadEndpointPolicyRestricted()
+    {
+        probe.Record("endpoint-policy", null, null);
+        return "endpoint-policy";
+    }
+
+    [HttpGet("endpoint-requirement")]
+    [Cratis.Arc.Authorization.AllowAnonymous]
+    public string ReadEndpointRequirementRestricted()
+    {
+        probe.Record("endpoint-requirement", null, null);
+        return "endpoint-requirement";
     }
 
     public class DenyForSpecs : IAuthorizationFilter
