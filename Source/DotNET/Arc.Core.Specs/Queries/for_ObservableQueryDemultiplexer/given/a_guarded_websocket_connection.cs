@@ -17,6 +17,7 @@ public class a_guarded_websocket_connection : a_guarded_connection
 {
     protected IHttpRequestContext _context;
     protected IWebSocket _webSocket;
+    protected CancellationToken _receiveToken;
     protected ConcurrentQueue<ObservableQueryHubMessage> _sentMessages;
     protected string? _queryIdToUnsubscribe;
     protected long?[] _subscriptionRevisions = [null];
@@ -56,7 +57,11 @@ public class a_guarded_websocket_connection : a_guarded_connection
         webSocketContext.AcceptWebSocket(Arg.Any<CancellationToken>()).Returns(Task.FromResult(_webSocket));
 
         _webSocket.Receive(Arg.Any<ArraySegment<byte>>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo => ReceiveNextMessage(callInfo.Arg<ArraySegment<byte>>()));
+            .Returns(callInfo =>
+            {
+                _receiveToken = callInfo.Arg<CancellationToken>();
+                return ReceiveNextMessage(callInfo.Arg<ArraySegment<byte>>());
+            });
 
         _webSocket.Send(Arg.Any<ArraySegment<byte>>(), Arg.Any<System.Net.WebSockets.WebSocketMessageType>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>

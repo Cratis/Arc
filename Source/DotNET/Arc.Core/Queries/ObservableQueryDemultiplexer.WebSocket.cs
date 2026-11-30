@@ -34,7 +34,10 @@ public partial class ObservableQueryDemultiplexer
             hostApplicationLifetime.ApplicationStopping);
 
         var keepAliveTracker = new KeepAliveTracker();
-        var connection = new WebSocketConnection(webSocket, subscriptions, context, connectionId, keepAliveTracker, writeLock);
+        var connection = new WebSocketConnection(webSocket, subscriptions, context, connectionId, keepAliveTracker, writeLock)
+        {
+            Cancellation = linkedCts
+        };
         var keepAliveTask = Task.CompletedTask;
 
         try
@@ -239,6 +242,7 @@ public partial class ObservableQueryDemultiplexer
                 SubscriptionContext = subscriptionContext,
                 Subscriptions = connection.Subscriptions,
                 ConnectionId = connection.ConnectionId,
+                ConnectionCancellation = connection.Cancellation,
                 QueryId = queryId,
                 Request = request,
                 Operation = operation,
@@ -388,6 +392,9 @@ public partial class ObservableQueryDemultiplexer
         SemaphoreSlim WriteLock)
     {
         readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> _inFlight = new();
+
+        /// <summary>Gets the lifetime of this connection.</summary>
+        public required CancellationTokenSource Cancellation { get; init; }
 
         /// <summary>Gets the limit on subscriptions being established at the same time on this connection.</summary>
         public SemaphoreSlim Concurrency { get; } = new(MaxConcurrentSubscriptionsPerConnection, MaxConcurrentSubscriptionsPerConnection);
