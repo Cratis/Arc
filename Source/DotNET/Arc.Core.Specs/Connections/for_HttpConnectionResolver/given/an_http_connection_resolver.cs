@@ -28,7 +28,7 @@ public class an_http_connection_resolver : Specification
             ConnectionPurpose.Runtime,
             new Dictionary<string, string> { [WellKnownConnectionScopeKeys.Tenant] = "acme" });
         _response = new(HttpStatusCode.NoContent);
-        _resolver = new(_options, new HttpClient(new Handler(this)));
+        _resolver = new(_options, new HttpMessageInvoker(new Handler(this)), [], TimeProvider.System);
     }
 
     sealed class Handler(an_http_connection_resolver context) : HttpMessageHandler

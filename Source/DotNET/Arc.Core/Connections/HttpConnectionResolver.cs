@@ -28,42 +28,89 @@ namespace Cratis.Arc.Connections;
 /// The answer typically carries credentials. It is never logged or persisted, and neither are bearer tokens.
 /// </para>
 /// </remarks>
-/// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-/// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with. It must not follow redirects.</param>
-/// <param name="accessTokenProviders">The <see cref="IConnectionResolverAccessTokenProvider"/> instances to choose from when authentication is configured. The first that can provide is used.</param>
-/// <param name="timeProvider">The <see cref="TimeProvider"/> token expiry is checked against.</param>
-/// <exception cref="HttpConnectionResolverEndpointNotConfigured">No endpoint is configured.</exception>
-/// <exception cref="HttpConnectionResolverEndpointMustUseHttps">The endpoint does not use HTTPS or explicitly allowed loopback HTTP.</exception>
-/// <exception cref="HttpConnectionResolverAuthorizationHeaderConflict">Both an <c>Authorization</c> header and authentication are configured.</exception>
-/// <exception cref="HttpConnectionResolverAuthenticationNotSupported">No provider can provide tokens for the configured authentication.</exception>
 [IgnoreConvention]
-public class HttpConnectionResolver(
-    HttpConnectionResolverOptions options,
-    HttpClient httpClient,
-    IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
-    TimeProvider timeProvider) : IConnectionResolver
+public class HttpConnectionResolver : IConnectionResolver
 {
-    readonly Uri _endpoint = GetEndpoint(options);
-    readonly ConnectionResolverAccessTokens? _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
+    readonly HttpConnectionResolverOptions _options;
+    readonly HttpMessageInvoker _transport;
+    readonly Uri _endpoint;
+    readonly ConnectionResolverAccessTokens? _accessTokens;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with. It must not follow redirects.</param>
-    /// <remarks>
-    /// Supports <see cref="HttpConnectionResolverAuthenticationType.ClientCredentials"/> authentication, with tokens requested through <paramref name="httpClient"/>.
-    /// </remarks>
-    public HttpConnectionResolver(HttpConnectionResolverOptions options, HttpClient httpClient)
-        : this(options, httpClient, [new ClientCredentialsAccessTokenProvider(httpClient, TimeProvider.System)], TimeProvider.System)
+    public HttpConnectionResolver(HttpConnectionResolverOptions options)
+        : this(options, [new ClientCredentialsAccessTokenProvider()], TimeProvider.System)
     {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
+    /// <param name="timeProvider">The clock used to check token expiry.</param>
+    public HttpConnectionResolver(
+        HttpConnectionResolverOptions options,
+        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
+        TimeProvider timeProvider)
+        : this(options, (HttpMessageInvoker)ConnectionResolutionHttpClient.Instance, accessTokenProviders, timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
+    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
+    public HttpConnectionResolver(HttpConnectionResolverOptions options, HttpClient httpClient)
+        : this(options, ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), [new ClientCredentialsAccessTokenProvider()], TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
+    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
+    /// <param name="timeProvider">The clock used to check token expiry.</param>
+    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
+    public HttpConnectionResolver(
+        HttpConnectionResolverOptions options,
+        HttpClient httpClient,
+        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
+        TimeProvider timeProvider)
+        : this(options, ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), accessTokenProviders, timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class with an internal transport.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="transport">The internal HTTP transport.</param>
+    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
+    /// <param name="timeProvider">The clock used to check token expiry.</param>
+    internal HttpConnectionResolver(
+        HttpConnectionResolverOptions options,
+        HttpMessageInvoker transport,
+        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
+        TimeProvider timeProvider)
+    {
+        _options = options;
+        _transport = transport;
+        _endpoint = GetEndpoint(options);
+        _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
     }
 
     /// <inheritdoc/>
     public async Task<ResolvedConnection> Resolve(ConnectionRequest request, CancellationToken cancellationToken = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(options.Timeout);
+        timeout.CancelAfter(_options.Timeout);
 
         var (response, token) = await Send(request, timeout.Token);
         if (response.StatusCode == HttpStatusCode.Unauthorized && token is not null)
@@ -132,7 +179,7 @@ public class HttpConnectionResolver(
                 ConnectionResolutionJsonSerializerContext.Default.HttpConnectionRequest)
         };
 
-        foreach (var (name, value) in options.Headers)
+        foreach (var (name, value) in _options.Headers)
         {
             message.Headers.TryAddWithoutValidation(name, value);
         }
@@ -144,6 +191,6 @@ public class HttpConnectionResolver(
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
-        return (await httpClient.SendAsync(message, cancellationToken), token);
+        return (await _transport.SendAsync(message, cancellationToken), token);
     }
 }

@@ -34,8 +34,7 @@ public class ConnectionResolverFactory(IServiceProvider serviceProvider) : IConn
     HttpConnectionResolver CreateHttp(HttpConnectionResolverOptions options) =>
         new(
             options,
-            ConnectionResolutionHttpClient.Instance,
-            [.. serviceProvider.GetServices<IConnectionResolverAccessTokenProvider>(), new ClientCredentialsAccessTokenProvider(ConnectionResolutionHttpClient.Instance, TimeProvider)],
+            [.. serviceProvider.GetServices<IConnectionResolverAccessTokenProvider>(), new ClientCredentialsAccessTokenProvider(TimeProvider)],
             TimeProvider);
 
     IConnectionResolver CreateCustom([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type? type)

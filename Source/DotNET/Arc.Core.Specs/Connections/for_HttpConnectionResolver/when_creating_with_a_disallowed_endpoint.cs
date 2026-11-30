@@ -18,9 +18,8 @@ public class when_creating_with_a_disallowed_endpoint
             Endpoint = new(endpoint, UriKind.RelativeOrAbsolute),
             AllowLoopbackHttp = allowLoopbackHttp
         };
-        using var httpClient = new HttpClient();
 
-        var error = Catch.Exception(() => _ = new HttpConnectionResolver(options, httpClient));
+        var error = Catch.Exception(() => _ = new HttpConnectionResolver(options));
 
         error.ShouldBeOfExactType<HttpConnectionResolverEndpointMustUseHttps>();
     }

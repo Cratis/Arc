@@ -16,17 +16,49 @@ namespace Cratis.Arc.Connections;
 /// and reads <c>access_token</c> and <c>expires_in</c> from the answer. A token without <c>expires_in</c> is used for one call only.
 /// The secret and the token are never logged.
 /// </remarks>
-/// <param name="httpClient">The <see cref="HttpClient"/> to call the token endpoint with. It must not follow redirects.</param>
-/// <param name="timeProvider">The <see cref="TimeProvider"/> expiry is computed from.</param>
 [IgnoreConvention]
-public class ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimeProvider timeProvider) : IConnectionResolverAccessTokenProvider
+public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTokenProvider
 {
+    readonly HttpMessageInvoker _transport;
+    readonly TimeProvider _timeProvider;
+
     /// <summary>
-    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class with the shared connection resolution <see cref="HttpClient"/>.
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
     /// </summary>
     public ClientCredentialsAccessTokenProvider()
-        : this(ConnectionResolutionHttpClient.Instance, TimeProvider.System)
+        : this(TimeProvider.System)
     {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
+    /// </summary>
+    /// <param name="timeProvider">The clock used to compute token expiry.</param>
+    public ClientCredentialsAccessTokenProvider(TimeProvider timeProvider)
+        : this((HttpMessageInvoker)ConnectionResolutionHttpClient.Instance, timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
+    /// </summary>
+    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
+    /// <param name="timeProvider">The clock used to compute token expiry.</param>
+    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
+    public ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimeProvider timeProvider)
+        : this(ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class with an internal transport.
+    /// </summary>
+    /// <param name="transport">The internal HTTP transport.</param>
+    /// <param name="timeProvider">The clock used to compute token expiry.</param>
+    internal ClientCredentialsAccessTokenProvider(HttpMessageInvoker transport, TimeProvider timeProvider)
+    {
+        _transport = transport;
+        _timeProvider = timeProvider;
     }
 
     /// <inheritdoc/>
@@ -58,7 +90,7 @@ public class ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimePro
         }
 
         using var message = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint) { Content = new FormUrlEncodedContent(form) };
-        using var response = await httpClient.SendAsync(message, cancellationToken);
+        using var response = await _transport.SendAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new ConnectionResolverAccessTokenRequestFailed(tokenEndpoint, clientId, options.Scope, response.StatusCode);
@@ -72,7 +104,7 @@ public class ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimePro
             throw new ConnectionResolverAccessTokenRequestFailed(tokenEndpoint, clientId, options.Scope, response.StatusCode);
         }
 
-        var now = timeProvider.GetUtcNow();
+        var now = _timeProvider.GetUtcNow();
         return new(issued.AccessToken, issued.ExpiresIn is { } seconds ? now.AddSeconds(seconds) : now);
     }
 

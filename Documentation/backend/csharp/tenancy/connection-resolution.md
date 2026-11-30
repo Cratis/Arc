@@ -84,7 +84,7 @@ The `Http` resolver posts what it connects for (`storage`, `purpose` and a `scop
 
 Configure static headers, such as an API key, under `Http:Headers`. The default timeout is 10 seconds (`Http:Timeout`).
 
-Use an HTTPS endpoint. For local development only, set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. Arc's default client does not follow redirects; if you supply an `HttpClient` in code, configure it not to follow redirects either.
+Use an HTTPS endpoint. For local development only, set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. Arc uses its own HTTP transport for both resolution and OAuth token requests and does not follow redirects. When constructing `HttpConnectionResolver` or `ClientCredentialsAccessTokenProvider` in code, use a constructor without an `HttpClient`. Arc rejects external clients because it cannot verify their redirect policy.
 
 ## Authenticate to the endpoint
 

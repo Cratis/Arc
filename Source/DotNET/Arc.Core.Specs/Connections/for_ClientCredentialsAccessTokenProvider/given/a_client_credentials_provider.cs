@@ -29,7 +29,7 @@ public class a_client_credentials_provider : Specification
         };
         var time = Substitute.For<TimeProvider>();
         time.GetUtcNow().Returns(_now);
-        _provider = new(new HttpClient(new Handler(this)), time);
+        _provider = new(new HttpMessageInvoker(new Handler(this)), time);
     }
 
     sealed class Handler(a_client_credentials_provider context) : HttpMessageHandler
