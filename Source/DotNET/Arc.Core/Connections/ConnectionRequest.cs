@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Cratis.Arc.Tenancy;
 
 namespace Cratis.Arc.Connections;
@@ -36,6 +37,12 @@ public record ConnectionRequest(string Storage, ConnectionPurpose Purpose, IRead
     /// Gets a key that identifies the request, independent of the order of the scope values.
     /// </summary>
     /// <returns>The key.</returns>
-    public string ToKey() =>
-        $"{Storage}|{Purpose}|{string.Join('|', Scope.OrderBy(_ => _.Key, StringComparer.Ordinal).Select(_ => $"{_.Key}={_.Value}"))}";
+    public string ToKey()
+    {
+        var scope = string.Concat(Scope.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => EncodeKeyPart(pair.Key) + EncodeKeyPart(pair.Value)));
+        return EncodeKeyPart(Storage) + EncodeKeyPart(Purpose.ToString()) + scope;
+    }
+
+    static string EncodeKeyPart(string part) => string.Create(CultureInfo.InvariantCulture, $"{part.Length}:{part}");
 }
