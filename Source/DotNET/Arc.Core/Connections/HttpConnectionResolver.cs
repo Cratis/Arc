@@ -29,10 +29,11 @@ namespace Cratis.Arc.Connections;
 /// </para>
 /// </remarks>
 /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-/// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with.</param>
+/// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with. It must not follow redirects.</param>
 /// <param name="accessTokenProviders">The <see cref="IConnectionResolverAccessTokenProvider"/> instances to choose from when authentication is configured. The first that can provide is used.</param>
 /// <param name="timeProvider">The <see cref="TimeProvider"/> token expiry is checked against.</param>
 /// <exception cref="HttpConnectionResolverEndpointNotConfigured">No endpoint is configured.</exception>
+/// <exception cref="HttpConnectionResolverEndpointMustUseHttps">The endpoint does not use HTTPS or explicitly allowed loopback HTTP.</exception>
 /// <exception cref="HttpConnectionResolverAuthorizationHeaderConflict">Both an <c>Authorization</c> header and authentication are configured.</exception>
 /// <exception cref="HttpConnectionResolverAuthenticationNotSupported">No provider can provide tokens for the configured authentication.</exception>
 [IgnoreConvention]
@@ -42,14 +43,14 @@ public class HttpConnectionResolver(
     IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
     TimeProvider timeProvider) : IConnectionResolver
 {
-    readonly Uri _endpoint = options.Endpoint ?? throw new HttpConnectionResolverEndpointNotConfigured();
+    readonly Uri _endpoint = GetEndpoint(options);
     readonly ConnectionResolverAccessTokens? _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with.</param>
+    /// <param name="httpClient">The <see cref="HttpClient"/> to call the endpoint with. It must not follow redirects.</param>
     /// <remarks>
     /// Supports <see cref="HttpConnectionResolverAuthenticationType.ClientCredentials"/> authentication, with tokens requested through <paramref name="httpClient"/>.
     /// </remarks>
@@ -90,6 +91,14 @@ public class HttpConnectionResolver(
 
             return resolved ?? ResolvedConnection.Unchanged;
         }
+    }
+
+    static Uri GetEndpoint(HttpConnectionResolverOptions options)
+    {
+        var endpoint = options.Endpoint ?? throw new HttpConnectionResolverEndpointNotConfigured();
+        return ConnectionResolutionHttpClient.IsAllowedEndpoint(endpoint, options.AllowLoopbackHttp)
+            ? endpoint
+            : throw new HttpConnectionResolverEndpointMustUseHttps();
     }
 
     static ConnectionResolverAccessTokens? CreateAccessTokens(

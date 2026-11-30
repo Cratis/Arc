@@ -44,4 +44,9 @@ public class HttpConnectionResolverAuthenticationOptions
     /// Gets or sets how long before it expires a token is renewed. Defaults to five minutes.
     /// </summary>
     public TimeSpan RefreshMargin { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to allow plain HTTP to a loopback token endpoint for local development. Defaults to false.
+    /// </summary>
+    public bool AllowLoopbackHttp { get; set; }
 }

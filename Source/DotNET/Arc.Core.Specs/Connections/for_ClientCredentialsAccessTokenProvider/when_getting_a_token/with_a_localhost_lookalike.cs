@@ -7,7 +7,11 @@ public class with_a_localhost_lookalike : given.a_client_credentials_provider
 {
     Exception _error;
 
-    void Establish() => _options.TokenEndpoint = new("http://localhost.example/token");
+    void Establish()
+    {
+        _options.TokenEndpoint = new("http://localhost.example/token");
+        _options.AllowLoopbackHttp = true;
+    }
 
     async Task Because() => _error = await Catch.Exception(async () => await _provider.GetToken(_options, CancellationToken.None));
 

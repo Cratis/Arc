@@ -16,7 +16,7 @@ namespace Cratis.Arc.Connections;
 /// and reads <c>access_token</c> and <c>expires_in</c> from the answer. A token without <c>expires_in</c> is used for one call only.
 /// The secret and the token are never logged.
 /// </remarks>
-/// <param name="httpClient">The <see cref="HttpClient"/> to call the token endpoint with.</param>
+/// <param name="httpClient">The <see cref="HttpClient"/> to call the token endpoint with. It must not follow redirects.</param>
 /// <param name="timeProvider">The <see cref="TimeProvider"/> expiry is computed from.</param>
 [IgnoreConvention]
 public class ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimeProvider timeProvider) : IConnectionResolverAccessTokenProvider
@@ -34,12 +34,11 @@ public class ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimePro
         options.Type == HttpConnectionResolverAuthenticationType.ClientCredentials;
 
     /// <inheritdoc/>
-    /// <exception cref="ConnectionResolverTokenEndpointMustUseHttps">The token endpoint does not use HTTPS or HTTP on a loopback host.</exception>
+    /// <exception cref="ConnectionResolverTokenEndpointMustUseHttps">The token endpoint does not use HTTPS or explicitly allowed loopback HTTP.</exception>
     public async ValueTask<ConnectionResolverAccessToken> GetToken(HttpConnectionResolverAuthenticationOptions options, CancellationToken cancellationToken)
     {
         var tokenEndpoint = options.TokenEndpoint ?? throw NotConfigured(nameof(options.TokenEndpoint));
-        if (!tokenEndpoint.IsAbsoluteUri ||
-            (tokenEndpoint.Scheme != Uri.UriSchemeHttps && !(tokenEndpoint.Scheme == Uri.UriSchemeHttp && tokenEndpoint.IsLoopback)))
+        if (!ConnectionResolutionHttpClient.IsAllowedEndpoint(tokenEndpoint, options.AllowLoopbackHttp))
         {
             throw new ConnectionResolverTokenEndpointMustUseHttps();
         }

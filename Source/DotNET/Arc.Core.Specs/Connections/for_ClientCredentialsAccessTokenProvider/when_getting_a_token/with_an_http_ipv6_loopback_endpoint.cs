@@ -7,7 +7,11 @@ public class with_an_http_ipv6_loopback_endpoint : given.a_client_credentials_pr
 {
     ConnectionResolverAccessToken _token;
 
-    void Establish() => _options.TokenEndpoint = new("http://[::1]/token");
+    void Establish()
+    {
+        _options.TokenEndpoint = new("http://[::1]/token");
+        _options.AllowLoopbackHttp = true;
+    }
 
     async Task Because() => _token = await _provider.GetToken(_options, CancellationToken.None);
 

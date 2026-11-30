@@ -27,4 +27,9 @@ public class HttpConnectionResolverOptions
     /// Gets or sets how to authenticate to the endpoint with a bearer token. No bearer token is sent by default.
     /// </summary>
     public HttpConnectionResolverAuthenticationOptions Authentication { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to allow plain HTTP to a loopback resolution endpoint for local development. Defaults to false.
+    /// </summary>
+    public bool AllowLoopbackHttp { get; set; }
 }

@@ -143,11 +143,13 @@ These keys are relative to `Cratis:Arc:ConnectionResolution`. The same tree exis
 | `<slot>:Resolver` | `Default` | Configured connection, template, HTTP, or custom resolver. |
 | `<slot>:Template:ConnectionString`, `<slot>:Template:Database`, `<slot>:Template:Schema` | not set | Optional templates; unset parts retain configured values. |
 | `<slot>:Http:Endpoint` | not set | Resolution endpoint. |
+| `<slot>:Http:AllowLoopbackHttp` | `false` | Allow plain HTTP to a loopback resolution endpoint for local development only. |
 | `<slot>:Http:Headers` | empty dictionary | Additional request headers. |
 | `<slot>:Http:Timeout` | `00:00:10` | Resolution request timeout. |
 | `<slot>:Http:Authentication:Type` | `None` | Bearer-token acquisition method. |
 | `<slot>:Http:Authentication:Scope` | not set | Requested scope. |
 | `<slot>:Http:Authentication:TokenEndpoint` | not set | OAuth token endpoint. |
+| `<slot>:Http:Authentication:AllowLoopbackHttp` | `false` | Allow plain HTTP to a loopback token endpoint for local development only. |
 | `<slot>:Http:Authentication:ClientId`, `<slot>:Http:Authentication:ClientSecret` | not set | Client credentials; supply secrets through a secret provider. |
 | `<slot>:Http:Authentication:Credential` | `ManagedIdentity` | Azure credential type. |
 | `<slot>:Http:Authentication:RefreshMargin` | `00:05:00` | Token renewal margin. |
