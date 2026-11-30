@@ -102,62 +102,17 @@ public class ClientObservableSSE<T>(
                     return;
                 }
 
-                using var emissionIdentity = context is ObservableQuerySubscriptionHttpRequestContext selectedSubscription
-                    ? selectedSubscription.BeginEmission()
-                    : ObservableEmissionIdentity.Begin(context, context.RequestServices, emissionPrincipal, emissionTenant, queryContext.NativeEmissionRequest ?? nativeRequest, httpRequestContextAccessor);
-                if (data is null)
-                {
-                    // A single-document observable emits default/null to report "no such document" (removed,
-                    // updated out of the filter, or never found) rather than completing the observable — the
-                    // emission is forwarded below like any other, not dropped.
-                    logger.ObservableForwardingNullItem();
-                }
-
-                queryResult.Paging = ObservableQueryPaging.PagingFor(data, queryContext);
-
-                // Next() is invoked by the subject's producer on its own thread, where the AsyncLocal tenant
-                // context set up for this connection does not flow. Restoring it here — and resolving through
-                // the connection's own request-scoped provider rather than the root — ensures the interceptor
-                // releases compliance/PII data under this subscription's tenant, not whichever tenant happened
-                // to resolve first.
-                queryResult.Data = await readModelInterceptors.InterceptEmission(typeof(T), data, context.RequestServices);
-
-                if (emissionGuards.HasGuards && !await IsEmissionAllowed())
-                {
-                    return;
-                }
-
-                // A guard evaluating a concurrent emission may have terminated the stream while this one was being
-                // intercepted and evaluated. The terminal unauthorized frame has already gone out, so nothing may be
-                // written behind it.
-                if (isTerminated)
-                {
-                    return;
-                }
-
-                var json = JsonSerializer.Serialize(queryResult, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<QueryResult>());
-                var sseMessage = $"data: {json}\n\n";
-
-                using var push = telemetry.BeginPush();
-                try
-                {
-                    await context.Write(sseMessage, cts.Token);
-                    push.Delivered();
-                    hasDeliveredEmission = true;
-                }
-                catch (Exception ex)
-                {
-                    if (!cts.IsCancellationRequested)
-                    {
-                        Subject.OnError(ex);
-                    }
-                }
+                await WriteEmission(data);
             }
             catch (Exception ex)
             {
+                // A failure belongs to this connection alone: end it here rather than erroring the shared subject,
+                // which would tear down every other subscriber of the same query.
                 if (!cts.IsCancellationRequested)
                 {
-                    Subject.OnError(ex);
+                    logger.ObservableAnErrorOccurred(ex);
+                    isTerminated = true;
+                    StopConnection();
                 }
             }
             finally
@@ -171,11 +126,60 @@ public class ClientObservableSSE<T>(
             }
         }
 
+        async Task WriteEmission(T data)
+        {
+            using var emissionIdentity = context is ObservableQuerySubscriptionHttpRequestContext selectedSubscription
+                ? selectedSubscription.BeginEmission()
+                : ObservableEmissionIdentity.Begin(context, context.RequestServices, emissionPrincipal, emissionTenant, queryContext.NativeEmissionRequest ?? nativeRequest, httpRequestContextAccessor);
+            if (data is null)
+            {
+                // A single-document observable emits default/null to report "no such document" (removed,
+                // updated out of the filter, or never found) rather than completing the observable — the
+                // emission is forwarded below like any other, not dropped.
+                logger.ObservableForwardingNullItem();
+            }
+
+            queryResult.Paging = ObservableQueryPaging.PagingFor(data, queryContext);
+
+            // Next() is invoked by the subject's producer on its own thread, where the AsyncLocal tenant
+            // context set up for this connection does not flow. Restoring it here — and resolving through
+            // the connection's own request-scoped provider rather than the root — ensures the interceptor
+            // releases compliance/PII data under this subscription's tenant, not whichever tenant happened
+            // to resolve first.
+            queryResult.Data = await readModelInterceptors.InterceptEmission(typeof(T), data, context.RequestServices);
+
+            if (emissionGuards.HasGuards && !await IsEmissionAllowed())
+            {
+                return;
+            }
+
+            // A guard evaluating a concurrent emission may have terminated the stream while this one was being
+            // intercepted and evaluated. The terminal unauthorized frame has already gone out, so nothing may be
+            // written behind it.
+            if (isTerminated)
+            {
+                return;
+            }
+
+            var json = JsonSerializer.Serialize(queryResult, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<QueryResult>());
+            var sseMessage = $"data: {json}\n\n";
+
+            using var push = telemetry.BeginPush();
+            await context.Write(sseMessage, cts.Token);
+            push.Delivered();
+            hasDeliveredEmission = true;
+        }
+
         // The consumer cannot keep up: stop queueing for it. Cancelling ends the stream, which unsubscribes
         // from the producer; the client reconnects and receives a fresh result.
         void CloseOnBacklogOverflow()
         {
             logger.ObservableEmissionBacklogExceeded(queryContext.Name.Value, arcOptions.Value.Query.MaxQueuedEmissionsPerSubscription);
+            StopConnection();
+        }
+
+        void StopConnection()
+        {
             _ = drain.Cancel();
             tcs.TrySetResult();
         }
@@ -253,8 +257,7 @@ public class ClientObservableSSE<T>(
                     emissionGate.Release();
                 }
 
-                _ = drain.Cancel();
-                tcs.TrySetResult();
+                StopConnection();
                 drain.Exit();
             }
         }
