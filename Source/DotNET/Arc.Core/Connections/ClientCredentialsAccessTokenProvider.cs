@@ -41,17 +41,6 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
-    /// </summary>
-    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
-    /// <param name="timeProvider">The clock used to compute token expiry.</param>
-    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
-    public ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimeProvider timeProvider)
-        : this(ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), timeProvider)
-    {
-    }
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class with an internal transport.
     /// </summary>
     /// <param name="transport">The internal HTTP transport.</param>

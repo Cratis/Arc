@@ -60,34 +60,6 @@ public class HttpConnectionResolver : IConnectionResolver
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
-    /// </summary>
-    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
-    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
-    public HttpConnectionResolver(HttpConnectionResolverOptions options, HttpClient httpClient)
-        : this(options, ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), [new ClientCredentialsAccessTokenProvider()], TimeProvider.System)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
-    /// </summary>
-    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The transport. External clients cannot be verified and are not supported.</param>
-    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
-    /// <param name="timeProvider">The clock used to check token expiry.</param>
-    /// <exception cref="ArgumentException">The HTTP client is not owned by Arc.</exception>
-    public HttpConnectionResolver(
-        HttpConnectionResolverOptions options,
-        HttpClient httpClient,
-        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
-        TimeProvider timeProvider)
-        : this(options, ConnectionResolutionHttpClient.RequireOwnedClient(httpClient), accessTokenProviders, timeProvider)
-    {
-    }
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class with an internal transport.
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
