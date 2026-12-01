@@ -32,15 +32,24 @@ describe('when the observable query constructor is replaced by one with the same
 describe('when two observable constructors with the same name are rendered together', given(an_observable_query_cache, context => {
     const first = createObservableQueryNamed('/first', 'Specs.SameName');
     const second = createObservableQueryNamed('/second', 'Specs.SameName');
+    let firstData: () => string[];
+    let secondData: () => string[];
 
     beforeEach(async () => {
         context.establish();
-        renderHook(() => useObservableQuery<string[], InstanceType<typeof first>>(first), { wrapper: context.wrapper });
-        renderHook(() => useObservableQuery<string[], InstanceType<typeof second>>(second), { wrapper: context.wrapper });
+        const firstHook = renderHook(() => useObservableQuery<string[], InstanceType<typeof first>>(first), { wrapper: context.wrapper });
+        const secondHook = renderHook(() => useObservableQuery<string[], InstanceType<typeof second>>(second), { wrapper: context.wrapper });
+        firstData = () => firstHook.result.current[0].data;
+        secondData = () => secondHook.result.current[0].data;
         await waitFor(() => context.connectStub.should.have.been.calledTwice);
+        await context.push(0, ['from first']);
+        await context.push(1, ['from second']);
+        await waitFor(() => secondData().should.deep.equal(['from second']));
     });
 
     afterEach(() => context.cleanup());
 
     it('should subscribe each query separately', () => context.connectStub.should.have.been.calledTwice);
+    it('should return the first data for the first constructor', () => firstData().should.deep.equal(['from first']));
+    it('should return the second data for the second constructor', () => secondData().should.deep.equal(['from second']));
 }));

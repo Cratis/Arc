@@ -48,8 +48,8 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         freshInstance.setOrigin(arc.origin ?? '');
 
         const typeName = resolveQueryKeyName(
-            query,
-            (freshInstance as { queryName?: string }).queryName ?? query.name);
+            (freshInstance as { queryName?: string }).queryName ?? query.name,
+            freshInstance.route);
         const key = buildQueryKey(queryCache, typeName, args, { paging: currentPaging, sorting: currentSorting });
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
 

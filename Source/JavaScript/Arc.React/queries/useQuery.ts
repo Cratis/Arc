@@ -64,7 +64,7 @@ function useQueryInstance<TQuery extends IQueryFor<unknown>>(query: Constructor<
 
     return useMemo(() => {
         const freshInstance = createFreshInstance(query, arc, paging, sorting);
-        const typeName = resolveQueryKeyName(query, (freshInstance as { queryName?: string }).queryName ?? query.name);
+        const typeName = resolveQueryKeyName((freshInstance as { queryName?: string }).queryName ?? query.name, freshInstance.route);
         const key = buildQueryKey(queryCache, typeName, args, { paging, sorting });
 
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
