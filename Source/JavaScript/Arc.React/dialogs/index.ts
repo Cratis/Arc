@@ -7,6 +7,7 @@ export * from './ConfirmationDialogRequest.js';
 export * from './DialogButtons.js';
 export * from './DialogComponents.js';
 export * from './DialogContext.js';
+export * from './DialogOpening.js';
 export * from './DialogProps.js';
 export * from './DialogResponse.js';
 export * from './DialogResult.js';
