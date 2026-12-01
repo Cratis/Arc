@@ -9,6 +9,9 @@ public class when_creating_with_a_disallowed_endpoint
     [InlineData("http://platform.example/connections", false)]
     [InlineData("http://localhost/connections", false)]
     [InlineData("http://localhost.example/connections", true)]
+    [InlineData("http://localhost.localdomain/connections", true)]
+    [InlineData("http://app.localhost/connections", true)]
+    [InlineData("http://0.0.0.0/connections", true)]
     [InlineData("ftp://localhost/connections", true)]
     [InlineData("/connections", true)]
     public void should_reject_the_endpoint(string endpoint, bool allowLoopbackHttp)

@@ -24,19 +24,28 @@ public class when_using_loopback_http_with_a_configured_proxy
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var endpoint = new Uri($"http://127.0.0.1:{port}/");
         var proxy = Substitute.For<IWebProxy>();
-        proxy.IsBypassed(Arg.Any<Uri>()).Returns(true);
-        using HttpMessageInvoker transport = new HttpClient(new SocketsHttpHandler { Proxy = proxy });
-
-        await Task.WhenAll(
-            useTokenEndpoint ? RequestToken(transport, endpoint, timeout.Token) : ResolveConnection(transport, endpoint, timeout.Token),
-            Serve(listener, useTokenEndpoint, timeout.Token));
+        proxy.IsBypassed(Arg.Any<Uri>()).Returns(false);
+        proxy.GetProxy(Arg.Any<Uri>()).Returns(new Uri("http://127.0.0.1:1/"));
+        var previousProxy = HttpClient.DefaultProxy;
+        HttpClient.DefaultProxy = proxy;
+        try
+        {
+            using HttpMessageInvoker transport = new HttpClient(ConnectionResolutionHttpClient.CreateLoopbackHandler());
+            await Task.WhenAll(
+                useTokenEndpoint ? RequestToken(transport, endpoint, timeout.Token) : ResolveConnection(transport, endpoint, timeout.Token),
+                Serve(listener, useTokenEndpoint, timeout.Token));
+        }
+        finally
+        {
+            HttpClient.DefaultProxy = previousProxy;
+        }
 
         proxy.DidNotReceive().IsBypassed(Arg.Any<Uri>());
         proxy.DidNotReceive().GetProxy(Arg.Any<Uri>());
     }
 
     static Task RequestToken(HttpMessageInvoker transport, Uri endpoint, CancellationToken token) =>
-        new ClientCredentialsAccessTokenProvider(transport, TimeProvider.System).GetToken(
+        new ClientCredentialsAccessTokenProvider(transport, TimeProvider.System, transport).GetToken(
             new()
             {
                 TokenEndpoint = endpoint,
@@ -47,7 +56,7 @@ public class when_using_loopback_http_with_a_configured_proxy
             token).AsTask();
 
     static Task ResolveConnection(HttpMessageInvoker transport, Uri endpoint, CancellationToken token) =>
-        new HttpConnectionResolver(new() { Endpoint = endpoint, AllowLoopbackHttp = true }, transport, [], TimeProvider.System)
+        new HttpConnectionResolver(new() { Endpoint = endpoint, AllowLoopbackHttp = true }, transport, [], TimeProvider.System, transport)
             .Resolve(new(WellKnownConnectionStorage.SqlServer, ConnectionPurpose.Runtime, new Dictionary<string, string>()), token);
 
     static async Task Serve(HttpListener listener, bool useTokenEndpoint, CancellationToken token)
