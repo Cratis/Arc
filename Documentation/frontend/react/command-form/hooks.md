@@ -59,6 +59,7 @@ Useful context members:
 | `isAuthorized` | Client identity-role check, not proof of server authorization. |
 | `isExecuting`, `onExecute` | Execution state and the form's execution operation. |
 | `customFieldErrors`, `setCustomFieldError` | Form-local errors keyed by field; nonempty messages block form execution. Undefined or an empty string clears an error. |
+| `validateCustomFieldErrors` | Runs only the custom error gate of an execution: reports and returns the validation failure when a nonempty custom error is set, otherwise returns `undefined`. Never executes the command. See [Checking custom errors without executing](./form-lifecycle.md#checking-custom-errors-without-executing). |
 
 ## useIsCommandExecuting
 

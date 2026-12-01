@@ -478,18 +478,23 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         return undefined;
     };
 
+    // The custom-error step of an execution on its own. handleExecute runs it before and after the
+    // transformation; a wrapper that owns its submission calls it through the handle or the context.
+    const validateCustomFieldErrors = useCallback((): ICommandResult<unknown> | undefined => {
+        const result = getCustomValidationResult();
+        if (!result) return undefined;
+        // Publish the same result returned to the caller and callbacks, but keep native field
+        // feedback and silent validity separate so clearing custom errors cannot erase them.
+        setCustomValidationResult(result);
+        // A local validation failure has no response, just like Command's native validation gate.
+        props.onFailed?.(result as ICommandResult<TResponse>);
+        props.onValidationFailure?.(result.validationResults);
+        return result;
+    }, [props, getCustomValidationResult]);
+
     const handleExecute = useCallback(async (): Promise<ICommandResult<unknown>> => {
-        const reportCustomValidationFailure = (result: CommandResult) => {
-            // Publish the same result returned to the caller and callbacks, but keep native field
-            // feedback and silent validity separate so clearing custom errors cannot erase them.
-            setCustomValidationResult(result);
-            // A local validation failure has no response, just like Command's native validation gate.
-            props.onFailed?.(result as ICommandResult<TResponse>);
-            props.onValidationFailure?.(result.validationResults);
-            return result;
-        };
-        const customFailure = getCustomValidationResult();
-        if (customFailure) return reportCustomValidationFailure(customFailure);
+        const customFailure = validateCustomFieldErrors();
+        if (customFailure) return customFailure;
 
         let finalValues = commandInstance;
 
@@ -501,8 +506,8 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
 
         // A transformation can synchronously set custom errors too. Re-read before execution;
         // never retry automatically if a failure callback subsequently clears the error.
-        const failureAfterTransformation = getCustomValidationResult();
-        if (failureAfterTransformation) return reportCustomValidationFailure(failureAfterTransformation);
+        const failureAfterTransformation = validateCustomFieldErrors();
+        if (failureAfterTransformation) return failureAfterTransformation;
 
         // Execute the command
         // SAFETY: Arc-generated command instances extend Command; the runtime guard preserves compatibility with plain objects.
@@ -546,7 +551,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         }
 
         throw new Error('Command instance does not have an execute method');
-    }, [commandInstance, props, setCommandValues, setCommandResult, getCustomValidationResult]);
+    }, [commandInstance, props, setCommandValues, setCommandResult, validateCustomFieldErrors]);
 
     // handleExecute is re-created on every render - its dependencies include props, and CommandForm
     // renders <CommandFormComponent {...props} />, so props is a fresh object each time. That cannot be
@@ -554,10 +559,10 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     // depend on it: everything it needs is parked in a ref, refreshed after every commit, and the handle
     // itself is built once. A handle rebuilt per render would re-attach a callback ref on every parent
     // render, which is a re-attach loop when the parent re-renders in response to being handed the ref.
-    const latestRef = React.useRef({ handleExecute, isCommandValid, isAuthorized, validation });
+    const latestRef = React.useRef({ handleExecute, validateCustomFieldErrors, isCommandValid, isAuthorized, validation });
     const onStateChangeRef = React.useRef(props.onStateChange);
     React.useLayoutEffect(() => {
-        latestRef.current = { handleExecute, isCommandValid, isAuthorized, validation };
+        latestRef.current = { handleExecute, validateCustomFieldErrors, isCommandValid, isAuthorized, validation };
         onStateChangeRef.current = props.onStateChange;
     });
 
@@ -565,6 +570,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         props.formRef,
         () => ({
             execute: () => latestRef.current.handleExecute(),
+            validateCustomFieldErrors: () => latestRef.current.validateCustomFieldErrors(),
             get isExecuting() {
                 return executionCountRef.current > 0;
             },
@@ -625,6 +631,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         onFieldChange: props.onFieldChange,
         onBeforeExecute: props.onBeforeExecute,
         onExecute: handleExecute,
+        validateCustomFieldErrors,
         customFieldErrors,
         setCustomFieldError,
         showTitles: props.showTitles ?? true,

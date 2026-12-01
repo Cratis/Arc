@@ -49,6 +49,21 @@ Custom errors and the command's own validation results are kept separately. Edit
 
 Calling `commandInstance.execute()` directly bypasses this form-local gate. Use submission, `onExecute()`, or `formRef.execute()` when those custom errors must block the attempt.
 
+### Checking custom errors without executing
+
+A wrapper that runs its own submission, such as a dialog that transforms the command, asks for confirmation and closes itself, needs the custom error gate but not the execution. `validateCustomFieldErrors()` on the form handle and on the form context runs only that gate:
+
+```tsx
+const refusal = formRef.current?.validateCustomFieldErrors?.();
+if (refusal) return refusal;
+
+// No custom error is set. Continue with your own submission.
+```
+
+It reads the live errors, so an error set with `setCustomFieldError` earlier in the same event handler is seen without waiting for a render. With a nonempty custom error it publishes the validation failure to `commandResult` the way a blocked `execute()` does, calls `onFailed` and then `onValidationFailure` once, and returns that failure. The published failure follows the same rules as any blocked attempt: it is withdrawn when the last custom error is cleared. Without a custom error it returns `undefined`, publishes nothing and calls no callback. It never calls `onBeforeExecute`, never executes the command and never enters the executing state.
+
+The method returns synchronously and checks custom errors only. It does not run the command's own validation or authorization. The member is optional on `CommandFormHandle` and on the context type so that an existing handwritten or mocked implementation of either still compiles; a `CommandForm` always supplies it.
+
 ## Exception diagnostics and display
 
 CommandForm separates user-facing exception feedback from diagnostics. The default panel displays only `An unexpected error occurred. Please try again.`. Use `exceptionMessage` for safe localized text or `exceptionDisplayComponent` to replace the panel; see [safe exception feedback](./customization.md#safe-exception-feedback).
@@ -89,7 +104,7 @@ Return the executable instance, not a boolean, Promise, or `{ ...command }`. A s
 
 ## Reaching the form from a parent
 
-`formRef` supplies a stable `CommandFormHandle` with `execute(): Promise<ICommandResult<unknown>>` and live `isExecuting`, `isValid`, and `isAuthorized` getters. A ref read does not rerender a parent. Pair it with `onStateChange` when an external button needs reactive state.
+`formRef` supplies a stable `CommandFormHandle` with `execute(): Promise<ICommandResult<unknown>>`, `validateCustomFieldErrors(): ICommandResult<unknown> | undefined` (see [Checking custom errors without executing](#checking-custom-errors-without-executing)) and live `isExecuting`, `isValid`, and `isAuthorized` getters. A ref read does not rerender a parent. Pair it with `onStateChange` when an external button needs reactive state.
 
 This complete component receives an application-owned asynchronous confirmation function. Both the footer button and native/keyboard form submission use the same gate; cancellation makes no execution call.
 
