@@ -52,33 +52,33 @@ Inside the dialog, read input through props or `useDialogContext<TInput, TRespon
 
 ### Dialog openings
 
-Every `showDialog` call starts a new opening. The context identifies it as `opening`, a `DialogOpening` with a unique `id` and an `isOpen` flag. The `opening` is the same object for as long as that opening lasts and a different one for the next, also when the dialog closes and reopens in the same React update with an equal request. In that case the dialog component stays mounted and keeps its state, so the changed `opening` is the only signal that a new request started.
+Every `showDialog` call starts a new opening. The context identifies it as `opening`, a `DialogOpening` with a unique `id` and an `isOpen` flag. The `opening` is the same object for as long as that opening lasts and a different one for the next. Compare the objects to identify an opening; `id` is unique among the openings started through one loaded copy of the package.
+
+A new opening always mounts the dialog component again, also when the dialog closes and reopens in the same React update with an equal request, or when `showDialog` replaces a request that is still waiting. Component state, effects and a dialog view model therefore belong to one opening and start fresh for the next.
 
 The `closeDialog` a dialog gets belongs to its opening. Once that opening is closed or replaced, calling it does nothing: it neither resolves the newer request nor hides the dialog. Work that finishes late, such as a submission that completes after the user closed and reopened the dialog, therefore cannot close the wrong opening.
 
-Use the opening to keep the rest of the dialog's work bound to the request that started it:
+Asynchronous work can still finish after its opening has ended. Use the opening to keep such work bound to the request that started it:
 
 ```tsx
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { DialogResult, useDialogContext } from '@cratis/arc.react/dialogs';
 
 type NameRequest = { name: string };
 
 declare function save(name: string): Promise<void>;
+declare function notifySaved(name: string): void;
 
 export const SavingNameDialog = ({ name }: NameRequest) => {
     const { opening, closeDialog } = useDialogContext<NameRequest, string>();
     const [currentName, setCurrentName] = useState(name);
     const [saving, setSaving] = useState(false);
 
-    useEffect(() => {
-        setCurrentName(name);
-        setSaving(false);
-    }, [opening]);
-
     const submit = async () => {
         setSaving(true);
         await save(currentName);
+        if (!opening?.isOpen) return;
+        notifySaved(currentName);
         closeDialog(DialogResult.Ok, currentName);
     };
 
@@ -92,7 +92,7 @@ export const SavingNameDialog = ({ name }: NameRequest) => {
 };
 ```
 
-The effect resets the dialog's state when a new opening starts. If the user closes and reopens the dialog while `save` is running, the `closeDialog` that `submit` holds belongs to the earlier opening and leaves the new one alone. For any other work that must not outlive its opening, keep the `opening` from the render that started it and check `opening.isOpen` after awaiting.
+If the user closes and reopens the dialog while `save` is running, the `closeDialog` that `submit` holds belongs to the earlier opening and leaves the new one alone. `opening.isOpen` guards everything else that must not outlive its opening, here the notification.
 
 The third element `useDialog` returns to the host is different: its `closeDialog` is the same function for the lifetime of the hook and closes whichever opening is waiting, and its `opening` is `undefined` while none is.
 
