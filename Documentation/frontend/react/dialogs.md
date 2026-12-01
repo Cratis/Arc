@@ -46,9 +46,55 @@ export function Feature() {
 
 `useDialog<TResponse, TInput>(Component)` returns `[Wrapper, showDialog, context]`. Render the wrapper as `Feature` does above; calling `showDialog` alone cannot display the dialog. The wrapper mounts the dialog while it is visible.
 
-`showDialog(input)` passes the request to the dialog and waits for `closeDialog(result, response?)`. Its promise resolves to `[DialogResult, response?]`, so the caller checks both the result and the optional value before using the name. Canceling can return no response. Open only one request at a time per hook: it stores a single pending resolver.
+`showDialog(input)` passes the request to the dialog and waits for `closeDialog(result, response?)`. Its promise resolves to `[DialogResult, response?]`, so the caller checks both the result and the optional value before using the name. Canceling can return no response. A hook shows one request at a time: calling `showDialog` while an earlier call is still waiting replaces it, and the earlier promise resolves to `[DialogResult.Cancelled, undefined]`.
 
 Inside the dialog, read input through props or `useDialogContext<TInput, TResponse>()`, which also supplies `closeDialog`. The type parameters are reversed from `useDialog`: input comes first in the context hook.
+
+### Dialog openings
+
+Every `showDialog` call starts a new opening. The context identifies it as `opening`, a `DialogOpening` with a unique `id` and an `isOpen` flag. The `opening` is the same object for as long as that opening lasts and a different one for the next, also when the dialog closes and reopens in the same React update with an equal request. In that case the dialog component stays mounted and keeps its state, so the changed `opening` is the only signal that a new request started.
+
+The `closeDialog` a dialog gets belongs to its opening. Once that opening is closed or replaced, calling it does nothing: it neither resolves the newer request nor hides the dialog. Work that finishes late, such as a submission that completes after the user closed and reopened the dialog, therefore cannot close the wrong opening.
+
+Use the opening to keep the rest of the dialog's work bound to the request that started it:
+
+```tsx
+import { useEffect, useState } from 'react';
+import { DialogResult, useDialogContext } from '@cratis/arc.react/dialogs';
+
+type NameRequest = { name: string };
+
+declare function save(name: string): Promise<void>;
+
+export const SavingNameDialog = ({ name }: NameRequest) => {
+    const { opening, closeDialog } = useDialogContext<NameRequest, string>();
+    const [currentName, setCurrentName] = useState(name);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        setCurrentName(name);
+        setSaving(false);
+    }, [opening]);
+
+    const submit = async () => {
+        setSaving(true);
+        await save(currentName);
+        closeDialog(DialogResult.Ok, currentName);
+    };
+
+    return (
+        <div>
+            <input value={currentName} onChange={event => setCurrentName(event.target.value)} />
+            <button disabled={saving} onClick={submit}>Save</button>
+            <button onClick={() => closeDialog(DialogResult.Cancelled)}>Cancel</button>
+        </div>
+    );
+};
+```
+
+The effect resets the dialog's state when a new opening starts. If the user closes and reopens the dialog while `save` is running, the `closeDialog` that `submit` holds belongs to the earlier opening and leaves the new one alone. For any other work that must not outlive its opening, keep the `opening` from the render that started it and check `opening.isOpen` after awaiting.
+
+The third element `useDialog` returns to the host is different: its `closeDialog` is the same function for the lifetime of the hook and closes whichever opening is waiting, and its `opening` is `undefined` while none is.
 
 ## Dialogs and slice scope
 
