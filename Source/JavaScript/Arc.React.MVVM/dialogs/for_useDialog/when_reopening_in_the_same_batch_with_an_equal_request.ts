@@ -32,7 +32,7 @@ describe('when reopening in the same batch with an equal request', () => {
         secondResponse = await second!;
     });
 
-    it('should keep the dialog component mounted', () => host.mounts.should.equal(1));
+    it('should mount a new dialog component for the new opening', () => host.mounts.should.equal(2));
     it('should hand the dialog the same request', () => after.request.should.equal(before.request));
     it('should identify a new opening to the dialog', () => after.opening!.should.not.equal(before.opening));
     it('should give the new opening its own id', () => after.opening!.id.should.not.equal(before.opening!.id));

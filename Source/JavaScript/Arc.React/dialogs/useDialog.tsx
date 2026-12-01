@@ -90,8 +90,9 @@ const useDialogOpenings = <TResponse,>() => {
  * inferred directly from the component, and a component whose input type does not match the
  * requested one is rejected at compile time.
  *
- * Every call to the show function starts a new {@link DialogOpening}. The dialog sees it, and a `closeDialog` bound to it,
- * through {@link useDialogContext}; a `closeDialog` kept from an earlier opening does nothing. Showing while an opening is
+ * Every call to the show function starts a new {@link DialogOpening} and mounts a fresh instance of the dialog component
+ * for it. The dialog sees the opening, and a `closeDialog` bound to it, through {@link useDialogContext}; a `closeDialog`
+ * kept from an earlier opening does nothing. Showing while an opening is
  * still waiting replaces it and resolves the earlier call with `DialogResult.Cancelled`. The `closeDialog` of the context
  * content returned to the host stays the same function and closes whichever opening is waiting.
  * @typeParam TResponse The response type the dialog resolves with when it is closed.
@@ -134,6 +135,11 @@ export function useDialog<TResponse = object, TInput extends object = object>(
     // the dialog subtree on every render, which caused PrimeReact (and other portal-based dialogs)
     // to leak portals or visibly remount on each parent update.
     //
+    // The dialog component is keyed by its opening, so a new opening always mounts a fresh instance - also
+    // when it replaces an opening in the same React batch and the wrapper never rendered null in between.
+    // State, effects and anything captured at mount (such as a view model holding the dialog context)
+    // therefore belong to exactly one opening.
+    //
     // The component only has to declare its input props (TInput); `closeDialog` is also provided
     // through the context above. We still spread it as a prop so components that read it directly
     // keep working, casting to allow the extra prop on a component whose props are exactly TInput.
@@ -149,6 +155,7 @@ export function useDialog<TResponse = object, TInput extends object = object>(
                 track={optionsRef.current?.trackInApplicationContext ?? true}>
                 <DialogContext.Provider value={dialogContextValue.current as unknown as DialogContextContent<object, object>}>
                     <RenderedComponent
+                        key={opening.id}
                         {...extraProps}
                         {...(dialogProps as TInput)}
                         closeDialog={closeOpening} />
