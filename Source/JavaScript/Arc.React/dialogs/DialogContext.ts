@@ -4,6 +4,7 @@
 import * as React from 'react';
 import { useContext } from 'react';
 import { CloseDialog } from './CloseDialog.js';
+import { DialogOpening } from './DialogOpening.js';
 
 /**
  * Represents the content of the dialog context, including the request and a function to close the dialog.
@@ -12,10 +13,13 @@ export class DialogContextContent<TRequest, TResponse> {
 
     /**
      * Initializes a new instance of {@link DialogContextContent}.
-     * @param request The request for the dialog, which contains the data needed to display the dialog. 
-     * @param closeDialog A function to close the dialog, which takes a result and an optional response.
+     * @param request The request for the dialog, which contains the data needed to display the dialog.
+     * @param closeDialog A function to close the dialog, which takes a result and an optional response. Inside a dialog
+     * it is bound to {@link opening}: once that opening has been closed or replaced, calling it does nothing.
+     * @param opening The opening of the dialog this content belongs to. Always set inside a dialog rendered by
+     * `useDialog`; undefined in the content `useDialog` returns to its host while no opening is waiting for a result.
      */
-    constructor(readonly request: TRequest, readonly closeDialog: CloseDialog<TResponse>) {
+    constructor(readonly request: TRequest, readonly closeDialog: CloseDialog<TResponse>, readonly opening?: DialogOpening) {
     }
 }
 

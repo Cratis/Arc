@@ -10,6 +10,75 @@ import { SliceScopeContext } from '../slices/SliceScopeContext.js';
 import { DialogSliceScope } from './DialogSliceScope.js';
 import { UseDialogOptions } from './UseDialogOptions.js';
 import { ShowDialog } from './ShowDialog.js';
+import { DialogOpening } from './DialogOpening.js';
+
+/**
+ * An opening that is waiting for a result: the identity dialogs see, kept apart from what ends it so a dialog
+ * can only end it through `closeDialog`.
+ */
+type PendingOpening<TResponse> = {
+    readonly opening: DialogOpening;
+    readonly end: () => void;
+    readonly resolve: (value: DialogResponse<TResponse>) => void;
+};
+
+let lastOpeningId = 0;
+
+const startOpening = <TResponse,>(resolve: (value: DialogResponse<TResponse>) => void): PendingOpening<TResponse> => {
+    let isOpen = true;
+    const opening: DialogOpening = Object.freeze({
+        id: ++lastOpeningId,
+        get isOpen() {
+            return isOpen;
+        }
+    });
+    return { opening, resolve, end: () => isOpen = false };
+};
+
+/**
+ * Tracks the openings of one dialog: which one is waiting for a result, and what may end it.
+ * @returns The opening to render, a function starting the next one, a close for whichever opening is waiting
+ * and a close bound to the opening to render.
+ */
+const useDialogOpenings = <TResponse,>() => {
+    const [opening, setOpening] = useState<DialogOpening | undefined>();
+
+    // The opening that is waiting for a result. A ref rather than state, so a close and a show in the same
+    // React batch both see what the other did.
+    const pending = useRef<PendingOpening<TResponse> | undefined>(undefined);
+
+    const settle = useCallback((target: DialogOpening | undefined, result: DialogResult, value?: TResponse) => {
+        // Only the opening that is waiting can be settled; a close that belongs to an earlier opening does nothing.
+        const waiting = pending.current;
+        if (!waiting || waiting.opening !== target) return;
+        pending.current = undefined;
+        waiting.end();
+        setOpening(current => current === target ? undefined : current);
+        waiting.resolve([result, value]);
+    }, []);
+
+    const startNext = useCallback(() => {
+        // Showing while an opening is waiting replaces it; its caller is told rather than left waiting forever.
+        settle(pending.current?.opening, DialogResult.Cancelled);
+        return new Promise<DialogResponse<TResponse>>((resolve) => {
+            const next = startOpening(resolve);
+            pending.current = next;
+            setOpening(next.opening);
+        });
+    }, []);
+
+    // What the host gets: stable for the lifetime of the hook, closing whichever opening is waiting.
+    const closeDialog = useCallback((result: DialogResult, value?: TResponse) => {
+        settle(pending.current?.opening, result, value);
+    }, []);
+
+    // What the dialog gets: bound to the opening it was rendered for.
+    const closeOpening = useMemo<CloseDialog<TResponse>>(
+        () => (result, value) => settle(opening, result, value),
+        [opening]);
+
+    return { opening, startNext, closeDialog, closeOpening };
+};
 
 /**
  * Use a dialog component in your application. This hook manages the visibility and properties of the dialog.
@@ -20,6 +89,11 @@ import { ShowDialog } from './ShowDialog.js';
  * type or `as unknown as ComponentType<TInput>` cast is required at the call site. `TInput` is
  * inferred directly from the component, and a component whose input type does not match the
  * requested one is rejected at compile time.
+ *
+ * Every call to the show function starts a new {@link DialogOpening}. The dialog sees it, and a `closeDialog` bound to it,
+ * through {@link useDialogContext}; a `closeDialog` kept from an earlier opening does nothing. Showing while an opening is
+ * still waiting replaces it and resolves the earlier call with `DialogResult.Cancelled`. The `closeDialog` of the context
+ * content returned to the host stays the same function and closes whichever opening is waiting.
  * @typeParam TResponse The response type the dialog resolves with when it is closed.
  * @typeParam TInput The input properties the dialog component expects. Inferred from the component.
  * @param DialogComponent The dialog component to use.
@@ -38,28 +112,21 @@ export function useDialog<TResponse = object, TInput extends object = object>(
     const dialogId = useId();
     const optionsRef = useRef(options);
     optionsRef.current = options;
-    const [visible, setVisible] = useState(false);
     const [dialogProps, setDialogProps] = useState<TInput | undefined>();
-    const resolverRef = useRef<((value: DialogResponse<TResponse>) => void) | undefined>(undefined);
+    const { opening, startNext, closeDialog, closeOpening } = useDialogOpenings<TResponse>();
 
     const showDialog = useCallback((p?: TInput) => {
         setDialogProps(p);
-        setVisible(true);
-        return new Promise<DialogResponse<TResponse>>((resolve) => {
-            resolverRef.current = resolve;
-        });
+        return startNext();
     }, []);
 
-    const closeDialog = useCallback((result: DialogResult, value?: TResponse) => {
-        setVisible(false);
-        resolverRef.current?.([result, value]);
-        resolverRef.current = undefined;
-    }, []);
-
+    const hostContext = useMemo(
+        () => new DialogContextContent(dialogProps!, closeDialog, opening),
+        [dialogProps, closeDialog, opening]);
     const dialogContextValue = useRef<DialogContextContent<TInput, TResponse>>(undefined!);
-    dialogContextValue.current = useMemo(() => {
-        return new DialogContextContent(dialogProps!, closeDialog);
-    }, [dialogProps, closeDialog]);
+    dialogContextValue.current = useMemo(
+        () => new DialogContextContent(dialogProps!, closeOpening, opening),
+        [dialogProps, closeOpening, opening]);
 
     // Capture the latest render in a ref so DialogWrapper's identity stays stable across renders
     // while still reflecting current state. Without this, every parent re-render produced a fresh
@@ -72,7 +139,7 @@ export function useDialog<TResponse = object, TInput extends object = object>(
     // keep working, casting to allow the extra prop on a component whose props are exactly TInput.
     const RenderedComponent = DialogComponent as ComponentType<TInput & { closeDialog?: CloseDialog<TResponse> }>;
     const renderRef = useRef<(extraProps: Partial<TInput>) => ReactElement | null>(() => null);
-    renderRef.current = (extraProps: Partial<TInput>) => visible
+    renderRef.current = (extraProps: Partial<TInput>) => opening
         ? (
             <DialogSliceScope
                 id={dialogId}
@@ -84,7 +151,7 @@ export function useDialog<TResponse = object, TInput extends object = object>(
                     <RenderedComponent
                         {...extraProps}
                         {...(dialogProps as TInput)}
-                        closeDialog={closeDialog} />
+                        closeDialog={closeOpening} />
                 </DialogContext.Provider>
             </DialogSliceScope>
         )
@@ -96,5 +163,5 @@ export function useDialog<TResponse = object, TInput extends object = object>(
         return Component;
     }, [DialogComponent]);
 
-    return [DialogWrapper, showDialog, dialogContextValue.current];
+    return [DialogWrapper, showDialog, hostContext];
 }

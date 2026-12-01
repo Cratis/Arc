@@ -1,0 +1,42 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { act } from '@testing-library/react';
+import { DialogContextContent } from '../DialogContext.js';
+import { DialogResult } from '../DialogResult.js';
+import { DialogResponse } from '../DialogResponse.js';
+import { renderDialogHost, NameRequest } from './given/a_dialog_host.js';
+
+describe('when reopening in the same batch with an equal request', () => {
+    let host: ReturnType<typeof renderDialogHost>;
+    let before: DialogContextContent<NameRequest, string>;
+    let after: DialogContextContent<NameRequest, string>;
+    let firstResponse: DialogResponse<string>;
+    let secondResponse: DialogResponse<string>;
+
+    beforeEach(async () => {
+        host = renderDialogHost();
+        const request = { name: 'Ada' };
+        const first = host.show(request);
+        before = host.dialogContext;
+
+        let second: Promise<DialogResponse<string>>;
+        act(() => {
+            before.closeDialog(DialogResult.Cancelled);
+            second = host.showWithinBatch(request);
+        });
+        after = host.dialogContext;
+        firstResponse = await first;
+
+        act(() => after.closeDialog(DialogResult.Ok, 'Grace'));
+        secondResponse = await second!;
+    });
+
+    it('should keep the dialog component mounted', () => host.mounts.should.equal(1));
+    it('should hand the dialog the same request', () => after.request.should.equal(before.request));
+    it('should identify a new opening to the dialog', () => after.opening!.should.not.equal(before.opening));
+    it('should give the new opening its own id', () => after.opening!.id.should.not.equal(before.opening!.id));
+    it('should mark the previous opening as no longer open', () => before.opening!.isOpen.should.be.false);
+    it('should resolve the first opening with its own close', () => firstResponse.should.deep.equal([DialogResult.Cancelled, undefined]));
+    it('should resolve the second opening with its own close', () => secondResponse.should.deep.equal([DialogResult.Ok, 'Grace']));
+});
