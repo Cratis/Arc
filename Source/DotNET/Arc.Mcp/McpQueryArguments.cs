@@ -19,9 +19,11 @@ internal static class McpQueryArguments
     /// <param name="options">The effective Arc serializer options.</param>
     /// <returns>The query arguments and the paging.</returns>
     /// <exception cref="McpArgumentsInvalid">An argument is unknown to the query, or paging is malformed.</exception>
+    /// <exception cref="McpQueryParameterReservedForPaging">The query supports paging and a parameter has the wire name of a paging input.</exception>
     internal static (QueryArguments Arguments, Paging Paging) From(McpOperationCall call, IQueryPerformer performer, JsonSerializerOptions? options = null)
     {
         options ??= new JsonSerializerOptions().ConfigureArcDefaults();
+        McpPagingInputs.EnsureNoCollision(performer.Parameters, performer.SupportsPaging, options);
         var arguments = new QueryArguments();
         int? page = null;
         int? pageSize = null;
@@ -39,7 +41,7 @@ internal static class McpQueryArguments
                 continue;
             }
 
-            var parameter = performer.Parameters.FirstOrDefault(_ => string.Equals(options.PropertyNamingPolicy?.ConvertName(_.Name) ?? _.Name, key, StringComparison.OrdinalIgnoreCase))
+            var parameter = performer.Parameters.FirstOrDefault(_ => string.Equals(McpPagingInputs.WireNameOf(_.Name, options), key, StringComparison.OrdinalIgnoreCase))
                 ?? throw new McpArgumentsInvalid(call.Tool.Name);
             if (value.ValueKind == JsonValueKind.Null)
             {

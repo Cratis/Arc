@@ -63,6 +63,7 @@ public sealed class McpToolCatalog
     /// <exception cref="McpApprovalRequiredCommandExposed">A command requiring approval is exposed.</exception>
     /// <exception cref="McpToolHasNoScope">A tool would require no scope.</exception>
     /// <exception cref="McpToolScopeBlank">An exposed operation declares a blank required scope.</exception>
+    /// <exception cref="McpQueryParameterReservedForPaging">A parameter of an exposed pageable query has the wire name of a paging input.</exception>
     /// <exception cref="McpOptionsInvalid">A write scope is blank, repeated or equal to the read scope.</exception>
     /// <exception cref="McpWriteToolLacksWriteScope">A curated tool that may change state does not require a write scope in every scope set.</exception>
     /// <exception cref="McpToolOutputSchemaInvalid">A curated tool declares an output schema that does not describe an object.</exception>
