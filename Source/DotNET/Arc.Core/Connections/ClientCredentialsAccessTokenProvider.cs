@@ -36,7 +36,7 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
     /// </summary>
     /// <param name="timeProvider">The clock used to compute token expiry.</param>
     public ClientCredentialsAccessTokenProvider(TimeProvider timeProvider)
-        : this((HttpMessageInvoker)ConnectionResolutionHttpClient.Instance, timeProvider)
+        : this(ConnectionResolutionHttpClient.Instance, timeProvider)
     {
     }
 

@@ -55,7 +55,7 @@ public class HttpConnectionResolver : IConnectionResolver
         HttpConnectionResolverOptions options,
         IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
         TimeProvider timeProvider)
-        : this(options, (HttpMessageInvoker)ConnectionResolutionHttpClient.Instance, accessTokenProviders, timeProvider)
+        : this(options, ConnectionResolutionHttpClient.Instance, accessTokenProviders, timeProvider)
     {
     }
 
@@ -66,15 +66,17 @@ public class HttpConnectionResolver : IConnectionResolver
     /// <param name="transport">The internal HTTP transport.</param>
     /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
     /// <param name="timeProvider">The clock used to check token expiry.</param>
+    /// <param name="loopbackTransport">An optional internal transport for loopback HTTP requests.</param>
     internal HttpConnectionResolver(
         HttpConnectionResolverOptions options,
         HttpMessageInvoker transport,
         IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        HttpMessageInvoker? loopbackTransport = null)
     {
         _options = options;
         _endpoint = GetEndpoint(options);
-        _transport = ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport);
+        _transport = ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport, loopbackTransport);
         _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
     }
 
