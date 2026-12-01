@@ -21,6 +21,7 @@ import { inQueryVersion, queryVersionGuard } from './ReconnectableQueryCache.js'
 import { serializeArgsForDependency } from './serializeArgsForDependency.js';
 import { useQueryScope } from './useQueryScope.js';
 import { buildQueryKey } from './buildQueryKey.js';
+import { resolveQueryKeyName } from './resolveQueryKeyName.js';
 import { useResultForKey } from './useResultForKey.js';
 import { hasAllRequiredArguments } from './hasAllRequiredArguments.js';
 import { startObservableSubscription } from './startObservableSubscription.js';
@@ -46,8 +47,9 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         freshInstance.setApiBasePath(arc.apiBasePath ?? '');
         freshInstance.setOrigin(arc.origin ?? '');
 
-        const typeName =
-            (freshInstance as { queryName?: string }).queryName ?? query.name;
+        const typeName = resolveQueryKeyName(
+            query,
+            (freshInstance as { queryName?: string }).queryName ?? query.name);
         const key = buildQueryKey(queryCache, typeName, args, { paging: currentPaging, sorting: currentSorting });
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
 

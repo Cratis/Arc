@@ -17,6 +17,7 @@ import { serializeArgsForDependency } from './serializeArgsForDependency.js';
 import { useQueryScope } from './useQueryScope.js';
 import type { QueryExecution } from './QueryExecution.js';
 import { buildQueryKey } from './buildQueryKey.js';
+import { resolveQueryKeyName } from './resolveQueryKeyName.js';
 import { useResultForKey } from './useResultForKey.js';
 import type { QueryDeadline } from './QueryDeadline.js';
 import { runQueryExecution, type QueryPerformer } from './runQueryExecution.js';
@@ -63,7 +64,7 @@ function useQueryInstance<TQuery extends IQueryFor<unknown>>(query: Constructor<
 
     return useMemo(() => {
         const freshInstance = createFreshInstance(query, arc, paging, sorting);
-        const typeName = (freshInstance as { queryName?: string }).queryName ?? query.name;
+        const typeName = resolveQueryKeyName(query, (freshInstance as { queryName?: string }).queryName ?? query.name);
         const key = buildQueryKey(queryCache, typeName, args, { paging, sorting });
 
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
@@ -179,7 +180,7 @@ function useQueryInternal<TDataType, TQuery extends IQueryFor<TDataType>, TArgum
         queryExecutor(args);
 
         return trackQuery(arc, key, ownerRef.current, release);
-    }), [argumentsDependency, currentPaging, currentSorting, isEnabled, arc.queryVersion]);
+    }), [cacheKey, argumentsDependency, currentPaging, currentSorting, isEnabled, arc.queryVersion]);
 
     return [
         isEnabled === false ? QueryResultWithState.empty(queryInstance.defaultValue) : result!,
