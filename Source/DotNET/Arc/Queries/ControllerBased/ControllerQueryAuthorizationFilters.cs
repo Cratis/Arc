@@ -13,6 +13,21 @@ namespace Cratis.Arc.Queries.ControllerBased;
 static class ControllerQueryAuthorizationFilters
 {
     /// <summary>
+    /// Public filter factories that shape caching, request size or antiforgery handling and never decide who may call the action.
+    /// Any other filter factory is unknown and is refused, so authorization cannot be skipped silently.
+    /// </summary>
+    static readonly Type[] _harmlessFactories =
+    [
+        typeof(ResponseCacheAttribute),
+        typeof(RequestSizeLimitAttribute),
+        typeof(DisableRequestSizeLimitAttribute),
+        typeof(RequestFormLimitsAttribute),
+        typeof(AutoValidateAntiforgeryTokenAttribute),
+        typeof(ValidateAntiForgeryTokenAttribute),
+        typeof(IgnoreAntiforgeryTokenAttribute)
+    ];
+
+    /// <summary>
     /// Checks whether invoking the action outside MVC could skip authorization.
     /// </summary>
     /// <param name="descriptor">The MVC filter descriptor.</param>
@@ -38,13 +53,22 @@ static class ControllerQueryAuthorizationFilters
             return implementation != typeof(ScopeCeilingFilter) && MayAuthorize(implementation);
         }
 
-        return filter is IFilterFactory && !IsKnownMvcResultFactory(type);
+        if (filter is ServiceFilterAttribute serviceFilter)
+        {
+            return MayAuthorize(serviceFilter.ServiceType);
+        }
+
+        return filter is IFilterFactory && !IsKnownHarmlessFactory(type);
     }
 
     static bool MayAuthorize(Type implementation) =>
         typeof(IAuthorizationFilter).IsAssignableFrom(implementation) ||
         typeof(IAsyncAuthorizationFilter).IsAssignableFrom(implementation) ||
         typeof(IFilterFactory).IsAssignableFrom(implementation);
+
+    static bool IsKnownHarmlessFactory(Type type) =>
+        IsKnownMvcResultFactory(type) ||
+        _harmlessFactories.Any(harmless => harmless.IsAssignableFrom(type));
 
     /// <summary>
     /// Checks for internal API controller factories that only handle model-state and client-error results.
