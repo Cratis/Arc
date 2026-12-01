@@ -77,7 +77,7 @@ public class ControllerQueryPerformer(
 
     /// <inheritdoc/>
     public QueryParameters Parameters { get; } = new(actionDescriptor.MethodInfo.GetParameters()
-        .Where(_ => !IsDependencyParameter(_, serviceProviderIsService))
+        .Where(_ => !IsDependencyParameter(_, BindingInfoFor(_), serviceProviderIsService))
         .Select(_ => new QueryParameter(_.Name ?? string.Empty, _.ParameterType, !IsNullableOrOptional(_))));
 
     /// <inheritdoc/>
@@ -198,18 +198,22 @@ public class ControllerQueryPerformer(
         return returnType.IsAssignableTo(typeof(IQueryable));
     }
 
-    static bool IsDependencyParameter(ParameterInfo parameter, IServiceProviderIsService serviceProviderIsService)
+    /// <summary>
+    /// Reads a parameter's binding attributes the way MVC does, including the key of <see cref="FromKeyedServicesAttribute"/>.
+    /// </summary>
+    /// <param name="parameter">The action parameter.</param>
+    /// <returns>The binding information, or null if the parameter declares none.</returns>
+    static BindingInfo? BindingInfoFor(ParameterInfo parameter) =>
+        BindingInfo.GetBindingInfo(parameter.GetCustomAttributes(inherit: true));
+
+    static bool IsDependencyParameter(ParameterInfo parameter, BindingInfo? bindingInfo, IServiceProviderIsService serviceProviderIsService)
     {
         if (parameter.ParameterType == typeof(CancellationToken))
         {
             return true;
         }
 
-        var bindingSource = parameter.GetCustomAttributes(inherit: true)
-            .OfType<IBindingSourceMetadata>()
-            .FirstOrDefault()?
-            .BindingSource;
-
+        var bindingSource = bindingInfo?.BindingSource;
         if (bindingSource == BindingSource.Services)
         {
             return true;
@@ -276,10 +280,11 @@ public class ControllerQueryPerformer(
         for (var index = 0; index < parameters.Length; index++)
         {
             var parameter = parameters[index];
+            var bindingInfo = BindingInfoFor(parameter);
 
-            if (IsDependencyParameter(parameter, serviceProviderIsService))
+            if (IsDependencyParameter(parameter, bindingInfo, serviceProviderIsService))
             {
-                args[index] = ResolveDependencyParameter(parameter, serviceProvider);
+                args[index] = ResolveDependencyParameter(parameter, bindingInfo?.ServiceKey, serviceProvider);
                 continue;
             }
 
@@ -294,8 +299,13 @@ public class ControllerQueryPerformer(
         return args;
     }
 
-    static object ResolveDependencyParameter(ParameterInfo parameter, IServiceProvider serviceProvider)
+    static object ResolveDependencyParameter(ParameterInfo parameter, object? serviceKey, IServiceProvider serviceProvider)
     {
+        if (serviceKey is not null)
+        {
+            return serviceProvider.GetRequiredKeyedService(parameter.ParameterType, serviceKey);
+        }
+
         if (parameter.ParameterType == typeof(CancellationToken))
         {
             return serviceProvider.GetService<IHttpRequestContextAccessor>()?.Current?.RequestAborted ?? CancellationToken.None;
