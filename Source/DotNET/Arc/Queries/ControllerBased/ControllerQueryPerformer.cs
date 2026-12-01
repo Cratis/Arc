@@ -23,7 +23,7 @@ namespace Cratis.Arc.Queries.ControllerBased;
 public class ControllerQueryPerformer(
     ControllerActionDescriptor actionDescriptor,
     IServiceProviderIsService serviceProviderIsService,
-    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget
+    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget, IMvcAuthorizedQueryTarget
 {
     readonly Func<QueryContext, bool>? _authorizeFromScope;
 
@@ -124,16 +124,15 @@ public class ControllerQueryPerformer(
         }
     }
 
-#pragma warning disable SA1204 // Static members should appear before non-static members
-    /// <summary>
-    /// Checks whether running the action outside MVC could bypass filter or mapped endpoint authorization.
-    /// </summary>
-    /// <param name="services">The services for the executing request.</param>
-    /// <returns>Whether MVC must execute the action.</returns>
-    internal bool RequiresMvcAuthorization(IServiceProvider services) =>
+    /// <inheritdoc/>
+    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services) =>
         actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization) ||
-        ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(actionDescriptor, services.GetService<EndpointDataSource>());
+        ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(
+            actionDescriptor,
+            services.GetService<EndpointDataSource>(),
+            services.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>>()?.Value.FallbackPolicy is not null);
 
+#pragma warning disable SA1204 // Static members should appear before non-static members
     static async ValueTask DisposeController(object controller)
     {
         switch (controller)

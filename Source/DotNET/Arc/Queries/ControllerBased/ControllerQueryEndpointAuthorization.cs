@@ -17,13 +17,17 @@ static class ControllerQueryEndpointAuthorization
     /// </summary>
     /// <param name="action">The controller action to be invoked.</param>
     /// <param name="endpoints">The completed MVC endpoint catalog.</param>
+    /// <param name="hasFallbackPolicy">Whether an authorization fallback policy applies to endpoints that do not allow anonymous access.</param>
     /// <returns>Whether to require invocation through MVC.</returns>
-    internal static bool RequiresMvcAuthorization(ControllerActionDescriptor action, EndpointDataSource? endpoints) =>
-        endpoints?.Endpoints.Any(endpoint => IsRouteFor(endpoint, action) && HasEndpointAuthorization(endpoint, action)) ?? true;
+    internal static bool RequiresMvcAuthorization(ControllerActionDescriptor action, EndpointDataSource? endpoints, bool hasFallbackPolicy) =>
+        endpoints?.Endpoints.Any(endpoint => IsRouteFor(endpoint, action) && (HasEndpointAuthorization(endpoint, action) || IsCoveredByFallbackPolicy(endpoint, hasFallbackPolicy))) ?? true;
 
     static bool IsRouteFor(Endpoint endpoint, ControllerActionDescriptor action) =>
         endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is { } mapped &&
         mapped.ControllerTypeInfo == action.ControllerTypeInfo && mapped.MethodInfo == action.MethodInfo;
+
+    static bool IsCoveredByFallbackPolicy(Endpoint endpoint, bool hasFallbackPolicy) =>
+        hasFallbackPolicy && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null;
 
     static bool HasEndpointAuthorization(Endpoint endpoint, ControllerActionDescriptor action) =>
         endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is not null ||

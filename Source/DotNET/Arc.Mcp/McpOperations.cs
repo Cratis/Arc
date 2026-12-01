@@ -6,7 +6,6 @@ using System.Text.Json;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Queries;
-using Cratis.Arc.Queries.ControllerBased;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -118,7 +117,7 @@ internal sealed class McpOperations(
     static bool HasGenericDefinition(Type type, Type definition) => type.IsGenericType && type.GetGenericTypeDefinition() == definition;
 
     static bool RequiresMvcAuthorization(IQueryPerformer performer, IServiceProvider services) =>
-        performer is ControllerQueryPerformer controller && controller.RequiresMvcAuthorization(services);
+        performer is IMvcAuthorizedQueryTarget target && target.RequiresMvcAuthorization(services);
 
     async ValueTask<McpToolResult> RunCommand(McpOperationCall call)
     {
