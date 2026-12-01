@@ -12,6 +12,7 @@ internal interface IMvcAuthorizedQueryTarget
     /// Checks whether running the query outside MVC could bypass filter, endpoint or fallback authorization.
     /// </summary>
     /// <param name="services">The services for the executing request.</param>
+    /// <param name="transportAppliesFallback">Whether the calling transport already applies the authorization fallback policy itself.</param>
     /// <returns>Whether MVC must execute the query.</returns>
-    bool RequiresMvcAuthorization(IServiceProvider services);
+    bool RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback);
 }

@@ -44,6 +44,6 @@ public class when_a_performer_requires_mvc_authorization
         public bool SupportsPaging => false;
         public bool IsAuthorized(QueryContext context) => true;
         public ValueTask<object?> Perform(QueryContext context) => ValueTask.FromResult<object?>(null);
-        public bool RequiresMvcAuthorization(IServiceProvider services) => requiresMvc;
+        public bool RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback) => requiresMvc;
     }
 }

@@ -117,7 +117,7 @@ internal sealed class McpOperations(
     static bool HasGenericDefinition(Type type, Type definition) => type.IsGenericType && type.GetGenericTypeDefinition() == definition;
 
     static bool RequiresMvcAuthorization(IQueryPerformer performer, IServiceProvider services) =>
-        performer is IMvcAuthorizedQueryTarget target && target.RequiresMvcAuthorization(services);
+        performer is IMvcAuthorizedQueryTarget target && target.RequiresMvcAuthorization(services, transportAppliesFallback: false);
 
     async ValueTask<McpToolResult> RunCommand(McpOperationCall call)
     {

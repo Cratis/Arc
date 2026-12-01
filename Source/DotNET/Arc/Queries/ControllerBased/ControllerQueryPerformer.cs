@@ -125,12 +125,12 @@ public class ControllerQueryPerformer(
     }
 
     /// <inheritdoc/>
-    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services) =>
+    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback) =>
         actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization) ||
         ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(
             actionDescriptor,
             services.GetService<EndpointDataSource>(),
-            services.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>>()?.Value.FallbackPolicy is not null);
+            HasUnappliedFallbackPolicy(services, transportAppliesFallback));
 
 #pragma warning disable SA1204 // Static members should appear before non-static members
     static async ValueTask DisposeController(object controller)
@@ -358,6 +358,10 @@ public class ControllerQueryPerformer(
 
         return true;
     }
+
+    static bool HasUnappliedFallbackPolicy(IServiceProvider services, bool transportAppliesFallback) =>
+        !transportAppliesFallback &&
+        services.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>>()?.Value.FallbackPolicy is not null;
 
     static object? UnwrapMvcResult(object? result)
     {
