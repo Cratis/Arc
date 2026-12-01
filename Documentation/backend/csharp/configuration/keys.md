@@ -137,6 +137,7 @@ These keys are relative to `Cratis:Arc:ConnectionResolution`. The same tree exis
 | --- | --- | --- |
 | `Connection`, `Identity` | new `ConnectionResolverOptions` instances | Resolver slots with the child defaults below. |
 | `CacheDuration` | `00:05:00` | In-memory resolved-connection lifetime. |
+| `CacheCapacity` | `10000` | Most resolved connections kept in memory. |
 | `<slot>:Template` | new `TemplateConnectionResolverOptions` | Holds optional connection templates. |
 | `<slot>:Http` | new `HttpConnectionResolverOptions` | Holds HTTP resolution settings. |
 | `<slot>:Http:Authentication` | new `HttpConnectionResolverAuthenticationOptions` | Holds token acquisition settings. |

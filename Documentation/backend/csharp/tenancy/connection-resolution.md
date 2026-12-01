@@ -161,6 +161,8 @@ Your endpoint must validate the token; see [Security](../../../connection-resolu
 
 Arc caches each resolution in memory, keyed by storage, purpose and tenant, never by credential. It does not log credentials. An entry expires one minute before its `ExpiresAt`, or after `CacheDuration` when the resolver supplies no expiry. The default duration is five minutes; set it to `00:00:00` to resolve on every connection.
 
+The cache keeps at most `CacheCapacity` resolutions, 10,000 by default. When it is full, Arc drops expired entries first and then the ones that expire soonest. Expired entries are also dropped on a timer, so tenants that connect once do not stay in memory. Concurrent requests for the same tenant still share one resolution.
+
 When a connection fails to authenticate, Arc drops the cached entry, so the next attempt resolves again and picks up rotated credentials. The failed attempt itself is not retried.
 
 ## Purpose

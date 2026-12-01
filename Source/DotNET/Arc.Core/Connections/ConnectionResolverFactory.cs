@@ -21,7 +21,8 @@ public class ConnectionResolverFactory(IServiceProvider serviceProvider) : IConn
         new CachingConnectionResolver(
             new CompositeConnectionResolver([CreateResolver(options.Connection), CreateResolver(options.Identity)]),
             options.CacheDuration,
-            TimeProvider);
+            TimeProvider,
+            options.CacheCapacity);
 
     IConnectionResolver CreateResolver(ConnectionResolverOptions options) => options.Resolver switch
     {
