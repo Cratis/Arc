@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Cratis.Arc.Authorization;
@@ -26,6 +27,7 @@ public class ControllerQueryPerformer(
     IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget, IMvcAuthorizedQueryTarget
 {
     readonly Func<QueryContext, bool>? _authorizeFromScope;
+    readonly ConcurrentDictionary<bool, bool> _endpointAuthorization = new();
 
     /// <summary>
     /// Creates a controller performer that resolves authorization in the executing scope.
@@ -125,12 +127,29 @@ public class ControllerQueryPerformer(
     }
 
     /// <inheritdoc/>
-    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback) =>
-        actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization) ||
-        ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(
-            actionDescriptor,
-            services.GetService<EndpointDataSource>(),
-            HasUnappliedFallbackPolicy(services, transportAppliesFallback));
+    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback)
+    {
+        if (actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization))
+        {
+            return true;
+        }
+
+        var hasFallbackPolicy = HasUnappliedFallbackPolicy(services, transportAppliesFallback);
+        if (_endpointAuthorization.TryGetValue(hasFallbackPolicy, out var cached))
+        {
+            return cached;
+        }
+
+        var endpoints = services.GetService<EndpointDataSource>();
+        var requires = ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(actionDescriptor, endpoints, hasFallbackPolicy);
+        if (endpoints is not null)
+        {
+            // The endpoint catalog is complete once the application serves requests, so the scan is only needed once per action.
+            _endpointAuthorization[hasFallbackPolicy] = requires;
+        }
+
+        return requires;
+    }
 
 #pragma warning disable SA1204 // Static members should appear before non-static members
     static async ValueTask DisposeController(object controller)
