@@ -64,8 +64,9 @@ describe('when creating instance with paging', () => {
     it('should set microservice from context', () => ((queryInstance as any)._microservice).should.equal('test-microservice'));
     it('should set api base path from context', () => ((queryInstance as any)._apiBasePath).should.equal('/api'));
     it('should set origin from context', () => ((queryInstance as any)._origin).should.equal('https://example.com'));
-    it('should set http headers callback from context', () => {
-        const headers = (queryInstance as any)._httpHeadersCallback();
-        headers.should.deep.equal({ 'X-Custom-Header': 'custom-value' });
+    it('should send custom headers from context', async () => {
+        await queryInstance!.perform();
+        const headers = new Headers(fetchStub.lastCall.args[1].headers);
+        headers.get('X-Custom-Header')!.should.equal('custom-value');
     });
 });

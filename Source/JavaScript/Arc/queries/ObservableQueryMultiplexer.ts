@@ -5,6 +5,7 @@ import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { IObservableQueryHubConnection } from './IObservableQueryHubConnection.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { SubscriptionRequest } from './WebSocketHubConnection.js';
+import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { Globals } from '../Globals.js';
 import { MultiplexerConnectionState } from './ObservableQueryDiagnosticsSnapshot.js';
 import { formatObjectQueryValue } from '../UrlHelpers.js';
@@ -33,7 +34,7 @@ export class ObservableQueryMultiplexer {
      * @param {number} size Number of physical connections (pool slots).
      * @param {() => IObservableQueryHubConnection} connectionFactory Factory function to create each connection.
      */
-    constructor(size: number, connectionFactory: () => IObservableQueryHubConnection) {
+    constructor(size: number, connectionFactory: () => IObservableQueryHubConnection, private readonly _onEmpty?: () => void) {
         this._size = Math.max(1, size);
         this._connections = Array.from({ length: this._size }, () => connectionFactory());
     }
@@ -70,17 +71,19 @@ export class ObservableQueryMultiplexer {
      * @param {string} queryName Fully qualified backend query name.
      * @param {object} queryArguments Flat query arguments (incl. page, pageSize, sortBy, sortDirection).
      * @param {DataReceived<any>} callback Callback invoked for each result.
+     * @param getHeaders Optional callback evaluated for each HTTP control request.
      * @returns A cleanup function that unsubscribes from the query.
      */
-    subscribe(queryName: string, queryArguments: object | undefined, callback: DataReceived<any>): () => void {
+    subscribe(queryName: string, queryArguments: object | undefined, callback: DataReceived<any>, getHeaders?: GetHttpHeaders): () => void {
         const request = this.buildSubscriptionRequest(queryName, queryArguments);
         const conn = this.leastLoaded();
         const queryId = this.generateQueryId();
 
-        conn.subscribe(queryId, request, callback);
+        conn.subscribe(queryId, request, callback, getHeaders);
 
         return () => {
             conn.unsubscribe(queryId);
+            if (this._onEmpty && this._connections.every(c => c.queryCount === 0)) this._onEmpty();
         };
     }
 
@@ -165,10 +168,12 @@ export class MultiplexedObservableQueryConnection<TDataType> implements IObserva
      * Initializes a new {@link MultiplexedObservableQueryConnection}.
      * @param {ObservableQueryMultiplexer} multiplexer The shared multiplexer.
      * @param {string} queryName The fully qualified backend query name.
+     * @param getHeaders Optional callback evaluated for each HTTP control request.
      */
     constructor(
         private readonly _pool: ObservableQueryMultiplexer,
         private readonly _queryName: string,
+        private readonly _getHeaders?: GetHttpHeaders,
     ) {
     }
 
@@ -188,6 +193,7 @@ export class MultiplexedObservableQueryConnection<TDataType> implements IObserva
             this._queryName,
             queryArguments,
             dataReceived as DataReceived<any>,
+            this._getHeaders,
         );
     }
 
@@ -202,6 +208,7 @@ export class MultiplexedObservableQueryConnection<TDataType> implements IObserva
 
 let _sharedMultiplexer: ObservableQueryMultiplexer | undefined;
 let _sharedMultiplexerKey = '';
+const scopedMultiplexers = new Map<string, ObservableQueryMultiplexer>();
 
 /**
  * Returns the shared {@link ObservableQueryMultiplexer}, creating or re-creating it when the
@@ -209,9 +216,20 @@ let _sharedMultiplexerKey = '';
  * @param {() => IObservableQueryHubConnection} connectionFactory Factory to create individual connections.
  * @param {string} cacheKey A string that identifies the current configuration for invalidation.
  * @param {number} size Number of physical connections to create. Defaults to {@link Globals.queryConnectionCount}.
+ * @param independent Whether this pool can coexist with other configurations.
  * @returns The shared multiplexer instance.
  */
-export function getOrCreateMultiplexer(connectionFactory: () => IObservableQueryHubConnection, cacheKey: string, size: number = Globals.queryConnectionCount): ObservableQueryMultiplexer {
+export function getOrCreateMultiplexer(connectionFactory: () => IObservableQueryHubConnection, cacheKey: string, size: number = Globals.queryConnectionCount, independent = false): ObservableQueryMultiplexer {
+    if (independent) {
+        const existing = scopedMultiplexers.get(cacheKey);
+        if (existing) return existing;
+        const pool = new ObservableQueryMultiplexer(size, connectionFactory, () => {
+            if (scopedMultiplexers.get(cacheKey) === pool) scopedMultiplexers.delete(cacheKey);
+        });
+        scopedMultiplexers.set(cacheKey, pool);
+        return pool;
+    }
+
     if (_sharedMultiplexer && _sharedMultiplexerKey === cacheKey) {
         return _sharedMultiplexer;
     }
@@ -228,6 +246,8 @@ export function getOrCreateMultiplexer(connectionFactory: () => IObservableQuery
  */
 export function resetSharedMultiplexer(): void {
     _sharedMultiplexer?.dispose();
+    scopedMultiplexers.forEach(pool => pool.dispose());
+    scopedMultiplexers.clear();
     _sharedMultiplexer = undefined;
     _sharedMultiplexerKey = '';
 }

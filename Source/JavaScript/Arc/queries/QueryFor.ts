@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { buildHttpHeaders, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import type { RequestDefaults } from '../RequestDefaults.js';
 import { IQueryFor } from './IQueryFor.js';
 import { QueryResult } from "./QueryResult.js";
 import { QueryValidator } from './QueryValidator.js';
@@ -30,7 +32,8 @@ export abstract class QueryFor<TDataType, TParameters = object> implements IQuer
     private _microservice: string;
     private _apiBasePath: string;
     private _origin: string;
-    private _httpHeadersCallback: GetHttpHeaders;
+    private _httpHeadersCallback?: GetHttpHeaders;
+    private _requestDefaults?: RequestDefaults;
     private _httpMethod?: QueryHttpMethod;
     abstract readonly route: string;
     /** Backend fully-qualified query name used as cache key. Overridden in generated proxies. */
@@ -58,7 +61,6 @@ export abstract class QueryFor<TDataType, TParameters = object> implements IQuer
         this._microservice = Globals.microservice ?? '';
         this._apiBasePath = Globals.apiBasePath ?? '';
         this._origin = Globals.origin ?? '';
-        this._httpHeadersCallback = () => ({});
     }
 
     /** @inheritdoc */
@@ -79,6 +81,11 @@ export abstract class QueryFor<TDataType, TParameters = object> implements IQuer
     /** @inheritdoc */
     setHttpHeadersCallback(callback: GetHttpHeaders): void {
         this._httpHeadersCallback = callback;
+    }
+
+    /** @inheritdoc */
+    setRequestDefaults(defaults: RequestDefaults): void {
+        this._requestDefaults = defaults;
     }
 
     /** @inheritdoc */
@@ -112,17 +119,7 @@ export abstract class QueryFor<TDataType, TParameters = object> implements IQuer
         // Collect parameter values from parameterDescriptors that are set
         const parameterValues = ParametersHelper.collectParameterValues(this);
 
-        const headers = {
-            ... this._httpHeadersCallback?.(), ...
-            {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-            }
-        };
-
-        if (this._microservice?.length > 0) {
-            headers[Globals.microserviceHttpHeader] = this._microservice;
-        }
+        const headers = buildHttpHeaders(this._requestDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice));
 
         let response: Response;
 

@@ -11,6 +11,7 @@ using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Execution;
 using Cratis.Arc.Identity;
 using Cratis.Arc.Introspection;
+using Cratis.Arc.Localization;
 using Cratis.Arc.Queries;
 using Cratis.Arc.Tenancy;
 using Cratis.Execution;
@@ -111,6 +112,11 @@ public class ArcOptions
     /// Gets or sets the options for the application calendar, bound from <c>Cratis:Arc:Calendar</c>.
     /// </summary>
     public CalendarOptions Calendar { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets request UI-culture negotiation, bound from <c>Cratis:Arc:Localization</c>. Off by default.
+    /// </summary>
+    public LocalizationOptions? Localization { get; set; }
 
     /// <summary>
     /// Gets or sets the command options, bound from <c>Cratis:Arc:Command</c>.

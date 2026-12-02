@@ -4,6 +4,8 @@
   href: getting-started.mdx
 - name: Arc
   href: arc.md
+- name: Localization
+  href: localization.md
 - name: Identity
   href: identity.md
 - name: Availability

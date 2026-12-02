@@ -28,6 +28,7 @@ internal static class ArcOptionsBinding
         Member.Of<ArcOptions, Identity.OnBehalfOfOptions>("OnBehalfOf", OnBehalfOfOptionsBinding.Bound, static _ => _.OnBehalfOf, static (o, v) => o.OnBehalfOf = v),
         Member.Of<ArcOptions, Identity.ForwardedIdentityOptions>("ForwardedIdentity", ForwardedIdentityOptionsBinding.Bound, static _ => _.ForwardedIdentity, static (o, v) => o.ForwardedIdentity = v),
         Member.Of<ArcOptions, Calendar.CalendarOptions>("Calendar", CalendarOptionsBinding.Bound, static _ => _.Calendar, static (o, v) => o.Calendar = v),
+        Member.Of<ArcOptions, Localization.LocalizationOptions?>("Localization", LocalizationOptionsBinding.Bound, static _ => _.Localization, static (o, v) => o.Localization = v),
         Member.Of<ArcOptions, Commands.CommandOptions>("Command", CommandOptionsBinding.Bound, static _ => _.Command, static (o, v) => o.Command = v),
         Member.Of<ArcOptions, Queries.QueryOptions>("Query", QueryOptionsBinding.Bound, static _ => _.Query, static (o, v) => o.Query = v),
         Member.Of<ArcOptions, Queries.QueryHealthOptions>("QueryHealth", QueryHealthOptionsBinding.Bound, static _ => _.QueryHealth, static (o, v) => o.QueryHealth = v),

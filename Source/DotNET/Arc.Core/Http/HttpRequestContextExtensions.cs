@@ -82,7 +82,12 @@ public static class HttpRequestContextExtensions
         context.AddVaryResponseHeaderToken("Cookie");
     }
 
-    static void AddVaryResponseHeaderToken(this IHttpRequestContext context, string token)
+    /// <summary>
+    /// Adds a response variation without replacing other Vary tokens or a wildcard.
+    /// </summary>
+    /// <param name="context">The HTTP request context.</param>
+    /// <param name="token">The header name to vary by.</param>
+    internal static void AddVaryResponseHeaderToken(this IHttpRequestContext context, string token)
     {
         const string varyHeader = "Vary";
         var tokens = ((context is ICanReadResponseHeaders reader ? reader.GetResponseHeader(varyHeader) : null) ?? string.Empty)

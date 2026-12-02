@@ -95,7 +95,7 @@ export interface CommandFormContextValue<TCommand> {
     setCommandValues: SetCommandValues<TCommand>;
     commandResult?: ICommandResult<unknown>;
     setCommandResult: (result: ICommandResult<unknown>) => void;
-    getFieldError: (propertyName: string) => string | undefined;
+    getFieldError: (propertyName: string, fieldTitle?: string) => string | undefined;
     isValid: boolean;
     isAuthorized: boolean;
 

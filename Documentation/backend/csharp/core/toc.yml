@@ -16,3 +16,5 @@
   href: openapi.md
 - name: Invariant Culture
   href: invariant-culture.md
+- name: Request Localization
+  href: localization.md

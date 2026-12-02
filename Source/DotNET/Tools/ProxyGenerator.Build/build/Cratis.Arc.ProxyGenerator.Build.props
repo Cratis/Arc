@@ -4,6 +4,7 @@
         <CratisProxiesSegmentsToSkip></CratisProxiesSegmentsToSkip>
         <CratisProxiesLibraryMode>false</CratisProxiesLibraryMode>
         <CratisProxiesFramework Condition=" '$(CratisProxiesFramework)' == '' ">react</CratisProxiesFramework>
+        <CratisProxiesClientValidation Condition=" '$(CratisProxiesClientValidation)' == '' ">mirrored</CratisProxiesClientValidation>
         <CratisProxiesIncremental>true</CratisProxiesIncremental>
         <CratisProxiesSkipOutputDeletion>true</CratisProxiesSkipOutputDeletion>
         <CratisProxiesSkipCommandNameInRoute>false</CratisProxiesSkipCommandNameInRoute>

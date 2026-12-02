@@ -168,9 +168,25 @@ this.ruleFor((c) => c.website).url();
 
 A literal `.WithMessage("Email address is required")` can be emitted as `.withMessage('Email address is required')`. A deferred `.WithMessage(contact => ...)` factory is **not evaluated or projected**. The rule can still be extracted, with the client rule's default message.
 
-The generator runs at build time, outside the request's culture, tenant, and ambient state. Evaluating a factory there would freeze the wrong context into the proxy. If exact server-resolved wording is essential, use an appropriate server-only validation rule rather than expecting the client to evaluate a factory.
+The generator runs at build time, outside the request's culture, tenant, and ambient state. Evaluating a factory there would freeze the wrong context into the proxy. If exact server-resolved wording is essential, use [server mode](#choosing-where-rules-run) rather than expecting the client to evaluate a factory.
 
 This distinction matters because a blocking client validation result can suppress the request: the server then has no opportunity to resolve a different message. See [frontend validation](../../../frontend/core/validation/index.md) for rule behavior and severity handling.
+
+## Choosing where rules run
+
+By default, `mirrored` mode generates the same client rule validators as before. A blocking mirrored rule can stop the request and show build-time wording instead of a message resolved in the server's request locale.
+
+To let the server evaluate those rules, set this property in the backend project and regenerate:
+
+```xml
+<PropertyGroup>
+    <CratisProxiesClientValidation>server</CratisProxiesClientValidation>
+</PropertyGroup>
+```
+
+For direct tool calls, pass `--client-validation=server`. Both entry points accept `mirrored` and `server`; changing the option invalidates incremental generation.
+
+Server mode removes the generated validator classes, instances, and imports from commands, queries, and observable queries. Before switching, remove or replace any application imports of those generated validator classes. Required-property descriptors, required query parameters, route argument checks, severity policies, and server endpoints do not change. Handwritten client validators still run. Projection reports describe what the generator **can** mirror, even when emission is disabled.
 
 ## Query and concept validation
 

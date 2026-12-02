@@ -75,6 +75,16 @@
                 "default": "./dist/cjs/identity/index.js"
             }
         },
+        "./localization": {
+            "import": {
+                "types": "./dist/esm/localization/index.d.ts",
+                "default": "./dist/esm/localization/index.js"
+            },
+            "require": {
+                "types": "./dist/cjs/localization/index.d.ts",
+                "default": "./dist/cjs/localization/index.js"
+            }
+        },
         "./messaging": {
             "import": {
                 "types": "./dist/esm/messaging/index.d.ts",

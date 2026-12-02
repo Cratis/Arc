@@ -105,7 +105,8 @@ public static class QueryHttpExtensions
             PageQueryStringKey,
             PageSizeQueryStringKey,
             ObservableQueryHttp.WaitForFirstResultQueryStringKey,
-            ObservableQueryHttp.WaitForFirstResultTimeoutQueryStringKey
+            ObservableQueryHttp.WaitForFirstResultTimeoutQueryStringKey,
+            ObservableQueryHttp.TransportCultureQueryStringKey
         };
 
         foreach (var kvp in httpContext.Request.Query)

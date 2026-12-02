@@ -79,7 +79,8 @@ public static partial class Generator
         ProxyFramework framework = ProxyFramework.React,
         IGeneratedOutput? output = null,
         IReadOnlyCollection<string>? previousFiles = null,
-        string? availabilityManifestPath = null) =>
+        string? availabilityManifestPath = null,
+        bool emitMirroredValidation = true) =>
         new GenerationRun(new GenerationSettings(
             fileHeaderTemplate,
             outputPath,
@@ -105,5 +106,6 @@ public static partial class Generator
             framework,
             output ?? new FileSystemGeneratedOutput(),
             previousFiles ?? [],
-            availabilityManifestPath)).Execute(assemblyFile);
+            availabilityManifestPath,
+            emitMirroredValidation)).Execute(assemblyFile);
 }

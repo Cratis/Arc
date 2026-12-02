@@ -26,7 +26,8 @@ public class QueryStringQueryRequestReader : IQueryRequestReader
         PageQueryStringKey,
         PageSizeQueryStringKey,
         ObservableQueryHttp.WaitForFirstResultQueryStringKey,
-        ObservableQueryHttp.WaitForFirstResultTimeoutQueryStringKey
+        ObservableQueryHttp.WaitForFirstResultTimeoutQueryStringKey,
+        ObservableQueryHttp.TransportCultureQueryStringKey
     };
 
     /// <inheritdoc/>

@@ -32,6 +32,7 @@ public class when_checking_binding_table_coverage : Specification
         [typeof(ForwardedIdentityClientCertificateOptions)] = ForwardedIdentityClientCertificateOptionsBinding.Bound,
         [typeof(ForwardedIdentityKey)] = ForwardedIdentityKeyBinding.Bound,
         [typeof(Calendar.CalendarOptions)] = CalendarOptionsBinding.Bound,
+        [typeof(Localization.LocalizationOptions)] = LocalizationOptionsBinding.Bound,
         [typeof(Commands.CommandOptions)] = CommandOptionsBinding.Bound,
         [typeof(Queries.QueryOptions)] = QueryOptionsBinding.Bound,
         [typeof(Queries.QueryHealthOptions)] = QueryHealthOptionsBinding.Bound,
