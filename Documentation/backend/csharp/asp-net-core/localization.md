@@ -54,6 +54,8 @@ For explicit overrides, set `Providers` to a nonempty list in priority order, fo
 | `Cookie` | The `.AspNetCore.Culture` cookie, for example `c%3Den%7Cuic%3Dnb-NO`. Arc uses `uic` (or `c` if `uic` is empty) for UI culture only, not formatting. |
 | `AcceptLanguage` | The `Accept-Language` header. |
 
+The Arc client uses the reserved `_cratisUiCulture` query parameter on observable-query WebSocket and SSE URLs because browser stream APIs cannot set `Accept-Language`. When localization is enabled, a tag that exactly matches a supported culture (ignoring case) takes precedence for the stream; other values fall through to the configured providers. The parameter does not bind as a query argument.
+
 Arc sends the selected `Content-Language`, sets `Vary: Accept-Language` when that provider is enabled, and prevents caches from storing responses when the cookie provider is enabled.
 
 ## Middleware placement and validation

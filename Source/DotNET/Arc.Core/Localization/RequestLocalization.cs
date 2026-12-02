@@ -2,7 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Net.Http.Headers;
 using Cratis.Arc.Http;
+using Cratis.Arc.Queries;
 
 namespace Cratis.Arc.Localization;
 
@@ -77,8 +79,24 @@ internal sealed class RequestLocalization(LocalizationOptions options)
         return uiCulture.Length > 4 ? uiCulture[4..] : culture[2..];
     }
 
+    static bool IsStreamRequest(IHttpRequestContext context) =>
+        context.WebSockets.IsWebSocketRequest ||
+        string.Equals(GetValue(context.Headers, "Upgrade"), "websocket", StringComparison.OrdinalIgnoreCase) ||
+        GetValue(context.Headers, "Accept")?.Split(',').Any(AcceptsEventStream) == true;
+
+    static bool AcceptsEventStream(string value) =>
+        MediaTypeWithQualityHeaderValue.TryParse(value, out var mediaType) &&
+        string.Equals(mediaType.MediaType, HttpRequestContextExtensions.SseContentType, StringComparison.OrdinalIgnoreCase) &&
+        mediaType.Quality is null or > 0;
+
     CultureInfo Resolve(IHttpRequestContext context)
     {
+        var transportCulture = MatchTransportCulture(context);
+        if (transportCulture is not null)
+        {
+            return transportCulture;
+        }
+
         foreach (var provider in _providers)
         {
             var match = provider switch
@@ -96,6 +114,12 @@ internal sealed class RequestLocalization(LocalizationOptions options)
         }
 
         return _default;
+    }
+
+    CultureInfo? MatchTransportCulture(IHttpRequestContext context)
+    {
+        var tag = GetValue(context.Query, ObservableQueryHttp.TransportCultureQueryStringKey);
+        return tag is not null && IsStreamRequest(context) ? _supported.GetValueOrDefault(tag) : null;
     }
 
     CultureInfo? MatchHeader(string? value)

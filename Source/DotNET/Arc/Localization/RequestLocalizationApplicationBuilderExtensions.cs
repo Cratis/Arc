@@ -47,14 +47,23 @@ public static class RequestLocalizationApplicationBuilderExtensions
         app.Properties[LocalizationMiddlewareKey] = true;
         return app.Use(next => async context =>
         {
-            if (context.Features.Get<IRequestCultureFeature>() is not null)
+            var existingFeature = context.Features.Get<IRequestCultureFeature>();
+            if (existingFeature is ArcRequestCultureFeature)
+            {
+                // An upstream error handler can re-execute after the original culture scope has unwound.
+                using var reexecution = new RequestCultureScope(existingFeature.RequestCulture.Culture, existingFeature.RequestCulture.UICulture);
+                await next(context);
+                return;
+            }
+
+            if (existingFeature is not null)
             {
                 throw new ConflictingRequestLocalization();
             }
 
             var request = new AspNetCoreHttpRequestContext(context);
             using var scope = localization.Begin(request, out var uiCulture);
-            var feature = new RequestCultureFeature(new RequestCulture(CultureInfo.CurrentCulture, uiCulture), provider: null);
+            var feature = new ArcRequestCultureFeature(new RequestCulture(CultureInfo.CurrentCulture, uiCulture));
             context.Features.Set<IRequestCultureFeature>(feature);
             context.Response.OnStarting(() =>
             {
@@ -82,4 +91,6 @@ public static class RequestLocalizationApplicationBuilderExtensions
             throw new ConflictingRequestLocalization();
         }
     }
+
+    sealed class ArcRequestCultureFeature(RequestCulture culture) : RequestCultureFeature(culture, provider: null);
 }

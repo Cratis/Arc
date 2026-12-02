@@ -25,4 +25,6 @@ await app.RunAsync();
 
 You can also configure `Cratis:Arc:Localization` in [configuration](../configuration/keys.md#core). Without that section or a code override, the request pipeline doesn't negotiate a language or change the response headers. With localization enabled, `Accept-Language` selects a supported UI culture for resource lookup and validation. For example, an `Accept-Language: nb-NO` request results in `Content-Language: nb-NO`. Unsupported requests use the configured default. Formatting remains invariant unless `FormattingCulture` pins a different culture for all requests.
 
+On observable-query WebSocket and SSE connections, the Arc client can send a supported UI culture through the reserved `_cratisUiCulture` transport selector. It takes precedence over `Accept-Language` when localization is enabled and does not bind as a query argument.
+
 The listener restores both cultures after each request. Background work still uses the host's culture defaults; see [Invariant culture](invariant-culture.md) to configure those independently.

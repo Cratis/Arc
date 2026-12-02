@@ -39,17 +39,25 @@ public class when_the_middleware_is_placed_explicitly
         await app.StartAsync(cancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(10) };
 
-        (string Query, string? Cookie, string Header, string Expected)[] cases =
+        (string Query, string? Cookie, string Header, bool EventStream, string Expected)[] cases =
         [
-            ("?ui-culture=nb-NO", "en", "en", "nb-NO"),
-            ("?ui-culture=fr", "en", "nb-NO", "en"),
-            ("", "fr", "nb-NO", "nb-NO"),
-            ("", null, "nb-NO", "nb-NO")
+            ("?ui-culture=nb-NO", "en", "en", false, "nb-NO"),
+            ("?ui-culture=fr", "en", "nb-NO", false, "en"),
+            ("", "fr", "nb-NO", false, "nb-NO"),
+            ("", null, "nb-NO", false, "nb-NO"),
+            ("?_cratisUiCulture=nb-no&ui-culture=en", "en", "en", true, "nb-NO"),
+            ("?_cratisUiCulture=nb-no&ui-culture=en", "en", "en", false, "en"),
+            ("?_cratisUiCulture=fr&ui-culture=nb-NO", "en", "en", true, "nb-NO")
         ];
-        foreach (var (query, cookie, header, expected) in cases)
+        foreach (var (query, cookie, header, eventStream, expected) in cases)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/localization-probe{query}");
             request.Headers.AcceptLanguage.ParseAdd(header);
+            if (eventStream)
+            {
+                request.Headers.Accept.ParseAdd("text/event-stream");
+            }
+
             if (cookie is not null)
             {
                 request.Headers.Add("Cookie", $".AspNetCore.Culture=c%3Den%7Cuic%3D{cookie}");

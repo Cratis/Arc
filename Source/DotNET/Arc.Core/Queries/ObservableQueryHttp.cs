@@ -37,6 +37,11 @@ public static class ObservableQueryHttp
     public static readonly TimeSpan DefaultWaitForFirstResultTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// The reserved locale selector on observable-query transport URLs.
+    /// </summary>
+    internal const string TransportCultureQueryStringKey = "_cratisUiCulture";
+
+    /// <summary>
     /// Gets the observable query HTTP options from the provided query string values.
     /// </summary>
     /// <param name="query">The query string values.</param>
