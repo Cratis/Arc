@@ -40,7 +40,7 @@ public class when_subscribing_to_a_collection_with_identity : given.an_observabl
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),

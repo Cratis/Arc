@@ -38,6 +38,12 @@ public class ObservableQueryHubMessage()
     public bool SupportsSubscriptionRevisions { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the server negotiated unavailable notifications for revisioned subscriptions.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SupportsUnavailable { get; set; }
+
+    /// <summary>
     /// Gets or sets the message payload. Interpretation depends on <see cref="Type"/>:
     /// <list type="bullet">
     ///   <item><description><see cref="ObservableQueryHubMessageType.Subscribe"/> — an <see cref="ObservableQuerySubscriptionRequest"/>.</description></item>
@@ -141,11 +147,31 @@ public class ObservableQueryHubMessage()
     /// <param name="keepAliveInterval">The server's keep-alive interval. Zero or negative means keep-alive is disabled.</param>
     /// <returns>A populated <see cref="ObservableQueryHubMessage"/>.</returns>
     public static ObservableQueryHubMessage CreateConnected(string connectionId, TimeSpan keepAliveInterval) =>
+        CreateConnected(connectionId, keepAliveInterval, supportsUnavailable: false);
+
+    /// <summary>
+    /// Creates a <see cref="ObservableQueryHubMessageType.Connected"/> message with negotiated capabilities.
+    /// </summary>
+    /// <param name="connectionId">The unique identifier for the observable query hub connection.</param>
+    /// <param name="keepAliveInterval">The server's keep-alive interval. Zero or negative means keep-alive is disabled.</param>
+    /// <param name="supportsUnavailable">Whether the client opted in to unavailable notifications for revisioned subscriptions.</param>
+    /// <returns>A populated <see cref="ObservableQueryHubMessage"/>.</returns>
+    public static ObservableQueryHubMessage CreateConnected(string connectionId, TimeSpan keepAliveInterval, bool supportsUnavailable) =>
         new()
         {
             Type = ObservableQueryHubMessageType.Connected,
             Payload = connectionId,
             KeepAliveIntervalMs = keepAliveInterval > TimeSpan.Zero ? (long)keepAliveInterval.TotalMilliseconds : 0,
-            SupportsSubscriptionRevisions = true
+            SupportsSubscriptionRevisions = true,
+            SupportsUnavailable = supportsUnavailable
         };
+
+    /// <summary>
+    /// Creates a terminal notice for the owning revision of a guarded subscription.
+    /// </summary>
+    /// <param name="queryId">The client-assigned query identifier.</param>
+    /// <param name="revision">The owning subscription revision.</param>
+    /// <returns>A populated <see cref="ObservableQueryHubMessage"/> without a payload.</returns>
+    internal static ObservableQueryHubMessage CreateUnavailable(string queryId, long revision) =>
+        new() { Type = ObservableQueryHubMessageType.Unavailable, QueryId = queryId, Revision = revision };
 }

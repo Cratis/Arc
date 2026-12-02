@@ -48,7 +48,7 @@ public class when_subscribing_to_an_interface_typed_collection : given.an_observ
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),

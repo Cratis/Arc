@@ -97,7 +97,7 @@ public class ClientEnumerableObservableSSE<T>(
         if (emissionGuards.HasGuards)
         {
             var verdict = await GuardEmission(connection);
-            if (verdict == ObservableQueryEmissionVerdict.DenyAndTerminate)
+            if (verdict is ObservableQueryEmissionVerdict.DenyAndTerminate or ObservableQueryEmissionVerdict.Unavailable)
             {
                 logger.ObservableEmissionDenied();
                 await SendUnauthorized(connection);

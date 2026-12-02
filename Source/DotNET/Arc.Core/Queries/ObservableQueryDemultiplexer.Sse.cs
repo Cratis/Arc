@@ -30,7 +30,10 @@ public partial class ObservableQueryDemultiplexer
             context.RequestAborted,
             hostApplicationLifetime.ApplicationStopping);
 
-        var state = new SSEConnectionState(context, linkedCts, ObservableQueryCaller.CapturedFrom(context), context.GetEndpointGroupScope());
+        var state = new SSEConnectionState(context, linkedCts, ObservableQueryCaller.CapturedFrom(context), context.GetEndpointGroupScope())
+        {
+            SupportsUnavailable = SupportsUnavailable(context)
+        };
         _sseConnections[connectionId] = state;
 
 #pragma warning disable CA2025 // keepAliveTask is always awaited in the finally block before linkedCts is disposed
@@ -43,7 +46,7 @@ public partial class ObservableQueryDemultiplexer
             // keep-alive interval it should expect messages on.
             await SendSseMessage(
                 state,
-                ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval),
+                ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable),
                 linkedCts.Token);
 
             // Block until the client disconnects or the server shuts down.
@@ -133,6 +136,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = body.Request,
                 Operation = operation,
                 Protocol = "SSE",
+                SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken)
             };
@@ -306,6 +310,8 @@ public partial class ObservableQueryDemultiplexer
         ObservableQueryCaller Caller,
         EndpointGroupScope EndpointGroupScope)
     {
+        public required bool SupportsUnavailable { get; init; }
+
         public ObservableQuerySubscriptionStates Subscriptions { get; } = new();
         public CancellationToken CancellationToken { get; } = CancellationTokenSource.Token;
         public KeepAliveTracker KeepAliveTracker { get; } = new();

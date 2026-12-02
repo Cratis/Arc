@@ -116,8 +116,8 @@ public class ObservableQueryEmissionGuards(
                 return ObservableQueryEmissionVerdict.DenyAndTerminate;
             }
 
-            // Most restrictive wins — the verdicts are ordered, so the highest one seen so far is the aggregate.
-            if (verdict > aggregate)
+            // Keep the strongest remaining verdict without treating the published numbers as precedence.
+            if (PrecedenceOf(verdict) > PrecedenceOf(aggregate))
             {
                 aggregate = verdict;
             }
@@ -125,6 +125,14 @@ public class ObservableQueryEmissionGuards(
 
         return aggregate;
     }
+
+    static int PrecedenceOf(ObservableQueryEmissionVerdict verdict) => verdict switch
+    {
+        ObservableQueryEmissionVerdict.DenyAndTerminate => 3,
+        ObservableQueryEmissionVerdict.Unavailable => 2,
+        ObservableQueryEmissionVerdict.Suppress => 1,
+        _ => 0
+    };
 
     static ClaimsPrincipal? ClonePrincipal(ClaimsPrincipal? principal) =>
         principal is null

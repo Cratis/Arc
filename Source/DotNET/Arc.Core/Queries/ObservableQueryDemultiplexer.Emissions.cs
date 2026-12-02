@@ -19,6 +19,9 @@ public partial class ObservableQueryDemultiplexer
         Stop = 2
     }
 
+    static bool IsTerminalGuardVerdict(ObservableQueryEmissionVerdict verdict) =>
+        verdict is ObservableQueryEmissionVerdict.DenyAndTerminate or ObservableQueryEmissionVerdict.Unavailable;
+
     static void AddOwnedResources(StreamingQuerySubscription lifetime, SemaphoreSlim emissionGate, IServiceScope interceptionScope)
     {
         var ownedGate = (SemaphoreSlim?)emissionGate;
@@ -107,13 +110,13 @@ public partial class ObservableQueryDemultiplexer
     /// </remarks>
     /// <param name="state">The <see cref="SubjectEmissionState"/> of the subscription.</param>
     /// <param name="guardServiceProvider">The <see cref="IServiceProvider"/> handed to the guards.</param>
-    /// <param name="onUnauthorized">Called when a guard denies the stream.</param>
+    /// <param name="onGuardTermination">Called with the verdict when a guard ends the stream.</param>
     /// <param name="token">The <see cref="CancellationToken"/> ending the subscription.</param>
     /// <returns>True when the emission may be delivered; otherwise false.</returns>
     async Task<bool> AdmitSubjectEmission(
         SubjectEmissionState state,
         IServiceProvider guardServiceProvider,
-        Func<string, CancellationToken, Task> onUnauthorized,
+        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> onGuardTermination,
         CancellationToken token)
     {
         if (!emissionGuards.HasGuards)
@@ -123,17 +126,17 @@ public partial class ObservableQueryDemultiplexer
 
         var request = new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, guardServiceProvider, !state.HasDeliveredEmission);
         var verdict = await GuardEmission(request, token);
-        if (verdict == ObservableQueryEmissionVerdict.DenyAndTerminate)
+        if (IsTerminalGuardVerdict(verdict))
         {
             state.IsTerminated = true;
         }
 
-        return await ApplyGuardVerdict(verdict, request.QueryId, onUnauthorized, token) == GuardOutcome.Deliver;
+        return await ApplyGuardVerdict(verdict, request.QueryId, onGuardTermination, token) == GuardOutcome.Deliver;
     }
 
     async Task<GuardOutcome> EvaluateGuard(
         GuardRequest request,
-        Func<string, CancellationToken, Task> onUnauthorized,
+        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> onGuardTermination,
         CancellationToken token)
     {
         if (request.ServiceProvider is null)
@@ -142,7 +145,7 @@ public partial class ObservableQueryDemultiplexer
         }
 
         var verdict = await GuardEmission(request, token);
-        return await ApplyGuardVerdict(verdict, request.QueryId, onUnauthorized, token);
+        return await ApplyGuardVerdict(verdict, request.QueryId, onGuardTermination, token);
     }
 
     async Task<ObservableQueryEmissionVerdict> GuardEmission(GuardRequest request, CancellationToken token)
@@ -168,13 +171,17 @@ public partial class ObservableQueryDemultiplexer
     async Task<GuardOutcome> ApplyGuardVerdict(
         ObservableQueryEmissionVerdict verdict,
         string queryId,
-        Func<string, CancellationToken, Task> onUnauthorized,
+        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> onGuardTermination,
         CancellationToken token)
     {
-        if (verdict == ObservableQueryEmissionVerdict.DenyAndTerminate)
+        if (IsTerminalGuardVerdict(verdict))
         {
-            logger.EmissionDenied(queryId);
-            await onUnauthorized(queryId, token);
+            if (verdict == ObservableQueryEmissionVerdict.DenyAndTerminate)
+            {
+                logger.EmissionDenied(queryId);
+            }
+
+            await onGuardTermination(queryId, verdict, token);
             return GuardOutcome.Stop;
         }
 

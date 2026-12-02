@@ -335,7 +335,7 @@ internal sealed class ObservedQueryEmissions(QueryResult admitted, Func<object?,
             return verdict switch
             {
                 ObservableQueryEmissionVerdict.Suppress => null,
-                ObservableQueryEmissionVerdict.DenyAndTerminate => End(QueryResult.Unauthorized(admitted.CorrelationId)),
+                ObservableQueryEmissionVerdict.DenyAndTerminate or ObservableQueryEmissionVerdict.Unavailable => End(QueryResult.Unauthorized(admitted.CorrelationId)),
                 _ => new QueryResult
                 {
                     CorrelationId = admitted.CorrelationId,

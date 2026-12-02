@@ -43,7 +43,7 @@ public class when_subscribing_to_an_interface_without_declared_identity : given.
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),

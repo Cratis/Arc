@@ -37,7 +37,7 @@ public class when_subscribing_to_a_string_subject : given.an_observable_query_de
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),
