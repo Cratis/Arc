@@ -41,6 +41,12 @@ Commands track property changes automatically.
 - `revertChanges()` restores baseline values.
 - `validate()` can return a local validation failure before reaching the server. When reached, server preflight runs filters without executing the handler; `validateClientSide()` never calls the server. Neither validation method changes the baseline.
 
+## Execution State
+
+Import `getCommandExecutionState` from `@cratis/arc/commands` to read a generated command instance's current `{ isExecuting }` snapshot. It is `true` from the first `execute()` call until the last overlapping execution settles, including on failure or rejection. Validation alone does not affect execution state.
+
+To observe changes outside React, use `subscribeToCommandExecutionState(command, onChange)` from the same package. It calls `onChange` when execution state changes; read the new snapshot in the callback. Call the returned unsubscribe function when you no longer need updates. In React, use [`useCommandExecutionState`](../../react/commands/react-usage.md#disable-a-button-during-execution) instead.
+
 ## Property Change Notifications
 
 Commands expose property-change callbacks for reactive flows:
