@@ -48,7 +48,7 @@ In the .NET host, add the following block to `Program.cs` after `app.UseCratisAr
 Restart the host and require index creation to succeed. Existing duplicate names must be resolved first; do not ignore an index-creation failure. The C# and TypeScript examples resolve stored field names through their serializers rather than guessing them; the Spring Data example uses its mapped `name` property.
 </TabItem>
 <TabItem label="EF Core" icon="seti:db">
-Install a unique constraint on the stored author name. On .NET merge the override into your existing `LibraryDbContext` (do not declare it twice); on the JVM replace the `AuthorRow` mapping from the relational slice with the constrained version. On TypeScript, define your Drizzle `authors` table with the constrained version shown here (or add `.unique()` to your chapter-1 table) and apply the updated SQL schema before accepting writes; the EF Core override does not configure it.
+Install a unique constraint on the stored author name. On .NET replace your existing `LibraryDbContext` with the version shown, which keeps its constructor and adds the `OnModelCreating` override (do not declare the class twice); on the JVM replace the `AuthorRow` mapping from the relational slice with the constrained version. On TypeScript, define your Drizzle `authors` table with the constrained version shown here (or add `.unique()` to your chapter-1 table) and apply the updated SQL schema before accepting writes; the EF Core override does not configure it.
 
 <ArcBackendTabs snippet="tutorial/validation/relational-unique-name" />
 

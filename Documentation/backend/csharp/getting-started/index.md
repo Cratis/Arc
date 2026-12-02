@@ -11,6 +11,12 @@ Use this page for ASP.NET Core. The [lightweight Arc.Core host](../core/getting-
 
 Install **.NET SDK 10.0.400 or newer in the .NET 10 line**. The target framework alone is not enough: Arc's analyzers require that SDK feature band. This walkthrough uses .NET SDK **10.0.401** and released Arc packages **22.156.2**. Keep these versions for the first run rather than mixing releases.
 
+The `dotnet` command uses the newest SDK installed. If `dotnet --version` reports a later major version, such as 11.x, pin the .NET 10 SDK in the folder where you create the project before running the commands below:
+
+```bash
+dotnet new globaljson --sdk-version 10.0.401 --roll-forward latestFeature
+```
+
 ```bash
 dotnet new web -n Library --framework net10.0
 cd Library
