@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import { UnavailableRetry } from './UnavailableRetry.js';
 import type { DataReceived } from './ObservableQueryConnection.js';
 import { HubConnectionKeepAlive } from './HubConnectionKeepAlive.js';
 import type { IReconnectPolicy } from './IReconnectPolicy.js';
@@ -23,6 +24,7 @@ export enum HubMessageType {
     Ping = 'Ping',
     Pong = 'Pong',
     Connected = 'Connected',
+    Unavailable = 'Unavailable',
 }
 
 /**
@@ -40,6 +42,9 @@ export interface HubMessage {
      * Only present on {@link HubMessageType.Connected} messages from capable servers.
      */
     supportsSubscriptionRevisions?: boolean;
+
+    /** Whether the server negotiated unavailable notifications for revisioned subscriptions. */
+    supportsUnavailable?: boolean;
     payload?: any;
     timestamp?: number;
 
@@ -67,6 +72,7 @@ interface ActiveSubscription {
     request: SubscriptionRequest;
     callback: DataReceived<any>;
     revision: number;
+    readonly unavailableRetry: UnavailableRetry;
 }
 
 /**
@@ -92,6 +98,7 @@ export class WebSocketHubConnection {
     private _latencySamples: number[] = [];
     private _nextRevision = 0;
     private _supportsSubscriptionRevisions = false;
+    private _supportsUnavailable = false;
     private _reconnectPending = false;
     private _subscriptionsReleased = false;
     private _releaseTimer?: ReturnType<typeof setTimeout>;
@@ -163,7 +170,8 @@ export class WebSocketHubConnection {
         request: SubscriptionRequest,
         callback: DataReceived<any>,
     ): void {
-        const subscription = { request, callback, revision: this.getNextRevision() };
+        this._subscriptions.get(queryId)?.unavailableRetry.cancel();
+        const subscription = { request, callback, revision: this.getNextRevision(), unavailableRetry: new UnavailableRetry() };
         this._subscriptions.set(queryId, subscription);
         this.ensureConnected();
 
@@ -179,6 +187,7 @@ export class WebSocketHubConnection {
      */
     unsubscribe(queryId: string): void {
         const subscription = this._subscriptions.get(queryId);
+        subscription?.unavailableRetry.cancel();
         this._subscriptions.delete(queryId);
 
         if (this.isOpenAndReleased() && subscription) {
@@ -202,6 +211,7 @@ export class WebSocketHubConnection {
      * Permanently close this hub connection and clean up all subscriptions.
      */
     dispose(): void {
+        for (const subscription of this._subscriptions.values()) subscription.unavailableRetry.cancel();
         this._subscriptions.clear();
         this.close();
     }
@@ -232,6 +242,7 @@ export class WebSocketHubConnection {
         const socket = this._socket;
         this._socket = undefined;
         this._supportsSubscriptionRevisions = false;
+        this._supportsUnavailable = false;
         if (socket) {
             this.detachAndCloseSocket(socket);
         }
@@ -249,6 +260,7 @@ export class WebSocketHubConnection {
         }
 
         this._supportsSubscriptionRevisions = false;
+        this._supportsUnavailable = false;
         this.resetSubscriptionRelease();
 
         const url = this.buildSocketUrl();
@@ -279,7 +291,7 @@ export class WebSocketHubConnection {
     }
 
     private buildSocketUrl(): string {
-        let url = this._url;
+        let url = this._url + (this._url.includes('?') ? '&' : '?') + 'supportsUnavailable=true';
         if (this._microservice?.length > 0) {
             const param = `${Globals.microserviceWSQueryArgument}=${encodeURIComponent(this._microservice)}`;
             url += (url.includes('?') ? '&' : '?') + param;
@@ -324,6 +336,7 @@ export class WebSocketHubConnection {
         console.log('Hub connection closed', url);
         this._socket = undefined;
         this._supportsSubscriptionRevisions = false;
+        this._supportsUnavailable = false;
         this.resetSubscriptionRelease();
         this._keepAlive.stop();
         if (this._subscriptions.size === 0) return;
@@ -382,6 +395,7 @@ export class WebSocketHubConnection {
         queryId: string,
         subscription: ActiveSubscription,
     ): void {
+        if (subscription.unavailableRetry.pending) return;
         const message: HubMessage = {
             type: HubMessageType.Subscribe,
             queryId,
@@ -416,19 +430,15 @@ export class WebSocketHubConnection {
                 case HubMessageType.Pong:
                     this.handlePong(message);
                     break;
+                case HubMessageType.Unavailable:
+                    this.handleUnavailable(message);
+                    break;
                 case HubMessageType.Unauthorized:
                     console.warn('Hub: query unauthorized', message.queryId);
                     this.handleUnauthorized(message);
                     break;
                 case HubMessageType.Error:
-                    if (this.isMessageForCurrentSubscription(message)) {
-                        console.error(
-                            'Hub: query error',
-                            message.queryId,
-                            message.payload,
-                        );
-                        this.handleError(message);
-                    }
+                    this.handleError(message);
                     break;
             }
         } catch (error) {
@@ -437,6 +447,7 @@ export class WebSocketHubConnection {
     }
 
     private handleConnected(message: HubMessage): void {
+        this._supportsUnavailable = message.supportsUnavailable === true;
         if (this._subscriptionsReleased) return;
 
         // Capability is known before anything is sent, so every subscription goes out exactly once, in its final form.
@@ -451,13 +462,14 @@ export class WebSocketHubConnection {
         if (!sub || !this.isMessageForCurrentSubscription(message)) return;
 
         const result = message.payload as QueryResult<any>;
-        if (result?.isValid === false) {
-            this._subscriptions.delete(message.queryId);
-        }
+        if (!sub.unavailableRetry.accepts(result)) return;
+        if (result?.isValid === false) this._subscriptions.delete(message.queryId);
         sub.callback(result);
     }
 
     private handleError(message: HubMessage): void {
+        if (!this.isMessageForCurrentSubscription(message)) return;
+        console.error('Hub: query error', message.queryId, message.payload);
         const result = new QueryResult(
             {
                 data: undefined,
@@ -483,8 +495,21 @@ export class WebSocketHubConnection {
         const sub = this._subscriptions.get(message.queryId);
         if (!sub || !this.isMessageForCurrentSubscription(message)) return;
 
+        sub.unavailableRetry.cancel();
         this._subscriptions.delete(message.queryId);
         sub.callback(QueryResult.unauthorized());
+    }
+
+    private handleUnavailable(message: HubMessage): void {
+        if (!this._supportsUnavailable || !this._supportsSubscriptionRevisions) return;
+        if (!this.isMessageForCurrentSubscription(message)) return;
+
+        const queryId = message.queryId!;
+        const subscription = this._subscriptions.get(queryId)!;
+        subscription.unavailableRetry.schedule(() => {
+            subscription.revision = this.getNextRevision();
+            if (this.isOpenAndReleased()) this.sendSubscribeMessage(queryId, subscription);
+        });
     }
 
     private isMessageForCurrentSubscription(message: HubMessage): boolean {
