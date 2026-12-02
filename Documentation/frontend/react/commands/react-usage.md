@@ -55,6 +55,30 @@ Typing calls `setValues()` so the input displays each edit. Submitting prevents 
 
 Switching the `accountId` prop alone does not initialize a new command. Key the editor by account identity to remount it, or deliberately replace its baseline after deciding what to do with unsaved edits. Follow [data binding](./data-binding.md) for query-fed editors and resets.
 
+## Disable a button during execution
+
+Outside a `CommandForm`, pass the command instance to `useCommandExecutionState`. The hook re-renders the component when execution starts and when the last pending execution settles, even if it fails. It does not change the `.use()` return tuple or read any command payload fields.
+
+This example assumes a generated `RefundTicket` command with a string `ticketId` property.
+
+```tsx
+import { useCommandExecutionState } from '@cratis/arc.react/commands';
+import { RefundTicket } from './generated/RefundTicket';
+
+export function RefundButton({ ticketId }: { ticketId: string }) {
+    const [refundTicket] = RefundTicket.use({ ticketId });
+    const { isExecuting } = useCommandExecutionState(refundTicket);
+
+    return (
+        <button type="button" disabled={isExecuting} onClick={() => void refundTicket.execute()}>
+            Refund
+        </button>
+    );
+}
+```
+
+The hook tracks whether work is pending, not whether it succeeded. Use the returned `CommandResult` to show success or failure feedback.
+
 ## React re-rendering
 
 Use the tuple setter for input edits. Generated property setters notify change tracking, but direct assignment does not reliably rerender every edit while `hasChanges` remains true. Neither path automatically validates each assignment. Keep validation and request state explicit, as above, or use [CommandForm](../command-form/index.md) to manage the form workflow.
