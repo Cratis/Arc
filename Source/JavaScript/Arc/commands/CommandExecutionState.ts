@@ -11,7 +11,7 @@ export interface CommandExecutionState {
 
 type Execution = {
     count: number;
-    changes: EventTarget;
+    listeners: Set<() => void>;
 };
 
 const executions = new WeakMap<Command<unknown, unknown>, Execution>();
@@ -34,21 +34,23 @@ export function getCommandExecutionState(command: Command<unknown, unknown>): Co
  * @returns A function that removes this subscription.
  */
 export function subscribeToCommandExecutionState(command: Command<unknown, unknown>, onChange: () => void): () => void {
-    const { changes } = getOrCreateExecution(command);
+    const { listeners } = getOrCreateExecution(command);
     const listener = () => onChange();
-    changes.addEventListener('change', listener);
-    return () => changes.removeEventListener('change', listener);
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
 }
 
 export function beginCommandExecution(command: Command<unknown, unknown>): () => void {
     const execution = getOrCreateExecution(command);
     if (++execution.count === 1) {
-        execution.changes.dispatchEvent(new Event('change'));
+        notify(execution);
     }
 
     return () => {
         if (--execution.count === 0) {
-            execution.changes.dispatchEvent(new Event('change'));
+            notify(execution);
         }
     };
 }
@@ -56,8 +58,14 @@ export function beginCommandExecution(command: Command<unknown, unknown>): () =>
 function getOrCreateExecution(command: Command<unknown, unknown>): Execution {
     let execution = executions.get(command);
     if (!execution) {
-        execution = { count: 0, changes: new EventTarget() };
+        execution = { count: 0, listeners: new Set() };
         executions.set(command, execution);
     }
     return execution;
+}
+
+function notify(execution: Execution): void {
+    for (const listener of [...execution.listeners]) {
+        listener();
+    }
 }
