@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Analysis.Validation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.Arc.Screenplay.Analysis.Projections;
 
@@ -41,6 +42,11 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
     public bool ExcludesChildren { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a builder helper could not be substituted.
+    /// </summary>
+    internal bool HasUnmappableHelper { get; private set; }
+
+    /// <summary>
     /// Reads every chain declared within a block.
     /// </summary>
     /// <param name="scope">The body of the block.</param>
@@ -48,9 +54,25 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
     /// <param name="location">Where the projection lives, for use in diagnostics.</param>
     public void Read(SyntaxNode scope, SemanticModel semanticModel, string location)
     {
+        var builder = scope is AnonymousFunctionExpressionSyntax &&
+            semanticModel.GetOperation(scope) is IAnonymousFunctionOperation { Symbol.Parameters: [var parameter] } ? parameter : null;
+        var helpers = new FluentBuilderHelpers(semanticModel, builder);
+        var calls = new List<FluentBuilderHelpers.Call>();
         foreach (var chain in ProjectionPaths.ChainsIn(scope))
         {
-            ReadChain(InvocationChain.Sequence(chain), semanticModel, location);
+            calls.Clear();
+            if (!helpers.TryExpand(chain, calls))
+            {
+                HasUnmappableHelper = true;
+                diagnostics.Warning(
+                    ScreenplayDiagnosticCodes.UnmappableProjectionConstruct,
+                    "A projection builder helper could not be inlined, so the projection was left out",
+                    location);
+
+                return;
+            }
+
+            ReadChain(calls, location);
         }
     }
 
@@ -66,15 +88,14 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
     /// Reads one chain of calls, pairing each mapping with the call that gives it a value.
     /// </summary>
     /// <param name="calls">The calls of the chain, in source order.</param>
-    /// <param name="semanticModel">The semantic model of the tree the chain lives in.</param>
     /// <param name="location">Where the projection lives, for use in diagnostics.</param>
-    void ReadChain(IReadOnlyList<InvocationExpressionSyntax> calls, SemanticModel semanticModel, string location)
+    void ReadChain(IReadOnlyList<FluentBuilderHelpers.Call> calls, string location)
     {
         string? pending = null;
 
         foreach (var call in calls)
         {
-            pending = ReadCall(call, pending, semanticModel, location);
+            pending = ReadCall(call, pending, location);
         }
 
         if (pending is not null)
@@ -91,13 +112,12 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
     /// </summary>
     /// <param name="call">The call to read.</param>
     /// <param name="pending">The read model property waiting for a value, if there is one.</param>
-    /// <param name="semanticModel">The semantic model of the tree the call lives in.</param>
     /// <param name="location">Where the projection lives, for use in diagnostics.</param>
     /// <returns>The read model property still waiting for a value, if there is one.</returns>
-    string? ReadCall(InvocationExpressionSyntax call, string? pending, SemanticModel semanticModel, string location)
+    string? ReadCall(FluentBuilderHelpers.Call call, string? pending, string location)
     {
-        var name = InvocationChain.NameOf(call);
-        var argument = InvocationChain.ArgumentOf(call);
+        var name = InvocationChain.NameOf(call.Syntax);
+        var argument = InvocationChain.ArgumentOf(call.Syntax);
 
         switch (name)
         {
@@ -111,7 +131,7 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
                 return _mappings.Complete(pending, ProjectionExpressions.EventSourceId, location);
 
             case "ToValue":
-                return _mappings.Complete(pending, ProjectionExpressions.Value(semanticModel.GetConstantValue(argument!).Value), location);
+                return _mappings.Complete(pending, call.Constant ?? ProjectionExpressions.Value(call.Model.GetConstantValue(argument!).Value), location);
 
             case "ToEventContextProperty":
                 return _mappings.Complete(pending, Context(argument), location);
@@ -122,7 +142,7 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
                 return null;
 
             default:
-                return ReadKey(call, name, argument, pending, semanticModel, location);
+                return ReadKey(call, name, argument, pending, location);
         }
     }
 
@@ -133,15 +153,13 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
     /// <param name="name">The name of the call.</param>
     /// <param name="argument">The first argument of the call.</param>
     /// <param name="pending">The read model property waiting for a value, if there is one.</param>
-    /// <param name="semanticModel">The semantic model of the tree the call lives in.</param>
     /// <param name="location">Where the projection lives, for use in diagnostics.</param>
     /// <returns>The read model property still waiting for a value, if there is one.</returns>
     string? ReadKey(
-        InvocationExpressionSyntax call,
+        FluentBuilderHelpers.Call call,
         string name,
         ExpressionSyntax? argument,
         string? pending,
-        SemanticModel semanticModel,
         string location)
     {
         switch (name)
@@ -155,7 +173,7 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
                 break;
 
             case "UsingConstantKey":
-                Key = ProjectionExpressions.Value(semanticModel.GetConstantValue(argument!).Value);
+                Key = call.Constant ?? ProjectionExpressions.Value(call.Model.GetConstantValue(argument!).Value);
                 break;
 
             case "UsingParentKey":
@@ -163,7 +181,7 @@ public class FluentBlockReader(ScreenplayDiagnostics diagnostics)
                 break;
 
             case "UsingCompositeKey":
-                Key = FluentCompositeKeys.Read(call, semanticModel);
+                Key = FluentCompositeKeys.Read(call.Syntax, call.Model);
                 break;
 
             case "On":
