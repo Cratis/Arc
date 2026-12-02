@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { GetHttpHeaders } from '../GetHttpHeaders.js';
-import { buildHttpHeaders, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { UrlHelpers } from '../UrlHelpers.js';
 import { deepEqual } from '../deepEqual.js';
@@ -74,7 +74,7 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         const started = performance.now();
         let delay: number;
         try {
-            const headers = new Headers(buildHttpHeaders(this._requestDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice)));
+            const headers = new Headers(buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice)));
             const response = await fetch(url.toString(), { method: 'GET', headers, signal: this._controller.signal });
             if (this._disconnected) return;
             const body = await response.text();

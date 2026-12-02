@@ -43,8 +43,11 @@ it.each<{ name: string; create: () => { client: ICanBeConfigured; request: () =>
     client.setOrigin('http://localhost');
     const headers = (index: number) => new Headers(fetch.mock.calls[index][1]?.headers);
 
+    const globalHeaders = vi.fn(() => ({ 'Accept-Language': 'fr', 'X-Global': 'not inherited' }));
+    Globals.httpHeadersCallback = globalHeaders;
     await request();
     expect(headers(0).has('Accept-Language')).toBe(false);
+    expect(headers(0).has('X-Global')).toBe(false);
 
     Globals.locale = createLocale({ supported: ['en', 'nb'] });
     await request();
@@ -53,7 +56,14 @@ it.each<{ name: string; create: () => { client: ICanBeConfigured; request: () =>
     expect(headers(1).get('Accept-Language')).toBe('en');
     expect(headers(2).get('Accept-Language')).toBe('nb');
 
-    Globals.httpHeadersCallback = () => new Headers({ 'accept-language': 'nb-NO', 'X-Custom': 'default' });
+    expect(headers(1).has('X-Global')).toBe(false);
+    expect(headers(2).has('X-Global')).toBe(false);
+    expect(globalHeaders).not.toHaveBeenCalled();
+
+    client.setRequestDefaults?.({
+        locale: Globals.locale,
+        httpHeadersCallback: () => new Headers({ 'accept-language': 'nb-NO', 'X-Custom': 'default' }),
+    });
     await request();
     client.setHttpHeadersCallback(() => [['ACCEPT-LANGUAGE', 'en-GB'], ['x-custom', 'override'], ['aCcEpT', '*/*']]);
     await request();

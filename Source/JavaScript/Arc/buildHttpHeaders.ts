@@ -11,6 +11,12 @@ function mergeHeaders(result: Map<string, [string, string]>, headers: HeadersIni
     for (const [name, value] of entries) result.set(name.toLowerCase(), [name, value]);
 }
 
+/** Legacy polling and SSE control requests use global headers when not scoped to a client. */
+export const globalTransportDefaults: RequestDefaults = {
+    get locale() { return Globals.locale; },
+    get httpHeadersCallback() { return Globals.httpHeadersCallback; },
+};
+
 /** Builds fresh request headers, applying the transport's reserved headers last. */
 export function buildHttpHeaders(
     defaults?: RequestDefaults,
@@ -18,10 +24,9 @@ export function buildHttpHeaders(
     reserved?: Record<string, string>,
 ): Record<string, string> {
     const result = new Map<string, [string, string]>();
-    const configuration = defaults ?? Globals;
-    const locale = configuration.locale?.getSnapshot().locale;
+    const locale = (defaults ?? Globals).locale?.getSnapshot().locale;
     if (locale) mergeHeaders(result, { 'Accept-Language': locale });
-    mergeHeaders(result, configuration.httpHeadersCallback?.());
+    mergeHeaders(result, defaults?.httpHeadersCallback?.());
     mergeHeaders(result, overrides?.());
     mergeHeaders(result, reserved);
     return Object.fromEntries(result.values());
