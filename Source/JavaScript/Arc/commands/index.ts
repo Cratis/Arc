@@ -7,4 +7,6 @@ export * from './ICommandResult.js';
 export * from './CommandResult.js';
 export * from './CommandResults.js';
 export * from './CommandValidator.js';
+export { getCommandExecutionState, subscribeToCommandExecutionState } from './CommandExecutionState.js';
+export type { CommandExecutionState } from './CommandExecutionState.js';
 import '../validation/index.js';
