@@ -95,7 +95,7 @@ const CommandFormFieldWrapper = ({
     }, [context.commandInstance, propertyName, context.commandVersion]);
 
     // Get the error message for this field, if any
-    const errorMessage = propertyName ? context.getFieldError(propertyName) : undefined;
+    const errorMessage = propertyName ? context.getFieldError(propertyName, fieldProps.title) : undefined;
 
     // Get the property descriptor for this field from the command instance
     const propertyDescriptor = findPropertyDescriptor(context.commandInstance, propertyName);
