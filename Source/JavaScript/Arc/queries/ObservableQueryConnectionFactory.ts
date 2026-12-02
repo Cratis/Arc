@@ -2,8 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { GetHttpHeaders } from '../GetHttpHeaders.js';
-import { buildHttpHeaders } from '../buildHttpHeaders.js';
+import { buildHttpHeaders, globalTransportDefaults } from '../buildHttpHeaders.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
+import type { LocaleStore } from '../localization/index.js';
 import { canonicalLocale } from '../localization/localeTag.js';
 import { PollingOptions } from './PollingOptions.js';
 import { PollingQueryConnection } from './PollingQueryConnection.js';
@@ -110,7 +111,7 @@ function buildDirectUrl(descriptor: QueryConnectionDescriptor): URL {
 const streamLocaleParameter = '_cratisUiCulture';
 
 function streamLanguage(descriptor: QueryConnectionDescriptor): string | undefined {
-    const headers = buildHttpHeaders(descriptor.requestDefaults, descriptor.httpHeadersCallback);
+    const headers = buildHttpHeaders(descriptor.requestDefaults ?? globalTransportDefaults, descriptor.httpHeadersCallback);
     const language = Object.entries(headers).find(([name]) => name.toLowerCase() === 'accept-language')?.[1];
     // Native transports cannot carry an Accept-Language preference list or arbitrary headers.
     return language ? canonicalLocale(language.trim()) : undefined;
@@ -122,11 +123,10 @@ function withStreamLanguage(url: URL, configured: boolean, language?: string): U
     return url;
 }
 
-const scopeIds = new WeakMap<object, number>();
+const scopeIds = new WeakMap<LocaleStore, number>();
 let nextScopeId = 0;
 
-function scopeId(scope?: object): number {
-    if (!scope) return 0;
+function scopeId(scope: LocaleStore): number {
     const id = scopeIds.get(scope) ?? ++nextScopeId;
     scopeIds.set(scope, id);
     return id;
@@ -158,21 +158,20 @@ function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescr
     }
 
     const locale = (descriptor.requestDefaults ?? Globals).locale;
-    const scope = poolScope(descriptor, isSSE);
-    const cacheKey = JSON.stringify([requestedCount, transport, descriptor.origin, descriptor.apiBasePath, descriptor.microservice, scope, language]);
+    const key = `${requestedCount}|${transport}|${descriptor.origin}|${descriptor.apiBasePath}|${descriptor.microservice}`;
+    // Only native stream settings affect pooling. HTTP control headers belong to each subscription.
+    const cacheKey = locale ? JSON.stringify([key, scopeId(locale), language]) : key;
     const hubFactory = isSSE
         ? () => createSseHub(descriptor, !!locale, language)
         : () => createWebSocketHub(descriptor, !!locale, language);
-    const multiplexer = getOrCreateMultiplexer(hubFactory, cacheKey, effectiveCount, scope.some(value => value !== 0));
+    const multiplexer = getOrCreateMultiplexer(hubFactory, cacheKey, effectiveCount, !!locale);
+    const getHeaders = isSSE ? () => buildHttpHeaders(
+        descriptor.requestDefaults ?? globalTransportDefaults,
+        descriptor.httpHeadersCallback,
+        { 'Content-Type': 'application/json' },
+    ) : undefined;
 
-    return new MultiplexedObservableQueryConnection<TDataType>(multiplexer, descriptor.queryName);
-}
-
-function poolScope(descriptor: QueryConnectionDescriptor, isSSE: boolean): number[] {
-    const locale = scopeId((descriptor.requestDefaults ?? Globals).locale);
-    if (!isSSE) return [locale];
-    // A scope must never borrow a different client's control POST headers.
-    return [locale, descriptor.requestDefaults ? 1 : 0, scopeId(descriptor.requestDefaults?.httpHeadersCallback), scopeId(descriptor.httpHeadersCallback)];
+    return new MultiplexedObservableQueryConnection<TDataType>(multiplexer, descriptor.queryName, getHeaders);
 }
 
 function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean, language?: string): ServerSentEventHubConnection {
@@ -187,10 +186,6 @@ function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean,
         subscribeUrl.toString(),
         unsubscribeUrl.toString(),
         descriptor.microservice,
-        undefined,
-        undefined,
-        undefined,
-        () => buildHttpHeaders(descriptor.requestDefaults, descriptor.httpHeadersCallback, { 'Content-Type': 'application/json' }),
     );
 }
 

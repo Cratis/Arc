@@ -12,6 +12,8 @@ import { TestObservableQuery } from '../given/TestQueries.js';
 const original = {
     queryTransportMethod: Globals.queryTransportMethod,
     queryDirectMode: Globals.queryDirectMode,
+    queryConnectionCount: Globals.queryConnectionCount,
+    httpHeadersCallback: Globals.httpHeadersCallback,
     eventSourceFactory: Globals.eventSourceFactory,
 };
 
@@ -57,12 +59,14 @@ function localizedQuery(locale = createStore()) {
     return { query, locale };
 }
 
-it.each([
+const streamTransports = [
     [QueryTransportMethod.WebSocket, true],
     [QueryTransportMethod.WebSocket, false],
     [QueryTransportMethod.ServerSentEvents, true],
     [QueryTransportMethod.ServerSentEvents, false],
-] as const)('reopens %s (direct=%s) without interrupting another store or serializing arbitrary headers', (transport, direct) => {
+] as const;
+
+it.each(streamTransports)('reopens %s (direct=%s) without interrupting another store or serializing arbitrary headers', (transport, direct) => {
     Globals.queryTransportMethod = transport;
     Globals.queryDirectMode = direct;
     const streams = mockStreams();
@@ -121,4 +125,58 @@ it.each(['nb-NO', 'nb, en;q=0.8'])('uses explicit language %s on SSE POSTs but o
     subscription.unsubscribe();
     expect(new URL(streams[0].url).searchParams.get('_cratisUiCulture')).toBe(language === 'nb-NO' ? language : null);
     expect(fetch.mock.calls.map(call => new Headers(call[1]?.headers).get('Accept-Language'))).toEqual([language, language]);
+});
+
+it.each(streamTransports)('does not add a transport selector to %s (direct=%s) when locale is unconfigured', (transport, direct) => {
+    Globals.queryTransportMethod = transport;
+    Globals.queryDirectMode = direct;
+    const streams = mockStreams();
+    const query = new TestObservableQuery();
+    query.setOrigin('http://localhost');
+    query.setHttpHeadersCallback(() => ({ 'Accept-Language': 'nb' }));
+    const subscription = query.subscribe(vi.fn(), { id: 'one' });
+    try {
+        expect(streams).toHaveLength(1);
+        expect(new URL(streams[0].url).searchParams.has('_cratisUiCulture')).toBe(false);
+    } finally {
+        subscription.unsubscribe();
+    }
+});
+
+it.each([false, true])('reads separate, current SSE control headers on one hub (locale configured=%s)', localized => {
+    Globals.queryTransportMethod = QueryTransportMethod.ServerSentEvents;
+    Globals.queryDirectMode = false;
+    Globals.queryConnectionCount = 1;
+    const streams = mockStreams();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(undefined, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    const first = new TestObservableQuery();
+    const second = new TestObservableQuery();
+    if (localized) {
+        const locale = createStore();
+        first.setRequestDefaults({ locale });
+        second.setRequestDefaults({ locale });
+    }
+    first.setOrigin('http://localhost');
+    second.setOrigin('http://localhost');
+    first.setHttpHeadersCallback(() => ({ 'X-Profile': 'first before connection' }));
+    const firstSubscription = first.subscribe(vi.fn(), { id: 'one' });
+    first.setHttpHeadersCallback(() => ({ 'X-Profile': 'first on connection' }));
+    Globals.httpHeadersCallback = () => ({ 'X-Profile': 'global on subscribe' });
+    const secondSubscription = second.subscribe(vi.fn(), { id: 'two' });
+    try {
+        expect(streams).toHaveLength(1);
+        streams[0].onmessage?.({ data: JSON.stringify({ type: HubMessageType.Connected, payload: 'stream-id' }) });
+        first.setHttpHeadersCallback(() => ({ 'X-Profile': 'first on unsubscribe' }));
+        Globals.httpHeadersCallback = () => ({ 'X-Profile': 'global on unsubscribe' });
+        firstSubscription.unsubscribe();
+        secondSubscription.unsubscribe();
+        expect(fetch.mock.calls.map(call => new Headers(call[1]?.headers).get('X-Profile'))).toEqual([
+            'first on connection', localized ? null : 'global on subscribe',
+            'first on unsubscribe', localized ? null : 'global on unsubscribe',
+        ]);
+    } finally {
+        firstSubscription.unsubscribe();
+        secondSubscription.unsubscribe();
+    }
 });

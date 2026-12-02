@@ -8,7 +8,7 @@ Observable query multiplexing lets several live queries share persistent connect
 Connection sharing is separate from [query instance caching](./query-instance-caching.md). The cache lets matching consumers share one subscription; multiplexing lets different subscriptions travel over the same connection.
 
 
-With [localization configured](../localization.md), fetch transports send `Accept-Language` and native stream URLs carry a locale hint. A locale change re-establishes the affected subscriptions.
+With [localization configured](../localization.md), fetch transports send `Accept-Language` and native stream URLs use the reserved `_cratisUiCulture` transport selector. The server honors it only when localization is configured and the tag is a supported culture. A locale change re-establishes the affected subscriptions.
 
 ## How it works
 

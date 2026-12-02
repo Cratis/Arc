@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { configureRequestDefaults } from '../configureRequestDefaults.js';
+import { configureRequestDefaults, ObservableQueryHeadersContext } from '../configureRequestDefaults.js';
 import {
     QueryResultWithState,
     type IObservableQueryFor,
@@ -48,6 +48,7 @@ function useSuspenseObservableQueryInternal<
 ): [QueryResultWithState<TDataType>, SetSorting, SetPage, SetPageSize] {
     const { sorting, paging, args, isEnabled } = options;
     const arc = useContext(ArcContext);
+    const getQueryHeaders = useContext(ObservableQueryHeadersContext);
     useRegisterSliceLocation(isEnabled === false ? SliceLocation.empty : SliceLocation.ofType(query));
     const [currentSorting, setCurrentSorting] = useState<Sorting>(sorting ?? Sorting.none);
     const [currentPaging, setCurrentPaging] = useState<Paging>(paging ?? Paging.noPaging);
@@ -71,7 +72,7 @@ function useSuspenseObservableQueryInternal<
                 queryInstance.setMicroservice(arc.microservice);
                 queryInstance.setApiBasePath(arc.apiBasePath ?? '');
                 queryInstance.setOrigin(arc.origin ?? '');
-                configureRequestDefaults(queryInstance, arc);
+                configureRequestDefaults(queryInstance, arc, getQueryHeaders);
                 return queryInstance.subscribe(callback, args as object);
             },
         });

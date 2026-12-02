@@ -5,6 +5,7 @@ import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { IObservableQueryHubConnection } from './IObservableQueryHubConnection.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { SubscriptionRequest } from './WebSocketHubConnection.js';
+import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { Globals } from '../Globals.js';
 import { MultiplexerConnectionState } from './ObservableQueryDiagnosticsSnapshot.js';
 import { formatObjectQueryValue } from '../UrlHelpers.js';
@@ -70,14 +71,15 @@ export class ObservableQueryMultiplexer {
      * @param {string} queryName Fully qualified backend query name.
      * @param {object} queryArguments Flat query arguments (incl. page, pageSize, sortBy, sortDirection).
      * @param {DataReceived<any>} callback Callback invoked for each result.
+     * @param getHeaders Optional callback evaluated for each HTTP control request.
      * @returns A cleanup function that unsubscribes from the query.
      */
-    subscribe(queryName: string, queryArguments: object | undefined, callback: DataReceived<any>): () => void {
+    subscribe(queryName: string, queryArguments: object | undefined, callback: DataReceived<any>, getHeaders?: GetHttpHeaders): () => void {
         const request = this.buildSubscriptionRequest(queryName, queryArguments);
         const conn = this.leastLoaded();
         const queryId = this.generateQueryId();
 
-        conn.subscribe(queryId, request, callback);
+        conn.subscribe(queryId, request, callback, getHeaders);
 
         return () => {
             conn.unsubscribe(queryId);
@@ -166,10 +168,12 @@ export class MultiplexedObservableQueryConnection<TDataType> implements IObserva
      * Initializes a new {@link MultiplexedObservableQueryConnection}.
      * @param {ObservableQueryMultiplexer} multiplexer The shared multiplexer.
      * @param {string} queryName The fully qualified backend query name.
+     * @param getHeaders Optional callback evaluated for each HTTP control request.
      */
     constructor(
         private readonly _pool: ObservableQueryMultiplexer,
         private readonly _queryName: string,
+        private readonly _getHeaders?: GetHttpHeaders,
     ) {
     }
 
@@ -189,6 +193,7 @@ export class MultiplexedObservableQueryConnection<TDataType> implements IObserva
             this._queryName,
             queryArguments,
             dataReceived as DataReceived<any>,
+            this._getHeaders,
         );
     }
 

@@ -201,7 +201,7 @@ export abstract class ObservableQueryFor<
             apiBasePath: this._apiBasePath,
             microservice: this._microservice,
             args: args as object,
-            httpHeadersCallback: this._httpHeadersCallback,
+            httpHeadersCallback: () => this._httpHeadersCallback?.() ?? {},
             requestDefaults: this._requestDefaults,
             pollingOptions: this._pollingOptions,
         });

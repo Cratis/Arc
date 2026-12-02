@@ -17,8 +17,9 @@ import { SliceScopeContext } from './slices/SliceScopeContext.js';
 import { ApplicationContext } from './applicationContext/ApplicationContext.js';
 import type { LocaleOptions, LocaleStore } from '@cratis/arc/localization';
 import { useArcLocale } from './localization/useArcLocale.js';
+import { ObservableQueryHeadersContext } from './configureRequestDefaults.js';
 import type React from 'react';
-import { useRef, useEffect, useInsertionEffect, useState, useSyncExternalStore } from 'react';
+import { useRef, useCallback, useEffect, useInsertionEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * Properties for the Arc context component.
@@ -121,6 +122,9 @@ export const Arc = (props: ArcProps) => {
     const [queryCache] = useState(() => new ReconnectableQueryCache(props.queryCacheRetentionMs ?? Globals.queryCacheRetentionMs));
     const { locale, store } = useArcLocale(props.locale, queryCache);
     const queryVersion = useSyncExternalStore(subscribeToQueryGeneration, getQueryGeneration, getQueryGeneration);
+    const queryHeaders = useRef(props.httpHeadersCallback);
+    useInsertionEffect(() => { queryHeaders.current = props.httpHeadersCallback; }, [props.httpHeadersCallback]);
+    const getQueryHeaders = useCallback(() => queryHeaders.current?.() ?? {}, []);
 
     const observableQueryDiagnostics = useRef(new ObservableQueryDiagnostics(
         queryCache,
@@ -180,17 +184,19 @@ export const Arc = (props: ArcProps) => {
     }, [queryCache]);
 
     return (
-        <ArcContext.Provider value={configuration}>
-            <MessengerScopeContext.Provider value={configuration.messenger}>
-                <QueryInstanceCacheContext.Provider value={queryCache}>
-                    <IdentityProvider httpHeadersCallback={props.httpHeadersCallback} detailsType={props.detailsType}>
-                        <CommandScope>
-                            <SliceScopeContext.Provider value={sliceScope}>
-                                {props.children}
-                            </SliceScopeContext.Provider>
-                        </CommandScope>
-                    </IdentityProvider>
-                </QueryInstanceCacheContext.Provider>
-            </MessengerScopeContext.Provider>
-        </ArcContext.Provider>);
+        <ObservableQueryHeadersContext.Provider value={getQueryHeaders}>
+            <ArcContext.Provider value={configuration}>
+                <MessengerScopeContext.Provider value={configuration.messenger}>
+                    <QueryInstanceCacheContext.Provider value={queryCache}>
+                        <IdentityProvider httpHeadersCallback={props.httpHeadersCallback} detailsType={props.detailsType}>
+                            <CommandScope>
+                                <SliceScopeContext.Provider value={sliceScope}>
+                                    {props.children}
+                                </SliceScopeContext.Provider>
+                            </CommandScope>
+                        </IdentityProvider>
+                    </QueryInstanceCacheContext.Provider>
+                </MessengerScopeContext.Provider>
+            </ArcContext.Provider>
+        </ObservableQueryHeadersContext.Provider>);
 };

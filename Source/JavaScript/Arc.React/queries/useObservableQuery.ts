@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { configureRequestDefaults } from '../configureRequestDefaults.js';
+import { configureRequestDefaults, ObservableQueryHeadersContext } from '../configureRequestDefaults.js';
 import {
     QueryResultWithState,
     type IObservableQueryFor,
@@ -34,6 +34,7 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
     args: object | undefined,
 ): [TQuery, string] {
     const arc = useContext(ArcContext);
+    const getQueryHeaders = useContext(ObservableQueryHeadersContext);
     const queryCache = useContext(QueryInstanceCacheContext);
     const argsDependency = serializeArgsForDependency(args);
 
@@ -47,7 +48,7 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         freshInstance.setMicroservice(arc.microservice);
         freshInstance.setApiBasePath(arc.apiBasePath ?? '');
         freshInstance.setOrigin(arc.origin ?? '');
-        configureRequestDefaults(freshInstance, arc);
+        configureRequestDefaults(freshInstance, arc, getQueryHeaders);
 
         const typeName = resolveQueryKeyName(
             (freshInstance as { queryName?: string }).queryName ?? query.name,
@@ -66,7 +67,7 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         argsDependency,
         arc.queryVersion,
         arc.locale,
-        arc.httpHeadersCallback,
+        getQueryHeaders ?? arc.httpHeadersCallback,
         queryCache,
     ]);
 }
