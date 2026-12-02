@@ -77,7 +77,7 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(EntityTyp
             return true;
         }
 
-        if (_maxSize is null || _items.Count < _maxSize)
+        if (HasRoom())
         {
             AddWhenNotFull(value);
             return true;
@@ -235,7 +235,19 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(EntityTyp
         {
             return false;
         }
-        node.Value = value;
+        if (!SortingIsEnabled() || CompareSortingFields(value.Item, node.Value.Entity) == 0)
+        {
+            node.Value = value;
+            return true;
+        }
+
+        // A changed key must beat the old boundary of a full page, just like a new item.
+        var fitsOnPage = HasRoom() || ShouldAddBeforeNode(_items.Last!, value);
+        _items.Remove(node);
+        if (fitsOnPage)
+        {
+            AddWhenNotFull(value);
+        }
         return true;
     }
 
@@ -301,12 +313,15 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(EntityTyp
 
     bool ShouldAddBeforeNode(LinkedListNode<(object Id, TEntity Entity)> node, (object Id, TEntity Entity) value)
     {
-        var sortingFieldX = _getSortingField(value.Entity);
-        var sortingFieldY = _getSortingField(node.Value.Entity);
-        var comparison = _sortingFieldComparer.Compare(sortingFieldX, sortingFieldY);
+        var comparison = CompareSortingFields(value.Entity, node.Value.Entity);
         comparison = _queryContext!.Sorting.Direction is SortDirection.Descending ? comparison * -1 : comparison;
         return comparison < 0;
     }
+
+    int CompareSortingFields(TEntity left, TEntity right) =>
+        _sortingFieldComparer.Compare(_getSortingField(left), _getSortingField(right));
+
+    bool HasRoom() => _maxSize is null || _items.Count < _maxSize;
 
     bool SortingIsEnabled() => _queryContext?.Sorting != Sorting.None;
 }

@@ -69,7 +69,7 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(DocumentT
             return true;
         }
 
-        if (_maxSize is null || _items.Count < _maxSize)
+        if (HasRoom())
         {
             AddWhenNotFull(value);
             return true;
@@ -267,7 +267,19 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(DocumentT
         {
             return false;
         }
-        node.Value = value;
+        if (!SortingIsEnabled() || CompareSortingFields(value.Item, node.Value.Document) == 0)
+        {
+            node.Value = value;
+            return true;
+        }
+
+        // A changed key must beat the old boundary of a full page, just like a new item.
+        var fitsOnPage = HasRoom() || ShouldAddBeforeNode(_items.Last!, value);
+        _items.Remove(node);
+        if (fitsOnPage)
+        {
+            AddWhenNotFull(value);
+        }
         return true;
     }
 
@@ -333,9 +345,7 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(DocumentT
 
     bool ShouldAddBeforeNode(LinkedListNode<(object Id, TDocument Doucment)> node, (object Id, TDocument Document) value)
     {
-        var sortingFieldX = _getSortingField(value.Document);
-        var sortingFieldY = _getSortingField(node.Value.Doucment);
-        var comparison = _sortingFieldComparer.Compare(sortingFieldX, sortingFieldY);
+        var comparison = CompareSortingFields(value.Document, node.Value.Doucment);
         comparison = _queryContext!.Sorting.Direction is Cratis.Arc.Queries.SortDirection.Descending ? comparison * -1 : comparison;
 
         // Ties are broken on the id ascending, whatever the direction, which is the secondary sort the server applies.
@@ -347,6 +357,11 @@ internal sealed class QueryContextAwareSet<[DynamicallyAccessedMembers(DocumentT
 
         return comparison < 0;
     }
+
+    int CompareSortingFields(TDocument left, TDocument right) =>
+        _sortingFieldComparer.Compare(_getSortingField(left), _getSortingField(right));
+
+    bool HasRoom() => _maxSize is null || _items.Count < _maxSize;
 
     bool SortingIsEnabled() => _queryContext?.Sorting != Sorting.None;
 
