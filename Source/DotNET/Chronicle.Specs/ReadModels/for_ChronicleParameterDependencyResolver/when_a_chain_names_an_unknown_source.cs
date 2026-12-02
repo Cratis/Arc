@@ -11,7 +11,7 @@ namespace Cratis.Arc.Chronicle.ReadModels.for_ChronicleParameterDependencyResolv
 public class when_a_chain_names_an_unknown_source : given.a_chained_lookup
 {
     Exception? _failure;
-    void Because() => _failure = Validate("Unknown");
+    async Task Because() => _failure = await Catch.Exception(async () => await Bind(nameof(Chain.Unknown)));
     [Fact] void should_refuse_the_declaration() => _failure.ShouldBeOfExactType<InvalidLookUpBy>();
     [Fact] void should_name_the_source() => _failure!.Message.ShouldContain("unknown");
     [Fact] void should_not_acquire_models() => _reads.ShouldBeEmpty();
