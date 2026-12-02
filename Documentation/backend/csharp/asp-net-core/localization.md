@@ -46,7 +46,7 @@ Use distinct, canonical .NET culture names, such as `nb-NO`, and include the def
 
 By default Arc reads only `Accept-Language`, in descending quality (`q`) order with header order breaking ties. It skips malformed values, zero weights, and the wildcard. It looks for an exact match (case-insensitive), a supported parent, or a unique supported regional match. For example, `nb` can select `nb-NO` when `nb-NO` is the only supported `nb` variant. If nothing matches, Arc uses `DefaultUICulture`.
 
-For explicit overrides, set `Providers` to a nonempty list in priority order, for example `["QueryString", "Cookie", "AcceptLanguage"]. In C#, the identifiers are members of `Cratis.Arc.Localization.RequestCultureProvider`. An unsupported value falls through to the next provider.
+For explicit overrides, set `Providers` to a nonempty list in priority order, for example `["QueryString", "Cookie", "AcceptLanguage"]`. In C#, the identifiers are members of `Cratis.Arc.Localization.RequestCultureProvider`. An unsupported value falls through to the next provider.
 
 | Provider | Request value |
 | --- | --- |
