@@ -33,6 +33,7 @@ public static class ApplicationBuilderExtensions
         Cratis.Arc.Internals.ServiceProvider = app.ApplicationServices;
         Cratis.Arc.GeneratedMetadataRegistration.LogSkippedProjectAssemblies(app.ApplicationServices);
 
+        app.UseCratisRequestLocalization();
         app.MapIdentityProvider();
         app.MapIntrospectionEndpoints();
         app.UseCommandEndpoints();

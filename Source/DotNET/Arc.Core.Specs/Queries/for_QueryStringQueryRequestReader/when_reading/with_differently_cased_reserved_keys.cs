@@ -51,7 +51,14 @@ public class with_differently_cased_reserved_keys : given.a_query_string_query_r
 
     [Fact] async Task should_keep_argument_matching_case_insensitive_and_exclude_reserved_keys()
     {
-        var result = await Read(new Dictionary<string, string> { ["ID"] = "abc", ["SORTBY"] = "name", ["SORTDIRECTION"] = "asc", ["PAGESIZE"] = "5" });
+        var result = await Read(new Dictionary<string, string>
+        {
+            ["ID"] = "abc",
+            ["SORTBY"] = "name",
+            ["SORTDIRECTION"] = "asc",
+            ["PAGESIZE"] = "5",
+            ["_CRATISUICULTURE"] = "nb-NO"
+        });
         result.Arguments["id"].ShouldEqual("abc");
         result.Arguments.Count.ShouldEqual(1);
     }

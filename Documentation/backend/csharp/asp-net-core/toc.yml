@@ -28,3 +28,5 @@
   href: without-wrappers.md
 - name: Invariant Culture
   href: invariant-culture.md
+- name: Request Localization
+  href: localization.md

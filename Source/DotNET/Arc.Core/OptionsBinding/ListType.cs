@@ -12,15 +12,18 @@ namespace Cratis.Arc.OptionsBinding;
 internal sealed class ListType<T> : BoundType
 {
     readonly BoundType _element;
+    readonly bool _ignoreElementFailures;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListType{T}"/> class.
     /// </summary>
     /// <param name="element">How the element type is bound.</param>
-    internal ListType(BoundType element)
+    /// <param name="ignoreElementFailures">Whether to preserve the reflection binder's permissive collection behavior.</param>
+    internal ListType(BoundType element, bool ignoreElementFailures = true)
         : base(typeof(IList<T>))
     {
         _element = element;
+        _ignoreElementFailures = ignoreElementFailures;
     }
 
     /// <inheritdoc/>
@@ -51,12 +54,17 @@ internal sealed class ListType<T> : BoundType
             {
                 var elementPoint = new BindingPoint();
                 BinderSemantics.BindInstance(_element, elementPoint, child, true);
+                if (!_ignoreElementFailures && elementPoint.Value is null)
+                {
+                    throw new InvalidOperationException(BinderMessages.FailedBinding(child.Value, child.Path, _element.ClrType));
+                }
+
                 if (elementPoint.HasNewValue)
                 {
                     collection.Add(elementPoint.Value is null ? default! : (T)elementPoint.Value);
                 }
             }
-            catch (Exception ex) when (BinderSemantics.IgnoresElementFailure(ex))
+            catch (Exception ex) when (_ignoreElementFailures && BinderSemantics.IgnoresElementFailure(ex))
             {
                 // ConfigurationBinder.BindCollection ignores a failing element and continues with the next one.
             }
