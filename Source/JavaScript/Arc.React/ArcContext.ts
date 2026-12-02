@@ -3,12 +3,22 @@
 
 import { GetHttpHeaders, EventSourceFactory, ObservableQueryTransferMode, Globals } from '@cratis/arc';
 import { QueryTransportMethod } from '@cratis/arc/queries';
+import type { LocaleSnapshot, LocaleStore } from '@cratis/arc/localization';
 import type { IObservableQueryDiagnostics } from '@cratis/arc/queries';
 import { IMessenger, Messenger } from '@cratis/arc/messaging';
 import React from 'react';
 import type { ApplicationContext } from './applicationContext/ApplicationContext.js';
 
+/** Read-only locale snapshot and actions for React consumers and library providers. */
+export interface ArcLocale extends LocaleSnapshot {
+    readonly setLocale: LocaleStore['setLocale'];
+}
+
 export interface ArcConfiguration {
+    /** Current locale snapshot and actions, present only when localization is configured. */
+    readonly locale?: ArcLocale;
+    /** Store bound to clients created by this provider. */
+    readonly localeStore?: LocaleStore;
     microservice: string;
     messenger?: IMessenger;
     development?: boolean

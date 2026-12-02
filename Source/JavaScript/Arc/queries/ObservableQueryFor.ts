@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { buildHttpHeaders, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import type { RequestDefaults } from '../RequestDefaults.js';
 import type { IObservableQueryFor, OnNextResult } from './IObservableQueryFor.js';
 import { ObservableQuerySubscription } from './ObservableQuerySubscription.js';
 import { ValidateRequestArguments } from './ValidateRequestArguments.js';
@@ -23,6 +25,8 @@ import { ParametersHelper } from '../reflection/ParametersHelper.js';
 import { SliceLocation } from '../reflection/SliceLocation.js';
 import type { QueryHttpMethod } from './QueryHttpMethod.js';
 import { executeQueryHttpRequest } from './QueryHttpRequest.js';
+import { QueryTransportMethod } from './QueryTransportMethod.js';
+import { LocaleQueryConnection } from './LocaleQueryConnection.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -43,7 +47,8 @@ export abstract class ObservableQueryFor<
     private _apiBasePath: string;
     private _origin: string;
     private _connection?: IObservableQueryConnection<TDataType>;
-    private _httpHeadersCallback: GetHttpHeaders;
+    private _httpHeadersCallback?: GetHttpHeaders;
+    private _requestDefaults?: RequestDefaults;
     private _httpMethod?: QueryHttpMethod;
     private _pollingOptions?: Partial<PollingOptions>;
 
@@ -72,7 +77,6 @@ export abstract class ObservableQueryFor<
         this._microservice = Globals.microservice ?? '';
         this._apiBasePath = Globals.apiBasePath ?? '';
         this._origin = Globals.origin ?? '';
-        this._httpHeadersCallback = () => ({});
     }
 
     /**
@@ -102,6 +106,11 @@ export abstract class ObservableQueryFor<
         this._httpHeadersCallback = callback;
     }
 
+    /** @inheritdoc */
+    setRequestDefaults(defaults: RequestDefaults): void {
+        this._requestDefaults = defaults;
+    }
+
     /**
      * Overrides {@link Globals.queryPollingOptions} for this query instance on its next subscription.
      * @param options The polling timing overrides to apply on the next subscribe.
@@ -124,7 +133,10 @@ export abstract class ObservableQueryFor<
             this._connection.disconnect();
         }
 
-        this._connection = this.createConnection(args);
+        const locale = (this._requestDefaults ?? Globals).locale;
+        this._connection = locale
+            ? new LocaleQueryConnection(locale, () => this.createConnection(args))
+            : this.createConnection(args);
 
         // Descriptor-backed instance properties provide defaults; fresh args passed to subscribe()
         // must take precedence over any stale instance property values. Spread parameterValues
@@ -144,6 +156,9 @@ export abstract class ObservableQueryFor<
             ...(connectsToQueryRoute() ? unusedParameters : (args as object) || {}),
             ...this.buildQueryArguments(),
         };
+
+        // The stream locale is transport metadata, not a query argument.
+        if (locale && Globals.queryTransportMethod !== QueryTransportMethod.Polling) delete connectionQueryArguments._cratisUiCulture;
 
         const subscriber = new ObservableQuerySubscription(this._connection);
         this._connection.connect((data) => {
@@ -186,22 +201,10 @@ export abstract class ObservableQueryFor<
             apiBasePath: this._apiBasePath,
             microservice: this._microservice,
             args: args as object,
-            httpHeadersCallback: this._httpHeadersCallback,
+            httpHeadersCallback: () => this._httpHeadersCallback?.() ?? {},
+            requestDefaults: this._requestDefaults,
             pollingOptions: this._pollingOptions,
         });
-    }
-
-    private buildRequestHeaders(): Record<string, any> {
-        const headers: Record<string, any> = {
-            ...(this._httpHeadersCallback?.() || {}),
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-        };
-
-        if (this._microservice?.length > 0) {
-            headers[Globals.microserviceHttpHeader] = this._microservice;
-        }
-        return headers;
     }
 
     /** @inheritdoc */
@@ -226,7 +229,7 @@ export abstract class ObservableQueryFor<
         // Collect parameter values from parameterDescriptors that are set
         const parameterValues = ParametersHelper.collectParameterValues(this);
 
-        const headers = this.buildRequestHeaders();
+        const headers = buildHttpHeaders(this._requestDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice));
 
         const response = await executeQueryHttpRequest(this._httpMethod, {
             route: this.route,

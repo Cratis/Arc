@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import type { GetHttpHeaders } from '@cratis/arc';
+import { configureRequestDefaults } from '../configureRequestDefaults.js';
 import { IQueryFor, QueryResultWithState, Paging, Sorting } from '@cratis/arc/queries';
 import { Constructor } from '@cratis/fundamentals';
 import { useContext, useEffect, useReducer, useState } from 'react';
@@ -20,14 +20,6 @@ import {
 } from './SuspenseQueryResources.js';
 
 export { clearSuspenseQueryCache } from './SuspenseQueryResources.js';
-
-function adaptQueryHeaders(callback?: GetHttpHeaders): GetHttpHeaders {
-    return () => Object.fromEntries(Array.from(new Headers(callback?.()), ([name, value]) => {
-        // QueryFor spreads a plain record and supplies these two headers itself.
-        const queryHeaderName = name === 'accept' ? 'Accept' : name === 'content-type' ? 'Content-Type' : name;
-        return [queryHeaderName, value];
-    }));
-}
 
 function useSuspenseQueryInternal<TDataType, TQuery extends IQueryFor<TDataType>, TArguments = object>(
     query: Constructor<TQuery>,
@@ -59,7 +51,7 @@ function useSuspenseQueryInternal<TDataType, TQuery extends IQueryFor<TDataType>
         queryInstance.setMicroservice(arc.microservice);
         queryInstance.setApiBasePath(arc.apiBasePath ?? '');
         queryInstance.setOrigin(arc.origin ?? '');
-        queryInstance.setHttpHeadersCallback(adaptQueryHeaders(httpHeadersCallback));
+        configureRequestDefaults(queryInstance, arc);
         commandScope.addQuery(queryInstance);
         return queryInstance.perform(args!);
     });

@@ -14,6 +14,7 @@ export * from './deepEqual.js';
 export * from './Globals.js';
 export * from './ICanBeConfigured.js';
 export * from './GetHttpHeaders.js';
+export * from './RequestDefaults.js';
 export * from './EventSourceFactory.js';
 
 export {

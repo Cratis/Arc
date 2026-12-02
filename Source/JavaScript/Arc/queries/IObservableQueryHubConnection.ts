@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { SubscriptionRequest } from './WebSocketHubConnection.js';
 
@@ -39,8 +40,9 @@ export interface IObservableQueryHubConnection {
      * @param {string} queryId Client-generated unique identifier for this subscription.
      * @param {SubscriptionRequest} request The subscription request payload.
      * @param {DataReceived<any>} callback Callback invoked whenever the server pushes a result for this query.
+     * @param getHeaders Optional callback for this subscription’s HTTP control requests.
      */
-    subscribe(queryId: string, request: SubscriptionRequest, callback: DataReceived<any>): void;
+    subscribe(queryId: string, request: SubscriptionRequest, callback: DataReceived<any>, getHeaders?: GetHttpHeaders): void;
 
     /**
      * Unsubscribe from a query on this hub connection.

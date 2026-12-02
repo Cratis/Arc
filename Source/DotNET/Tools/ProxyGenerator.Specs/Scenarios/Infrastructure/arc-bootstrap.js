@@ -259,6 +259,7 @@
         'rxjs': 'node_modules/rxjs/dist/cjs/index.js',
         '@cratis/arc/commands': 'Arc/dist/cjs/commands/index.js',
         '@cratis/arc/identity': 'Arc/dist/cjs/identity/index.js',
+        '@cratis/arc/localization': 'Arc/dist/cjs/localization/index.js',
         '@cratis/arc/messaging': 'Arc/dist/cjs/messaging/index.js',
         '@cratis/arc/queries': 'Arc/dist/cjs/queries/index.js',
         '@cratis/arc/reflection': 'Arc/dist/cjs/reflection/index.js',

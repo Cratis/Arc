@@ -176,7 +176,7 @@ export function asCommandFormField<TComponentProps extends WrappedFieldProps<unk
         const isRequired =
             required ?? (propertyDescriptor ? !propertyDescriptor.isOptional : true);
 
-        const serverError = fieldName ? getFieldError(fieldName) : undefined;
+        const serverError = fieldName ? getFieldError(fieldName, componentProps.title) : undefined;
         const customError = fieldName && Object.hasOwn(customFieldErrors, fieldName)
             ? customFieldErrors[fieldName] : undefined;
 

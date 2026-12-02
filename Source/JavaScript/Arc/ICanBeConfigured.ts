@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { RequestDefaults } from './RequestDefaults.js';
 import { GetHttpHeaders } from './GetHttpHeaders.js';
 
 /**
@@ -30,4 +31,7 @@ export interface ICanBeConfigured {
      * @param callback Callback that gets called.
      */
     setHttpHeadersCallback(callback: GetHttpHeaders): void;
+
+    /** Sets scoped request defaults without replacing a per-instance headers callback. */
+    setRequestDefaults?(defaults: RequestDefaults): void;
 }

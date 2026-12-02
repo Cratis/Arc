@@ -15,6 +15,7 @@ import type { Constructor } from '@cratis/fundamentals';
 import { useCommand, type SetCommandValues } from '../useCommand.js';
 import { CommandResult, type ICommandResult } from '@cratis/arc/commands';
 import type { Command } from '@cratis/arc/commands';
+import { formatValidationResult, type ValidationResultDisplayContext } from '@cratis/arc/localization';
 import { ValidationResult, ValidationResultSeverity } from '@cratis/arc/validation';
 import type { IObservableQueryFor, IQueryFor } from '@cratis/arc/queries';
 import React, { useMemo, useState, useCallback, useImperativeHandle } from 'react';
@@ -27,6 +28,7 @@ import { renderCommandFormDescendants } from './renderCommandFormDescendants.js'
 import { CommandFormFieldRegistrationContext } from './CommandFormFieldRegistrationContext.js';
 import { CommandFormNativeResultContext } from './CommandFormNativeResultContext.js';
 import { useIdentity } from '../../identity/index.js';
+import { useLocale } from '../../localization/useLocale.js';
 import { markAsCommandFormColumn } from './commandFormMarkers.js';
 import {
     usePopulateFromObservableQuery,
@@ -459,7 +461,13 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         [],
     );
 
-    const getFieldError = (propertyName: string): string | undefined => {
+    const locale = useLocale()?.locale;
+    const formatForDisplay = (result: ValidationResult, context: ValidationResultDisplayContext): string => {
+        if (props.formatValidationResult) return props.formatValidationResult(result, context);
+        return locale ? formatValidationResult(result, locale, context) : result.message;
+    };
+
+    const getFieldError = (propertyName: string, fieldTitle?: string): string | undefined => {
         // Check custom field errors first
         if (Object.hasOwn(customFieldErrorsRef.current, propertyName) && customFieldErrorsRef.current[propertyName]) {
             return customFieldErrorsRef.current[propertyName];
@@ -471,7 +479,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
 
         for (const validationResult of nativeCommandResult.validationResults) {
             if (memberMatchesField(validationResult.members, propertyName)) {
-                return validationResult.message;
+                return formatForDisplay(validationResult, { fieldName: propertyName, fieldTitle });
             }
         }
 
@@ -649,7 +657,15 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         iconAddonClassName: props.iconAddonClassName,
     };
 
-    const summaryResults = unattributedValidationResults(commandResult?.validationResults ?? [], registeredFieldNames);
+    const summaryResults = contextValue.showErrors
+        ? unattributedValidationResults(commandResult?.validationResults ?? [], registeredFieldNames).map(result => {
+            if (customValidationResult) return result;
+            const message = formatForDisplay(result, {});
+            return message === result.message ? result : new ValidationResult(
+                result.severity, message, result.members, result.state, result.reason, result.reasonDetail,
+            );
+        })
+        : [];
     const Summary = props.validationSummaryComponent ?? ValidationSummary;
 
     return (
@@ -658,7 +674,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
                 value={contextValue as CommandFormContextValue<unknown>}
             >
                 <form onSubmit={handleFormSubmit} noValidate>
-                    {(props.showErrors ?? true) && summaryResults.some(result => result.message.trim().length > 0) && (
+                    {summaryResults.some(result => result.message.trim().length > 0) && (
                         <Summary validationResults={summaryResults} />
                     )}
                     <CommandFormNativeResultContext.Provider value={nativeResultContext}>

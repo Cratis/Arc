@@ -27,3 +27,5 @@ export {
     slices,
     stories
 };
+
+export * from './localization/useLocale.js';

@@ -2,7 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { GetHttpHeaders } from '../GetHttpHeaders.js';
-import { Globals } from '../Globals.js';
+import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import type { RequestDefaults } from '../RequestDefaults.js';
 import { UrlHelpers } from '../UrlHelpers.js';
 import { deepEqual } from '../deepEqual.js';
 import { DataReceived } from './ObservableQueryConnection.js';
@@ -40,7 +41,8 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         private readonly _url: URL,
         private readonly _httpHeadersCallback: GetHttpHeaders,
         private readonly _microservice: string,
-        private readonly _options: PollingOptions
+        private readonly _options: PollingOptions,
+        private readonly _requestDefaults?: RequestDefaults,
     ) {}
 
     /** @inheritdoc */
@@ -74,13 +76,7 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         const started = performance.now();
         let delay: number;
         try {
-            const headers = new Headers({
-                ...Object.fromEntries(new Headers(Globals.httpHeadersCallback?.())),
-                ...Object.fromEntries(new Headers(this._httpHeadersCallback()))
-            });
-            headers.set('Accept', 'application/json');
-            headers.set('Content-Type', 'application/json');
-            if (this._microservice) headers.set(Globals.microserviceHttpHeader, this._microservice);
+            const headers = new Headers(buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice)));
             const response = await fetch(url.toString(), { method: 'GET', headers, signal: this._controller.signal });
             if (this._disconnected) return;
             const body = await response.text();

@@ -10,6 +10,7 @@ using Cratis.Arc.Http;
 using Cratis.Arc.Identity;
 using Cratis.Arc.Identity.Callers;
 using Cratis.Arc.Introspection;
+using Cratis.Arc.Localization;
 using Cratis.Arc.Observability;
 using Cratis.Arc.Queries;
 using Cratis.Arc.Tenancy;
@@ -102,6 +103,7 @@ public static class HostBuilderExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArcOptions>, IntrospectionOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArcOptions>, CommandOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArcOptions>, CalendarOptionsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArcOptions>, LocalizationOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArcOptions>, QueryOptionsValidator>());
 
         services.AddSingleton<CurrentPrincipalAccessor>();

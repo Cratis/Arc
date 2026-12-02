@@ -13,6 +13,12 @@ Use Cratis Arc command preflight validation to check input before submission wit
 
 The backend resolves the handler, builds command context, and runs command filters, including authorization and validation, before filtering the results by severity. It skips handler execution and handler-argument resolution, including the normal `Provide()` path. Filters and validators still run application code: keep them free of unintended side effects, because they can access services and throw even though the handler does not run.
 
+## Receiving server-localized messages
+
+In [server proxy validation mode](../../../backend/csharp/proxy-generation/validation.md#choosing-where-rules-run), proxies do not include mirrored rule validators. A populated command can reach the server and receive its request-localized messages instead of being rejected by a generated rule first. Required-property and route checks still run locally, as do any handwritten validators. The `/validate` endpoint and command execution behave the same on the server.
+
+For your own display, `formatValidationResult(result, locale, { fieldTitle, fieldName })` from `@cratis/arc/localization` formats known Arc-owned failures in English or Norwegian Bokmål. The field context is optional. In particular, `reason === ValidationResultReason.Rule` with `reasonDetail === ValidationResultReasonDetail.Required` identifies the local required check. Other authored rules and unknown reasons retain `result.message`; wording alone never identifies a reason. The formatter returns display text without changing the result.
+
 ## Basic usage
 
 This illustrative helper accepts an already configured and populated generated command. It works wherever you use the core runtime, without React hooks:

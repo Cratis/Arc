@@ -33,7 +33,7 @@ Some settings exist under two names or in two forms. Both work today. Use the na
 
 The tables cover properties described in [The ArcOptions tree](index.md#the-arcoptions-tree). They list the key, default and a one-line purpose, so follow the links for detail. Unless marked code-only or computed, keys are relative to `Cratis:Arc`.
 
-Each options group starts as a new, non-null instance with the child defaults listed below:
+Options groups start with the defaults listed below. `Localization` is unset unless enabled:
 
 | `ArcOptions` property | Default instance |
 | --- | --- |
@@ -45,6 +45,7 @@ Each options group starts as a new, non-null instance with the child defaults li
 | `OnBehalfOf` | `OnBehalfOfOptions` |
 | `ForwardedIdentity` | `ForwardedIdentityOptions` |
 | `Calendar` | `CalendarOptions` |
+| `Localization` | `null` (opt into `LocalizationOptions`) |
 | `Command` | `CommandOptions` |
 | `Query` | `QueryOptions` |
 | `QueryHealth` | `QueryHealthOptions` |
@@ -60,6 +61,10 @@ Each options group starts as a new, non-null instance with the child defaults li
 | `ExposeExceptionDetails` | `true` only in Development, otherwise `false` | Include exception messages and stack traces in results. Leave `false` in production. See [Environment detection](#how-arc-detects-development). |
 | `CorrelationId:HttpHeader` | `X-Correlation-ID` | Rename the correlation header to match your gateway. |
 | `Calendar:TimeZone` | `UTC` | Set an IANA id such as `Europe/Oslo`. An unknown id stops the host. See [Application calendar](../application-calendar.md). |
+| `Localization:SupportedUICultures` | not set | List of distinct supported culture names. Required when using [request localization](../asp-net-core/localization.md) ([Arc.Core](../core/localization.md)). |
+| `Localization:DefaultUICulture` | not set | Fallback UI culture. Must be in `SupportedUICultures` when localization is configured. |
+| `Localization:FormattingCulture` | invariant when localization is enabled | Fixed culture used for parsing and formatting, independent of the request language. |
+| `Localization:Providers` | `AcceptLanguage` only | Optional ordered list of `QueryString`, `Cookie`, or `AcceptLanguage` providers. |
 | `Hosting:ApplicationUrl` | `http://+:5001/` | Arc.Core host only. The default binds every network interface; use `http://localhost:5001/` for local-only. |
 | `IdentityDetailsProvider` | not set (discovered) | Code only in practice; set a type when discovery finds none or several. |
 | `JsonSerializerOptions` | Arc serialization defaults | **Code only**: customize the serializer used by the host. |
