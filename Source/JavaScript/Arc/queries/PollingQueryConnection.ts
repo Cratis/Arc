@@ -113,8 +113,8 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
             this.emitChanged(result, body, dataReceived);
             return 0;
         }
-        if (response.status === 503 && result?.isRetryable === true) {
-            return this._unavailableRetry.nextDelay(this.readDelay(response, 'Retry-After'));
+        if (this.isUnavailable(response, result)) {
+            return this.clamp(this._unavailableRetry.nextDelay(this.readDelay(response, 'Retry-After')));
         }
         const success = response.status === 200 && result !== undefined;
         if (success) this._unavailableRetry.resetOnData(result);
@@ -123,6 +123,11 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         const delay = success ? this.clamp(this._options.intervalMs) : this.backoff();
         const hint = this.readDelay(response, QUERY_POLL_AFTER_HEADER);
         return hint === undefined ? delay : this.clamp(hint);
+    }
+
+    private isUnavailable(response: Response, result: QueryResult<TDataType> | undefined): boolean {
+        if (response.status !== 503 || result?.isRetryable !== true) return false;
+        return response.headers.has('Retry-After');
     }
 
     private readDelay(response: Response, header: string): number | undefined {
