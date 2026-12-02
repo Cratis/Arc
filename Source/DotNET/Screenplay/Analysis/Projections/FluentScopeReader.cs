@@ -17,6 +17,11 @@ public class FluentScopeReader(ScreenplayDiagnostics diagnostics)
     readonly FluentBlocks _blocks = new(diagnostics);
 
     /// <summary>
+    /// Gets a value indicating whether a builder helper in this projection could not be read.
+    /// </summary>
+    internal bool HasUnmappableHelper => _blocks.HasUnmappableHelper;
+
+    /// <summary>
     /// Reads every chain declared within a scope.
     /// </summary>
     /// <param name="node">The node holding the scope.</param>

@@ -20,6 +20,11 @@ namespace Cratis.Arc.Screenplay.Analysis.Projections;
 public class FluentBlocks(ScreenplayDiagnostics diagnostics)
 {
     /// <summary>
+    /// Gets a value indicating whether a builder helper in any of the projection's blocks could not be read.
+    /// </summary>
+    internal bool HasUnmappableHelper { get; private set; }
+
+    /// <summary>
     /// Gets the name of the event type a call names as its type argument.
     /// </summary>
     /// <param name="call">The call to read.</param>
@@ -124,6 +129,7 @@ public class FluentBlocks(ScreenplayDiagnostics diagnostics)
         if (body is not null)
         {
             block.Read(body, semanticModel, location);
+            HasUnmappableHelper |= block.HasUnmappableHelper;
         }
 
         return block;
