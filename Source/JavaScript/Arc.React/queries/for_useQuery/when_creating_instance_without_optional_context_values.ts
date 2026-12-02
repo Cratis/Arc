@@ -56,8 +56,4 @@ describe('when creating instance without optional context values', () => {
 
     it('should set api base path to empty string', () => ((queryInstance as any)._apiBasePath).should.equal(''));
     it('should set origin to empty string', () => ((queryInstance as any)._origin).should.equal(''));
-    it('should set http headers callback to return empty object', () => {
-        const headers = (queryInstance as any)._httpHeadersCallback();
-        headers.should.deep.equal({});
-    });
 });

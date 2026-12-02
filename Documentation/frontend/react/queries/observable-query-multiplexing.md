@@ -7,6 +7,9 @@ Observable query multiplexing lets several live queries share persistent connect
 
 Connection sharing is separate from [query instance caching](./query-instance-caching.md). The cache lets matching consumers share one subscription; multiplexing lets different subscriptions travel over the same connection.
 
+
+With [localization configured](../localization.md), fetch transports send `Accept-Language` and native stream URLs carry a locale hint. A locale change re-establishes the affected subscriptions.
+
 ## How it works
 
 Choose SSE (Server-Sent Events) or WebSocket with `queryTransportMethod`, then choose hub or direct routing with `queryDirectMode`. Polling uses ordinary HTTP requests and always bypasses the hub:

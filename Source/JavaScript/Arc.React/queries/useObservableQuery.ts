@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { configureRequestDefaults } from '../configureRequestDefaults.js';
 import {
     QueryResultWithState,
     type IObservableQueryFor,
@@ -17,7 +18,7 @@ import { ArcContext } from '../ArcContext.js';
 import { SliceLocation } from '@cratis/arc/reflection';
 import { useRegisterSliceLocation } from '../slices/useRegisterSliceLocation.js';
 import { QueryInstanceCacheContext } from './QueryInstanceCacheContext.js';
-import { inQueryVersion, queryVersionGuard } from './ReconnectableQueryCache.js';
+import { inQueryVersion, localeQueryScope, queryVersionGuard } from './ReconnectableQueryCache.js';
 import { serializeArgsForDependency } from './serializeArgsForDependency.js';
 import { useQueryScope } from './useQueryScope.js';
 import { buildQueryKey } from './buildQueryKey.js';
@@ -46,11 +47,12 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         freshInstance.setMicroservice(arc.microservice);
         freshInstance.setApiBasePath(arc.apiBasePath ?? '');
         freshInstance.setOrigin(arc.origin ?? '');
+        configureRequestDefaults(freshInstance, arc);
 
         const typeName = resolveQueryKeyName(
             (freshInstance as { queryName?: string }).queryName ?? query.name,
             freshInstance.route);
-        const key = buildQueryKey(queryCache, typeName, args, { paging: currentPaging, sorting: currentSorting });
+        const key = localeQueryScope(arc.locale) + buildQueryKey(queryCache, typeName, args, { paging: currentPaging, sorting: currentSorting });
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
 
         return [instance as TQuery, key] as [TQuery, string];
@@ -63,6 +65,8 @@ function useObservableQueryInstance<TDataType, TQuery extends IObservableQueryFo
         arc.origin,
         argsDependency,
         arc.queryVersion,
+        arc.locale,
+        arc.httpHeadersCallback,
         queryCache,
     ]);
 }
@@ -128,7 +132,7 @@ function useObservableSubscription<TDataType, TQuery extends IObservableQueryFor
         arc.queryVersion,
     ];
 
-    const isCurrentVersion = queryVersionGuard(queryCache, arc.queryVersion);
+    const isCurrentVersion = queryVersionGuard(queryCache, arc.queryVersion, arc.localeStore);
     useEffect(inQueryVersion(isCurrentVersion, () => {
         const key = cacheKey;
         const listener = setResult;

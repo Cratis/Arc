@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { LocaleStore } from './localization/index.js';
 import { GetHttpHeaders } from './GetHttpHeaders.js';
 import { EventSourceFactory } from './EventSourceFactory.js';
 import { PollingOptions } from './queries/PollingOptions.js';
@@ -71,6 +72,8 @@ export interface IGlobals {
      * (e.g. SSE subscribe/unsubscribe POST calls).
      */
     httpHeadersCallback: GetHttpHeaders;
+    /** Optional locale store for plain browser clients. Do not set per request on an SSR server. */
+    locale?: LocaleStore;
     /**
      * Optional factory used to create the {@link EventSource} instances that back SSE
      * observable query connections. Falls back to the global {@link EventSource}

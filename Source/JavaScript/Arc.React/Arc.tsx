@@ -15,6 +15,8 @@ import { MessengerScopeContext } from './messaging/MessengerScopeContext.js';
 import { SliceScope } from './slices/SliceScope.js';
 import { SliceScopeContext } from './slices/SliceScopeContext.js';
 import { ApplicationContext } from './applicationContext/ApplicationContext.js';
+import type { LocaleOptions, LocaleStore } from '@cratis/arc/localization';
+import { useArcLocale } from './localization/useArcLocale.js';
 import type React from 'react';
 import { useRef, useEffect, useInsertionEffect, useState, useSyncExternalStore } from 'react';
 
@@ -23,6 +25,8 @@ import { useRef, useEffect, useInsertionEffect, useState, useSyncExternalStore }
  */
 export interface ArcProps {
     children?: React.ReactNode;
+    /** Opts this Arc root into localization. Pass a store to share it with non-React code. */
+    locale?: LocaleStore | LocaleOptions;
     microservice?: string;
     development?: boolean;
     origin?: string;
@@ -115,6 +119,7 @@ export const Arc = (props: ArcProps) => {
     // can cancel it — preventing the synthetic unmount from destroying entries that child
     // effects are about to re-acquire.
     const [queryCache] = useState(() => new ReconnectableQueryCache(props.queryCacheRetentionMs ?? Globals.queryCacheRetentionMs));
+    const { locale, store } = useArcLocale(props.locale, queryCache);
     const queryVersion = useSyncExternalStore(subscribeToQueryGeneration, getQueryGeneration, getQueryGeneration);
 
     const observableQueryDiagnostics = useRef(new ObservableQueryDiagnostics(
@@ -127,6 +132,8 @@ export const Arc = (props: ArcProps) => {
     ));
 
     const configuration: ArcConfiguration = {
+        locale,
+        localeStore: store,
         microservice: props.microservice ?? '',
         messenger: messenger.current,
         development: props.development ?? false,

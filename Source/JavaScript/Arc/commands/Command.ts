@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { buildHttpHeaders, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
 import { CommandValidator } from './CommandValidator.js';
@@ -35,7 +37,8 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     private _microservice: string;
     private _apiBasePath: string;
     private _origin: string;
-    private _httpHeadersCallback: GetHttpHeaders;
+    private _httpHeadersCallback?: GetHttpHeaders;
+    private _requestDefaults?: RequestDefaults;
     abstract readonly route: string;
     /* eslint-disable @typescript-eslint/no-explicit-any */
     readonly validation?: CommandValidator<any>;
@@ -59,7 +62,6 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         this._microservice = Globals.microservice ?? '';
         this._apiBasePath = Globals.apiBasePath ?? '';
         this._origin = Globals.origin ?? '';
-        this._httpHeadersCallback = () => ({});
     }
 
     /** @inheritdoc */
@@ -80,6 +82,11 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     /** @inheritdoc */
     setHttpHeadersCallback(callback: GetHttpHeaders): void {
         this._httpHeadersCallback = callback;
+    }
+
+    /** @inheritdoc */
+    setRequestDefaults(defaults: RequestDefaults): void {
+        this._requestDefaults = defaults;
     }
 
     /** @inheritdoc */
@@ -208,16 +215,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     }
 
     private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): HeadersInit {
-        const customHeaders = this._httpHeadersCallback?.() ?? {};
-        const headers = {
-            ...customHeaders,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-        };
-
-        if (this._microservice?.length > 0) {
-            headers[Globals.microserviceHttpHeader] = this._microservice;
-        }
+        const headers = jsonRequestHeaders(this._microservice);
 
         if (allowedSeverity !== undefined) {
             headers['X-Allowed-Severity'] = allowedSeverity.toString();
@@ -227,7 +225,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
             headers['X-Ignore-Warnings'] = 'true';
         }
 
-        return headers;
+        return buildHttpHeaders(this._requestDefaults, this._httpHeadersCallback, headers);
     }
 
     private async performRequest(

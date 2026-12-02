@@ -6,6 +6,8 @@
   href: validation/toc.yml
 - name: Queries
   href: queries/toc.yml
+- name: Localization
+  href: localization.md
 - name: Identity
   href: identity.md
 - name: Messaging

@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { configureRequestDefaults } from '../configureRequestDefaults.js';
 import {
     QueryResultWithState,
     type IObservableQueryFor,
@@ -70,6 +71,7 @@ function useSuspenseObservableQueryInternal<
                 queryInstance.setMicroservice(arc.microservice);
                 queryInstance.setApiBasePath(arc.apiBasePath ?? '');
                 queryInstance.setOrigin(arc.origin ?? '');
+                configureRequestDefaults(queryInstance, arc);
                 return queryInstance.subscribe(callback, args as object);
             },
         });
