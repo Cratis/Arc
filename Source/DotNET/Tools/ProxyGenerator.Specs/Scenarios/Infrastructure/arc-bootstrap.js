@@ -123,41 +123,6 @@
         };
     }
 
-    // Event and EventTarget API shims (required by command execution state)
-    if (!globalThis.Event) {
-        globalThis.Event = class Event {
-            constructor(type) {
-                this.type = String(type);
-            }
-        };
-    }
-
-    if (!globalThis.EventTarget) {
-        globalThis.EventTarget = class EventTarget {
-            constructor() {
-                this._listeners = {};
-            }
-            addEventListener(type, listener) {
-                if (!listener) return;
-                const listeners = this._listeners[type] ?? (this._listeners[type] = []);
-                if (!listeners.includes(listener)) listeners.push(listener);
-            }
-            removeEventListener(type, listener) {
-                const listeners = this._listeners[type];
-                if (!listeners) return;
-                const index = listeners.indexOf(listener);
-                if (index >= 0) listeners.splice(index, 1);
-            }
-            dispatchEvent(event) {
-                for (const listener of [...(this._listeners[event.type] ?? [])]) {
-                    if (typeof listener === 'function') listener.call(this, event);
-                    else listener.handleEvent(event);
-                }
-                return true;
-            }
-        };
-    }
-
     // URLSearchParams API shim (required for query string manipulation)
     if (!globalThis.URLSearchParams) {
         globalThis.URLSearchParams = class URLSearchParams {
