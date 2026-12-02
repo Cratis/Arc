@@ -21,7 +21,9 @@ public static class CultureWebApplicationExtensions
     /// </remarks>
     public static WebApplication UseInvariantCulture(this WebApplication app)
     {
+        RequestLocalizationApplicationBuilderExtensions.RejectArcLocalization(app);
         var localizationOptions = app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value;
+        ((IApplicationBuilder)app).Properties[RequestLocalizationApplicationBuilderExtensions.InvariantMiddlewareKey] = true;
         app.UseRequestLocalization(localizationOptions);
 
         return app;

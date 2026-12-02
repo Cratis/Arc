@@ -78,4 +78,6 @@ record ProductRequest(decimal Price, DateOnly ExpiryDate);
 
 Choose invariant defaults for services that exchange machine-readable data or run across machines with different regional settings. If an operation intentionally reads or produces localized text, pass the required culture explicitly instead of relying on the host default.
 
+If requests need different UI languages while formatting stays invariant, use [request localization](localization.md) instead of this request middleware.
+
 For MVC inputs assembled from several HTTP sources, continue with [FromRequest binding](from-request.md). Culture configuration and binding precedence solve different problems; check both when defining the endpoint's input contract.

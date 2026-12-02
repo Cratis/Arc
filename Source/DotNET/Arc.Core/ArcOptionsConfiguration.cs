@@ -37,6 +37,17 @@ internal static class ArcOptionsConfiguration
         var authenticationOverride = options.Introspection.AuthenticationOverride;
         var queryHealthAuthenticationOverride = options.QueryHealth.AuthenticationOverride;
         var exposeExceptionDetails = options.ExplicitExposeExceptionDetails;
+        var localization = configuration.GetChildren().FirstOrDefault(section => section.Key.Equals("Localization", StringComparison.OrdinalIgnoreCase));
+        if (localization is not null)
+        {
+            // A present but empty section is an invalid opt-in, not the absence of localization.
+            options.Localization ??= new();
+            if (localization.GetChildren().Any(section => section.Key.Equals("Providers", StringComparison.OrdinalIgnoreCase)))
+            {
+                options.Localization.Providers ??= [];
+            }
+        }
+
         ArcOptionsBinder.Bind(options, configuration, logger);
         if (configuration["ExposeExceptionDetails"] is null)
         {

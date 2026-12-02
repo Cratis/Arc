@@ -57,6 +57,8 @@ Use invariant defaults for workers and backend data processing when machine-loca
 
 If a service accepts localized user input or produces localized output, choose that culture explicitly at the parsing or formatting boundary. An invariant process default does not replace the user's locale, a time-zone decision, or an explicit serialization contract.
 
+For UI resources and validation messages that vary by HTTP request, see [request localization](localization.md). That option does not change the background culture defaults described here.
+
 ## ASP.NET Core Applications
 
 For an ASP.NET Core application, use its `WebApplicationBuilder` extension instead. That setup also configures request localization middleware; follow [Invariant Culture for ASP.NET Core](../asp-net-core/invariant-culture.md) rather than applying this host's setup to web requests.
