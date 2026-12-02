@@ -33,6 +33,7 @@ public static partial class Generator
     /// <param name="Output">The artifact output boundary.</param>
     /// <param name="PreviousFiles">The outputs owned by the previous successful generation.</param>
     /// <param name="AvailabilityManifestPath">Optional path the availability manifest the build can see is written to.</param>
+    /// <param name="EmitMirroredValidation">Whether to emit mirrored validators in proxies.</param>
     sealed record GenerationSettings(
         string FileHeaderTemplate,
         string OutputPath,
@@ -58,5 +59,6 @@ public static partial class Generator
         ProxyFramework Framework,
         IGeneratedOutput Output,
         IReadOnlyCollection<string> PreviousFiles,
-        string? AvailabilityManifestPath = null);
+        string? AvailabilityManifestPath = null,
+        bool EmitMirroredValidation = true);
 }
