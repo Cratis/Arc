@@ -5,5 +5,6 @@ export * from './ICommandScope.js';
 export * from './CommandScope.js';
 export * from './CommandScopeImplementation.js';
 export * from './useCommand.js';
+export * from './useCommandExecutionState.js';
 export * from './useCommandScope.js';
 export * from './CommandForm/index.js';
