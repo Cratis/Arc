@@ -125,15 +125,27 @@ Keep the scope small, using primitives or records of primitive values. Arc snaps
 | --- | --- |
 | `Allow` | The intercepted emission is delivered. |
 | `Suppress` | This one emission is withheld. The subscription stays live and the next emission is evaluated again. |
-| `DenyAndTerminate` | Nothing is written, the client is told it is unauthorized, and this subscription is torn down. |
+| `Unavailable` | The check temporarily could not complete. No data is written and the operation ends. A negotiating client can retry. |
+| `DenyAndTerminate` | No data is written, the client is told it is unauthorized, and this subscription is torn down. |
 
-For an HTTP observable snapshot, `Allow` returns intercepted data with **200 OK** and `DenyAndTerminate` returns **403 Forbidden** without data. `Suppress` returns **202 Accepted** without data if you did not request waiting. With `waitForFirstResult=true`, Arc keeps evaluating emissions until one is allowed, the query is denied, or the original deadline expires with **408 Request Timeout**. Suppression does not restart the deadline; every candidate for this snapshot carries `IsFirstEmission=true`.
+For an HTTP observable snapshot, `Allow` returns intercepted data with **200 OK** and `DenyAndTerminate` returns **403 Forbidden** without data. `Suppress` returns **202 Accepted** without data if you did not request waiting. With `waitForFirstResult=true`, Arc keeps evaluating emissions until one is allowed, the query is denied, the check returns `Unavailable`, or the original deadline expires with **408 Request Timeout**. Suppression does not restart the deadline; every candidate for this snapshot carries `IsFirstEmission=true`.
 
-For a non-streaming query delivered through the hub, the guard receives `IsSnapshot=true` and `IsFirstEmission=true`. `Allow` sends the one-shot result; `DenyAndTerminate` sends `Unauthorized` without data (and SSE subscribe returns 401). `Suppress` sends no result, error, or denial frame and ends the operation: there is no stream to evaluate again. The SSE subscribe POST returns 200 for suppression, not an indication that data arrived.
+For a non-streaming query delivered through the hub, the guard receives `IsSnapshot=true` and `IsFirstEmission=true`. `Allow` sends the one-shot result; `DenyAndTerminate` sends `Unauthorized` without data (and SSE subscribe returns 401). `Suppress` sends no result, error, or denial frame and ends the operation: there is no stream to evaluate again. The SSE subscribe POST returns 200 for suppression, not an indication that data arrived. `Unavailable` follows the same rules for hub snapshots and streams.
 
 `Suppress` does **not** move the delta baseline. The client never saw the withheld emission, so the next delivered `ChangeSet` is still computed against the last state it actually received — nothing goes missing.
 
 `DenyAndTerminate` ends only the subscription it was given. Every sibling subscription on the same multiplexed connection keeps streaming. On the hub the client receives an `Unauthorized` message for that query id and the subscription is deleted; on a direct connection it receives a final `QueryResult` with `IsAuthorized` false and the stream closes. In both cases the Arc client latches the denial and stops reconnecting — a reconnect would only be denied again, and on a direct SSE connection the browser would otherwise re-establish the stream every few seconds and re-run the whole query for each attempt.
+
+When a guard explicitly returns `Unavailable`, the transport decides how to report it:
+
+| Delivery path | Result without data |
+| --- | --- |
+| WebSocket or SSE hub, with both connection opt-in and a revisioned subscription | Terminal `Unavailable` for the owning revision. The client retries only that subscription with backoff. |
+| Hub without opt-in, or any revisionless subscription | Existing terminal `Unauthorized`. |
+| Single-query WebSocket or SSE, or in-process test observation | Existing terminal unauthorized result. |
+| HTTP observable snapshot | **503 Service Unavailable**, a retryable result, and `Retry-After: 1`. For an async enumerable, already accumulated items are discarded. The polling client backs off without notifying the subscriber of the temporary failure. |
+
+See [hub negotiation and retry behavior](observable-query-demultiplexer.md#temporary-guard-unavailability).
 
 ## What the guard is told
 
@@ -147,7 +159,7 @@ Use the principal supplied in the context. A producer can emit outside the origi
 
 ## Several guards
 
-The most restrictive verdict wins: `DenyAndTerminate` takes precedence over `Suppress`, which takes precedence over `Allow`. A denial stops evaluation immediately. Do not make one guard depend on another having run first; discovery order is not a public contract.
+The most restrictive verdict wins: `DenyAndTerminate` takes precedence over `Unavailable`, then `Suppress`, then `Allow`. A denial stops evaluation immediately. An `Unavailable` verdict does not stop evaluation, because a later guard may deny the delivery. Do not make one guard depend on another having run first; discovery order is not a public contract.
 
 ## Failing closed
 
