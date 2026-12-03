@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import { replyLanguage } from '../localization/requestLocale.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
@@ -221,7 +222,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         return validationResults.filter(result => result.severity > allowedSeverity);
     }
 
-    private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): HeadersInit {
+    private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): Record<string, string> {
         const headers = jsonRequestHeaders(this._microservice);
 
         if (allowedSeverity !== undefined) {
@@ -243,6 +244,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     ): Promise<CommandResult<TCommandResponse>> {
         const payload = this.buildPayload();
         const headers = this.buildHeaders(options.allowedSeverity, options.ignoreWarnings);
+        const requestedLanguage = Object.entries(headers).find(([name]) => name.toLowerCase() === 'accept-language')?.[1];
         const actualRoute = joinPaths(this._apiBasePath, route);
         const url = UrlHelpers.createUrlFrom(this._origin, this._apiBasePath, actualRoute);
 
@@ -253,12 +255,13 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 body: JsonSerializer.serialize(payload)
             });
 
+            const language = replyLanguage(response.headers?.get('Content-Language'), requestedLanguage);
             if (response.status === 404) {
-                return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`]) as CommandResult<TCommandResponse>;
+                return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`], language) as CommandResult<TCommandResponse>;
             }
 
             const result = await response.json();
-            return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable);
+            return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable, language);
         } catch (ex) {
             return CommandResult.failed([`${errorMessage}: ${ex}`]) as CommandResult<TCommandResponse>;
         }

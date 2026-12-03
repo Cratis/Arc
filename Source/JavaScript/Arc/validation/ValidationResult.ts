@@ -27,6 +27,7 @@ export class ValidationResult {
      * constraint for `constraintViolation`, for instance. Undefined when the reason carries no finer identity.
      * Branch on this rather than matching {@link message}, which is prose and free to change.
      * @param messageArguments Named values for the message descriptor, when available.
+     * @param replyLanguage Language of server-authored text, when known.
      */
     constructor(
         readonly severity: ValidationResultSeverity,
@@ -35,6 +36,7 @@ export class ValidationResult {
         readonly state: any,
         readonly reason: ValidationResultReason = ValidationResultReason.Rule,
         readonly reasonDetail?: string,
-        readonly messageArguments?: ValidationMessageArguments) {
+        readonly messageArguments?: ValidationMessageArguments,
+        readonly replyLanguage?: string) {
     }
 }

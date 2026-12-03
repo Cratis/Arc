@@ -60,6 +60,9 @@ import { ValidationResult } from '../validation/ValidationResult.js';
     /** Gets whether the command has no registered server handler. Servers that do not report it are read as false. */
     readonly isMissingHandler?: boolean;
 
+    /** Language of server-authored feedback, when known. */
+    readonly replyLanguage?: string;
+
      /**
       * Gets the stack trace if there was an exception.
       */

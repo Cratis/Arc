@@ -3,7 +3,10 @@
 
 import type { ICommandResult } from '../commands/ICommandResult.js';
 import type { ValidationMessageArguments, ValidationResult } from '../validation/ValidationResult.js';
-import type { CatalogTranslator } from './createCatalogRegistry.js';
+import { englishCatalogTranslator, type CatalogTranslator } from './createCatalogRegistry.js';
+import type { LocaleSnapshot } from './createLocale.js';
+import { legacyFeedbackTranslator } from './formatValidationResult.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
 
 /** The field displaying a validation failure, if the failure is attributed to a field. */
 export interface ValidationResultDisplayContext {
@@ -20,6 +23,21 @@ type CommandFeedback = Pick<ICommandResult, 'isAuthorized' | 'isSuccess' | 'vali
 export interface ValidationFormatter {
     formatValidationResult(result: ValidationResult, context?: ValidationResultDisplayContext): string;
     formatCommandResult(result: CommandFeedback): readonly string[];
+}
+
+/** Displayable text, with a language tag only when authored text differs from the current UI language. */
+export interface FeedbackMessage {
+    readonly text: string;
+    readonly lang?: string;
+}
+
+/** Formats retained results without changing their original text, descriptors or field associations. */
+export interface FeedbackFormatter {
+    formatAuthoredFeedback(text: string, replyLanguage?: string): FeedbackMessage;
+    formatValidationFeedback(result: ValidationResult, context?: ValidationResultDisplayContext): FeedbackMessage;
+    formatCommandFeedback(result: CommandFeedback, fieldContext?: (failure: ValidationResult) => ValidationResultDisplayContext | undefined): readonly FeedbackMessage[];
+    /** Localized introduction to an announcement that contains foreign-language detail. */
+    readonly refusalSummary: string;
 }
 
 const specificIds = new Map<string, string>([
@@ -51,21 +69,60 @@ const genericIds = new Map<string, string>([
  * Only recognized framework descriptors and explicit app mappings are translated; authored prose is never parsed.
  */
 export function createValidationFormatter(translator: CatalogTranslator, descriptors: ValidationDescriptors = {}): ValidationFormatter {
-    const appIds = new Map(Object.entries(descriptors));
+    const feedback = feedbackFormatter(translator, undefined, descriptors);
+    return {
+        formatValidationResult: (result, context) => feedback.formatValidationFeedback(result, context).text,
+        formatCommandResult: result => feedback.formatCommandFeedback(result).map(message => message.text),
+    };
+}
 
-    function formatValidationResult(result: ValidationResult, context?: ValidationResultDisplayContext): string {
-        const reason = result.reason ?? 'rule';
-        const descriptor = `${reason}/${result.reasonDetail ?? ''}`;
-        const values = displayArguments(result.messageArguments, context);
-        const appId = appIds.get(descriptor);
-        const mapped = appId === undefined ? undefined : translator.t(appId, values);
-        return mapped ?? frameworkCopy(translator, reason, descriptor, values) ?? result.message;
-    }
+/** Creates a presentation formatter bound to the current UI language and catalog snapshot. */
+export function createFeedbackFormatter(locale?: Pick<LocaleSnapshot, 'locale' | 't'>, descriptors: ValidationDescriptors = {}): FeedbackFormatter {
+    const legacy = locale && !locale.t ? legacyFeedbackTranslator(locale.locale) : undefined;
+    const translator: CatalogTranslator = {
+        t: (id, values) => locale?.t?.(id, values) ?? legacy?.t(id, values) ?? englishCatalogTranslator.t(id, values),
+    };
+    return feedbackFormatter(translator, locale?.locale, descriptors);
+}
+
+function feedbackFormatter(translator: CatalogTranslator, locale: string | undefined, descriptors: ValidationDescriptors): FeedbackFormatter {
+    const appIds = new Map(Object.entries(descriptors));
+    const formatAuthoredFeedback = (text: string, reply?: string) => authoredFeedback(text, reply, locale);
+    const formatValidationFeedback = (result: ValidationResult, context?: ValidationResultDisplayContext) => {
+        const translated = translatedFailure(translator, appIds, result, context);
+        return translated === undefined ? formatAuthoredFeedback(result.message, result.replyLanguage) : { text: translated };
+    };
 
     return {
-        formatValidationResult,
-        formatCommandResult: result => commandCopy(translator, result, formatValidationResult),
+        formatAuthoredFeedback,
+        formatValidationFeedback,
+        formatCommandFeedback: (result, fieldContext) => commandFeedback(translator, result, failure => formatValidationFeedback(failure, fieldContext?.(failure))),
+        get refusalSummary() { return translator.t('arc.commands.failed') ?? ''; },
     };
+}
+
+function translatedFailure(translator: CatalogTranslator, appIds: ReadonlyMap<string, string>, result: ValidationResult, context?: ValidationResultDisplayContext) {
+    const reason = result.reason ?? 'rule';
+    const descriptor = `${reason}/${result.reasonDetail ?? ''}`;
+    const values = displayArguments(result.messageArguments, context);
+    const appId = appIds.get(descriptor);
+    const mapped = appId === undefined ? undefined : translator.t(appId, values);
+    return mapped ?? frameworkCopy(translator, reason, descriptor, values);
+}
+
+function authoredFeedback(text: string, reply?: string, locale?: string): FeedbackMessage {
+    if (!reply || !locale) return { text };
+    const base = localeBase(reply);
+    const uiBase = localeBase(locale);
+    if (!base || !uiBase || canonicalLocale(base) === canonicalLocale(uiBase)) return { text };
+    const lang = canonicalLocale(reply);
+    return lang ? { text, lang } : { text };
+}
+
+function commandFeedback(translator: CatalogTranslator, result: CommandFeedback, formatFailure: (failure: ValidationResult) => FeedbackMessage): readonly FeedbackMessage[] {
+    if (!result.isAuthorized) return [{ text: translator.t('arc.commands.unauthorized') ?? '' }];
+    if (result.validationResults.length > 0) return result.validationResults.map(formatFailure);
+    return result.isSuccess ? [] : [{ text: translator.t('arc.commands.failed') ?? '' }];
 }
 
 function displayArguments(values?: ValidationMessageArguments, context?: ValidationResultDisplayContext): ValidationMessageArguments | undefined {
@@ -93,10 +150,4 @@ function hasExpectedArguments(id: string, values?: ValidationMessageArguments): 
         case 'pageSizeMin': return typeof values?.min === 'number' && Number.isSafeInteger(values.min);
         default: return true;
     }
-}
-
-function commandCopy(translator: CatalogTranslator, result: CommandFeedback, formatFailure: (failure: ValidationResult) => string): readonly string[] {
-    if (!result.isAuthorized) return [translator.t('arc.commands.unauthorized') ?? ''];
-    if (result.validationResults.length > 0) return result.validationResults.map(formatFailure);
-    return result.isSuccess ? [] : [translator.t('arc.commands.failed') ?? ''];
 }

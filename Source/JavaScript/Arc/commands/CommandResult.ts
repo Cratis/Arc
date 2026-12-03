@@ -38,21 +38,23 @@ type OnNotAvailable = () => void;
  */
 type OnValidationFailure = (validationResults: ValidationResult[]) => void;
 
+type ValidationResultData = {
+    severity: number;
+    message: string;
+    members: string[];
+    state: object;
+    reason?: string;
+    reasonDetail?: string;
+    messageArguments?: ValidationMessageArguments;
+};
+
 type ServerCommandResult = {
     correlationId: string;
     isSuccess: boolean;
     isAuthorized: boolean;
     isValid: boolean;
     hasExceptions: boolean;
-    validationResults: {
-        severity: number;
-        message: string;
-        members: string[];
-        state: object;
-        reason?: string;
-        reasonDetail?: string;
-        messageArguments?: ValidationMessageArguments;
-    }[];
+    validationResults: ValidationResultData[];
     exceptionMessages: string[];
     exceptionStackTrace: string;
     authorizationFailureReason: string;
@@ -64,6 +66,19 @@ type ServerCommandResult = {
     response: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 }
+
+const failedResult: ServerCommandResult = {
+    correlationId: Guid.empty.toString(),
+    isSuccess: false,
+    isAuthorized: true,
+    isValid: false,
+    hasExceptions: false,
+    validationResults: [],
+    exceptionMessages: [],
+    exceptionStackTrace: '',
+    authorizationFailureReason: '',
+    response: null,
+};
 
 /**
  * Represents the result from executing a {@link ICommand}.
@@ -83,43 +98,19 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
         response: null
     }, Object, false);
 
-    static failed = (exceptionMessages: string[]): CommandResult => {
+    static failed = (exceptionMessages: string[], replyLanguage?: string): CommandResult => {
         return new CommandResult({
-            correlationId: Guid.empty.toString(),
-            isSuccess: false,
-            isAuthorized: true,
+            ...failedResult,
             isValid: true,
             hasExceptions: true,
-            validationResults: [],
-            exceptionMessages: exceptionMessages,
-            exceptionStackTrace: '',
-            authorizationFailureReason: '',
-            response: null
-        }, Object, false);
+            exceptionMessages,
+        }, Object, false, replyLanguage);
     };
 
-    static validationFailed = (validationResults: ValidationResult[]): CommandResult => {
-        return new CommandResult({
-            correlationId: Guid.empty.toString(),
-            isSuccess: false,
-            isAuthorized: true,
-            isValid: false,
-            hasExceptions: false,
-            validationResults: validationResults.map(_ => ({
-                severity: _.severity,
-                message: _.message,
-                members: _.members,
-                state: _.state,
-                reason: _.reason,
-                reasonDetail: _.reasonDetail,
-                messageArguments: _.messageArguments
-            })),
-            exceptionMessages: [],
-            exceptionStackTrace: '',
-            authorizationFailureReason: '',
-            response: null
-        }, Object, false);
-    };
+    static validationFailed = (validationResults: ValidationResult[]): CommandResult => new CommandResult({
+        ...failedResult,
+        validationResults,
+    }, Object, false);
 
     /** @inheritdoc */
     readonly correlationId: Guid;
@@ -165,14 +156,18 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
      * @param {*} result The JSON/any representation of the command result;
      * @param {Constructor} responseInstanceType The {@see Constructor} that represents the type of response, if any. Defaults to {@see Object}.
      * @param {boolean} isResponseTypeEnumerable Whether or not the response type is an enumerable or not.
+     * @param replyLanguage The language selected for the reply, if known.
      */
-    constructor(result: ServerCommandResult, responseInstanceType: Constructor = Object, isResponseTypeEnumerable: boolean) {
+    constructor(result: ServerCommandResult, responseInstanceType: Constructor = Object, isResponseTypeEnumerable: boolean, readonly replyLanguage?: string) {
         this.correlationId = Guid.parse(result.correlationId);
         this.isSuccess = result.isSuccess;
         this.isAuthorized = result.isAuthorized;
         this.isValid = result.isValid;
         this.hasExceptions = result.hasExceptions;
-        this.validationResults = result.validationResults.map(_ => new ValidationResult(_.severity, _.message, _.members, _.state, _.reason, _.reasonDetail, _.messageArguments));
+        this.validationResults = result.validationResults.map(_ => new ValidationResult(
+            _.severity, _.message, _.members, _.state, _.reason, _.reasonDetail, _.messageArguments,
+            replyLanguage ?? (_ instanceof ValidationResult ? _.replyLanguage : undefined),
+        ));
         this.exceptionMessages = result.exceptionMessages;
         this.exceptionStackTrace = result.exceptionStackTrace;
         this.authorizationFailureReason = result.authorizationFailureReason;

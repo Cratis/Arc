@@ -33,6 +33,7 @@ export function useCommandFormFieldRegistration(
     if (descriptorRef.current === undefined) {
         descriptorRef.current = {
             propertyName,
+            title: fieldProps.title,
             currentValue: fieldProps.currentValue,
             noInitialValue: fieldProps.noInitialValue === true,
             populationKey: fieldProps.populationKey,
@@ -66,20 +67,15 @@ export function useCommandFormFieldRegistration(
             fieldProps.populationKey,
         );
 
-        if (
-            !propertyNameChanged &&
-            !currentValueChanged &&
-            !noInitialValueChanged &&
-            !populationKeyChanged
-        ) {
-            return;
-        }
+        const populationChanged = propertyNameChanged || noInitialValueChanged || populationKeyChanged;
+        if (!populationChanged && !currentValueChanged && descriptor.title === fieldProps.title) return;
 
         descriptor.propertyName = propertyName;
+        descriptor.title = fieldProps.title;
         descriptor.currentValue = fieldProps.currentValue;
         descriptor.noInitialValue = noInitialValue;
         descriptor.populationKey = fieldProps.populationKey;
-        if (propertyNameChanged || noInitialValueChanged || populationKeyChanged) {
+        if (populationChanged) {
             descriptor.populationRevision++;
         }
         registration?.notifyChanged(id.current);

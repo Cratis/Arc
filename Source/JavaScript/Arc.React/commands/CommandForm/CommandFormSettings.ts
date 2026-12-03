@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import type React from 'react';
-import type { ValidationResultDisplayContext } from '@cratis/arc/localization';
+import type { ValidationDescriptors, ValidationResultDisplayContext } from '@cratis/arc/localization/catalog';
 import type { ValidationResult } from '@cratis/arc/validation';
 import type { FieldContainerProps, FieldDecoratorProps, ErrorDisplayProps, TooltipWrapperProps } from './CommandFormContext.js';
 import type { ExceptionDisplayProps } from './ExceptionDisplayProps.js';
@@ -14,13 +14,15 @@ export interface CommandFormSettings {
     /** Whether to display field errors and form-level exception feedback. Defaults to true. */
     showErrors?: boolean;
     /**
-     * Safe, user-facing exception text. Defaults to 'An unexpected error occurred. Please try again.'
-     * Supply localized text as needed; an explicitly empty string is preserved.
+     * Safe, user-facing exception text. Localized roots use the shared command failure copy.
+     * Supply localized text to override it; an explicitly empty string is preserved.
      * Never pass raw exception diagnostics as this message.
      */
     exceptionMessage?: string;
     /** Replaces unmatched validation feedback. A visible replacement must provide role='alert'; return null to suppress it. */
     validationSummaryComponent?: React.ComponentType<ValidationSummaryProps>;
+    /** Maps application validation descriptors to message ids in the current locale's catalogs. */
+    validationDescriptors?: ValidationDescriptors;
     /** Formats native validation feedback for display only. The summary receives an empty field context. */
     formatValidationResult?: (result: ValidationResult, context: ValidationResultDisplayContext) => string;
     /**

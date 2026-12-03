@@ -40,6 +40,12 @@ interface CatalogLayer {
 
 type LoadLayer = () => Promise<CatalogLayer | undefined>;
 
+const english = createLayer('en', { ...commands, ...validation }, true);
+
+export const englishCatalogTranslator: CatalogTranslator = {
+    t: (id, values) => english.format(id, scalarArguments(values)),
+};
+
 /**
  * Creates an independent catalog registry without selecting a language or mutating process-wide state.
  * At any one tag, app dictionaries win over packs and later registrations win within each group.
@@ -47,7 +53,6 @@ type LoadLayer = () => Promise<CatalogLayer | undefined>;
 export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogRegistry {
     const registrations = new Map<string, LoadLayer[]>();
     const report = options.onDiagnostic ?? ((diagnostic: CatalogDiagnostic) => console.warn(diagnostic.message));
-    const english = createLayer('en', { ...commands, ...validation }, true);
 
     function loadPack(data: unknown, locale: string): CatalogLayer | undefined {
         if (!isCatalogPack(data)) {

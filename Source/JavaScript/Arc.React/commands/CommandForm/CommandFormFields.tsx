@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { FeedbackMessage } from '@cratis/arc/localization/catalog';
+import { readFieldFeedback } from './commandFormFeedback.js';
 import { useCommandFormContext } from './CommandFormContext.js';
 import { useCommandFormFieldRegistration } from './CommandFormFieldRegistrationContext.js';
 import React from 'react';
@@ -95,7 +97,7 @@ const CommandFormFieldWrapper = ({
     }, [context.commandInstance, propertyName, context.commandVersion]);
 
     // Get the error message for this field, if any
-    const errorMessage = propertyName ? context.getFieldError(propertyName, fieldProps.title) : undefined;
+    const feedback = readFieldFeedback(context, propertyName, fieldProps.title);
 
     // Get the property descriptor for this field from the command instance
     const propertyDescriptor = findPropertyDescriptor(context.commandInstance, propertyName);
@@ -114,7 +116,7 @@ const CommandFormFieldWrapper = ({
             onValueChange: createFieldValueChangeHandler(handlerScope),
             onBlur: createFieldBlurHandler(handlerScope),
             required: isFieldRequired(fieldProps, propertyDescriptor),
-            invalid: !!errorMessage,
+            invalid: !!feedback?.text,
         } as Record<string, unknown>,
     );
 
@@ -134,7 +136,7 @@ const CommandFormFieldWrapper = ({
         return (
             <FieldContainer
                 title={fieldProps.title}
-                errorMessage={context.showErrors ? errorMessage : undefined}
+                {...fieldContainerError(context.showErrors ? feedback : undefined)}
             >
                 {fieldContent}
             </FieldContainer>
@@ -144,10 +146,14 @@ const CommandFormFieldWrapper = ({
     return (
         <div className='w-full' style={{ marginBottom: '1rem' }}>
             {fieldContent}
-            <FieldError context={context} errorMessage={errorMessage} propertyName={propertyName} />
+            <FieldError context={context} feedback={feedback} propertyName={propertyName} />
         </div>
     );
 };
+
+function fieldContainerError(feedback: FeedbackMessage | undefined) {
+    return feedback?.lang ? { errorMessage: feedback.text, errorLanguage: feedback.lang } : { errorMessage: feedback?.text };
+}
 
 CommandFormFieldWrapper.displayName = 'CommandFormFieldWrapper';
 
