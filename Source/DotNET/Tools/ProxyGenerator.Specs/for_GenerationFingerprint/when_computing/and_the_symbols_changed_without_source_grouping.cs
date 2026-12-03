@@ -3,10 +3,9 @@
 
 namespace Cratis.Arc.ProxyGenerator.for_GenerationFingerprint.when_computing;
 
-public class and_the_symbols_changed : given_an_input
+public class and_the_symbols_changed_without_source_grouping : given_an_input
 {
     void Establish() => File.AppendAllText(Path.ChangeExtension(AssemblyFile, ".pdb"), "changed");
     void Because() => Result = GenerationFingerprint.Compute(AssemblyFile, Arguments, Header, Identity);
-    [Fact] void should_change_the_fingerprint() => Result.ShouldNotEqual(Original);
-    [Fact] void should_still_compute_a_fingerprint() => Result.ShouldNotBeNull();
+    [Fact] void should_keep_the_fingerprint() => Result.ShouldEqual(Original);
 }
