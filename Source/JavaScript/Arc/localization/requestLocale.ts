@@ -17,7 +17,8 @@ const cultureCookie = '.AspNetCore.Culture';
 export function replyLanguage(contentLanguage?: string | null, acceptLanguage?: string): string | undefined {
     const reply = contentLanguage?.trim();
     if (reply && localeBase(reply)) return canonicalLocale(reply) ?? reply;
-    const requested = readPreferences(acceptLanguage ?? '', {}).find(preference => preference.quality > 0 && preference.tag !== '*')?.tag;
+    if (!acceptLanguage) return undefined;
+    const requested = readPreferences(acceptLanguage, {}).find(preference => preference.quality > 0 && preference.tag !== '*')?.tag;
     return requested && (canonicalLocale(requested) ?? requested);
 }
 
