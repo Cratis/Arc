@@ -28,6 +28,9 @@ const validationCopy = defineTranslations('en', {
     },
 });
 
+const legacyBokmal = validationCopy.forLocale('nb');
+let warnedAboutLegacyBokmal = false;
+
 /**
  * Formats Arc-owned validation feedback in English or Bokmål, retaining the legacy wording.
  * @deprecated Use `createValidationFormatter` with an application catalog registry instead.
@@ -37,7 +40,7 @@ export function formatValidationResult(
     locale: string,
     context: ValidationResultDisplayContext = {},
 ): string {
-    const copy = validationCopy.forLocale(locale);
+    const copy = legacyValidationCopyForLocale(locale);
     switch (result.reason) {
         case ValidationResultReason.Rule:
             return result.reasonDetail === ValidationResultReasonDetail.Required
@@ -53,7 +56,7 @@ export function formatValidationResult(
 
 /** Keeps the built-in Bokmål wording available to locale stores without a catalog registry. */
 export function legacyFeedbackTranslator(locale: string): CatalogTranslator {
-    const copy = validationCopy.forLocale(locale);
+    const copy = legacyValidationCopyForLocale(locale);
     const messages = new Map([
         ['arc.validation.required', copy.required],
         ['arc.validation.validatorFailed', copy.validatorFailed],
@@ -62,7 +65,7 @@ export function legacyFeedbackTranslator(locale: string): CatalogTranslator {
         ['arc.validation.frameworkFailure', copy.frameworkFailure],
         ['arc.commands.failed', copy.frameworkFailure],
     ]);
-    const language = copy === validationCopy.forLocale('nb') ? 'nb' : 'en';
+    const language = copy === legacyBokmal ? 'nb' : 'en';
     if (language === 'nb') {
         messages.set('arc.commands.unauthorized', 'Du har ikke tillatelse til å fullføre denne forespørselen.');
     }
@@ -76,6 +79,15 @@ export function legacyFeedbackTranslator(locale: string): CatalogTranslator {
             return text === undefined ? undefined : { text, locale: language };
         },
     };
+}
+
+function legacyValidationCopyForLocale(locale: string) {
+    const copy = validationCopy.forLocale(locale);
+    if (copy === legacyBokmal && !warnedAboutLegacyBokmal) {
+        warnedAboutLegacyBokmal = true;
+        console.warn('Built-in Bokmål validation is deprecated. Register a Bokmål catalog and use createValidationFormatter instead.');
+    }
+    return copy;
 }
 
 function formatRequired(

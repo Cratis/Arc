@@ -143,6 +143,14 @@ Before submitting documentation-only work, verify its links, anchors, and exampl
 - [Node 23+](https://nodejs.org/en)
 - [Yarn](https://yarnpkg.com)
 
+### Publish the Bokmål catalog to npm
+
+The `@cratis/arc.locale.nb` workspace is private until its npm name is bootstrapped. The release skips private workspaces both when publishing and when waiting for the packages to become visible on npm.
+
+1. The npm package owner publishes `@cratis/arc.locale.nb@0.0.0-bootstrap` with public access from a temporary source copy (remove `private` and set the bootstrap version only in that copy).
+2. The owner configures npm trusted publishing for `Cratis/Arc`, workflow `publish.yml`. Normal releases use OIDC; do not add a publishing token to CI.
+3. Once the trusted publisher is configured, remove `private` from `Source/JavaScript/Arc.Locale.Nb/package.json` and remove the separate pack verification step in `javascript-build.yml`; root JavaScript CI will then run it. The normal release stamps the pack and core with the same version; the pack regenerates its manifest during npm `prepare`.
+
 ### Trim and NativeAOT diagnostics
 
 Arc is not trim or NativeAOT compatible yet ([#2204](https://github.com/Cratis/Arc/issues/2204)). Pull requests that change `Source/DotNET` run a ratchet that builds `Cratis.Arc.Core`, `Cratis.Arc`, `Cratis.Arc.MongoDB`, `Cratis.Arc.EntityFrameworkCore` and `Cratis.Arc.Chronicle` in one build with the trim and AOT analyzers on and compares the diagnostics per code, file and target framework with [`Source/DotNET/aot-baseline.json`](https://github.com/Cratis/Arc/blob/main/Source/DotNET/aot-baseline.json). It fails when a diagnostic or a trim/AOT suppression is added, and also when one is removed without shrinking the baseline. Run it locally with Python 3 and the .NET SDKs:

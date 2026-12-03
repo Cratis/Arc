@@ -1,0 +1,31 @@
+{
+    "type": "module",
+    "name": "@cratis/arc.locale.nb",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Norwegian Bokmål message catalog for Cratis Arc clients.",
+    "author": "Cratis",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Cratis/Arc.git",
+        "directory": "Source/JavaScript/Arc.Locale.Nb"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "files": [
+        "index.js",
+        "index.d.ts"
+    ],
+    "exports": {
+        ".": {
+            "types": "./index.d.ts",
+            "default": "./index.js"
+        }
+    },
+    "scripts": {
+        "prepare": "node generate.mjs",
+        "ci": "node generate.mjs --check && yarn g:test"
+    }
+}
