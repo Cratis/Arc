@@ -4,6 +4,10 @@
 import type { ICommandResult } from '../commands/ICommandResult.js';
 import type { ValidationMessageArguments, ValidationResult } from '../validation/ValidationResult.js';
 import type { CatalogTranslator } from './createCatalogRegistry.js';
+import { englishFeedback } from './englishFeedback.js';
+import type { LocaleSnapshot } from './createLocale.js';
+import { legacyFeedbackTranslator } from './formatValidationResult.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
 
 /** The field displaying a validation failure, if the failure is attributed to a field. */
 export interface ValidationResultDisplayContext {
@@ -21,6 +25,27 @@ export interface ValidationFormatter {
     formatValidationResult(result: ValidationResult, context?: ValidationResultDisplayContext): string;
     formatCommandResult(result: CommandFeedback): readonly string[];
 }
+
+/** Displayable text, with a language tag only when the text differs from the current UI language. */
+export interface FeedbackMessage {
+    readonly text: string;
+    readonly lang?: string;
+}
+
+/** Formats retained results without changing their original text, descriptors or field associations. */
+export interface FeedbackFormatter {
+    formatAuthoredFeedback(text: string, replyLanguage?: string): FeedbackMessage;
+    formatValidationFeedback(result: ValidationResult, context?: ValidationResultDisplayContext): FeedbackMessage;
+    formatCommandFeedback(result: CommandFeedback, fieldContext?: (failure: ValidationResult) => ValidationResultDisplayContext | undefined): readonly FeedbackMessage[];
+    /** Localized introduction to an announcement that contains foreign-language detail. */
+    readonly refusalSummary: string;
+    /** Language tag for the refusal summary when it falls back to English. */
+    readonly refusalSummaryLanguage?: string;
+}
+
+type TranslateFeedback = (id: string, values?: ValidationMessageArguments) => FeedbackMessage | undefined;
+
+const emptyFeedback: FeedbackMessage = { text: '' };
 
 const specificIds = new Map<string, string>([
     ['rule/Arc.PageMin', 'pageMin'],
@@ -51,21 +76,76 @@ const genericIds = new Map<string, string>([
  * Only recognized framework descriptors and explicit app mappings are translated; authored prose is never parsed.
  */
 export function createValidationFormatter(translator: CatalogTranslator, descriptors: ValidationDescriptors = {}): ValidationFormatter {
-    const appIds = new Map(Object.entries(descriptors));
+    const feedback = feedbackFormatter((id, values) => asFeedback(translator.t(id, values)), undefined, descriptors);
+    return {
+        formatValidationResult: (result, context) => feedback.formatValidationFeedback(result, context).text,
+        formatCommandResult: result => feedback.formatCommandFeedback(result).map(message => message.text),
+    };
+}
 
-    function formatValidationResult(result: ValidationResult, context?: ValidationResultDisplayContext): string {
-        const reason = result.reason ?? 'rule';
-        const descriptor = `${reason}/${result.reasonDetail ?? ''}`;
-        const values = displayArguments(result.messageArguments, context);
-        const appId = appIds.get(descriptor);
-        const mapped = appId === undefined ? undefined : translator.t(appId, values);
-        return mapped ?? frameworkCopy(translator, reason, descriptor, values) ?? result.message;
-    }
+/** Creates a presentation formatter bound to the current UI language and catalog snapshot. */
+export function createFeedbackFormatter(locale?: Pick<LocaleSnapshot, 'locale' | 't' | 'tWithLocale'>, descriptors: ValidationDescriptors = {}): FeedbackFormatter {
+    const catalog = locale?.t ? locale : locale && legacyFeedbackTranslator(locale.locale);
+    const translate: TranslateFeedback = (id, values) => catalogFeedback(catalog, id, values, locale?.locale)
+        ?? asFeedback(englishFeedback(id, values), englishFallbackTag('en', locale?.locale));
+    return feedbackFormatter(translate, locale?.locale, descriptors);
+}
+
+function catalogFeedback(catalog: Partial<CatalogTranslator> | undefined, id: string, values: ValidationMessageArguments | undefined, locale?: string) {
+    if (!catalog?.tWithLocale) return asFeedback(catalog?.t?.(id, values));
+    const localized = catalog.tWithLocale(id, values);
+    return localized && asFeedback(localized.text, englishFallbackTag(localized.locale, locale));
+}
+
+function englishFallbackTag(source: string, locale?: string): string | undefined {
+    const language = (tag: string) => tag.split('-', 1)[0].toLowerCase();
+    return locale && language(locale) !== 'en' && language(source) === 'en' ? 'en' : undefined;
+}
+
+function asFeedback(text: string | undefined, lang?: string): FeedbackMessage | undefined {
+    if (text === undefined) return undefined;
+    return lang ? { text, lang } : { text };
+}
+
+function feedbackFormatter(translate: TranslateFeedback, locale: string | undefined, descriptors: ValidationDescriptors): FeedbackFormatter {
+    const appIds = new Map(Object.entries(descriptors));
+    const formatAuthoredFeedback = (text: string, reply?: string) => authoredFeedback(text, reply, locale);
+    const formatValidationFeedback = (result: ValidationResult, context?: ValidationResultDisplayContext) => {
+        const translated = translatedFailure(translate, appIds, result, context);
+        return translated ?? formatAuthoredFeedback(result.message, result.replyLanguage);
+    };
 
     return {
-        formatValidationResult,
-        formatCommandResult: result => commandCopy(translator, result, formatValidationResult),
+        formatAuthoredFeedback,
+        formatValidationFeedback,
+        formatCommandFeedback: (result, fieldContext) => commandFeedback(translate, result, failure => formatValidationFeedback(failure, fieldContext?.(failure))),
+        get refusalSummary() { return translate('arc.commands.failed')?.text ?? ''; },
+        get refusalSummaryLanguage() { return translate('arc.commands.failed')?.lang; },
     };
+}
+
+function translatedFailure(translate: TranslateFeedback, appIds: ReadonlyMap<string, string>, result: ValidationResult, context?: ValidationResultDisplayContext) {
+    const reason = result.reason ?? 'rule';
+    const descriptor = `${reason}/${result.reasonDetail ?? ''}`;
+    const values = displayArguments(result.messageArguments, context);
+    const appId = appIds.get(descriptor);
+    const mapped = appId === undefined ? undefined : translate(appId, values);
+    return mapped ?? frameworkCopy(translate, reason, descriptor, values);
+}
+
+function authoredFeedback(text: string, reply?: string, locale?: string): FeedbackMessage {
+    if (!reply || !locale) return { text };
+    const base = localeBase(reply);
+    const uiBase = localeBase(locale);
+    if (!base || !uiBase || canonicalLocale(base) === canonicalLocale(uiBase)) return { text };
+    const lang = canonicalLocale(reply);
+    return lang ? { text, lang } : { text };
+}
+
+function commandFeedback(translate: TranslateFeedback, result: CommandFeedback, formatFailure: (failure: ValidationResult) => FeedbackMessage): readonly FeedbackMessage[] {
+    if (!result.isAuthorized) return [translate('arc.commands.unauthorized') ?? emptyFeedback];
+    if (result.validationResults.length > 0) return result.validationResults.map(formatFailure);
+    return result.isSuccess ? [] : [translate('arc.commands.failed') ?? emptyFeedback];
 }
 
 function displayArguments(values?: ValidationMessageArguments, context?: ValidationResultDisplayContext): ValidationMessageArguments | undefined {
@@ -73,17 +153,17 @@ function displayArguments(values?: ValidationMessageArguments, context?: Validat
     return field ? { ...values, field } : values;
 }
 
-function frameworkCopy(translator: CatalogTranslator, reason: string, descriptor: string, values?: ValidationMessageArguments): string | undefined {
-    if (descriptor === 'rule/Required') return requiredCopy(translator, values?.field);
+function frameworkCopy(translate: TranslateFeedback, reason: string, descriptor: string, values?: ValidationMessageArguments): FeedbackMessage | undefined {
+    if (descriptor === 'rule/Required') return requiredCopy(translate, values?.field);
     const specific = specificIds.get(descriptor);
-    const specificCopy = specific && hasExpectedArguments(specific, values) ? translator.t(`arc.validation.${specific}`, values) : undefined;
+    const specificCopy = specific && hasExpectedArguments(specific, values) ? translate(`arc.validation.${specific}`, values) : undefined;
     const generic = genericIds.get(reason) ?? (specific ? 'frameworkFailure' : undefined);
-    return specificCopy ?? (generic ? translator.t(`arc.validation.${generic}`) ?? '' : undefined);
+    return specificCopy ?? (generic ? translate(`arc.validation.${generic}`) ?? emptyFeedback : undefined);
 }
 
-function requiredCopy(translator: CatalogTranslator, field: string | number | boolean | undefined): string {
-    const named = typeof field === 'string' && field ? translator.t('arc.validation.requiredField', { field }) : undefined;
-    return named ?? translator.t('arc.validation.required') ?? '';
+function requiredCopy(translate: TranslateFeedback, field: string | number | boolean | undefined): FeedbackMessage {
+    const named = typeof field === 'string' && field ? translate('arc.validation.requiredField', { field }) : undefined;
+    return named ?? translate('arc.validation.required') ?? emptyFeedback;
 }
 
 function hasExpectedArguments(id: string, values?: ValidationMessageArguments): boolean {
@@ -93,10 +173,4 @@ function hasExpectedArguments(id: string, values?: ValidationMessageArguments): 
         case 'pageSizeMin': return typeof values?.min === 'number' && Number.isSafeInteger(values.min);
         default: return true;
     }
-}
-
-function commandCopy(translator: CatalogTranslator, result: CommandFeedback, formatFailure: (failure: ValidationResult) => string): readonly string[] {
-    if (!result.isAuthorized) return [translator.t('arc.commands.unauthorized') ?? ''];
-    if (result.validationResults.length > 0) return result.validationResults.map(formatFailure);
-    return result.isSuccess ? [] : [translator.t('arc.commands.failed') ?? ''];
 }

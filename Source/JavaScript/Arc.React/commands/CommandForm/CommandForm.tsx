@@ -15,7 +15,6 @@ import type { Constructor } from '@cratis/fundamentals';
 import { useCommand, type SetCommandValues } from '../useCommand.js';
 import { CommandResult, type ICommandResult } from '@cratis/arc/commands';
 import type { Command } from '@cratis/arc/commands';
-import { formatValidationResult, type ValidationResultDisplayContext } from '@cratis/arc/localization';
 import { ValidationResult, ValidationResultSeverity } from '@cratis/arc/validation';
 import type { IObservableQueryFor, IQueryFor } from '@cratis/arc/queries';
 import React, { useMemo, useState, useCallback, useImperativeHandle } from 'react';
@@ -23,22 +22,21 @@ import { useSilentValidation } from './useSilentValidation.js';
 import { useCommandFormValidationState } from './useCommandFormValidationState.js';
 import { useInitialValueSync } from './useInitialValueSync.js';
 import { useCommandFormFieldRegistry } from './useCommandFormFieldRegistry.js';
-import { memberMatchesField } from './memberMatchesField.js';
+import { useCommandFormPopulation } from './useCommandFormPopulation.js';
 import { renderCommandFormDescendants } from './renderCommandFormDescendants.js';
 import { CommandFormFieldRegistrationContext } from './CommandFormFieldRegistrationContext.js';
 import { CommandFormNativeResultContext } from './CommandFormNativeResultContext.js';
 import { useIdentity } from '../../identity/index.js';
+import { useCommandFeedbackFormatter } from '../useCommandFeedbackFormatter.js';
+import { FeedbackAnnouncement } from '../FeedbackAnnouncement.js';
 import { useLocale } from '../../localization/useLocale.js';
 import { markAsCommandFormColumn } from './commandFormMarkers.js';
-import {
-    usePopulateFromObservableQuery,
-    usePopulateFromQuery,
-} from './usePopulateFromQuery.js';
+import { useCommandPopulationQuery } from './usePopulateFromQuery.js';
 import { withoutUndefinedValues } from './withoutUndefinedValues.js';
 import type { CommandFormSettings } from './CommandFormSettings.js';
 import { useCommandFormDefaults } from './CommandFormDefaults.js';
 import { ValidationSummary } from './ValidationSummary.js';
-import { unattributedValidationResults } from './unattributedValidationResults.js';
+import { fieldFeedback, summaryFeedback, validationDisplay } from './commandFormFeedback.js';
 
 // Re-export for backwards compatibility
 export { useCommandFormContext } from './CommandFormContext.js';
@@ -198,17 +196,12 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     // Resolve a population source independently of field registration. A query result may already be
     // warm when a conditional field first mounts, so newly registered metadata is evaluated against
     // the latest source rather than treating source arrival as the only population trigger.
-    const queryPopulatedSource = usePopulateFromQuery(
-        props.populateFromQuery,
-        props.populateFromQueryArgs,
-    );
-    const observableQueryPopulatedSource = usePopulateFromObservableQuery(
-        props.populateFromObservableQuery,
-        props.populateFromQueryArgs,
-    );
-    const populatedSource = queryPopulatedSource ?? observableQueryPopulatedSource;
+    const population = useCommandPopulationQuery(props.populateFromQuery, props.populateFromObservableQuery, props.populateFromQueryArgs);
+    const locale = useLocale();
+    const populationCommand = React.useRef<Command>(undefined);
+    const populatedSource = useCommandFormPopulation(population, locale?.locale, props, populationCommand.current?.hasChanges ?? false);
 
-    const { fieldRegistration, registeredFieldNames, initialValuesFromFields, populatedValues } =
+    const { fieldRegistration, registeredFields, registeredFieldNames, initialValuesFromFields, populatedValues } =
         useCommandFormFieldRegistry<TCommand>(populatedSource);
 
     // Extract matching properties from currentValues
@@ -261,6 +254,9 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     );
     // SAFETY: useCommand constructs the command from props.command, whose instance type is TCommand.
     const commandInstance = useCommandResult[0] as unknown as TCommand;
+    React.useLayoutEffect(() => {
+        populationCommand.current = commandInstance as unknown as Command;
+    }, [commandInstance]);
     const setCommandValuesInternal = useCommandResult[1] as SetCommandValues<TCommand>;
     const [commandVersion, setCommandVersion] = useState(0);
     const {
@@ -461,30 +457,9 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         [],
     );
 
-    const locale = useLocale()?.locale;
-    const formatForDisplay = (result: ValidationResult, context: ValidationResultDisplayContext): string => {
-        if (props.formatValidationResult) return props.formatValidationResult(result, context);
-        return locale ? formatValidationResult(result, locale, context) : result.message;
-    };
-
-    const getFieldError = (propertyName: string, fieldTitle?: string): string | undefined => {
-        // Check custom field errors first
-        if (Object.hasOwn(customFieldErrorsRef.current, propertyName) && customFieldErrorsRef.current[propertyName]) {
-            return customFieldErrorsRef.current[propertyName];
-        }
-
-        if (!nativeCommandResult || !nativeCommandResult.validationResults) {
-            return undefined;
-        }
-
-        for (const validationResult of nativeCommandResult.validationResults) {
-            if (memberMatchesField(validationResult.members, propertyName)) {
-                return formatForDisplay(validationResult, { fieldName: propertyName, fieldTitle });
-            }
-        }
-
-        return undefined;
-    };
+    const formatter = useCommandFeedbackFormatter(props.validationDescriptors);
+    const formatForDisplay = validationDisplay(formatter, locale !== undefined, props.formatValidationResult);
+    const getFieldFeedback = fieldFeedback(registeredFields, () => customFieldErrorsRef.current, nativeCommandResult, formatForDisplay);
 
     // The custom-error step of an execution on its own. handleExecute runs it before and after the
     // transformation; a wrapper that owns its submission calls it through the handle or the context.
@@ -615,7 +590,8 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     const hasExceptions =
         commandResult?.hasExceptions || (commandResult?.exceptionMessages?.length ?? 0) > 0;
     const exceptionMessage =
-        props.exceptionMessage ?? 'An unexpected error occurred. Please try again.';
+        props.exceptionMessage ?? (locale ? formatter.refusalSummary : 'An unexpected error occurred. Please try again.');
+    const exceptionLanguage = props.exceptionMessage === undefined ? formatter.refusalSummaryLanguage : undefined;
     const ExceptionDisplay = props.exceptionDisplayComponent;
 
     const contextValue: CommandFormContextValue<TCommand> = {
@@ -625,7 +601,10 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         setCommandValues,
         commandResult,
         setCommandResult,
-        getFieldError,
+        getFieldError: (propertyName, fieldTitle) => getFieldFeedback(propertyName, fieldTitle)?.text,
+        getFieldFeedback,
+        refusalSummary: formatter.refusalSummary,
+        refusalSummaryLanguage: formatter.refusalSummaryLanguage,
         get isValid() {
             return isCommandValid && !hasCustomFieldErrors(customFieldErrorsRef.current);
         },
@@ -657,15 +636,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         iconAddonClassName: props.iconAddonClassName,
     };
 
-    const summaryResults = contextValue.showErrors
-        ? unattributedValidationResults(commandResult?.validationResults ?? [], registeredFieldNames).map(result => {
-            if (customValidationResult) return result;
-            const message = formatForDisplay(result, {});
-            return message === result.message ? result : new ValidationResult(
-                result.severity, message, result.members, result.state, result.reason, result.reasonDetail,
-            );
-        })
-        : [];
+    const summary = summaryFeedback(contextValue.showErrors ? commandResult : undefined, registeredFieldNames, formatForDisplay, !!customValidationResult);
     const Summary = props.validationSummaryComponent ?? ValidationSummary;
 
     return (
@@ -674,18 +645,25 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
                 value={contextValue as CommandFormContextValue<unknown>}
             >
                 <form onSubmit={handleFormSubmit} noValidate>
-                    {summaryResults.some(result => result.message.trim().length > 0) && (
-                        <Summary validationResults={summaryResults} />
+                    {summary.feedback.some(message => message.text.trim()) && (
+                        <Summary validationResults={summary.validationResults} {...(summary.feedback.some(message => message.lang) && {
+                            feedback: summary.feedback, refusalSummary: formatter.refusalSummary,
+                            ...(formatter.refusalSummaryLanguage && { refusalSummaryLanguage: formatter.refusalSummaryLanguage }),
+                        })} />
+                    )}
+                    {contextValue.showErrors && !props.onUnauthorized && commandResult?.isAuthorized === false && (
+                        <FeedbackAnnouncement messages={formatter.formatCommandFeedback(commandResult)} />
                     )}
                     <CommandFormNativeResultContext.Provider value={nativeResultContext}>
                         <CommandFormFields orderedChildren={orderedChildren} />
                     </CommandFormNativeResultContext.Provider>
                     {(props.showErrors ?? true) && hasExceptions && (
                         ExceptionDisplay ? (
-                            <ExceptionDisplay message={exceptionMessage} />
+                            <ExceptionDisplay message={exceptionMessage} {...(exceptionLanguage && { lang: exceptionLanguage })} />
                         ) : (
                             <div
                                 role='alert'
+                                lang={exceptionLanguage}
                                 style={{
                                     marginTop: '1rem',
                                     padding: '1rem',

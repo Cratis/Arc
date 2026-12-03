@@ -61,3 +61,11 @@ await clientLocale.ready;
 Transfer the serialized snapshot using your framework's safe hydration data mechanism. Use the same supported languages and catalog configuration on both sides. Hydration uses the server locale for the initial markup. After hydration, any supported app or saved choice takes priority; the server locale still wins over client detection.
 
 Fetch paths automatically use the active language unless a callback overrides it. Native stream handshakes use a locale hint instead of a custom header; see [observable transports](queries/observable-query-multiplexing.md) and the [header callback](arc.md#http-headers-callback).
+
+## Keep command feedback current
+
+`CommandForm` formats retained validation results against the current Arc root. Set `validationDescriptors` on the form or `CommandFormDefaults` to map application descriptors to IDs in that root's catalogs. When the language changes, framework feedback is reformatted, including replies to submissions sent before the change. Switching language does not clear errors, reset inputs, validate the form, or submit it again.
+
+For dialogs and toasts, keep the command result in React or MVVM state and render `CommandFeedback` from `@cratis/arc.react/commands` inside the localized root. Pass the same descriptor mappings and supply the same field titles via `fieldContext` if the feedback should match the form's field wording. The component announces a localized summary separately from any preserved foreign-language detail. For custom rendering, use `useCommandFeedbackFormatter(descriptors)`, not `result.message`; it subscribes to the locale and returns the display text and optional language tag.
+
+Built-in fields and summaries apply the `lang` attribute to foreign-language text. Custom `fieldContainerComponent` or `errorDisplayComponent` implementations receive `errorLanguage`; apply it to the error text, not the surrounding form controls. A custom `validationSummaryComponent` can use `feedback` and `refusalSummary` when supplied to separate the localized introduction from language-tagged details.

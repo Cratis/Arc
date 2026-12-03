@@ -4,6 +4,7 @@
 import { createContext, useContext } from 'react';
 import type { Constructor } from '@cratis/fundamentals';
 import type { SetCommandValues } from '../useCommand.js';
+import type { FeedbackMessage } from '@cratis/arc/localization/catalog';
 import type { ICommandResult } from '@cratis/arc/commands';
 import type { CommandFormValidationChannel, CommandFormValidationState } from './commandFormValidationState.js';
 
@@ -12,6 +13,8 @@ export type BeforeExecuteCallback<TCommand> = (values: TCommand) => TCommand;
 export interface FieldContainerProps {
     title?: string;
     errorMessage?: string;
+    /** Language of the error message when it differs from the UI. */
+    errorLanguage?: string;
     children: React.ReactNode;
 }
 
@@ -24,6 +27,8 @@ export interface FieldDecoratorProps {
 export interface ErrorDisplayProps {
     errors: string[];
     fieldName?: string;
+    /** Language of the displayed error when it differs from the UI. */
+    errorLanguage?: string;
 }
 
 export interface TooltipWrapperProps {
@@ -96,6 +101,12 @@ export interface CommandFormContextValue<TCommand> {
     commandResult?: ICommandResult<unknown>;
     setCommandResult: (result: ICommandResult<unknown>) => void;
     getFieldError: (propertyName: string, fieldTitle?: string) => string | undefined;
+    /** Formatted field error, with language metadata for accessible display. */
+    getFieldFeedback?: (propertyName: string, fieldTitle?: string) => FeedbackMessage | undefined;
+    /** Localized introduction when the form announces foreign-language detail. */
+    refusalSummary?: string;
+    /** Language of the introduction if it falls back to English. */
+    refusalSummaryLanguage?: string;
     isValid: boolean;
     isAuthorized: boolean;
 

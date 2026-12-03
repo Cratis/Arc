@@ -8,3 +8,5 @@ export * from './useCommand.js';
 export * from './useCommandExecutionState.js';
 export * from './useCommandScope.js';
 export * from './CommandForm/index.js';
+export * from './CommandFeedback.js';
+export * from './useCommandFeedbackFormatter.js';

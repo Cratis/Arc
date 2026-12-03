@@ -26,6 +26,8 @@ export interface CatalogRegistryOptions {
 export interface CatalogTranslator {
     /** Format an ID, returning undefined if no catalog contains a renderable template. */
     t(id: string, values?: ValidationMessageArguments): string | undefined;
+    /** Format an ID with the language of the catalog that supplied its template. */
+    tWithLocale?(id: string, values?: ValidationMessageArguments): { readonly text: string; readonly locale: string } | undefined;
 }
 
 /** Loads only the catalogs needed for a requested language and its fallbacks. */
@@ -34,6 +36,7 @@ export interface CatalogRegistry {
 }
 
 interface CatalogLayer {
+    readonly locale: string;
     readonly pack: boolean;
     format(id: string, values: ValidationMessageArguments): string | undefined;
 }
@@ -96,16 +99,15 @@ export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogR
                 return [...layers.filter(layer => !layer.pack), ...layers.filter(layer => layer.pack)];
             }));
             const layers = [...locales.flat(), english];
-            return {
-                t(id, values) {
-                    const args = scalarArguments(values);
-                    for (const layer of layers) {
-                        const text = layer.format(id, args);
-                        if (text !== undefined) return text;
-                    }
-                    return undefined;
-                },
+            const tWithLocale: NonNullable<CatalogTranslator['tWithLocale']> = (id, values) => {
+                const args = scalarArguments(values);
+                for (const layer of layers) {
+                    const text = layer.format(id, args);
+                    if (text !== undefined) return { text, locale: layer.locale };
+                }
+                return undefined;
             };
+            return { t: (id, values) => tWithLocale(id, values)?.text, tWithLocale };
         },
     };
 }
@@ -135,6 +137,7 @@ function createLayer(locale: string, messages: MessageCatalog, pack: boolean): C
     const templates = new Map(Object.entries(messages));
     const compiled = new Map<string, IntlMessageFormat | undefined>();
     return {
+        locale,
         pack,
         format(id, values) {
             try {

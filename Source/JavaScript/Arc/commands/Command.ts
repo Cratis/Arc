@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import { replyLanguage } from '../localization/requestLocale.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
@@ -221,7 +222,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         return validationResults.filter(result => result.severity > allowedSeverity);
     }
 
-    private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): HeadersInit {
+    private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): Record<string, string> {
         const headers = jsonRequestHeaders(this._microservice);
 
         if (allowedSeverity !== undefined) {
@@ -257,8 +258,9 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`]) as CommandResult<TCommandResponse>;
             }
 
+            const language = replyLanguage(response.headers?.get('Content-Language'));
             const result = await response.json();
-            return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable);
+            return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable, language);
         } catch (ex) {
             return CommandResult.failed([`${errorMessage}: ${ex}`]) as CommandResult<TCommandResponse>;
         }

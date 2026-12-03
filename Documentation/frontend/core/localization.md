@@ -1,6 +1,6 @@
 # Localization in Arc clients
 
-Use `@cratis/arc/localization/catalog` for ICU message catalogs and command feedback. Use `@cratis/arc/localization` for the existing locale store and literal-tree translations without loading the ICU formatter. Neither entry point depends on React.
+Use `@cratis/arc/localization/catalog` for ICU message catalogs. Use `@cratis/arc/localization` for the locale store, literal-tree translations, and command feedback without loading ICU. Neither entry point depends on React.
 
 ## Format command feedback with catalogs
 
@@ -20,7 +20,11 @@ const formatter = createValidationFormatter(translator, {
 });
 ```
 
-Pass `formatter.formatValidationResult` to `CommandForm` for field feedback. Use `formatter.formatCommandResult(result)` for a command summary, including results returned by `useCommand`. Both use the same descriptor, rather than matching the server's English text. Pass a field title to `formatValidationResult` to prefer it over the field name. An optional `messageArguments` payload supplies named scalar values; unmapped application-authored messages are shown as written. Known framework failures fall back to generic copy rather than displaying internal diagnostics.
+Use `formatter.formatValidationResult` and `formatter.formatCommandResult` for string-only consumers. Both use the same descriptor, rather than matching the server's English text. Pass a field title to `formatValidationResult` to prefer it over the field name. An optional `messageArguments` payload supplies named scalar values; unmapped application-authored messages are shown as written. Known framework failures fall back to generic copy rather than displaying internal diagnostics.
+
+Command execution and server validation keep the original descriptor, arguments, field paths, and message. `replyLanguage` on `CommandResult` and its validation results comes from `Content-Language` and is absent if the header is unavailable. There is no reply language for client-generated feedback. For cross-origin commands, expose `Content-Language` to the browser if your transport or proxy would otherwise hide it.
+
+Use `createFeedbackFormatter(store.getSnapshot(), descriptors)` to get `{ text, lang? }` feedback for rendering. A language tag is supplied on authored detail when its language differs from the snapshot. Render that text as text, not HTML, and use `lang` on the element that contains it. When presenting feedback in a live region, introduce foreign-language detail with `formatter.refusalSummary` separately from the tagged detail. Create a new formatter from the current snapshot when the locale changes; reuse the result, not the previous formatted strings.
 
 Catalog files contain flat, full message IDs, such as `arc.validation.requiredField` from Arc's `validation` namespace and `arc.commands.failed` from the `commands` namespace. Values are plain ICU MessageFormat 1 strings such as `"{field} is required."`. Plurals use the language of the matching catalog. For each key, the registry checks the selected tag, its parents, the app default and its parents, and English. At a given tag, an app dictionary wins over pack copy. A failed loader rejects `load` without changing previously loaded translators; retry by calling `load` again.
 

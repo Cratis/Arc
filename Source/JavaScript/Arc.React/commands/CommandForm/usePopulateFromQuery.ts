@@ -6,6 +6,7 @@ import {
     type IQueryFor,
     ObservableQueryFor,
     QueryFor,
+    type QueryResultWithState,
 } from '@cratis/arc/queries';
 import type { ParameterDescriptor } from '@cratis/arc/reflection';
 import type { Constructor } from '@cratis/fundamentals';
@@ -69,6 +70,14 @@ export function usePopulateFromQuery<
     TQuery extends IQueryFor<TDataType>,
     TArguments = object,
 >(query?: Constructor<TQuery>, args?: TArguments): TDataType | undefined {
+    return populationData(usePopulationQueryResult<TDataType, TQuery, TArguments>(query, args));
+}
+
+function usePopulationQueryResult<
+    TDataType extends object,
+    TQuery extends IQueryFor<TDataType>,
+    TArguments = object,
+>(query?: Constructor<TQuery>, args?: TArguments): QueryResultWithState<TDataType> | undefined {
     // SAFETY: Arc query constructors expose the runtime enumerable metadata used by the guard.
     useMemo(
         () =>
@@ -87,12 +96,7 @@ export function usePopulateFromQuery<
         query !== undefined,
     );
 
-    return query !== undefined &&
-        result.isReady !== false &&
-        result.isSuccess &&
-        result.hasData
-        ? result.data
-        : undefined;
+    return query ? result : undefined;
 }
 
 /**
@@ -112,6 +116,14 @@ export function usePopulateFromObservableQuery<
     TQuery extends IObservableQueryFor<TDataType>,
     TArguments = object,
 >(query?: Constructor<TQuery>, args?: TArguments): TDataType | undefined {
+    return populationData(usePopulationObservableQueryResult<TDataType, TQuery, TArguments>(query, args));
+}
+
+function usePopulationObservableQueryResult<
+    TDataType extends object,
+    TQuery extends IObservableQueryFor<TDataType>,
+    TArguments = object,
+>(query?: Constructor<TQuery>, args?: TArguments): QueryResultWithState<TDataType> | undefined {
     // SAFETY: Arc observable-query constructors expose the runtime enumerable metadata used by the guard.
     useMemo(
         () =>
@@ -131,10 +143,20 @@ export function usePopulateFromObservableQuery<
         query !== undefined,
     );
 
-    return query !== undefined &&
-        result.isReady !== false &&
-        result.isSuccess &&
-        result.hasData
-        ? result.data
-        : undefined;
+    return query ? result : undefined;
+}
+
+function populationData<TDataType extends object>(result?: QueryResultWithState<TDataType>): TDataType | undefined {
+    return result?.isReady !== false && result?.isSuccess && result.hasData ? result.data : undefined;
+}
+
+export function useCommandPopulationQuery<TDataType extends object>(
+    query?: Constructor<IQueryFor<TDataType>>,
+    observableQuery?: Constructor<IObservableQueryFor<TDataType>>,
+    args?: object,
+) {
+    const queryResult = usePopulationQueryResult<TDataType, IQueryFor<TDataType>>(query, args);
+    const observableResult = usePopulationObservableQueryResult<TDataType, IObservableQueryFor<TDataType>>(observableQuery, args);
+    const data = populationData(queryResult);
+    return { result: data === undefined ? observableResult ?? queryResult : queryResult, data: data ?? populationData(observableResult) };
 }

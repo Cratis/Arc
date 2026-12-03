@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { CommandResult } from '../../commands/CommandResult.js';
 import { ValidationResult, ValidationResultSeverity, type ValidationMessageArguments } from '../../validation/index.js';
 import { createCatalogRegistry, createValidationFormatter } from '../catalog.js';
+import { createFeedbackFormatter } from '../index.js';
 
 function failure(reason: string, detail: string, args?: ValidationMessageArguments, message = 'legacy message') {
     return new ValidationResult(ValidationResultSeverity.Error, message, ['name'], {}, reason, detail, args);
@@ -62,4 +63,15 @@ it('uses safe copy for missing arguments, invalid templates, and command excepti
     expect(formatter.formatValidationResult(failure('malformedRequest', 'Arc.ArgumentType'))).toBe('La demande est invalide.');
     expect(formatter.formatValidationResult(failure('rule', 'Required'))).toBe('A value is required.');
     expect(formatter.formatCommandResult(CommandResult.failed(['internal diagnostic']))).toEqual(['The request could not be completed. Please try again.']);
+});
+
+it.each([
+    failure('rule', 'Required', { field: 'Literal $& {min, number}' }),
+    failure('rule', 'Arc.PageMin', { min: 12345 }),
+    failure('malformedRequest', 'Arc.ArgumentType'),
+])('matches the English catalog for $reason/$reasonDetail without a registered catalog', async result => {
+    const translator = await createCatalogRegistry({ default: 'en' }).load('en');
+    const expected = createValidationFormatter(translator).formatValidationResult(result);
+
+    expect(createFeedbackFormatter().formatValidationFeedback(result)).toEqual({ text: expected });
 });

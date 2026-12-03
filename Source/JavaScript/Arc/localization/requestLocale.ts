@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { createAliasResolver } from './localeAliases.js';
-import { localeBase } from './localeBase.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
 import { createLocaleMatcher } from './localeTag.js';
 
 /** The raw localization headers for one server-rendered request. */
@@ -12,6 +12,12 @@ export interface LocaleRequest {
 }
 
 const cultureCookie = '.AspNetCore.Culture';
+
+/** The single language tag declared by the server, if present. */
+export function replyLanguage(contentLanguage?: string | null): string | undefined {
+    const reply = contentLanguage?.trim();
+    return reply && localeBase(reply) ? canonicalLocale(reply) ?? reply : undefined;
+}
 
 export function readCultureCookie(header = ''): string | undefined {
     const values = header.split(/[;,]/).flatMap(part => {

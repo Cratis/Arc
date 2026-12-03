@@ -6,6 +6,7 @@ import { ValidationResultReason } from '../validation/ValidationResultReason.js'
 import { ValidationResultReasonDetail } from '../validation/ValidationResultReasonDetail.js';
 import { defineTranslations } from './defineTranslations.js';
 import type { ValidationResultDisplayContext } from './createValidationFormatter.js';
+import type { CatalogTranslator } from './createCatalogRegistry.js';
 
 export type { ValidationResultDisplayContext } from './createValidationFormatter.js';
 
@@ -51,6 +52,33 @@ export function formatValidationResult(
         case ValidationResultReason.FrameworkFailure: return copy.frameworkFailure;
         default: return result.message;
     }
+}
+
+/** Keeps the built-in Bokmål wording available to locale stores without a catalog registry. */
+export function legacyFeedbackTranslator(locale: string): CatalogTranslator {
+    const copy = legacyValidationCopyForLocale(locale);
+    const messages = new Map([
+        ['arc.validation.required', copy.required],
+        ['arc.validation.validatorFailed', copy.validatorFailed],
+        ['arc.validation.dependencyUnavailable', copy.dependencyUnavailable],
+        ['arc.validation.malformedRequest', copy.malformedRequest],
+        ['arc.validation.frameworkFailure', copy.frameworkFailure],
+        ['arc.commands.failed', copy.frameworkFailure],
+    ]);
+    const language = copy === legacyBokmal ? 'nb' : 'en';
+    if (language === 'nb') {
+        messages.set('arc.commands.unauthorized', 'Du har ikke tillatelse til å fullføre denne forespørselen.');
+    }
+    const t: CatalogTranslator['t'] = (id, values) => id === 'arc.validation.requiredField' && typeof values?.field === 'string'
+        ? values.field + copy.requiredField
+        : messages.get(id);
+    return {
+        t,
+        tWithLocale(id, values) {
+            const text = t(id, values);
+            return text === undefined ? undefined : { text, locale: language };
+        },
+    };
 }
 
 function legacyValidationCopyForLocale(locale: string) {

@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import React from 'react';
+import type { FeedbackMessage } from '@cratis/arc/localization/catalog';
+import { visuallyHiddenFeedbackStyle } from '../visuallyHiddenFeedbackStyle.js';
 import type { CommandFormContextValue } from './CommandFormContext.js';
 import type { CommandFormFieldProps } from './CommandFormField.js';
 import type { CommandFormMarked } from './commandFormMarkers.js';
@@ -106,36 +108,35 @@ export const FieldContent = ({
 };
 
 /** Renders the validation error of a field, via the custom error display when one is provided. */
-export const FieldError = ({
-    context,
-    errorMessage,
-    propertyName,
-}: {
+export const FieldError = ({ context, feedback, propertyName }: {
     context: CommandFormContextValue<unknown>;
-    errorMessage: string | undefined;
+    feedback?: FeedbackMessage;
     propertyName: string;
 }) => {
-    const ErrorDisplay = context.errorDisplayComponent;
-    const errors = errorMessage ? [errorMessage] : [];
-    if (!context.showErrors || errors.length === 0) {
-        return null;
-    }
-
-    if (ErrorDisplay) {
-        return <ErrorDisplay errors={errors} fieldName={propertyName} />;
-    }
-
-    return (
-        <small
-            className={context.errorClassName || 'p-error'}
-            style={{
-                display: 'block',
-                marginTop: '0.25rem',
-                color: 'var(--color-error, #c00)',
-                fontSize: '0.875rem',
-            }}
-        >
-            {errorMessage}
-        </small>
-    );
+    if (!context.showErrors) return null;
+    return <div aria-live='polite' aria-atomic='true'>
+        {feedback?.lang && <span lang={context.refusalSummaryLanguage} style={visuallyHiddenFeedbackStyle}>{context.refusalSummary}</span>}
+        {feedback?.text && displayFieldError(context, feedback, propertyName)}
+    </div>;
 };
+
+function displayFieldError(context: CommandFormContextValue<unknown>, { text, lang }: FeedbackMessage, propertyName: string) {
+    const ErrorDisplay = context.errorDisplayComponent;
+    if (ErrorDisplay) {
+        return lang
+            ? <div lang={lang}><ErrorDisplay errors={[text]} fieldName={propertyName} errorLanguage={lang} /></div>
+            : <ErrorDisplay errors={[text]} fieldName={propertyName} />;
+    }
+    return <small
+        lang={lang}
+        className={context.errorClassName || 'p-error'}
+        style={{
+            display: 'block',
+            marginTop: '0.25rem',
+            color: 'var(--color-error, #c00)',
+            fontSize: '0.875rem',
+        }}
+    >
+        {text}
+    </small>;
+}

@@ -3,6 +3,7 @@
 
 import React from 'react';
 import { useCommandFormContext } from './CommandForm.js';
+import { readFieldFeedback } from './commandFormFeedback.js';
 
 export interface ValidationMessageProps<TCommand> {
     value: (command: TCommand) => unknown;
@@ -20,14 +21,14 @@ export const ValidationMessage = <TCommand,>(props: ValidationMessageProps<TComm
     };
     
     const propertyName = getPropertyName(propertyAccessor);
-    const errorMessage = propertyName ? context.getFieldError(propertyName) : undefined;
+    const feedback = readFieldFeedback(context, propertyName);
     
-    if (!errorMessage) {
+    if (!feedback?.text) {
         return null;
     }
     
     return (
-        <small style={{ display: 'block', marginTop: '0.25rem', color: 'var(--color-error, #c00)', fontSize: '0.875rem' }}>{errorMessage}</small>
+        <small lang={feedback.lang} style={{ display: 'block', marginTop: '0.25rem', color: 'var(--color-error, #c00)', fontSize: '0.875rem' }}>{feedback.text}</small>
     );
 };
 

@@ -16,6 +16,8 @@ export interface LocaleSnapshot {
     readonly formatLocale: string;
     /** Formats against the catalogs loaded for this snapshot. Omitted from JSON. */
     readonly t?: CatalogTranslator['t'];
+    /** Formats against the loaded catalogs and reports the provenance of the template. Omitted from JSON. */
+    readonly tWithLocale?: CatalogTranslator['tWithLocale'];
 }
 
 export interface LocaleStore {
@@ -98,6 +100,7 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
     const snapshotFor = (locale: string, translator?: CatalogTranslator): LocaleSnapshot => Object.freeze({
         locale, supported, formatLocale: formatLocale ?? locale,
         ...(translator && { t: translator.t.bind(translator) }),
+        ...(translator?.tWithLocale && { tWithLocale: translator.tWithLocale.bind(translator) }),
     });
     let serverSnapshot = snapshotFor(preferences.server);
     let snapshot = preferences.initial === preferences.server ? serverSnapshot : snapshotFor(preferences.initial);

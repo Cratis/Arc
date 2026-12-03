@@ -6,6 +6,7 @@
  */
 export interface CommandFormFieldRegistrationDescriptor {
     propertyName: string;
+    title?: string;
     currentValue: unknown;
     noInitialValue: boolean;
     populationKey: unknown;
