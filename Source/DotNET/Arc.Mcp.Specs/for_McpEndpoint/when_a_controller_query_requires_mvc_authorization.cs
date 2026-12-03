@@ -38,7 +38,7 @@ public class when_a_controller_query_requires_mvc_authorization : an_mcp_host
     {
         services.AddAuthentication(SchemeName).AddScheme<AuthenticationSchemeOptions, NoCredentials>(SchemeName, _ => { });
         services.AddAuthorizationBuilder().AddPolicy(EndpointPolicy, policy => policy.RequireAuthenticatedUser());
-        services.AddControllers(options => options.AddCQRS())
+        services.AddControllersWithViews(options => options.AddCQRS())
             .ConfigureApplicationPartManager(parts =>
             {
                 parts.ApplicationParts.Clear();
@@ -83,7 +83,7 @@ public class when_a_controller_query_requires_mvc_authorization : an_mcp_host
         _probe.Dispatched.Any(call => call.Operation == "restricted").ShouldBeFalse();
     }
 
-    [Fact] void should_allow_an_ordinary_controller_query()
+    [Fact] void should_allow_an_ordinary_controller_query_with_view_filters()
     {
         _ordinary.IsToolError.ShouldBeFalse();
         _probe.Dispatched.Count(call => call.Operation == "ordinary").ShouldEqual(1);

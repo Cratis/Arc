@@ -4,6 +4,7 @@
 using Cratis.Arc.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 
 namespace Cratis.Arc.Queries.ControllerBased;
 
@@ -13,7 +14,7 @@ namespace Cratis.Arc.Queries.ControllerBased;
 static class ControllerQueryAuthorizationFilters
 {
     /// <summary>
-    /// Public filter factories that shape caching, request size or antiforgery handling and never decide who may call the action.
+    /// Public filter factories that shape the MVC request and never decide who may call the action.
     /// Any other filter factory is unknown and is refused, so authorization cannot be skipped silently.
     /// </summary>
     static readonly Type[] _harmlessFactories =
@@ -58,6 +59,7 @@ static class ControllerQueryAuthorizationFilters
             return MayAuthorize(serviceFilter.ServiceType);
         }
 
+        // MiddlewareFilterAttribute can run arbitrary middleware, so it remains MVC-only.
         return filter is IFilterFactory && !IsKnownHarmlessFactory(type);
     }
 
@@ -67,6 +69,8 @@ static class ControllerQueryAuthorizationFilters
         typeof(IFilterFactory).IsAssignableFrom(implementation);
 
     static bool IsKnownHarmlessFactory(Type type) =>
+        type == typeof(SaveTempDataAttribute) ||
+        type == typeof(FormatFilterAttribute) ||
         IsKnownMvcResultFactory(type) ||
         _harmlessFactories.Any(harmless => harmless.IsAssignableFrom(type));
 

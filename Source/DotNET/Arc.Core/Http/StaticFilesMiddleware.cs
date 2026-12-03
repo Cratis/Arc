@@ -85,11 +85,11 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         return Path.Combine(AppContext.BaseDirectory, fileSystemPath);
     }
 
-    static string? FindDefaultFile(string root, string directory, IEnumerable<string> defaultFileNames)
+    static string? FindDefaultFile(string root, string realRoot, string directory, IEnumerable<string> defaultFileNames)
     {
         foreach (var name in defaultFileNames)
         {
-            var path = StaticFilePath.InRoot(root, Path.Combine(directory, name));
+            var path = StaticFilePath.InRoot(root, realRoot, Path.Combine(directory, name));
             if (path is not null && File.Exists(path))
             {
                 return path;
@@ -135,7 +135,7 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         }
 
         var candidatePath = Path.Combine(root, relativePath.TrimStart('/'));
-        var filePath = StaticFilePath.InRoot(root, candidatePath);
+        var filePath = StaticFilePath.InRoot(root, realRoot, candidatePath);
         if (filePath is null)
         {
             logger.StaticFileNotFound(candidatePath, false, false);
@@ -145,7 +145,7 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         var directoryExists = Directory.Exists(filePath);
         if (directoryExists && config.ServeDefaultFiles)
         {
-            filePath = FindDefaultFile(root, filePath, config.DefaultFileNames) ?? filePath;
+            filePath = FindDefaultFile(root, realRoot, filePath, config.DefaultFileNames) ?? filePath;
         }
 
         var fileExists = File.Exists(filePath);

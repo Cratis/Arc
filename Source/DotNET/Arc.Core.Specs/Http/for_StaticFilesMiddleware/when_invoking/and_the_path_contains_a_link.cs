@@ -8,18 +8,24 @@ namespace Cratis.Arc.Http.for_StaticFilesMiddleware.when_invoking;
 
 public class and_the_path_contains_a_link
 {
+    const string PublicContent = "Public asset";
+
     public static bool IsWindows => OperatingSystem.IsWindows();
 
     [Theory(Skip = "Creating symbolic links on Windows may require an elevated process.", SkipWhen = nameof(IsWindows))]
-    [InlineData("/linked.html")]
-    [InlineData("/linked-directory/asset.html")]
-    [InlineData("/defaults/")]
-    public async Task should_leave_linked_assets_unserved(string requestPath)
+    [InlineData("/linked.html", true)]
+    [InlineData("/linked-directory/asset.html", true)]
+    [InlineData("/defaults/", true)]
+    [InlineData("/escaped.html", false)]
+    [InlineData("/escaped-directory/asset.html", false)]
+    [InlineData("/escaped-defaults/", false)]
+    public async Task should_serve_only_assets_resolved_inside_the_root(string requestPath, bool expectedServed)
     {
-        var root = Directory.CreateTempSubdirectory("arc_static_files_");
+        var workspace = Directory.CreateTempSubdirectory("arc_static_files_");
         try
         {
-            ArrangePublicAssets(root.FullName);
+            var root = Directory.CreateDirectory(Path.Combine(workspace.FullName, "root"));
+            ArrangeAssets(root.FullName);
             var middleware = new StaticFilesMiddleware(NullLogger<StaticFilesMiddleware>.Instance);
             middleware.AddConfiguration(new StaticFileOptions { FileSystemPath = root.FullName });
 
@@ -47,23 +53,35 @@ public class and_the_path_contains_a_link
 
             using var response = await responseTask;
 
-            served.ShouldBeFalse();
-            response.StatusCode.ShouldEqual(HttpStatusCode.NotFound);
+            served.ShouldEqual(expectedServed);
+            response.StatusCode.ShouldEqual(expectedServed ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+            if (expectedServed)
+            {
+                (await response.Content.ReadAsStringAsync(timeout.Token)).ShouldEqual(PublicContent);
+            }
         }
         finally
         {
-            root.Delete(recursive: true);
+            workspace.Delete(recursive: true);
         }
     }
 
-    static void ArrangePublicAssets(string root)
+    static void ArrangeAssets(string root)
     {
-        var assets = Directory.CreateDirectory(Path.Combine(root, "assets"));
-        var asset = Path.Combine(assets.FullName, "asset.html");
-        File.WriteAllText(asset, "Public asset");
-        File.CreateSymbolicLink(Path.Combine(root, "linked.html"), asset);
-        Directory.CreateSymbolicLink(Path.Combine(root, "linked-directory"), assets.FullName);
+        var version = Directory.CreateDirectory(Path.Combine(root, "..2026_x"));
+        File.WriteAllText(Path.Combine(version.FullName, "asset.html"), PublicContent);
+        Directory.CreateSymbolicLink(Path.Combine(root, "..data"), "..2026_x");
+        File.CreateSymbolicLink(Path.Combine(root, "linked.html"), Path.Combine("..data", "asset.html"));
+        Directory.CreateSymbolicLink(Path.Combine(root, "linked-directory"), "..data");
         var defaults = Directory.CreateDirectory(Path.Combine(root, "defaults"));
-        File.CreateSymbolicLink(Path.Combine(defaults.FullName, "index.html"), asset);
+        File.CreateSymbolicLink(Path.Combine(defaults.FullName, "index.html"), Path.Combine("..", "..data", "asset.html"));
+
+        var outside = Directory.CreateDirectory(root + "-outside");
+        var secret = Path.Combine(outside.FullName, "asset.html");
+        File.WriteAllText(secret, "Private asset");
+        File.CreateSymbolicLink(Path.Combine(root, "escaped.html"), secret);
+        Directory.CreateSymbolicLink(Path.Combine(root, "escaped-directory"), outside.FullName);
+        var escapedDefaults = Directory.CreateDirectory(Path.Combine(root, "escaped-defaults"));
+        File.CreateSymbolicLink(Path.Combine(escapedDefaults.FullName, "index.html"), secret);
     }
 }

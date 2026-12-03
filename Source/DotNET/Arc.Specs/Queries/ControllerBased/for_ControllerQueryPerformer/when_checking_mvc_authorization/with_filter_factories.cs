@@ -22,6 +22,7 @@ public class with_filter_factories
     [InlineData(nameof(ServiceFilterAttribute), true)]
     [InlineData(nameof(TypeFilterAttribute), true)]
     [InlineData(nameof(UnknownFilterFactory), true)]
+    [InlineData(nameof(MiddlewareFilterAttribute), true)]
     public async Task should_only_require_mvc_for_filters_that_may_authorize(string filterName, bool expected)
     {
         var filter = CreateFilter(filterName);
@@ -53,6 +54,7 @@ public class with_filter_factories
         nameof(HarmlessFilter) => new ServiceFilterAttribute(typeof(HarmlessFilter)),
         nameof(ServiceFilterAttribute) => new ServiceFilterAttribute(typeof(AuthorizingFilter)),
         nameof(TypeFilterAttribute) => new TypeFilterAttribute(typeof(AuthorizingFilter)),
+        nameof(MiddlewareFilterAttribute) => new MiddlewareFilterAttribute(typeof(AuthorizingFilter)),
         _ => new UnknownFilterFactory()
     };
 

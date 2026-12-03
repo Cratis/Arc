@@ -37,7 +37,6 @@ static class ControllerQueryEndpointAuthorization
         endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(data => !IsReflectedAuthorization(data, action));
 
     static bool IsReflectedAuthorization(IAuthorizeData data, ControllerActionDescriptor action) =>
-        data.GetType() == typeof(AuthorizeAttribute) &&
         action.EndpointMetadata.Contains(data, ReferenceEqualityComparer.Instance) &&
         action.MethodInfo.GetCustomAttributes<AuthorizeAttribute>(inherit: true)
             .Concat(action.ControllerTypeInfo.GetCustomAttributes<AuthorizeAttribute>(inherit: true))

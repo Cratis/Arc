@@ -15,15 +15,14 @@ namespace Cratis.Arc.Http;
 /// </remarks>
 static class StaticFilePath
 {
-    const int MaxLinkDepth = 40;
-
     /// <summary>
-    /// Gets the absolute path if it is the root or an existing descendant without links or reparse points.
+    /// Gets the absolute path if it is the root or an existing descendant within the real root.
     /// </summary>
     /// <param name="root">The trusted, normalized root.</param>
+    /// <param name="realRoot">The resolved location of the trusted root.</param>
     /// <param name="path">The candidate path.</param>
     /// <returns>The checked path, or null if it cannot be served.</returns>
-    internal static string? InRoot(string root, string path)
+    internal static string? InRoot(string root, string realRoot, string path)
     {
         var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (fullPath == root)
@@ -31,55 +30,21 @@ static class StaticFilePath
             return root;
         }
 
-        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-
-        // The candidate is built from the same root. Do not assume that a case variant names the same directory.
-        if (!fullPath.StartsWith(prefix, StringComparison.Ordinal))
+        if (!IsBeneath(root, fullPath))
         {
             return null;
         }
 
-        try
-        {
-            var current = root;
-            foreach (var component in fullPath[prefix.Length..].Split(Path.DirectorySeparatorChar))
-            {
-                current = Path.Combine(current, component);
-                if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
-                {
-                    return null;
-                }
-            }
-
-            return fullPath;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        var resolved = OpenedFilePath.OfExistingPath(fullPath);
+        return resolved is not null && (resolved == realRoot || IsBeneath(realRoot, resolved)) ? fullPath : null;
     }
 
     /// <summary>
-    /// Gets the real location of a root, with links in the directories above it resolved.
+    /// Gets the real location of the configured root, including when it is itself a link.
     /// </summary>
     /// <param name="root">The trusted, normalized root.</param>
-    /// <returns>The real root, or null if the root is itself a link or reparse point or cannot be resolved.</returns>
-    internal static string? RealRoot(string root)
-    {
-        try
-        {
-            if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
-            {
-                return null;
-            }
-
-            return OperatingSystem.IsWindows() ? OpenedFilePath.OfWindowsDirectory(root) : RealPath(root, 0);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    /// <returns>The real root, or null if the directory cannot be resolved.</returns>
+    internal static string? RealRoot(string root) => Directory.Exists(root) ? OpenedFilePath.OfExistingPath(root) : null;
 
     /// <summary>
     /// Opens a file for reading only if the file the operating system opened lies beneath the real root.
@@ -116,39 +81,13 @@ static class StaticFilePath
     /// <summary>
     /// Checks whether a real path lies beneath the real root.
     /// </summary>
-    /// <remarks>
-    /// The operating system reports the opened file's name as stored on disk. Windows and macOS file systems ignore
-    /// case by default, so a root configured with a case variant still contains it.
-    /// </remarks>
     /// <param name="realRoot">The real root.</param>
     /// <param name="path">The real path to check.</param>
     /// <returns>True if the path lies beneath the root.</returns>
     static bool IsBeneath(string realRoot, string path)
     {
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // Even Windows and macOS can have case-sensitive directories.
         var prefix = Path.EndsInDirectorySeparator(realRoot) ? realRoot : realRoot + Path.DirectorySeparatorChar;
-        return path.StartsWith(prefix, comparison);
-    }
-
-    static string RealPath(string path, int depth)
-    {
-        if (depth > MaxLinkDepth)
-        {
-            throw new IOException($"Too many levels of links while resolving '{path}'.");
-        }
-
-        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        var resolved = Path.GetPathRoot(fullPath) ?? string.Empty;
-        foreach (var component in fullPath[resolved.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            resolved = Path.Combine(resolved, component);
-            var target = Directory.ResolveLinkTarget(resolved, returnFinalTarget: true);
-            if (target is not null)
-            {
-                resolved = RealPath(target.FullName, depth + 1);
-            }
-        }
-
-        return Path.TrimEndingDirectorySeparator(resolved);
+        return path.StartsWith(prefix, StringComparison.Ordinal);
     }
 }

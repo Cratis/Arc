@@ -13,9 +13,9 @@ public class and_the_root_is_reached_through_a_link
     public static bool IsWindows => OperatingSystem.IsWindows();
 
     [Theory(Skip = "Creating symbolic links on Windows may require an elevated process.", SkipWhen = nameof(IsWindows))]
-    [InlineData("linked-root", false)]
-    [InlineData("linked-parent/site", true)]
-    public async Task should_serve_only_from_a_root_that_is_not_itself_a_link(string configuredRoot, bool expectedServed)
+    [InlineData("linked-root")]
+    [InlineData("linked-parent/site")]
+    public async Task should_serve_from_the_resolved_root(string configuredRoot)
     {
         var workspace = Directory.CreateTempSubdirectory("arc_static_files_");
         try
@@ -29,12 +29,9 @@ public class and_the_root_is_reached_through_a_link
 
             var (served, status, content) = await Request(middleware, "/asset.html");
 
-            served.ShouldEqual(expectedServed);
-            status.ShouldEqual(expectedServed ? HttpStatusCode.OK : HttpStatusCode.NotFound);
-            if (expectedServed)
-            {
-                content.ShouldEqual(Content);
-            }
+            served.ShouldBeTrue();
+            status.ShouldEqual(HttpStatusCode.OK);
+            content.ShouldEqual(Content);
         }
         finally
         {

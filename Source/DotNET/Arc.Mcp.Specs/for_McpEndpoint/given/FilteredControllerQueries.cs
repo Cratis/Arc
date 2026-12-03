@@ -22,6 +22,7 @@ public class FilteredControllerQueries(McpProbe probe) : ControllerBase
     }
 
     [HttpGet("ordinary")]
+    [FormatFilter]
     [AllowAnonymous]
     public string ReadOrdinary()
     {

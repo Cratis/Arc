@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Cratis.Arc.Http;
 
 /// <summary>
-/// Reads the path the operating system reports for an open file, with every link along it resolved.
+/// Reads paths from the operating system with every link along them resolved.
 /// </summary>
 /// <remarks>
 /// The path comes from the open handle rather than from the name used to open it, so it names the file that was
@@ -49,15 +49,38 @@ internal static partial class OpenedFilePath
     }
 
     /// <summary>
-    /// Gets the real path of a directory on Windows, where links, junctions, substituted drives and short names are
-    /// only resolved through an open handle.
+    /// Gets the real path of an existing file or directory without opening it for reading.
     /// </summary>
-    /// <param name="path">The directory.</param>
-    /// <returns>The real path, or null if the directory cannot be opened.</returns>
-    internal static string? OfWindowsDirectory(string path)
+    /// <param name="path">The file or directory.</param>
+    /// <returns>The real path, or null if it cannot be resolved.</returns>
+    internal static string? OfExistingPath(string path)
     {
-        using var handle = CreateFile(path, FileReadAttributes, FileShareAll, 0, OpenExisting, FileFlagBackupSemantics, 0);
-        return handle.IsInvalid ? null : FromFinalPathName(handle);
+        if (OperatingSystem.IsWindows())
+        {
+            using var handle = CreateFile(path, FileReadAttributes, FileShareAll, 0, OpenExisting, FileFlagBackupSemantics, 0);
+            return handle.IsInvalid ? null : FromFinalPathName(handle);
+        }
+
+        return OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() ? FromUnixRealPath(path) : null;
+    }
+
+    static string? FromUnixRealPath(string path)
+    {
+        // Passing a null buffer lets realpath allocate enough space for the canonical name.
+        var resolved = RealPath(path, 0);
+        if (resolved == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUTF8(resolved);
+        }
+        finally
+        {
+            Free(resolved);
+        }
     }
 
     static unsafe string? FromProcessFileDescriptor(SafeFileHandle handle)
@@ -117,6 +140,14 @@ internal static partial class OpenedFilePath
 
         return path.StartsWith(WindowsExtendedPathPrefix, StringComparison.Ordinal) ? path[WindowsExtendedPathPrefix.Length..] : path;
     }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("libc", EntryPoint = "realpath", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial nint RealPath(string path, nint buffer);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("libc", EntryPoint = "free")]
+    private static partial void Free(nint buffer);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("libc", EntryPoint = "proc_pidfdinfo")]
