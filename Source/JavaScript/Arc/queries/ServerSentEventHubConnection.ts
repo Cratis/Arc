@@ -2,6 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import { buildHttpHeaders, globalTransportDefaults } from '../buildHttpHeaders.js';
+import type { GetHttpHeaders } from '../GetHttpHeaders.js';
+import { UnavailableRetry } from './UnavailableRetry.js';
 import type { IObservableQueryHubConnection } from './IObservableQueryHubConnection.js';
 import type { DataReceived } from './ObservableQueryConnection.js';
 import { HubConnectionKeepAlive } from './HubConnectionKeepAlive.js';
@@ -20,6 +23,8 @@ interface ActiveSubscription {
     request: SubscriptionRequest;
     callback: DataReceived<any>;
     revision: number;
+    readonly unavailableRetry: UnavailableRetry;
+    getHeaders?: GetHttpHeaders;
 }
 
 /**
@@ -66,6 +71,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _connectTimeoutTimer?: ReturnType<typeof setTimeout>;
     private _nextRevision = 0;
     private _supportsSubscriptionRevisions = false;
+    private _supportsUnavailable = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
 
     /**
@@ -89,6 +95,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         keepAliveIntervalMs: number = 30000,
         private readonly _connectTimeoutMs: number = 15000,
         private readonly _policy: IReconnectPolicy = new ReconnectPolicy(),
+        private readonly _getHeaders: GetHttpHeaders = () => buildHttpHeaders(globalTransportDefaults, undefined, { 'Content-Type': 'application/json' }),
     ) {
         // SSE is server→client only: the client cannot send pings. Instead we watch for
         // inactivity — if the server stops sending messages (including its own keep-alive
@@ -149,11 +156,15 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         queryId: string,
         request: SubscriptionRequest,
         callback: DataReceived<any>,
+        getHeaders?: GetHttpHeaders,
     ): void {
+        this._subscriptions.get(queryId)?.unavailableRetry.cancel();
         const sub: ActiveSubscription = {
             request,
             callback,
+            getHeaders,
             revision: this.getNextRevision(),
+            unavailableRetry: new UnavailableRetry(),
         };
         this._subscriptions.set(queryId, sub);
 
@@ -170,11 +181,12 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     /** @inheritdoc */
     unsubscribe(queryId: string): void {
         const subscription = this._subscriptions.get(queryId);
+        subscription?.unavailableRetry.cancel();
         this._subscriptions.delete(queryId);
         this._pendingSubscriptions.delete(queryId);
 
         if (this._connectionId && subscription) {
-            this.sendUnsubscribe(queryId, subscription.revision);
+            this.sendUnsubscribe(queryId, subscription);
         }
 
         if (this._subscriptions.size === 0) {
@@ -185,6 +197,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     /** @inheritdoc */
     dispose(): void {
         this._disconnected = true;
+        for (const subscription of this._subscriptions.values()) subscription.unavailableRetry.cancel();
         this._subscriptions.clear();
         this._pendingSubscriptions.clear();
         this._policy.cancel();
@@ -192,6 +205,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
         this._connectionId = undefined;
+        this._supportsUnavailable = false;
     }
 
     private detachAndCloseEventSource(): void {
@@ -230,6 +244,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
         this._connectionId = undefined;
+        this._supportsUnavailable = false;
     }
 
     private openEventSource(): void {
@@ -241,6 +256,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         const url = this.buildEventSourceUrl();
 
         this._connectionId = undefined;
+        this._supportsUnavailable = false;
         this._supportsSubscriptionRevisions = false;
         const eventSource = Globals.eventSourceFactory
             ? Globals.eventSourceFactory(url)
@@ -269,7 +285,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private buildEventSourceUrl(): string {
-        let url = this._sseUrl;
+        let url = this._sseUrl + (this._sseUrl.includes('?') ? '&' : '?') + 'supportsUnavailable=true';
         if (this._microservice?.length > 0) {
             const param = `${Globals.microserviceWSQueryArgument}=${encodeURIComponent(this._microservice)}`;
             url += (url.includes('?') ? '&' : '?') + param;
@@ -308,6 +324,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         // Detach before closing so callbacks already queued by the retired source are inert.
         this.detachAndCloseEventSource();
         this._connectionId = undefined;
+        this._supportsUnavailable = false;
 
         // Move all active subscriptions to pending so they re-subscribe when
         // the next Connected message arrives after the managed reconnect.
@@ -345,6 +362,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
                 case HubMessageType.Ping:
                     // Server-sent keep-alive ping — activity already recorded in onmessage.
                     break;
+                case HubMessageType.Unavailable:
+                    this.handleUnavailable(message);
+                    break;
                 case HubMessageType.Unauthorized:
                     this.handleUnauthorizedMessage(message);
                     break;
@@ -373,6 +393,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         const connectionId = message.payload as string;
         const connectionIdChanged = this._connectionId !== connectionId;
         this._connectionId = connectionId;
+        this._supportsUnavailable = message.supportsUnavailable === true;
         this._supportsSubscriptionRevisions =
             message.supportsSubscriptionRevisions === true;
         console.log('SSE hub: connected', this._connectionId);
@@ -453,8 +474,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         if (!sub || !this.isMessageForCurrentSubscription(message)) return;
 
         if (terminal) {
+            sub.unavailableRetry.cancel();
             this._subscriptions.delete(message.queryId);
             this._pendingSubscriptions.delete(message.queryId);
+        } else if (!sub.unavailableRetry.accepts(result)) {
+            return;
         }
         sub.callback(result);
     }
@@ -464,6 +488,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         subscription: ActiveSubscription,
         attempt: number = 0,
     ): void {
+        if (subscription.unavailableRetry.pending) return;
         if (!this._connectionId || this._disconnected) return;
 
         // Capture the connection ID and subscription instance so retries can detect whether
@@ -484,12 +509,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             body.revision = subscription.revision;
         }
 
-        const customHeaders = Globals.httpHeadersCallback?.() ?? {};
         const target: SubscribeTarget = { queryId, subscription, connectionId, attempt };
 
         fetch(this._subscribeUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...customHeaders },
+            headers: (subscription.getHeaders ?? this._getHeaders)(),
             body: JSON.stringify(body),
         })
             .then((response) => {
@@ -554,6 +578,20 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         }, SUBSCRIBE_RETRY_DELAY_MS * (attempt + 1));
     }
 
+    private handleUnavailable(message: HubMessage): void {
+        if (!this._supportsUnavailable || !this._supportsSubscriptionRevisions) return;
+        if (!this.isMessageForCurrentSubscription(message)) return;
+
+        const queryId = message.queryId!;
+        const subscription = this._subscriptions.get(queryId)!;
+        subscription.unavailableRetry.schedule(() => {
+            // A new instance invalidates subscribe POST completions from the completed attempt.
+            const retry = { ...subscription, revision: this.getNextRevision() };
+            this._subscriptions.set(queryId, retry);
+            this.sendSubscribe(queryId, retry);
+        });
+    }
+
     private isMessageForCurrentSubscription(message: HubMessage): boolean {
         if (!message.queryId) return false;
 
@@ -578,6 +616,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         return (
             !this._disconnected &&
             this._connectionId === connectionId &&
+            !subscription.unavailableRetry.pending &&
             this._subscriptions.get(queryId) === subscription
         );
     }
@@ -596,7 +635,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         return revision !== undefined && Number.isSafeInteger(revision) && revision > 0;
     }
 
-    private sendUnsubscribe(queryId: string, revision: number): void {
+    private sendUnsubscribe(queryId: string, subscription: ActiveSubscription): void {
         if (!this._connectionId) return;
 
         const body: {
@@ -608,14 +647,12 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             queryId,
         };
         if (this._supportsSubscriptionRevisions) {
-            body.revision = revision;
+            body.revision = subscription.revision;
         }
-
-        const customHeaders = Globals.httpHeadersCallback?.() ?? {};
 
         fetch(this._unsubscribeUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...customHeaders },
+            headers: (subscription.getHeaders ?? this._getHeaders)(),
             body: JSON.stringify(body),
         }).catch((error) => {
             console.error('SSE hub: unsubscribe POST failed', queryId, error);

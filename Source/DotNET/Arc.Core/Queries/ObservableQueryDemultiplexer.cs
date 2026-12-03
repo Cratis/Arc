@@ -234,7 +234,7 @@ public partial class ObservableQueryDemultiplexer(
         ISubject<T> subject,
         Type? enumerableItemType)
     {
-        var (context, queryId, paging, transferMode, correlationId, identity, onNext, onError, onUnauthorized, onCompleted, authorizedQueryContext, token) = subscription;
+        var (context, queryId, paging, transferMode, correlationId, identity, onNext, onError, onGuardTermination, onCompleted, authorizedQueryContext, token) = subscription;
 
         // The pipeline's context survives its AsyncLocal boundary. Keep the instance so provider updates to
         // TotalItems remain visible on later emissions; custom pipelines can still use the ambient context.
@@ -373,7 +373,7 @@ public partial class ObservableQueryDemultiplexer(
         async Task DeliverEmission(T data)
         {
             // An emission that was already queued behind the gate when a guard terminated the subscription must
-            // not still be written — the client has been told it is no longer authorized.
+            // not still be written — the operation is ending.
             if (state.IsTerminated)
             {
                 return;
@@ -391,7 +391,7 @@ public partial class ObservableQueryDemultiplexer(
             var interceptedData = await readModelInterceptors.InterceptEmission(typeof(T), data, interceptionScope.ServiceProvider);
             subscriptionToken.ThrowIfCancellationRequested();
 
-            if (!await AdmitSubjectEmission(state, interceptionScope.ServiceProvider, onUnauthorized, subscriptionToken))
+            if (!await AdmitSubjectEmission(state, interceptionScope.ServiceProvider, onGuardTermination, subscriptionToken))
             {
                 return;
             }
@@ -482,7 +482,7 @@ public partial class ObservableQueryDemultiplexer(
         IAsyncEnumerable<T> enumerable,
         IServiceProvider? guardServiceProvider)
     {
-        var (context, queryId, paging, _, correlationId, identity, onNext, onError, onUnauthorized, _, _, token) = subscription;
+        var (context, queryId, paging, _, correlationId, identity, onNext, onError, onGuardTermination, _, _, token) = subscription;
         var hasDeliveredEmission = false;
         var previousContext = httpRequestContextAccessor.Current;
 
@@ -519,7 +519,7 @@ public partial class ObservableQueryDemultiplexer(
             token.ThrowIfCancellationRequested();
             var outcome = await EvaluateGuard(
                 new GuardRequest(queryId, identity, correlationId, emissionGuards.HasGuards ? guardServiceProvider : null, !hasDeliveredEmission),
-                onUnauthorized,
+                onGuardTermination,
                 token);
             if (outcome != GuardOutcome.Deliver)
             {

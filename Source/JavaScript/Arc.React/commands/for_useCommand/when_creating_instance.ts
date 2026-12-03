@@ -34,8 +34,4 @@ describe('when creating instance', () => {
     it('should set microservice from context', () => capturedCommand!['_microservice'].should.equal('test-microservice'));
     it('should set api base path from context', () => capturedCommand!['_apiBasePath'].should.equal('/api'));
     it('should set origin from context', () => capturedCommand!['_origin'].should.equal('https://example.com'));
-    it('should set http headers callback from context', () => {
-        const headers = capturedCommand!['_httpHeadersCallback']();
-        headers.should.deep.equal({ 'X-Custom-Header': 'custom-value' });
-    });
 });

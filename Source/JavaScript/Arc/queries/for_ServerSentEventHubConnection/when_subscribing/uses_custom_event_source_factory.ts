@@ -44,7 +44,11 @@ describe('when subscribing with a custom event source factory configured', given
     });
 
     it('should call the custom factory with the SSE hub url', () => factoryStub.calledOnce.should.be.true);
-    it('should pass the hub url to the factory', () => factoryStub.getCall(0).args[0].should.equal('http://localhost/.cratis/queries/sse'));
+    it('should pass the hub URL and capability opt-in to the factory', () => {
+        const url = new URL(factoryStub.getCall(0).args[0]);
+        expect(url.origin + url.pathname).toBe('http://localhost/.cratis/queries/sse');
+        expect(url.searchParams.get('supportsUnavailable')).toBe('true');
+    });
     it('should not use the default global EventSource', () => (context.fakeEventSource.onopen === null).should.be.true);
 
     describe('when the custom event source receives the Connected message', () => {

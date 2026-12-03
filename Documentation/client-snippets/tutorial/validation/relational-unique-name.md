@@ -1,5 +1,5 @@
 ```csharp
-public class LibraryDbContext : DbContext
+public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : BaseDbContext(options)
 {
     public DbSet<Author> Authors => Set<Author>();
 

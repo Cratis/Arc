@@ -51,7 +51,7 @@ public class when_mapping_a_subscription_failure : given.an_observable_query_dem
                 legacyErrors++;
                 return Task.CompletedTask;
             },
-            (_, _) => Task.CompletedTask,
+            (_, _, _) => Task.CompletedTask,
             () => completed.TrySetResult(),
             null,
             TestContext.Current.CancellationToken);

@@ -18,7 +18,7 @@ namespace Cratis.Arc.Queries;
 /// <param name="Identity">The <see cref="ObservableQuerySubscriptionIdentity"/> describing the query and the caller that established the subscription.</param>
 /// <param name="OnNext">Called with each streamed <see cref="QueryResult"/> and the active subscription token.</param>
 /// <param name="OnError">Called with the query id, message and active subscription token when the subscription errors.</param>
-/// <param name="OnUnauthorized">Called with the query id and active subscription token when an emission guard denies the stream, ending the subscription.</param>
+/// <param name="OnGuardTermination">Called with the query id, terminal guard verdict and active subscription token.</param>
 /// <param name="OnCompleted">Called to terminate the exact owning operation when the stream completes.</param>
 /// <param name="AuthorizedQueryContext">The <see cref="QueryContext"/> the query was authorized with, if any. Not used by async enumerable streams.</param>
 /// <param name="Token">The connection's <see cref="CancellationToken"/>.</param>
@@ -31,7 +31,7 @@ internal sealed record ObservableQuerySubscriptionContext(
     ObservableQuerySubscriptionIdentity Identity,
     Func<QueryResult, CancellationToken, Task> OnNext,
     Func<string, string, CancellationToken, Task> OnError,
-    Func<string, CancellationToken, Task> OnUnauthorized,
+    Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
     Action OnCompleted,
     QueryContext? AuthorizedQueryContext,
     CancellationToken Token)

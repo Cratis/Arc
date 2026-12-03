@@ -61,6 +61,7 @@ Edit a field, leave it to see rule failures, then submit valid values. `SaveButt
 | `validateOnInit` | `false` | Display initialization/population validation errors. Silent validation still runs when false. |
 | `autoServerValidate` | `false` | Opt into pre-submit server validation; submission still validates on the server. |
 | `autoServerValidateThrottle` | `500` | Delay in milliseconds for the typing-triggered server-validation timer, not a global request limiter. |
+| `formatValidationResult` | Unset | Formats native validation feedback for a field or the summary. Can also be set through `CommandFormDefaults`. |
 | `onFieldValidate` | Unset | Synchronous `(command, fieldName, oldValue, newValue) => string \| undefined`; supplies a custom field message. |
 | `onFieldChange` | Unset | `(command, fieldName, oldValue, newValue, validationInfo?) => void`; interaction notification, not a fresh asynchronous validation verdict. |
 | `onBeforeExecute` | Unset | Synchronous `(command: TCommand) => TCommand`; return the executable command instance. |
@@ -97,6 +98,14 @@ Place fields inside the form, using fragments, HTML elements, or custom layout c
 `CommandForm.Column` groups columns; its responsive styling needs the CSS described in [Layouts](./layouts.md). Descendants that need values or execution state should use the [form hooks](./hooks.md), which reach the same command instance.
 
 <a id="see-also"></a>
+
+## Formatting validation feedback
+
+With an Arc locale configured, `CommandForm` uses English or Norwegian Bokmål copy for known Arc-owned failures, such as a missing required field. Without a locale or custom formatter, the form displays the original messages. Authored rule messages and unknown reasons pass through unchanged. To receive request-localized rule messages from the server, use [server proxy validation mode](../../core/commands/validation.md#receiving-server-localized-messages).
+
+Supply `formatValidationResult(result, { fieldTitle, fieldName })` on the form or in `CommandFormDefaults` to override the default. A field provides its name and, when available, its title; the form summary provides an empty context. Branch on `reason` and `reasonDetail`, not the message. To delegate to the platform copy from your own override, call `formatValidationResult` from `@cratis/arc/localization` with the result, locale, and field context.
+
+Only display text changes. Result callbacks still receive the original structured results, and custom field errors are shown as supplied. The summary component receives display results with the formatted messages.
 
 ## Next steps
 

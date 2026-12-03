@@ -5,6 +5,9 @@ description: Configure query microservice routing, API base path, observable tra
 
 Queries can be configured for service routing and endpoint behavior in both React and non-React environments.
 
+
+A [locale store](../localization.md) can supply `Accept-Language` automatically for Arc queries.
+
 ## Microservice Routing
 
 Per query:

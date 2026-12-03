@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { configureRequestDefaults } from '../configureRequestDefaults.js';
 import { Constructor } from '@cratis/fundamentals';
 import { useState, useCallback, useContext, useRef, useMemo, useEffect, useInsertionEffect } from 'react';
 import { Command } from '@cratis/arc/commands';
@@ -44,7 +45,7 @@ export function useCommand<
         instance.setMicroservice(arc.microservice);
         instance.setApiBasePath(arc.apiBasePath ?? '');
         instance.setOrigin(arc.origin ?? '');
-        instance.setHttpHeadersCallback(arc.httpHeadersCallback ?? (() => ({})));
+        configureRequestDefaults(instance, arc);
         if (initialValues) {
             instance.setInitialValues(initialValues);
         }
@@ -58,8 +59,8 @@ export function useCommand<
         command.current!.setMicroservice(arc.microservice);
         command.current!.setApiBasePath(arc.apiBasePath ?? '');
         command.current!.setOrigin(arc.origin ?? '');
-        command.current!.setHttpHeadersCallback(arc.httpHeadersCallback ?? (() => ({})));
-    }, [arc.microservice, arc.apiBasePath, arc.origin, arc.httpHeadersCallback]);
+        configureRequestDefaults(command.current!, arc);
+    }, [arc.microservice, arc.apiBasePath, arc.origin, arc.httpHeadersCallback, arc.localeStore]);
 
     const context = useContext(CommandScopeContext);
 

@@ -16,13 +16,15 @@ mode.WriteLine("Cratis Proxy Generator\n");
 if (args.Length < 2)
 {
     Console.WriteLine("Usage: ");
-    Console.WriteLine("  Cratis.ProxyGenerator <assembly> <output-path> [segments-to-skip] [--library-mode] [--skip-output-deletion] [--skip-command-name-in-route] [--skip-query-name-in-route] [--api-prefix=<prefix>] [--skip-index-generation] [--use-source-file-as-output-file] [--emit-interfaces] [--framework=none|react] [--use-proxy-file-suffix] [--project-directory=<path>] [--file-header-base64=<encoded-template>] [--state-file=<path>] [--check] [--validation-report=text|json] [--validation-report-file=<path>] [--assembly-to-package=<Assembly>=<Package>]... [--exclude-type=<FullyQualifiedTypeName>]... [--exclude-namespace=<Pattern>]... [--namespace-root=<Namespace>=<Folder>]... [--type-to-ts=<FullyQualifiedTypeName>=<TsType>[=<Package>]]...");
+    Console.WriteLine("  Cratis.ProxyGenerator <assembly> <output-path> [segments-to-skip] [--library-mode] [--skip-output-deletion] [--skip-command-name-in-route] [--skip-query-name-in-route] [--api-prefix=<prefix>] [--skip-index-generation] [--use-source-file-as-output-file] [--emit-interfaces] [--framework=none|react] [--client-validation=mirrored|server] [--use-proxy-file-suffix] [--project-directory=<path>] [--file-header-base64=<encoded-template>] [--state-file=<path>] [--check] [--validation-report=text|json] [--validation-report-file=<path>] [--assembly-to-package=<Assembly>=<Package>]... [--exclude-type=<FullyQualifiedTypeName>]... [--exclude-namespace=<Pattern>]... [--namespace-root=<Namespace>=<Folder>]... [--type-to-ts=<FullyQualifiedTypeName>=<TsType>[=<Package>]]...");
     return 1;
 }
 ProxyFramework framework;
+bool emitMirroredValidation;
 try
 {
     framework = FrameworkOption.Parse(args);
+    emitMirroredValidation = ClientValidationOption.EmitsMirroredRules(args);
 }
 catch (ArgumentException exception)
 {
@@ -162,6 +164,8 @@ if ((mode.Check || mode.ReportsValidation) && stateFile is not null)
 }
 var checkingOutput = mode.Check ? new CheckingGeneratedOutput(outputPath) : null;
 var projectionReport = mode.ReportsValidation ? new ValidationProjectionReport() : null;
+
+// All generation switches, including --client-validation, participate in the fingerprint.
 var fingerprint = stateFile is null ? null : GenerationFingerprint.Compute(
     assemblyFile,
     args.Where(arg => !arg.StartsWith("--state-file=", StringComparison.Ordinal)),
@@ -216,7 +220,8 @@ try
         framework,
         checkingOutput,
         previousFiles,
-        availabilityManifestPath);
+        availabilityManifestPath,
+        emitMirroredValidation);
     if (mode.Check || mode.ReportsValidation)
     {
         return result && !hadErrors ? await mode.Complete(checkingOutput, projectionReport) : ProxyGeneratorExitCodes.Error;

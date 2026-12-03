@@ -83,7 +83,7 @@ The MVVM `useDialog<TRequest, TResponse>(RequestType, Component)` returns `[Wrap
 
 `IDialogs.show<TRequest, TResponse>()` resolves to `[DialogResult, response?]`. Destructure the tuple and inspect the enum result before using the response, which can be absent on cancellation. `Cancelled` is the cancellation member; `None`, `Ok`, `Yes`, and `No` are also available.
 
-Keep the dialog host mounted until it responds, and close it explicitly through `closeDialog`. Unmounting the host does not resolve an outstanding request as cancelled.
+Keep the dialog host mounted until it responds, and close it explicitly through `closeDialog`. Unmounting the host does not resolve an outstanding request as cancelled. Requesting a dialog again while an earlier request for the same host is still waiting replaces it, and the earlier request resolves as `Cancelled`.
 
 ## Confirmation dialogs
 
@@ -97,6 +97,6 @@ Configure the busy renderer on `DialogComponents`, then call `IDialogs.showBusyI
 
 ## Dialog with a view model
 
-When the dialog has behavior of its own, wrap it with `withViewModel(DialogViewModel, renderer)`. Inject `DialogContextContent<TRequest, TResponse>` from `@cratis/arc.react/dialogs` into that view model, with both generic arguments. The context belongs to the rendered dialog: read `.request` for its input and call `.closeDialog(DialogResult.Ok, response)` or `.closeDialog(DialogResult.Cancelled)` to finish the request. Supply both the constructor and renderer to `withViewModel`, as in the feature example.
+When the dialog has behavior of its own, wrap it with `withViewModel(DialogViewModel, renderer)`. Inject `DialogContextContent<TRequest, TResponse>` from `@cratis/arc.react/dialogs` into that view model, with both generic arguments. The context belongs to the rendered dialog: read `.request` for its input and call `.closeDialog(DialogResult.Ok, response)` or `.closeDialog(DialogResult.Cancelled)` to finish the request. Supply both the constructor and renderer to `withViewModel`, as in the feature example. Every request mounts the dialog again and creates a new view model with the context of that request, so a view model always belongs to one request. Its context carries `opening`, which identifies that request, and its `closeDialog` only closes that opening; see [Dialog openings](../../react/dialogs.md#dialog-openings).
 
 Continue with the [base React dialog contract](../../react/dialogs.md) for visibility and request/response behavior. If the dialog view model owns subscriptions, follow the [view model lifecycle](./using-view-model.md) for disposal, including the limit on cleanup with `<Arc development>`.

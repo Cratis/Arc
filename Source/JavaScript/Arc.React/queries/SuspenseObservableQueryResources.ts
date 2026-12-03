@@ -59,8 +59,10 @@ export function clearSuspenseObservableQueryCache(): void {
 }
 
 /** Disposes the old subscriptions and retries consumers waiting for their first result. */
-export function invalidateSuspenseObservableQueries(): void {
-    Array.from(observableCache.values()).forEach(resource => disposeResource(resource, true));
+export function invalidateSuspenseObservableQueries(scope = ''): void {
+    for (const resource of observableCache.values()) {
+        if (resource.cacheKey.startsWith(scope)) disposeResource(resource, true);
+    }
 }
 
 function removePendingConsumer<T>(consumerId: string, resource: ObservableSuspenseResource<T>): void {

@@ -16,7 +16,7 @@ internal sealed class ParameterDependencyBatch : IDisposable
     static readonly AsyncLocal<ParameterDependencyBatch?> _current = new();
     readonly ParameterDependencyBatch? _previous;
     readonly ParameterInfo[] _original;
-    readonly HashSet<ParameterInfo> _resolved = [];
+    readonly bool[] _resolved;
     readonly HashSet<string> _sources;
 
     ParameterDependencyBatch(IServiceProvider services, ParameterInfo[] parameters)
@@ -28,6 +28,7 @@ internal sealed class ParameterDependencyBatch : IDisposable
             Parameters = ordering.Order(services, Parameters);
         }
         Arguments = new object?[parameters.Length];
+        _resolved = new bool[parameters.Length];
         _sources = parameters.SelectMany(LookUpByKeyProviderDeclarations.For).OfType<LookUpByAttribute>()
             .Select(lookup => lookup.Parameter).OfType<string>().ToHashSet(StringComparer.Ordinal);
         _previous = _current.Value;
@@ -67,8 +68,9 @@ internal sealed class ParameterDependencyBatch : IDisposable
     /// <param name="value">The acquired value, including absence.</param>
     internal void Set(ParameterInfo parameter, object? value)
     {
-        Arguments[Array.IndexOf(_original, parameter)] = value;
-        _resolved.Add(parameter);
+        var slot = FindSlot(parameter);
+        Arguments[slot] = value;
+        _resolved[slot] = true;
     }
 
     /// <summary>
@@ -80,8 +82,9 @@ internal sealed class ParameterDependencyBatch : IDisposable
     internal bool TryGet(ParameterInfo parameter, out object? value)
     {
         value = null;
-        if (!_resolved.Contains(parameter)) return false;
-        value = Arguments[Array.IndexOf(_original, parameter)];
+        var slot = FindSlot(parameter);
+        if (slot < 0 || !_resolved[slot]) return false;
+        value = Arguments[slot];
         return true;
     }
 
@@ -94,5 +97,25 @@ internal sealed class ParameterDependencyBatch : IDisposable
     {
         if (_sources.Count == 0) return false;
         return _sources.Contains(parameter.Name ?? string.Empty) || CommandAttributePolicy.HasExplicitLookup(parameter);
+    }
+
+    /// <summary>
+    /// Matches the same declaration even when the method was reflected through different types.
+    /// </summary>
+    /// <param name="left">The first reflected member.</param>
+    /// <param name="right">The second reflected member.</param>
+    /// <returns>Whether both members describe the same declaration.</returns>
+    static bool SameMember(MemberInfo left, MemberInfo right) =>
+        Equals(left, right) ||
+        (left is MethodBase leftMethod && right is MethodBase rightMethod && leftMethod.MethodHandle.Equals(rightMethod.MethodHandle));
+
+    int FindSlot(ParameterInfo parameter)
+    {
+        for (var index = 0; index < _original.Length; index++)
+        {
+            var candidate = _original[index];
+            if (candidate.Position == parameter.Position && SameMember(candidate.Member, parameter.Member)) return index;
+        }
+        return -1;
     }
 }

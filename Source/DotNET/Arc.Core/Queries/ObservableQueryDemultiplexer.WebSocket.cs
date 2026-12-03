@@ -36,7 +36,8 @@ public partial class ObservableQueryDemultiplexer
         var keepAliveTracker = new KeepAliveTracker();
         var connection = new WebSocketConnection(webSocket, subscriptions, context, connectionId, keepAliveTracker, writeLock)
         {
-            Cancellation = linkedCts
+            Cancellation = linkedCts,
+            SupportsUnavailable = SupportsUnavailable(context)
         };
         var keepAliveTask = Task.CompletedTask;
 
@@ -46,7 +47,7 @@ public partial class ObservableQueryDemultiplexer
             // then replace them with revision-aware subscriptions without losing compatibility with older servers.
             await SendWebSocketMessage(
                 connection,
-                ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval),
+                ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, connection.SupportsUnavailable),
                 linkedCts.Token);
 
 #pragma warning disable CA2025 // keepAliveTask is always awaited in the finally block before linkedCts is disposed
@@ -76,6 +77,9 @@ public partial class ObservableQueryDemultiplexer
             logger.WebSocketClientDisconnected();
         }
     }
+
+    static bool SupportsUnavailable(IHttpRequestContext context) =>
+        context.Query.TryGetValue("supportsUnavailable", out var value) && bool.TryParse(value, out var supported) && supported;
 
     static bool AdmitTenant(IHttpRequestContext context)
     {
@@ -247,6 +251,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = request,
                 Operation = operation,
                 Protocol = "WebSocket",
+                SupportsUnavailable = connection.SupportsUnavailable,
                 Scope = scope,
                 Send = (outgoing, operationToken) => SendWebSocketMessage(connection, outgoing, operationToken)
             };
@@ -395,6 +400,9 @@ public partial class ObservableQueryDemultiplexer
 
         /// <summary>Gets the lifetime of this connection.</summary>
         public required CancellationTokenSource Cancellation { get; init; }
+
+        /// <summary>Gets whether the opening request opted in to unavailable notifications.</summary>
+        public required bool SupportsUnavailable { get; init; }
 
         /// <summary>Gets the limit on subscriptions being established at the same time on this connection.</summary>
         public SemaphoreSlim Concurrency { get; } = new(MaxConcurrentSubscriptionsPerConnection, MaxConcurrentSubscriptionsPerConnection);

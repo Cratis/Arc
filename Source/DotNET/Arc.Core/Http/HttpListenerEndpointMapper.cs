@@ -4,9 +4,11 @@
 using System.Net;
 using Cratis.Arc.Authentication;
 using Cratis.Arc.Introspection;
+using Cratis.Arc.Localization;
 using Cratis.Arc.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cratis.Arc.Http;
 
@@ -157,6 +159,10 @@ public class HttpListenerEndpointMapper : IEndpointMapper, IIntrospectionExposur
         _pendingDiscoveryMappings.Clear();
 
         var middlewares = CreateMiddlewares(serviceProvider);
+        if (serviceProvider.GetService<IOptions<ArcOptions>>()?.Value.Localization is { } localization)
+        {
+            middlewares.Insert(0, new HttpListenerRequestLocalization(new RequestLocalization(localization), serviceProvider));
+        }
 
         _pipeline = new HttpRequestPipeline(
             middlewares,

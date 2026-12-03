@@ -1,9 +1,12 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
 import { CommandValidator } from './CommandValidator.js';
+import { beginCommandExecution } from './CommandExecutionState.js';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
 import { Globals } from '../Globals.js';
 import { joinPaths } from '../joinPaths.js';
@@ -35,7 +38,8 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     private _microservice: string;
     private _apiBasePath: string;
     private _origin: string;
-    private _httpHeadersCallback: GetHttpHeaders;
+    private _httpHeadersCallback?: GetHttpHeaders;
+    private _requestDefaults?: RequestDefaults;
     abstract readonly route: string;
     /* eslint-disable @typescript-eslint/no-explicit-any */
     readonly validation?: CommandValidator<any>;
@@ -59,7 +63,6 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         this._microservice = Globals.microservice ?? '';
         this._apiBasePath = Globals.apiBasePath ?? '';
         this._origin = Globals.origin ?? '';
-        this._httpHeadersCallback = () => ({});
     }
 
     /** @inheritdoc */
@@ -83,28 +86,38 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     }
 
     /** @inheritdoc */
+    setRequestDefaults(defaults: RequestDefaults): void {
+        this._requestDefaults = defaults;
+    }
+
+    /** @inheritdoc */
     async execute(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): Promise<CommandResult<TCommandResponse>> {
-        const clientValidationErrors = this.validation?.validate(this) || [];
-        const filteredClientErrors = this.filterValidationResultsBySeverity(clientValidationErrors, allowedSeverity, ignoreWarnings);
-        if (filteredClientErrors.length > 0) {
-            return CommandResult.validationFailed(filteredClientErrors) as CommandResult<TCommandResponse>;
-        }
+        const finishExecution = beginCommandExecution(this);
+        try {
+            const clientValidationErrors = this.validation?.validate(this) || [];
+            const filteredClientErrors = this.filterValidationResultsBySeverity(clientValidationErrors, allowedSeverity, ignoreWarnings);
+            if (filteredClientErrors.length > 0) {
+                return CommandResult.validationFailed(filteredClientErrors) as CommandResult<TCommandResponse>;
+            }
 
-        const validationErrors = this.validateRequiredProperties();
-        const filteredRequiredErrors = this.filterValidationResultsBySeverity(validationErrors, allowedSeverity, ignoreWarnings);
-        if (filteredRequiredErrors.length > 0) {
-            return CommandResult.validationFailed(filteredRequiredErrors) as CommandResult<TCommandResponse>;
-        }
+            const validationErrors = this.validateRequiredProperties();
+            const filteredRequiredErrors = this.filterValidationResultsBySeverity(validationErrors, allowedSeverity, ignoreWarnings);
+            if (filteredRequiredErrors.length > 0) {
+                return CommandResult.validationFailed(filteredRequiredErrors) as CommandResult<TCommandResponse>;
+            }
 
-        const actualRoute = this.resolveRoute();
+            const actualRoute = this.resolveRoute();
 
-        const submittedValues = this.captureCurrentValues();
-        const result = await this.performRequest(actualRoute, 'Command not found at route', 'Error during server call', { allowedSeverity, ignoreWarnings });
-        if (result.isSuccess) {
-            this._initialValues = submittedValues;
-            this.updateHasChanges();
+            const submittedValues = this.captureCurrentValues();
+            const result = await this.performRequest(actualRoute, 'Command not found at route', 'Error during server call', { allowedSeverity, ignoreWarnings });
+            if (result.isSuccess) {
+                this._initialValues = submittedValues;
+                this.updateHasChanges();
+            }
+            return result;
+        } finally {
+            finishExecution();
         }
-        return result;
     }
 
     /** @inheritdoc */
@@ -208,16 +221,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     }
 
     private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): HeadersInit {
-        const customHeaders = this._httpHeadersCallback?.() ?? {};
-        const headers = {
-            ...customHeaders,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-        };
-
-        if (this._microservice?.length > 0) {
-            headers[Globals.microserviceHttpHeader] = this._microservice;
-        }
+        const headers = jsonRequestHeaders(this._microservice);
 
         if (allowedSeverity !== undefined) {
             headers['X-Allowed-Severity'] = allowedSeverity.toString();
@@ -227,7 +231,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
             headers['X-Ignore-Warnings'] = 'true';
         }
 
-        return headers;
+        return buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, headers);
     }
 
     private async performRequest(

@@ -47,7 +47,7 @@ public static class ScreenplayDiagnosticCodes
     public const string UnmappableProjectionScope = "SP0007";
 
     /// <summary>
-    /// A join declared no property to key on and was left out.
+    /// A join cannot be expressed because it lacks a required property or declares conflicting keys.
     /// </summary>
     public const string UnmappableProjectionJoin = "SP0008";
 

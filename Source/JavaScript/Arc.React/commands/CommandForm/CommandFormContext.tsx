@@ -75,6 +75,17 @@ export interface CommandFormHandle extends CommandFormState {
      * return a native validation failure before transformation or command execution.
      */
     execute(): Promise<ICommandResult<unknown>>;
+
+    /**
+     * Runs only the custom field error step of {@link execute}, for a wrapper that performs its own
+     * submission. It reads the live errors, so one set earlier in the same event handler is seen.
+     * With a nonempty custom field error it publishes the validation failure as the form's command
+     * result, calls `onFailed` and `onValidationFailure`, and returns that failure. Without one it
+     * does nothing and returns undefined. It never transforms or executes the command.
+     * Optional: a custom or mocked handle may not supply it. A built-in form always does.
+     * @returns The validation failure that refuses the attempt, or undefined when nothing refuses it.
+     */
+    validateCustomFieldErrors?(): ICommandResult<unknown> | undefined;
 }
 
 export interface CommandFormContextValue<TCommand> {
@@ -84,7 +95,7 @@ export interface CommandFormContextValue<TCommand> {
     setCommandValues: SetCommandValues<TCommand>;
     commandResult?: ICommandResult<unknown>;
     setCommandResult: (result: ICommandResult<unknown>) => void;
-    getFieldError: (propertyName: string) => string | undefined;
+    getFieldError: (propertyName: string, fieldTitle?: string) => string | undefined;
     isValid: boolean;
     isAuthorized: boolean;
 
@@ -124,6 +135,9 @@ export interface CommandFormContextValue<TCommand> {
     onFieldChange?: (command: TCommand, fieldName: string, oldValue: unknown, newValue: unknown, validationInfo?: FieldValidationInfo) => void;
     onBeforeExecute?: BeforeExecuteCallback<TCommand>;
     onExecute?: () => Promise<ICommandResult<unknown>>;
+
+    /** See {@link CommandFormHandle.validateCustomFieldErrors}. */
+    validateCustomFieldErrors?: () => ICommandResult<unknown> | undefined;
     customFieldErrors: Record<string, string>;
     /**
      * Sets a form-local validation error, immediately blocking submission, onExecute and formRef.execute.

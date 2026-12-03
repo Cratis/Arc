@@ -1,0 +1,59 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import type { ValidationResult } from '../validation/ValidationResult.js';
+import { ValidationResultReason } from '../validation/ValidationResultReason.js';
+import { ValidationResultReasonDetail } from '../validation/ValidationResultReasonDetail.js';
+import { defineTranslations } from './defineTranslations.js';
+
+/** The field displaying a validation failure, if the failure is attributed to a field. */
+export interface ValidationResultDisplayContext {
+    readonly fieldTitle?: string;
+    readonly fieldName?: string;
+}
+
+const validationCopy = defineTranslations('en', {
+    required: 'A value is required.',
+    requiredField: ' is required.',
+    validatorFailed: 'Validation could not be completed. Please try again.',
+    dependencyUnavailable: 'Information needed for validation is unavailable. Please try again.',
+    malformedRequest: 'The request could not be read. Check your input and try again.',
+    frameworkFailure: 'The request could not be completed. Please try again.',
+}, {
+    nb: {
+        required: 'En verdi er påkrevd.',
+        requiredField: ' er påkrevd.',
+        validatorFailed: 'Valideringen kunne ikke fullføres. Prøv igjen.',
+        dependencyUnavailable: 'Informasjon som trengs for validering, er utilgjengelig. Prøv igjen.',
+        malformedRequest: 'Forespørselen kunne ikke leses. Sjekk inndataene og prøv igjen.',
+        frameworkFailure: 'Forespørselen kunne ikke fullføres. Prøv igjen.',
+    },
+});
+
+/** Formats Arc-owned validation feedback; authored messages and unrecognized reasons pass through. */
+export function formatValidationResult(
+    result: ValidationResult,
+    locale: string,
+    context: ValidationResultDisplayContext = {},
+): string {
+    const copy = validationCopy.forLocale(locale);
+    switch (result.reason) {
+        case ValidationResultReason.Rule:
+            return result.reasonDetail === ValidationResultReasonDetail.Required
+                ? formatRequired(copy, context)
+                : result.message;
+        case ValidationResultReason.ValidatorFailed: return copy.validatorFailed;
+        case ValidationResultReason.DependencyUnavailable: return copy.dependencyUnavailable;
+        case ValidationResultReason.MalformedRequest: return copy.malformedRequest;
+        case ValidationResultReason.FrameworkFailure: return copy.frameworkFailure;
+        default: return result.message;
+    }
+}
+
+function formatRequired(
+    copy: { readonly required: string; readonly requiredField: string },
+    { fieldTitle, fieldName }: ValidationResultDisplayContext,
+): string {
+    const field = fieldTitle || fieldName;
+    return field ? field + copy.requiredField : copy.required;
+}

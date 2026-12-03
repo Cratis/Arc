@@ -9,6 +9,7 @@ import { QueryUnauthorized } from './QueryUnauthorized.js';
 
 interface SuspenseQueryResource<T> {
     sourceKeys: Set<string>;
+    cacheKey: string;
     fingerprintKey: string;
     status: 'pending' | 'fulfilled' | 'rejected';
     promise: Promise<void>;
@@ -50,10 +51,12 @@ export function clearSuspenseQueryCache(): void {
 }
 
 /** Evicts the previous generation and retries consumers still waiting on an old request. */
-export function invalidateSuspenseQueries(): void {
-    const previous = [...resourcesByFingerprint.values()];
-    clearSuspenseQueryCache();
-    previous.forEach(resource => resource.wake());
+export function invalidateSuspenseQueries(scope = ''): void {
+    for (const resource of resourcesByFingerprint.values()) {
+        if (!resource.cacheKey.startsWith(scope)) continue;
+        evictResource(resource);
+        resource.wake();
+    }
 }
 
 function registerSourceAlias(resource: SuspenseQueryResource<unknown>, sourceKey: string): void {
@@ -97,7 +100,7 @@ export function getOrCreateSuspenseQueryResource<T>(
     // If retries recreate the callback and its values also change, neither index can match.
     const fingerprintKey = getHeaderFingerprintKey(cacheKey, callback);
     const byFingerprint = resourcesByFingerprint.get(fingerprintKey) as SuspenseQueryResource<T> | undefined;
-    const resource = byFingerprint ?? createResource(fingerprintKey, perform());
+    const resource = byFingerprint ?? createResource(cacheKey, fingerprintKey, perform());
     registerSourceAlias(resource, sourceKey);
     resourcesByFingerprint.set(fingerprintKey, resource);
     return resource;
@@ -127,11 +130,12 @@ export function readSuspenseQueryResource<T>(resource: SuspenseQueryResource<T>)
     return resource.value!;
 }
 
-function createResource<T>(fingerprintKey: string, pendingResult: Promise<QueryResult<T>>): SuspenseQueryResource<T> {
+function createResource<T>(cacheKey: string, fingerprintKey: string, pendingResult: Promise<QueryResult<T>>): SuspenseQueryResource<T> {
     let wake!: () => void;
     const invalidated = new Promise<void>(resolve => { wake = resolve; });
     const resource: SuspenseQueryResource<T> = {
         sourceKeys: new Set(),
+        cacheKey,
         fingerprintKey,
         status: 'pending',
         wake,

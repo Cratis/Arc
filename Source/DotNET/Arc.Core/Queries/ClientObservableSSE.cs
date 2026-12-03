@@ -205,7 +205,7 @@ public class ClientObservableSSE<T>(
                 return true;
             }
 
-            if (verdict == ObservableQueryEmissionVerdict.DenyAndTerminate)
+            if (verdict is ObservableQueryEmissionVerdict.DenyAndTerminate or ObservableQueryEmissionVerdict.Unavailable)
             {
                 logger.ObservableEmissionDenied();
                 isTerminated = true;

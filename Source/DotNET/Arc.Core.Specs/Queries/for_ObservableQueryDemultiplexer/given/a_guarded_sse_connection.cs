@@ -43,14 +43,14 @@ public class a_guarded_sse_connection : a_guarded_connection
             });
     }
 
-    protected async Task RunConnection(Func<Task> script)
+    protected async Task RunConnection(Func<Task> script, long? revision = null)
     {
         var connectionTask = _hub.HandleSSEConnection(_connectionContext);
         await WaitFor(() => TryExtractConnectionId(out _connectionId));
 
         foreach (var queryId in _queryIds)
         {
-            await _hub.HandleSSESubscribe(CreateSubscribeContext(queryId));
+            await _hub.HandleSSESubscribe(CreateSubscribeContext(queryId, revision));
         }
 
         await script();

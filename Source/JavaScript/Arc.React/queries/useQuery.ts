@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { configureRequestDefaults } from '../configureRequestDefaults.js';
 import { IQueryFor, QueryResultWithState, Paging, Sorting } from '@cratis/arc/queries';
 import { Constructor } from '@cratis/fundamentals';
 import { useState, useEffect, useContext, useRef, useMemo } from 'react';
@@ -12,11 +13,12 @@ import { SliceLocation } from '@cratis/arc/reflection';
 import { useRegisterSliceLocation } from '../slices/useRegisterSliceLocation.js';
 import { useCommandScope } from '../commands/useCommandScope.js';
 import { QueryInstanceCacheContext } from './QueryInstanceCacheContext.js';
-import { inQueryVersion, queryVersionGuard } from './ReconnectableQueryCache.js';
+import { inQueryVersion, localeQueryScope, queryVersionGuard } from './ReconnectableQueryCache.js';
 import { serializeArgsForDependency } from './serializeArgsForDependency.js';
 import { useQueryScope } from './useQueryScope.js';
 import type { QueryExecution } from './QueryExecution.js';
 import { buildQueryKey } from './buildQueryKey.js';
+import { resolveQueryKeyName } from './resolveQueryKeyName.js';
 import { useResultForKey } from './useResultForKey.js';
 import type { QueryDeadline } from './QueryDeadline.js';
 import { runQueryExecution, type QueryPerformer } from './runQueryExecution.js';
@@ -51,7 +53,7 @@ function createFreshInstance<TQuery extends IQueryFor<unknown>>(query: Construct
     freshInstance.setMicroservice(arc.microservice);
     freshInstance.setApiBasePath(arc.apiBasePath ?? '');
     freshInstance.setOrigin(arc.origin ?? '');
-    freshInstance.setHttpHeadersCallback(arc.httpHeadersCallback ?? (() => ({})));
+    configureRequestDefaults(freshInstance, arc);
     return freshInstance;
 }
 
@@ -63,8 +65,8 @@ function useQueryInstance<TQuery extends IQueryFor<unknown>>(query: Constructor<
 
     return useMemo(() => {
         const freshInstance = createFreshInstance(query, arc, paging, sorting);
-        const typeName = (freshInstance as { queryName?: string }).queryName ?? query.name;
-        const key = buildQueryKey(queryCache, typeName, args, { paging, sorting });
+        const typeName = resolveQueryKeyName((freshInstance as { queryName?: string }).queryName ?? query.name, freshInstance.route);
+        const key = localeQueryScope(arc.locale) + buildQueryKey(queryCache, typeName, args, { paging, sorting });
 
         const { instance } = queryCache.getOrCreate(key, () => freshInstance);
 
@@ -72,7 +74,7 @@ function useQueryInstance<TQuery extends IQueryFor<unknown>>(query: Constructor<
         commandScope.addQuery(instance as TQuery);
 
         return [instance as TQuery, key] as [TQuery, string];
-    }, [query, argumentsDependency, paging, sorting, arc.microservice, arc.apiBasePath, arc.origin, arc.queryVersion, commandScope, queryCache]);
+    }, [query, argumentsDependency, paging, sorting, arc.microservice, arc.apiBasePath, arc.origin, arc.queryVersion, arc.locale, arc.httpHeadersCallback, commandScope, queryCache]);
 }
 
 /**
@@ -141,7 +143,7 @@ function useQueryInternal<TDataType, TQuery extends IQueryFor<TDataType>, TArgum
 
     const [queryInstance, cacheKey] = useQueryInstance<TQuery>(query, currentPaging, currentSorting, args as object | undefined);
 
-    const isCurrentVersion = queryVersionGuard(queryCache, arc.queryVersion);
+    const isCurrentVersion = queryVersionGuard(queryCache, arc.queryVersion, arc.localeStore);
     const cachedResult = queryCache.getLastResult<TDataType>(cacheKey);
 
     const [result, setResult] = useResultForKey<TDataType>(
@@ -179,7 +181,7 @@ function useQueryInternal<TDataType, TQuery extends IQueryFor<TDataType>, TArgum
         queryExecutor(args);
 
         return trackQuery(arc, key, ownerRef.current, release);
-    }), [argumentsDependency, currentPaging, currentSorting, isEnabled, arc.queryVersion]);
+    }), [cacheKey, argumentsDependency, currentPaging, currentSorting, isEnabled, arc.queryVersion]);
 
     return [
         isEnabled === false ? QueryResultWithState.empty(queryInstance.defaultValue) : result!,

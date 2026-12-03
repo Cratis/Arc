@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Reflection;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.DependencyInjection;
@@ -80,10 +81,12 @@ public class a_chained_lookup : Specification
 
     protected void Select(object command) => _context = new(Cratis.Execution.CorrelationId.New(), command.GetType(), command, [], new()) { ServiceProvider = _services };
 
-    protected Task<object?[]> Bind(string member = "Handle") => InDecision(async () =>
+    protected Task<object?[]> Bind(string member = "Handle") => Bind(_context.Type.GetMethod(member)!.GetParameters());
+
+    protected Task<object?[]> Bind(ParameterInfo[] parameters) => InDecision(async () =>
     {
         var handler = Substitute.For<ICommandHandler>();
-        handler.Parameters.Returns(_context.Type.GetMethod(member)!.GetParameters());
+        handler.Parameters.Returns(parameters);
         return (await new CommandHandlerArgumentResolver(new CommandProvideInvoker()).Resolve(handler, _context, _services, null)).Arguments.ToArray();
     });
 

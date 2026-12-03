@@ -13,4 +13,7 @@ const cjsPath = path.dirname(pkg.main);
 const esmPath = path.dirname(pkg.module);
 const tsconfigPath = path.join(import.meta.dirname, "tsconfig.json");
 
-export default rollup(cjsPath, esmPath, tsconfigPath, pkg);
+const config = rollup(cjsPath, esmPath, tsconfigPath, pkg);
+config.input = ['index.ts', 'localization/index.ts'];
+
+export default config;

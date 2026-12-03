@@ -35,6 +35,7 @@ flowchart TD
 | `origin` | `string` | `''`; current origin |
 | `basePath` | `string` | **Deprecated.** `''`; retained in `ArcContext` for compatibility, but does not configure requests or routing |
 | `apiBasePath` | `string` | `''`; prefix for Arc requests; do not duplicate the proxy route's `/api` |
+| `locale` | `LocaleStore \| LocaleOptions` | Opts into [localization](localization.md) for this root and its Arc clients |
 | `httpHeadersCallback` | `() => HeadersInit` | Extra headers on fetch paths, not native streaming handshakes |
 | `detailsType` | `Constructor` | Optional constructor for the identity's application-specific details type, enabling type-safe deserialization — see [Type-safe identity with complex types](./identity.md#type-safe-identity-with-complex-types) |
 | `eventSourceFactory` | `(url: string) => EventSource` | Override the SSE client constructor |
@@ -65,6 +66,9 @@ Nested providers create separate context values, caches, and messengers, and hoo
 Do not use nested `<Arc>` providers as a guarantee of independent authenticated hubs or isolated identity contexts. Defaults are not inherited either: an inner provider with no `apiBasePath` uses `''`, not its parent's value. Simultaneous services with different origins or credentials need an independently verified integration. Isolated multiplexer ownership and global configuration removal are runtime follow-up candidates, not behavior promised by the current provider.
 
 ## HTTP headers callback
+
+A [configured locale store](localization.md) supplies `Accept-Language` on fetch paths unless a callback explicitly sets it.
+
 
 Use `httpHeadersCallback` for dynamic headers on fetch requests. The callback does not change browser restrictions on streaming constructors:
 

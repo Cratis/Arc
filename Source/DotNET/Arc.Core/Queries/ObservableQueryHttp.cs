@@ -37,6 +37,11 @@ public static class ObservableQueryHttp
     public static readonly TimeSpan DefaultWaitForFirstResultTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// The reserved locale selector on observable-query transport URLs.
+    /// </summary>
+    internal const string TransportCultureQueryStringKey = "_cratisUiCulture";
+
+    /// <summary>
     /// Gets the observable query HTTP options from the provided query string values.
     /// </summary>
     /// <param name="query">The query string values.</param>
@@ -303,8 +308,15 @@ public static class ObservableQueryHttp
         {
             ObservableQueryEmissionVerdict.Suppress => new(QueryResult.NotReady(queryContext.CorrelationId), HttpStatusCode.Accepted),
             ObservableQueryEmissionVerdict.DenyAndTerminate => new(QueryResult.Unauthorized(queryContext.CorrelationId), HttpStatusCode.Forbidden),
+            ObservableQueryEmissionVerdict.Unavailable => UnavailableResponse(processing.Http),
             _ => new(CreateSuccessResult(queryContext, data), HttpStatusCode.OK)
         };
+    }
+
+    static ObservableQueryHttpResponse UnavailableResponse(ObservableQueryHttpContext context)
+    {
+        context.Request!.SetResponseHeader("Retry-After", "1");
+        return new(QueryResult.Retryable(context.Query.CorrelationId, "The emission check is temporarily unavailable."), HttpStatusCode.ServiceUnavailable);
     }
 
     static async Task<ObservableQueryHttpResponse> CreateEnumerableResponse<T>(EmissionProcessingContext processing, IAsyncEnumerable<T> enumerable)
@@ -313,7 +325,7 @@ public static class ObservableQueryHttp
         await foreach (var value in enumerable.WithCancellation(processing.Token))
         {
             var response = await ProcessEmission<T>(processing with { IsFirstEmission = values.Count == 0 }, value);
-            if (response.StatusCode == HttpStatusCode.Forbidden)
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.ServiceUnavailable)
             {
                 return response;
             }

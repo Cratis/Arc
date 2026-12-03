@@ -32,8 +32,6 @@ public class FluentProjectionReader(SemanticModels models, ScreenplayDiagnostics
     /// </summary>
     public const string EventLogSequence = "event-log";
 
-    readonly FluentScopeReader _scopes = new(diagnostics);
-
     /// <summary>
     /// Determines whether a type defines a projection against a builder, and for what read model.
     /// </summary>
@@ -54,16 +52,17 @@ public class FluentProjectionReader(SemanticModels models, ScreenplayDiagnostics
     public ProjectionModel? Read(INamedTypeSymbol type, ITypeSymbol readModel, string location)
     {
         var scope = new FluentScope();
+        var scopes = new FluentScopeReader(diagnostics);
 
         foreach (var body in Bodies(type))
         {
             if (models.For(body.SyntaxTree) is { } semanticModel)
             {
-                _scopes.Read(body, semanticModel, scope, location);
+                scopes.Read(body, semanticModel, scope, location);
             }
         }
 
-        if (scope.IsEmpty)
+        if (scopes.HasUnmappableHelper || scope.IsEmpty)
         {
             return null;
         }

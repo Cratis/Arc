@@ -9,24 +9,22 @@ namespace Cratis.Arc.Testing.for_QueryScenario.when_observing;
 
 public class and_an_emission_guard_denies : given.an_observable_query
 {
-    QueryResult _result = default!;
-
-    void Establish()
+    [Theory]
+    [InlineData(ObservableQueryEmissionVerdict.DenyAndTerminate)]
+    [InlineData(ObservableQueryEmissionVerdict.Unavailable)]
+    async Task should_withhold_data_and_end_the_observation(ObservableQueryEmissionVerdict verdict)
     {
         var guards = Substitute.For<IObservableQueryEmissionGuards>();
         guards.HasGuards.Returns(true);
-        guards.Guard(Arg.Any<ObservableQueryEmissionContext>()).Returns(ObservableQueryEmissionVerdict.Allow, ObservableQueryEmissionVerdict.DenyAndTerminate);
+        guards.Guard(Arg.Any<ObservableQueryEmissionContext>()).Returns(ObservableQueryEmissionVerdict.Allow, verdict);
         _scenario.Services.AddSingleton(guards);
-    }
 
-    async Task Because()
-    {
-        var observation = await _scenario.Observe(nameof(ObservableScenarioReadModel.Current));
-        _state.Subject.OnNext(new("Denied"));
-        _result = await observation.Next();
-    }
+        var observation = await _scenario.Observe(nameof(ObservableScenarioReadModel.Current), cancellationToken: TestContext.Current.CancellationToken);
+        _state.Subject.OnNext(new("Guarded"));
+        var result = await observation.Next(cancellationToken: TestContext.Current.CancellationToken);
 
-    [Fact] void should_be_unauthorized() => _result.IsAuthorized.ShouldBeFalse();
-    [Fact] void should_not_leak_data() => _result.Data.ShouldBeNull();
-    [Fact] void should_end_the_subscription() => ((BehaviorSubject<ObservableScenarioReadModel>)_state.Subject).HasObservers.ShouldBeFalse();
+        result.IsAuthorized.ShouldBeFalse();
+        result.Data.ShouldBeNull();
+        ((BehaviorSubject<ObservableScenarioReadModel>)_state.Subject).HasObservers.ShouldBeFalse();
+    }
 }

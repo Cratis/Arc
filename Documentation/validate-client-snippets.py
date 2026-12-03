@@ -635,7 +635,7 @@ SNIPPET_CONTEXTS: dict[str, SnippetContext] = {
     ),
     "tutorial/validation/relational-unique-name": SnippetContext(
         kind="declaration", fixtures=("library",),
-        usings=("using Microsoft.EntityFrameworkCore;",),
+        usings=("using Microsoft.EntityFrameworkCore;", "using Cratis.Arc.EntityFrameworkCore;"),
     ),
     "tutorial/first-slice/relational-author-slice": SnippetContext(
         fixtures=("library",),

@@ -9,6 +9,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Cratis.Arc.Identity.Callers;
+using Cratis.Arc.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -119,6 +120,15 @@ public class HttpListenerRequestContext(HttpListenerContext context, IServicePro
     /// <inheritdoc/>
     public void SetResponseHeader(string name, string value)
     {
+        // HttpListener cannot run a callback at response start. Preserve the cookie policy when an
+        // endpoint applies its own Cache-Control (including SSE) after the localization middleware.
+        if (name.Equals("Cache-Control", StringComparison.OrdinalIgnoreCase) &&
+            context.Response.Headers[name] == "no-store, private" &&
+            RequestServices.GetService<IOptions<ArcOptions>>()?.Value.Localization?.Providers?.Contains(RequestCultureProvider.Cookie) == true)
+        {
+            return;
+        }
+
         context.Response.Headers[name] = value;
     }
 

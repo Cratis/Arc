@@ -453,7 +453,8 @@ export class QueryInstanceCache {
 
         for (const [key, entry] of this._entries) {
             const colonIndex = key.indexOf('::');
-            const queryName = colonIndex >= 0 ? key.substring(0, colonIndex) : key;
+            // A query name made unique for its route carries a `#` and a number that is not part of the real name.
+            const queryName = (colonIndex >= 0 ? key.substring(0, colonIndex) : key).replace(/#\d+$/, '');
 
             let estimatedBytes = 0;
             try {

@@ -173,10 +173,13 @@ public static partial class Generator
 
         async Task WriteArtifacts(DiscoveredArtifacts artifacts)
         {
-            await Write(artifacts.Commands, TemplateTypes.Command, "commands");
-            await Write(artifacts.Queries.Where(_ => !_.IsEnumerable && !_.IsObservable).ToList(), TemplateTypes.Query, "single model queries");
-            await Write(artifacts.Queries.Where(_ => _.IsEnumerable && !_.IsObservable).ToList(), TemplateTypes.Query, "queries");
-            await Write(artifacts.Queries.Where(_ => _.IsObservable).ToList(), TemplateTypes.ObservableQuery, "observable queries");
+            // The option affects emission only: discovery still reports which rules can be projected.
+            var commands = settings.EmitMirroredValidation ? artifacts.Commands : artifacts.Commands.Select(command => command with { ValidationRules = [] });
+            var queries = settings.EmitMirroredValidation ? artifacts.Queries : artifacts.Queries.Select(query => query with { ValidationRules = [] });
+            await Write(commands, TemplateTypes.Command, "commands");
+            await Write(queries.Where(_ => !_.IsEnumerable && !_.IsObservable).ToList(), TemplateTypes.Query, "single model queries");
+            await Write(queries.Where(_ => _.IsEnumerable && !_.IsObservable).ToList(), TemplateTypes.Query, "queries");
+            await Write(queries.Where(_ => _.IsObservable).ToList(), TemplateTypes.ObservableQuery, "observable queries");
         }
 
         async Task WriteAvailabilityManifest(DiscoveredArtifacts artifacts)
