@@ -31,6 +31,9 @@
         "**/*.tsx",
         "localization/locales/en/*.json"
     ],
+    "bin": {
+        "cratis-l10n": "./dist/esm/localization/tooling/cli.js"
+    },
     "main": "dist/cjs/index.js",
     "module": "dist/esm/index.js",
     "types": "dist/esm/index.d.ts",
@@ -94,6 +97,16 @@
             "require": {
                 "types": "./dist/cjs/localization/catalog.d.ts",
                 "default": "./dist/cjs/localization/catalog.js"
+            }
+        },
+        "./localization/build": {
+            "import": {
+                "types": "./dist/esm/localization/tooling/build.d.ts",
+                "default": "./dist/esm/localization/tooling/build.js"
+            },
+            "require": {
+                "types": "./dist/cjs/localization/tooling/build.d.ts",
+                "default": "./dist/cjs/localization/tooling/build.js"
             }
         },
         "./messaging": {

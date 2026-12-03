@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { parseArgs } from 'node:util';
+import { buildLocalization } from './build.js';
+import { checkLocalization } from './check.js';
+import { readEnglish, readProject, ValidationError } from './project.js';
+import { addLanguage, exportTemplates } from './templates.js';
+
+const help = `Usage: cratis-l10n [--root <dir>] <command>
+
+Commands:
+  build       Generate typed message IDs and literal catalog loaders.
+  add <tag>   Add a language and seed its missing translations.
+  export      Export English templates and their revision.
+  check       Validate catalogs and translations.
+
+Options:
+  --root <dir>  App directory (defaults to the current directory).
+  --help        Show this help.
+`;
+
+async function run(): Promise<number> {
+    try {
+        const { values, positionals } = parseArgs({
+            options: { root: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
+        });
+        if (values.help) {
+            process.stdout.write(help);
+            return 0;
+        }
+        const [command, tag] = positionals;
+        if (!['build', 'add', 'export', 'check'].includes(command) || positionals.length !== (command === 'add' ? 2 : 1)) {
+            throw new Error('Expected build, add <tag>, export, or check. Run cratis-l10n --help for usage.');
+        }
+        const root = values.root ?? process.cwd();
+        const warn = (message: string) => console.warn(`Warning: ${message}`);
+        if (command === 'build') {
+            buildLocalization(root, warn);
+        } else {
+            const project = readProject(root);
+            const english = readEnglish(project);
+            if (command === 'add') addLanguage(project, english, tag);
+            if (command === 'export') exportTemplates(project, english);
+            if (command === 'check') await checkLocalization(project, english, warn);
+        }
+        return 0;
+    } catch (error) {
+        console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+        return error instanceof ValidationError ? 1 : 2;
+    }
+}
+
+void run().then(code => { process.exitCode = code; });

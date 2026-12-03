@@ -1,0 +1,53 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import manifest from '../../../package.json' with { type: 'json' };
+
+const bin = new URL(`../../../${manifest.bin['cratis-l10n']}`, import.meta.url);
+
+export const title = 'app.hours.title';
+export const people = 'app.hours.people';
+export const english = { [title]: 'Hours', [people]: '{count, plural, one {One person} other {# people with {team}}}' };
+
+export function givenProject() {
+    let root: string;
+    function path(file: string) { return join(root, file); }
+    function write(file: string, value: object | string) {
+        mkdirSync(dirname(path(file)), { recursive: true });
+        writeFileSync(path(file), typeof value === 'string' ? value : JSON.stringify(value));
+    }
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), 'cratis-l10n-'));
+        write('localization.json', { languages: ['en', 'fr'], default: 'en' });
+        write('Features/Hours/messages.en.json', english);
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+    function node(...args: string[]) {
+        const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
+        if (result.error) throw result.error;
+        return result;
+    }
+    return {
+        path, write, node,
+        cli: (...args: string[]) => node(fileURLToPath(bin), ...args),
+        read: (file: string) => readFileSync(path(file), 'utf8'),
+    };
+}
+
+export function writePack(project: ReturnType<typeof givenProject>, tag: string, coverage = 'partial', messages = { 'arc.commands.failed': 'Translated' }) {
+    const name = `@cratis/arc.locale.${tag.toLowerCase()}`;
+    project.write(`node_modules/${name}/package.json`, { name, type: 'module', exports: { import: './index.js' } });
+    project.write(`node_modules/${name}/index.js`, `
+export const manifest = ${JSON.stringify({
+    product: '@cratis/arc', locale: tag, catalogFormat: 'icu-mf1', coreRange: '>=1.0.0 <1.1.0',
+    sourceTemplateRevision: '0', coverage,
+})};
+export default ${JSON.stringify(messages)};
+`);
+    return name;
+}

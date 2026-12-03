@@ -3,6 +3,8 @@
 
 /* eslint-disable */
 
+import { builtinModules } from 'node:module';
+import { chmodSync } from 'node:fs';
 import json from '@rollup/plugin-json';
 import { rollup } from '../../../rollup.config.mjs';
 
@@ -16,7 +18,8 @@ const tsconfigPath = path.join(import.meta.dirname, "tsconfig.json");
 
 const coreVersionPath = path.join(import.meta.dirname, 'localization/coreVersion.ts');
 const config = rollup(cjsPath, esmPath, tsconfigPath, pkg);
-config.input = ['index.ts', 'localization/index.ts', 'localization/catalog.ts'];
+config.input = ['index.ts', 'localization/index.ts', 'localization/catalog.ts', 'localization/tooling/build.ts', 'localization/tooling/cli.ts'];
+config.external.push(...builtinModules.flatMap(name => [name, `node:${name}`]));
 config.plugins.unshift({
     name: 'arc-core-version',
     // npm publish runs the package's prepare build again after stamping package.json.
@@ -24,5 +27,12 @@ config.plugins.unshift({
         return id === coreVersionPath ? `export const arcCoreVersion = ${JSON.stringify(pkg.version)};` : null;
     }
 }, json({ include: '**/localization/locales/**/*.json' }));
+
+config.plugins.push({
+    name: 'arc-l10n-bin',
+    writeBundle(output) {
+        if (output.format === 'es') chmodSync(pkg.bin['cratis-l10n'], 0o755);
+    }
+});
 
 export default config;

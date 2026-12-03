@@ -1,0 +1,58 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { it } from 'vitest';
+
+import { english, givenProject, people, title, writePack } from './given.js';
+
+const project = givenProject();
+
+it.each([
+    ['renamed argument', 'hours', { [people]: '{count, plural, other {# avec {group}}}' }, people],
+    ['changed type', 'hours', { [people]: '{count, select, other {Avec {team}}}' }, people],
+    ['plural without other', 'hours', { [people]: '{count, plural, one {Une personne}}' }, people],
+    ['select without other', 'hours', { [people]: '{count, select, yes {Avec {team}}}' }, people],
+    ['malformed ICU', 'hours', { [title]: '{' }, title],
+    ['obsolete ID', 'hours', { 'app.hours.obsolete': 'Heures' }, 'app.hours.obsolete'],
+    ['renamed override', 'overrides', { 'arc.validation.notFound': 'Introuvable' }, 'arc.validation.notFound'],
+])('rejects %s', (_scenario, file, messages, id) => {
+    project.write(`locales/fr/${file}.json`, messages);
+    const result = project.cli('check');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(id);
+});
+
+it('warns about old exchange templates and partial translations without rejecting locale-specific plural branches', () => {
+    expect(project.cli('export').status).toBe(0);
+    project.write('Features/Hours/messages.en.json', { ...english, [title]: 'Updated title' });
+    project.write('locales/fr/hours.json', { [people]: '{count, plural, one {Une personne} many {# personnes avec {team}} other {# personnes avec {team}}}' });
+    const result = project.cli('check');
+    expect(result.status).toBe(0);
+    expect(result.stderr).toMatch(/Warning: .*revision mismatch/);
+    expect(result.stderr).toMatch(/Warning: .*app\.hours\.title/);
+});
+
+it('warns instead of rejecting an override if the platform templates cannot be resolved', () => {
+    project.write('locales/fr/overrides.json', { 'components.dialog.cancel': 'Annuler' });
+    const result = project.cli('check');
+    expect(result.status).toBe(0);
+    expect(result.stderr).toMatch(/Warning: .*@cratis\/components.*skipping/);
+});
+
+it.each([['components.dialog.cancel', 0], ['components.dialog.renamed', 1]])('checks %s against the installed Components templates', (id, code) => {
+    project.write('node_modules/@cratis/components/package.json', { name: '@cratis/components', exports: './index.js' });
+    project.write('node_modules/@cratis/components/localization/locales/en/dialog.json', { 'components.dialog.cancel': 'Cancel' });
+    project.write('locales/fr/overrides.json', { [id]: 'Annuler' });
+    const result = project.cli('check');
+    expect(result.status).toBe(code);
+    if (code === 1) expect(result.stderr).toContain(id);
+});
+
+it.each([['complete', 1], ['partial', 0]])('checks entries in a %s pack', (coverage, code) => {
+    const name = writePack(project, 'fr', coverage);
+    project.write('package.json', { dependencies: { [name]: '*' } });
+    const result = project.cli('check');
+    expect(result.status).toBe(code);
+    expect(result.stderr).toContain('arc.commands.unauthorized');
+    if (code === 0) expect(result.stderr).toMatch(/Warning: .*revision mismatch/);
+});
