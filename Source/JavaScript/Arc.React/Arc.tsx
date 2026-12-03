@@ -163,18 +163,7 @@ export const Arc = (props: ArcProps) => {
     useInsertionEffect(() => { committedConfiguration.current = configuration; }, [configuration]);
     const scoped = store !== undefined;
     const scope = useMemo(() => scoped ? createArcScope(() => committedConfiguration.current) : undefined, [scoped]);
-    if (!scope) {
-        Bindings.initialize(
-            configuration.microservice,
-            configuration.apiBasePath,
-            configuration.origin,
-            configuration.httpHeadersCallback,
-            configuration.queryTransportMethod,
-            configuration.queryConnectionCount,
-            configuration.queryDirectMode,
-            configuration.observableQueryTransferMode,
-            configuration.eventSourceFactory);
-    }
+    const configureGlobalFallback = initializeGlobalFallback(configuration);
     useInsertionEffect(() => () => { void scope?.container.dispose(); }, [scope]);
 
     useEffect(() => applicationContext.registerScope(sliceScope), [applicationContext, sliceScope]);
@@ -196,7 +185,12 @@ export const Arc = (props: ArcProps) => {
             <ArcContext.Provider value={{ ...configuration, container: scope?.container, clientFactory: scope?.clientFactory }}>
                 <MessengerScopeContext.Provider value={configuration.messenger}>
                     <QueryInstanceCacheContext.Provider value={queryCache}>
-                        <IdentityProvider httpHeadersCallback={props.httpHeadersCallback} detailsType={props.detailsType} provider={scope?.identity}>
+                        <IdentityProvider
+                            httpHeadersCallback={props.httpHeadersCallback}
+                            detailsType={props.detailsType}
+                            provider={scope?.identity}
+                            configureGlobalFallback={configureGlobalFallback}
+                        >
                             <CommandScope>
                                 <SliceScopeContext.Provider value={sliceScope}>
                                     {props.children}
@@ -208,3 +202,18 @@ export const Arc = (props: ArcProps) => {
             </ArcContext.Provider>
         </ObservableQueryHeadersContext.Provider>);
 };
+
+function initializeGlobalFallback(configuration: ArcConfiguration): boolean {
+    if (typeof window === 'undefined' || configuration.localeStore?.requestScoped) return false;
+    Bindings.initialize(
+        configuration.microservice,
+        configuration.apiBasePath,
+        configuration.origin,
+        configuration.httpHeadersCallback,
+        configuration.queryTransportMethod,
+        configuration.queryConnectionCount,
+        configuration.queryDirectMode,
+        configuration.observableQueryTransferMode,
+        configuration.eventSourceFactory);
+    return true;
+}

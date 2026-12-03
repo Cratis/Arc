@@ -33,7 +33,7 @@ describe('when a view model uses a localized Arc root', () => {
         ) });
         const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ roles: [], details: {}, isSuccess: true, validationResults: [] }));
         vi.stubGlobal('fetch', fetch);
-        const globals = { ...Globals };
+        const fallbackLocale = Globals.locale;
         const catalogRegistry = createCatalogRegistry({ default: 'en', catalog: [{
             en: () => ({ pay: 'Pay' }),
             fr: () => ({ pay: 'Payer' }),
@@ -59,6 +59,6 @@ describe('when a view model uses a localized Arc root', () => {
             const headers = new Headers(init?.headers);
             return [headers.get('X-Root'), headers.get('Accept-Language')];
         })).toEqual([['first', 'fr'], ['second', 'nb']]);
-        expect(Globals).toEqual(globals);
+        expect(Globals.locale).toBe(fallbackLocale);
     });
 });
