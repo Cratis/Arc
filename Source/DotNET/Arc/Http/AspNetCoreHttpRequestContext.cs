@@ -16,7 +16,7 @@ namespace Cratis.Arc.AspNetCore.Http;
 /// ASP.NET Core implementation of <see cref="IHttpRequestContext"/>.
 /// </summary>
 /// <param name="httpContext">The ASP.NET Core <see cref="HttpContext"/>.</param>
-public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpRequestContext, ICanReadResponseHeaders, IAuthorizationRequestContext, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders, ICanReadClientCertificate
+public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpRequestContext, ICanReadQueryValues, ICanReadResponseHeaders, IAuthorizationRequestContext, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders, ICanReadClientCertificate
 {
     readonly AsyncLocal<Selection?> _selected = new();
     JsonSerializerOptions? _jsonOptions;
@@ -113,6 +113,9 @@ public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpReques
     }
 
     JsonSerializerOptions JsonSerializerOptions => _jsonOptions ??= httpContext.RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> GetQueryValues(string name) => httpContext.Request.Query[name].Select(value => value ?? string.Empty).ToArray();
 
     /// <inheritdoc/>
     public IReadOnlyList<string> GetHeaderValues(string name) => httpContext.Request.Headers[name].Select(value => value ?? string.Empty).ToArray();

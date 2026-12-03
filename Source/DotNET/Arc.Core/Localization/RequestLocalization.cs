@@ -11,17 +11,32 @@ namespace Cratis.Arc.Localization;
 /// <summary>
 /// A validated, host-independent request localization policy.
 /// </summary>
-/// <param name="options">The validated localization options.</param>
-internal sealed class RequestLocalization(LocalizationOptions options)
+internal sealed class RequestLocalization
 {
     const string AcceptLanguageHeader = "Accept-Language";
     const string CultureCookie = ".AspNetCore.Culture";
     const string CultureQueryParameter = "ui-culture";
 
-    readonly CultureInfo _default = CultureInfo.GetCultureInfo(options.DefaultUICulture);
-    readonly CultureInfo _formatting = CultureInfo.GetCultureInfo(options.FormattingCulture ?? string.Empty);
-    readonly RequestCultureProvider[] _providers = options.Providers?.ToArray() ?? [RequestCultureProvider.AcceptLanguage];
-    readonly Dictionary<string, CultureInfo> _supported = options.SupportedUICultures.ToDictionary(tag => tag, CultureInfo.GetCultureInfo, StringComparer.OrdinalIgnoreCase);
+    readonly string _default;
+    readonly CultureInfo _formatting;
+    readonly RequestCultureProvider[] _providers;
+    readonly string[] _supported;
+    readonly LanguageAliases _aliases;
+    readonly LanguageTagMatcher _matcher;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RequestLocalization"/> class.
+    /// </summary>
+    /// <param name="options">The validated localization options.</param>
+    internal RequestLocalization(LocalizationOptions options)
+    {
+        _default = options.DefaultUICulture;
+        _formatting = CultureInfo.GetCultureInfo(options.FormattingCulture ?? string.Empty);
+        _providers = options.Providers?.ToArray() ?? [RequestCultureProvider.AcceptLanguage];
+        _supported = [.. options.SupportedUICultures];
+        _aliases = LanguageAliases.Create(options.Aliases) ?? throw new ArgumentException("Invalid UI language aliases.", nameof(options));
+        _matcher = new(_supported, _aliases);
+    }
 
     /// <summary>
     /// Gets whether a cookie can affect the response, including when the current request has no cookie.
@@ -36,7 +51,7 @@ internal sealed class RequestLocalization(LocalizationOptions options)
     /// <returns>The scope to dispose at the end of the request.</returns>
     internal RequestCultureScope Begin(IHttpRequestContext request, out CultureInfo uiCulture)
     {
-        uiCulture = Resolve(request);
+        uiCulture = CultureInfo.GetCultureInfo(Resolve(request));
         return new RequestCultureScope(_formatting, uiCulture);
     }
 
@@ -81,31 +96,42 @@ internal sealed class RequestLocalization(LocalizationOptions options)
 
     static bool IsStreamRequest(IHttpRequestContext context) =>
         context.WebSockets.IsWebSocketRequest ||
-        string.Equals(GetValue(context.Headers, "Upgrade"), "websocket", StringComparison.OrdinalIgnoreCase) ||
-        GetValue(context.Headers, "Accept")?.Split(',').Any(AcceptsEventStream) == true;
+        (string.Equals(context.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
+         (string.Equals(context.Path, ObservableQueryDemultiplexerEndpointMapper.SseRoute, StringComparison.OrdinalIgnoreCase) ||
+          GetValue(context.Headers, "Accept")?.Split(',').Any(AcceptsEventStream) == true));
 
     static bool AcceptsEventStream(string value) =>
         MediaTypeWithQualityHeaderValue.TryParse(value, out var mediaType) &&
         string.Equals(mediaType.MediaType, HttpRequestContextExtensions.SseContentType, StringComparison.OrdinalIgnoreCase) &&
         mediaType.Quality is null or > 0;
 
-    CultureInfo Resolve(IHttpRequestContext context)
+    string Resolve(IHttpRequestContext context)
     {
-        var transportCulture = MatchTransportCulture(context);
-        if (transportCulture is not null)
+        if (MatchTransportCulture(context) is { } transportCulture)
         {
             return transportCulture;
         }
 
+        AcceptLanguage? header = null;
         foreach (var provider in _providers)
         {
-            var match = provider switch
+            string? match;
+            switch (provider)
             {
-                RequestCultureProvider.AcceptLanguage => MatchHeader(context.Headers.GetValueOrDefault(AcceptLanguageHeader)),
-                RequestCultureProvider.QueryString => Match(GetValue(context.Query, CultureQueryParameter)),
-                RequestCultureProvider.Cookie => Match(ReadCultureCookie(GetValue(context.Cookies, CultureCookie))),
-                _ => null
-            };
+                case RequestCultureProvider.AcceptLanguage:
+                    header = AcceptLanguage.Read(GetValue(context.Headers, AcceptLanguageHeader), _aliases);
+                    match = header.Match(_matcher, _default, _supported);
+                    break;
+                case RequestCultureProvider.QueryString:
+                    match = _matcher.Match(GetValue(context.Query, CultureQueryParameter));
+                    break;
+                case RequestCultureProvider.Cookie:
+                    match = _matcher.Match(ReadCultureCookie(GetValue(context.Cookies, CultureCookie)));
+                    break;
+                default:
+                    match = null;
+                    break;
+            }
 
             if (match is not null)
             {
@@ -113,67 +139,12 @@ internal sealed class RequestLocalization(LocalizationOptions options)
             }
         }
 
-        return _default;
+        return header?.FirstEligible(_default, _supported) ?? _default;
     }
 
-    CultureInfo? MatchTransportCulture(IHttpRequestContext context)
-    {
-        var tag = GetValue(context.Query, ObservableQueryHttp.TransportCultureQueryStringKey);
-        return tag is not null && IsStreamRequest(context) ? _supported.GetValueOrDefault(tag) : null;
-    }
-
-    CultureInfo? MatchHeader(string? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        CultureInfo? best = null;
-        var bestQuality = 0;
-        foreach (var (language, quality) in AcceptLanguage.Read(value))
-        {
-            if (quality > bestQuality && Match(language) is { } match)
-            {
-                best = match;
-                bestQuality = quality;
-            }
-        }
-
-        return best;
-    }
-
-    CultureInfo? Match(string? language)
-    {
-        if (language is null || !AcceptLanguage.IsLanguageTag(language))
-        {
-            return null;
-        }
-
-        return MatchExactOrParent(language) ?? MatchUniqueRegional(language);
-    }
-
-    CultureInfo? MatchExactOrParent(string candidate)
-    {
-        CultureInfo? match;
-        while (!_supported.TryGetValue(candidate, out match))
-        {
-            var separator = candidate.LastIndexOf('-');
-            if (separator < 0)
-            {
-                return null;
-            }
-
-            candidate = candidate[..separator];
-        }
-
-        return match;
-    }
-
-    CultureInfo? MatchUniqueRegional(string language)
-    {
-        var prefix = language + "-";
-        var regional = _supported.Values.Where(culture => culture.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        return regional.Length == 1 ? regional[0] : null;
-    }
+    string? MatchTransportCulture(IHttpRequestContext context) =>
+        context is ICanReadQueryValues query && IsStreamRequest(context) &&
+        query.GetQueryValues(ObservableQueryHttp.TransportCultureQueryStringKey) is [var tag]
+            ? _matcher.Match(tag)
+            : null;
 }

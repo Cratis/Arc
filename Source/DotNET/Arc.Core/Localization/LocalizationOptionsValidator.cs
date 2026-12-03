@@ -21,7 +21,7 @@ internal sealed class LocalizationOptionsValidator : IValidateOptions<ArcOptions
 
         var known = CultureInfo.GetCultures(CultureTypes.AllCultures).Select(culture => culture.Name).ToHashSet(StringComparer.Ordinal);
         var supported = localization.SupportedUICultures;
-        if (supported is not { Count: > 0 } || supported.Any(tag => string.IsNullOrEmpty(tag) || !AcceptLanguage.IsLanguageTag(tag) || !known.Contains(tag)) ||
+        if (supported is not { Count: > 0 } || supported.Any(tag => string.IsNullOrEmpty(tag) || !AcceptLanguage.IsBasicRange(tag) || !known.Contains(tag)) ||
             supported.Distinct(StringComparer.OrdinalIgnoreCase).Count() != supported.Count)
         {
             return ValidateOptionsResult.Fail("Arc Localization:SupportedUICultures must contain distinct canonical culture names and cannot be empty.");
@@ -41,6 +41,11 @@ internal sealed class LocalizationOptionsValidator : IValidateOptions<ArcOptions
         if (providers is not null && (providers.Count == 0 || providers.Any(provider => !Enum.IsDefined(provider)) || providers.Distinct().Count() != providers.Count))
         {
             return ValidateOptionsResult.Fail("Arc Localization:Providers must contain distinct request culture providers and cannot be empty when specified.");
+        }
+
+        if (LanguageAliases.Create(localization.Aliases) is null)
+        {
+            return ValidateOptionsResult.Fail("Arc Localization:Aliases must contain distinct base tags and cannot contain cycles.");
         }
 
         return ValidateOptionsResult.Success;

@@ -59,7 +59,7 @@ public class when_connecting_to_an_observable_query_stream
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var baseline = await GetStreamResult(client, string.Empty, cancellationToken);
 
-        foreach (var (selector, expected) in new[] { ("nb-no", "nb-NO"), ("fr-FR", "en"), ("nb", "en"), ("nb_NO", "en") })
+        foreach (var (selector, expected) in new[] { ("nb-no", "nb-NO"), ("fr-FR", "en"), ("nb", "nb-NO"), ("nb_NO", "en"), ("%6E%62", "nb-NO"), ("nb&_cratisUiCulture=nb", "en") })
         {
             var result = await GetStreamResult(client, $"&_cratisUiCulture={selector}", cancellationToken);
             result.ShouldEqual(configureLocalization ? (expected, $"{expected}/probe") : baseline);

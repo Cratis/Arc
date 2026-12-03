@@ -23,6 +23,7 @@ internal static class LocalizationOptionsBinding
         Member.Of<LocalizationOptions, IList<string>>("SupportedUICultures", new ListType<string>(Leaves.String, ignoreElementFailures: false), static _ => _.SupportedUICultures, static (o, v) => o.SupportedUICultures = v),
         Member.Of<LocalizationOptions, string>("DefaultUICulture", Leaves.String, static _ => _.DefaultUICulture, static (o, v) => o.DefaultUICulture = v),
         Member.Of<LocalizationOptions, string?>("FormattingCulture", Leaves.String, static _ => _.FormattingCulture, static (o, v) => o.FormattingCulture = v),
-        Member.Of<LocalizationOptions, IList<RequestCultureProvider>?>("Providers", new ListType<RequestCultureProvider>(_provider, ignoreElementFailures: false), static _ => _.Providers, static (o, v) => o.Providers = v)
+        Member.Of<LocalizationOptions, IList<RequestCultureProvider>?>("Providers", new ListType<RequestCultureProvider>(_provider, ignoreElementFailures: false), static _ => _.Providers, static (o, v) => o.Providers = v),
+        Member.Of<LocalizationOptions, IDictionary<string, string>>("Aliases", new DictionaryType<string>(Leaves.String), static _ => _.Aliases, static (o, v) => o.Aliases = v)
     ];
 }

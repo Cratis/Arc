@@ -23,7 +23,7 @@ namespace Cratis.Arc.Http;
 /// </remarks>
 /// <param name="context">The <see cref="HttpListenerContext"/>.</param>
 /// <param name="serviceProvider">The <see cref="IServiceProvider"/>.</param>
-public class HttpListenerRequestContext(HttpListenerContext context, IServiceProvider serviceProvider) : IHttpRequestContext, ICanReadResponseHeaders, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders
+public class HttpListenerRequestContext(HttpListenerContext context, IServiceProvider serviceProvider) : IHttpRequestContext, ICanReadQueryValues, ICanReadResponseHeaders, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders
 {
     readonly Dictionary<object, object?> _items = [];
     JsonSerializerOptions? _jsonOptions;
@@ -90,6 +90,9 @@ public class HttpListenerRequestContext(HttpListenerContext context, IServicePro
     bool ICanPreserveCallerCredentialHeaders.PreservesDuplicateCredentialHeaders => false;
 
     JsonSerializerOptions JsonSerializerOptions => _jsonOptions ??= RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> GetQueryValues(string name) => context.Request.QueryString.GetValues(name) ?? [];
 
     /// <inheritdoc/>
     public IReadOnlyList<string> GetHeaderValues(string name) => context.Request.Headers.GetValues(name) ?? [];

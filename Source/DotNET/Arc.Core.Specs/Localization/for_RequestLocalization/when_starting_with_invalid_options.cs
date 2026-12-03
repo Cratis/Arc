@@ -33,6 +33,24 @@ public class when_starting_with_invalid_options
     }
 
     [Theory]
+    [InlineData("nb", "no")]
+    [InlineData("nb", "no-Latn")]
+    [InlineData("nb", "nb_NO")]
+    public async Task should_reject_cyclic_or_invalid_aliases(string source, string target)
+    {
+        using var host = new HostBuilder()
+            .AddCratisArcCore(options => options.Localization = new LocalizationOptions
+            {
+                SupportedUICultures = ["en", "nb-NO"],
+                DefaultUICulture = "en",
+                Aliases = new Dictionary<string, string> { ["no"] = "nb", [source] = target }
+            })
+            .Build();
+        var failure = await Catch.Exception(() => host.StartAsync(global::Xunit.TestContext.Current.CancellationToken));
+        failure.ShouldBeOfExactType<OptionsValidationException>();
+    }
+
+    [Theory]
     [InlineData("", typeof(OptionsValidationException))]
     [InlineData("UnknownProvider", typeof(InvalidOperationException))]
     public async Task should_reject_invalid_configuration_without_ignoring_it(string provider, Type expected)

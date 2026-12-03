@@ -26,6 +26,7 @@ public class when_negotiating_over_the_core_http_host
             ["Cratis:Arc:Localization:SupportedUICultures:1"] = "nb-NO",
             ["Cratis:Arc:Localization:SupportedUICultures:2"] = "fr",
             ["Cratis:Arc:Localization:DefaultUICulture"] = "en",
+            ["Cratis:Arc:Localization:Aliases:no"] = "nb",
             ["Cratis:Arc:Localization:Providers:0"] = "Cookie",
             ["Cratis:Arc:Localization:Providers:1"] = "AcceptLanguage"
         });
@@ -46,6 +47,7 @@ public class when_negotiating_over_the_core_http_host
         [
             ("nb-NO;q=0.2, fr-CA;q=0.8", null, "fr"),
             ("NB;q=0.8, en;q=0.4", null, "nb-NO"),
+            ("no-NO", null, "nb-NO"),
             ("nb-NO;q=0.5, fr;q=0.5", null, "nb-NO"),
             ("en;q=0.5, fr;q=0.8", "nb-NO", "nb-NO"),
             ("en;q=0.5, fr;q=0.8", "xx", "fr"),

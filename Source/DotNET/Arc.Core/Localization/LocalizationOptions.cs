@@ -27,4 +27,9 @@ public sealed class LocalizationOptions
     /// Gets or sets the providers in priority order. If omitted, only Accept-Language is used.
     /// </summary>
     public IList<RequestCultureProvider>? Providers { get; set; }
+
+    /// <summary>
+    /// Gets or sets the explicit, cycle-free UI language or whole-tag aliases. Language aliases retain the tag suffix.
+    /// </summary>
+    public IDictionary<string, string> Aliases { get; set; } = new Dictionary<string, string>();
 }
