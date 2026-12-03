@@ -72,7 +72,8 @@ export interface QueryConnectionDescriptor {
  * {@link ObservableQueryFor} never needs to know which transport is in use.
  */
 export function createObservableQueryConnection<TDataType>(descriptor: QueryConnectionDescriptor): IObservableQueryConnection<TDataType> {
-    if (Globals.queryTransportMethod === QueryTransportMethod.Polling) {
+    const settings = descriptor.requestDefaults?.observableQuery ?? Globals;
+    if (settings.queryTransportMethod === QueryTransportMethod.Polling) {
         return new PollingQueryConnection<TDataType>(
             buildDirectUrl(descriptor), descriptor.httpHeadersCallback ?? (() => ({})),
             descriptor.microservice, { ...Globals.queryPollingOptions, ...descriptor.pollingOptions }, descriptor.requestDefaults
@@ -81,11 +82,11 @@ export function createObservableQueryConnection<TDataType>(descriptor: QueryConn
 
     const locale = (descriptor.requestDefaults ?? Globals).locale;
     const language = locale && streamLanguage(descriptor);
-    const isSSE = Globals.queryTransportMethod === QueryTransportMethod.ServerSentEvents;
+    const isSSE = settings.queryTransportMethod === QueryTransportMethod.ServerSentEvents;
 
-    if (Globals.queryDirectMode) {
+    if (settings.queryDirectMode) {
         return isSSE
-            ? new ServerSentEventQueryConnection<TDataType>(withStreamLanguage(buildDirectUrl(descriptor), !!locale, language))
+            ? new ServerSentEventQueryConnection<TDataType>(withStreamLanguage(buildDirectUrl(descriptor), !!locale, language), descriptor.requestDefaults?.observableQuery)
             : new ObservableQueryConnection<TDataType>(withStreamLanguage(buildDirectUrl(descriptor), !!locale, language), descriptor.microservice);
     }
 
@@ -96,8 +97,9 @@ export function createObservableQueryConnection<TDataType>(descriptor: QueryConn
  * Determines whether the selected transport connects to each query's own route rather than a hub.
  * @returns True for direct mode or HTTP polling.
  */
-export function connectsToQueryRoute(): boolean {
-    return Globals.queryDirectMode || Globals.queryTransportMethod === QueryTransportMethod.Polling;
+export function connectsToQueryRoute(defaults?: RequestDefaults): boolean {
+    const settings = defaults?.observableQuery ?? Globals;
+    return settings.queryDirectMode || settings.queryTransportMethod === QueryTransportMethod.Polling;
 }
 
 // ---- Direct mode: one connection per query, hitting the query's own URL ----
@@ -144,27 +146,7 @@ function scopeId(scope: LocaleStore): number {
 const MAX_SAFE_SSE_CONNECTIONS = 4;
 
 function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string): IObservableQueryConnection<TDataType> {
-    const transport = isSSE ? 'sse' : 'ws';
-    const requestedCount = Globals.queryConnectionCount;
-    const effectiveCount = isSSE ? Math.min(requestedCount, MAX_SAFE_SSE_CONNECTIONS) : requestedCount;
-
-    if (isSSE && requestedCount > MAX_SAFE_SSE_CONNECTIONS) {
-        console.warn(
-            `[Arc] queryConnectionCount (${requestedCount}) exceeds the safe limit for SSE transport (${MAX_SAFE_SSE_CONNECTIONS}). ` +
-            `HTTP/1.1 browsers allow at most 6 concurrent connections per origin; ` +
-            `using more SSE connections blocks subscribe/unsubscribe requests, causing queries to hang. ` +
-            `Capping at ${MAX_SAFE_SSE_CONNECTIONS}. Enable HTTP/2 on your server to use a higher connection count.`
-        );
-    }
-
-    const locale = (descriptor.requestDefaults ?? Globals).locale;
-    const key = `${requestedCount}|${transport}|${descriptor.origin}|${descriptor.apiBasePath}|${descriptor.microservice}`;
-    // Only native stream settings affect pooling. HTTP control headers belong to each subscription.
-    const cacheKey = locale ? JSON.stringify([key, scopeId(locale), language]) : key;
-    const hubFactory = isSSE
-        ? () => createSseHub(descriptor, !!locale, language)
-        : () => createWebSocketHub(descriptor, !!locale, language);
-    const multiplexer = getOrCreateMultiplexer(hubFactory, cacheKey, effectiveCount, !!locale);
+    const multiplexer = multiplexerFor(descriptor, isSSE, language);
     const getHeaders = isSSE ? () => buildHttpHeaders(
         descriptor.requestDefaults ?? globalTransportDefaults,
         descriptor.httpHeadersCallback,
@@ -172,6 +154,34 @@ function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescr
     ) : undefined;
 
     return new MultiplexedObservableQueryConnection<TDataType>(multiplexer, descriptor.queryName, getHeaders);
+}
+
+function multiplexerFor(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string) {
+    const transport = isSSE ? 'sse' : 'ws';
+    const scopedOptions = descriptor.requestDefaults?.observableQuery;
+    const requestedCount = (scopedOptions ?? Globals).queryConnectionCount;
+    const effectiveCount = connectionCount(isSSE, requestedCount);
+    const locale = (descriptor.requestDefaults ?? Globals).locale;
+    const key = `${requestedCount}|${transport}|${descriptor.origin}|${descriptor.apiBasePath}|${descriptor.microservice}`;
+    const mode = scopedOptions?.observableQueryTransferMode;
+    // Only native stream settings affect pooling. HTTP control headers belong to each subscription.
+    const cacheKey = locale ? JSON.stringify([key, scopeId(locale), language, mode]) : JSON.stringify([key, mode]);
+    const hubFactory = isSSE
+        ? () => createSseHub(descriptor, !!locale, language)
+        : () => createWebSocketHub(descriptor, !!locale, language);
+    const poolOptions = mode === undefined ? !!locale : { transferMode: mode };
+    return getOrCreateMultiplexer(hubFactory, mode === undefined && !locale ? key : cacheKey, effectiveCount, poolOptions);
+}
+
+function connectionCount(isSSE: boolean, requestedCount: number): number {
+    if (!isSSE || requestedCount <= MAX_SAFE_SSE_CONNECTIONS) return requestedCount;
+    console.warn(
+        `[Arc] queryConnectionCount (${requestedCount}) exceeds the safe limit for SSE transport (${MAX_SAFE_SSE_CONNECTIONS}). ` +
+        `HTTP/1.1 browsers allow at most 6 concurrent connections per origin; ` +
+        `using more SSE connections blocks subscribe/unsubscribe requests, causing queries to hang. ` +
+        `Capping at ${MAX_SAFE_SSE_CONNECTIONS}. Enable HTTP/2 on your server to use a higher connection count.`
+    );
+    return MAX_SAFE_SSE_CONNECTIONS;
 }
 
 function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean, language?: string): ServerSentEventHubConnection {
@@ -186,6 +196,8 @@ function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean,
         subscribeUrl.toString(),
         unsubscribeUrl.toString(),
         descriptor.microservice,
+        undefined, undefined, undefined, undefined,
+        descriptor.requestDefaults?.observableQuery,
     );
 }
 

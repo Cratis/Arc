@@ -20,7 +20,11 @@ function bindLocale(store: LocaleStore, cache: QueryInstanceCache) {
     function view(snapshot: LocaleSnapshot): ArcLocale {
         const existing = views.get(snapshot);
         if (existing) return existing;
-        const locale = Object.freeze({ ...snapshot, setLocale: (tag: string) => store.setLocale(tag) });
+        const locale = Object.freeze({
+            ...snapshot,
+            setLocale: (tag: string) => store.setLocale(tag),
+            setLanguage: store.setLanguage?.bind(store),
+        });
         views.set(snapshot, locale);
         return locale;
     }

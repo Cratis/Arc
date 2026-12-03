@@ -6,7 +6,7 @@ import { IObservableQueryHubConnection } from './IObservableQueryHubConnection.j
 import { DataReceived } from './ObservableQueryConnection.js';
 import { SubscriptionRequest } from './WebSocketHubConnection.js';
 import type { GetHttpHeaders } from '../GetHttpHeaders.js';
-import { Globals } from '../Globals.js';
+import { Globals, type ObservableQueryTransferMode } from '../Globals.js';
 import { MultiplexerConnectionState } from './ObservableQueryDiagnosticsSnapshot.js';
 import { formatObjectQueryValue } from '../UrlHelpers.js';
 
@@ -34,7 +34,12 @@ export class ObservableQueryMultiplexer {
      * @param {number} size Number of physical connections (pool slots).
      * @param {() => IObservableQueryHubConnection} connectionFactory Factory function to create each connection.
      */
-    constructor(size: number, connectionFactory: () => IObservableQueryHubConnection, private readonly _onEmpty?: () => void) {
+    constructor(
+        size: number,
+        connectionFactory: () => IObservableQueryHubConnection,
+        private readonly _onEmpty?: () => void,
+        private readonly _transferMode?: ObservableQueryTransferMode,
+    ) {
         this._size = Math.max(1, size);
         this._connections = Array.from({ length: this._size }, () => connectionFactory());
     }
@@ -113,7 +118,7 @@ export class ObservableQueryMultiplexer {
         const request: SubscriptionRequest = { queryName };
 
         // Always include the transfer mode so the server knows which emission strategy to use.
-        request.transferMode = Globals.observableQueryTransferMode;
+        request.transferMode = this._transferMode ?? Globals.observableQueryTransferMode;
 
         if (!args) return request;
 
@@ -216,16 +221,17 @@ const scopedMultiplexers = new Map<string, ObservableQueryMultiplexer>();
  * @param {() => IObservableQueryHubConnection} connectionFactory Factory to create individual connections.
  * @param {string} cacheKey A string that identifies the current configuration for invalidation.
  * @param {number} size Number of physical connections to create. Defaults to {@link Globals.queryConnectionCount}.
- * @param independent Whether this pool can coexist with other configurations.
+ * @param independent Whether this pool can coexist with other configurations, or the options for such a pool.
  * @returns The shared multiplexer instance.
  */
-export function getOrCreateMultiplexer(connectionFactory: () => IObservableQueryHubConnection, cacheKey: string, size: number = Globals.queryConnectionCount, independent = false): ObservableQueryMultiplexer {
+export function getOrCreateMultiplexer(connectionFactory: () => IObservableQueryHubConnection, cacheKey: string, size: number = Globals.queryConnectionCount, independent: boolean | { transferMode: ObservableQueryTransferMode } = false): ObservableQueryMultiplexer {
     if (independent) {
         const existing = scopedMultiplexers.get(cacheKey);
         if (existing) return existing;
+        const mode = typeof independent === 'object' ? independent.transferMode : undefined;
         const pool = new ObservableQueryMultiplexer(size, connectionFactory, () => {
             if (scopedMultiplexers.get(cacheKey) === pool) scopedMultiplexers.delete(cacheKey);
-        });
+        }, mode);
         scopedMultiplexers.set(cacheKey, pool);
         return pool;
     }

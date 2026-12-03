@@ -4,15 +4,12 @@
 import { createContext } from 'react';
 import type { GetHttpHeaders, ICanBeConfigured } from '@cratis/arc';
 import type { ArcConfiguration } from './ArcContext.js';
+import { configureClientDefaults, observableQueryOptions } from './ArcClientFactory.js';
 
 /** Stable access to the provider callback for long-lived observable subscriptions. */
 export const ObservableQueryHeadersContext = createContext<GetHttpHeaders | undefined>(undefined);
 
 /** Scopes Arc clients without requiring existing custom query implementations to add a method. */
 export function configureRequestDefaults(client: ICanBeConfigured, arc: ArcConfiguration, httpHeadersCallback = arc.httpHeadersCallback): void {
-    if (client.setRequestDefaults) {
-        client.setRequestDefaults({ locale: arc.localeStore, httpHeadersCallback });
-    } else {
-        client.setHttpHeadersCallback(httpHeadersCallback ?? (() => ({})));
-    }
+    configureClientDefaults(client, { locale: arc.localeStore, httpHeadersCallback, observableQuery: observableQueryOptions(arc) });
 }

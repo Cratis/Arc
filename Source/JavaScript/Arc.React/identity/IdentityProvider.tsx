@@ -5,7 +5,7 @@ import React from 'react';
 import { useState, useEffect, useContext } from 'react';
 import { Constructor } from '@cratis/fundamentals';
 import { IIdentity } from '@cratis/arc/identity';
-import { IdentityProvider as RootIdentityProvider } from '@cratis/arc/identity';
+import { IdentityProvider as RootIdentityProvider, type ScopedIdentityProvider } from '@cratis/arc/identity';
 import { GetHttpHeaders } from '@cratis/arc';
 import { ArcContext } from '../ArcContext.js';
 import { BrowserNavigation } from './BrowserNavigation.js';
@@ -54,7 +54,11 @@ export const IdentityProviderContext = React.createContext<IdentityContextValue>
 export interface IdentityProviderProps {
     children?: React.JSX.Element | React.JSX.Element[],
     httpHeadersCallback?: GetHttpHeaders,
-    detailsType?: Constructor
+    detailsType?: Constructor;
+    /** A provider with request defaults and cache owned by this Arc root. */
+    provider?: ScopedIdentityProvider;
+    /** Whether renders configure the legacy global provider. */
+    configureGlobalFallback?: boolean;
 }
 
 export const IdentityProvider = (props: IdentityProviderProps) => {
@@ -62,9 +66,12 @@ export const IdentityProvider = (props: IdentityProviderProps) => {
 
     // Keep the root identity provider's settings in sync on every render
     // so that identity.refresh() always uses the latest callback and paths.
-    RootIdentityProvider.setHttpHeadersCallback(props.httpHeadersCallback ?? (() => ({})));
-    RootIdentityProvider.setApiBasePath(arc.apiBasePath ?? '');
-    RootIdentityProvider.setOrigin(arc.origin ?? '');
+    const provider = props.provider ?? RootIdentityProvider;
+    if (props.configureGlobalFallback !== false) {
+        RootIdentityProvider.setHttpHeadersCallback(props.httpHeadersCallback ?? (() => ({})));
+        RootIdentityProvider.setApiBasePath(arc.apiBasePath ?? '');
+        RootIdentityProvider.setOrigin(arc.origin ?? '');
+    }
 
     // Every identity request re-enters loading, not just the first one. Until the answer arrives the
     // identity in state is the previous one - or an unset one - and reporting that as settled is what
@@ -83,7 +90,7 @@ export const IdentityProvider = (props: IdentityProviderProps) => {
 
     const fetchIdentity = (): Promise<IIdentity> => {
         beginLoading();
-        return RootIdentityProvider.getCurrent(props.detailsType).then(identity => {
+        return provider.getCurrent(props.detailsType).then(identity => {
             const wrappedIdentity = wrapRefresh(identity);
             setIdentityState({
                 identity: wrappedIdentity,
@@ -95,7 +102,7 @@ export const IdentityProvider = (props: IdentityProviderProps) => {
     };
 
     const clearIdentity = (): void => {
-        RootIdentityProvider.clearCache();
+        provider.clearCache();
         setIdentityState({
             identity: wrapRefresh(initialIdentity),
             detailsConstructor: props.detailsType,

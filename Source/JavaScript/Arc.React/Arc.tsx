@@ -18,8 +18,9 @@ import { ApplicationContext } from './applicationContext/ApplicationContext.js';
 import type { LocaleOptions, LocaleStore } from '@cratis/arc/localization';
 import { useArcLocale } from './localization/useArcLocale.js';
 import { ObservableQueryHeadersContext } from './configureRequestDefaults.js';
+import { createArcScope } from './createArcScope.js';
 import type React from 'react';
-import { useRef, useCallback, useEffect, useInsertionEffect, useState, useSyncExternalStore } from 'react';
+import { useRef, useCallback, useEffect, useInsertionEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 /**
  * Properties for the Arc context component.
@@ -158,16 +159,12 @@ export const Arc = (props: ArcProps) => {
         sliceMarkers: props.sliceMarkers ?? false,
     };
 
-    Bindings.initialize(
-        configuration.microservice,
-        configuration.apiBasePath,
-        configuration.origin,
-        configuration.httpHeadersCallback,
-        configuration.queryTransportMethod,
-        configuration.queryConnectionCount,
-        configuration.queryDirectMode,
-        configuration.observableQueryTransferMode,
-        configuration.eventSourceFactory);
+    const committedConfiguration = useRef(configuration);
+    useInsertionEffect(() => { committedConfiguration.current = configuration; }, [configuration]);
+    const scoped = store !== undefined;
+    const scope = useMemo(() => scoped ? createArcScope(() => committedConfiguration.current) : undefined, [scoped]);
+    const configureGlobalFallback = initializeGlobalFallback(configuration);
+    useInsertionEffect(() => () => { void scope?.container.dispose(); }, [scope]);
 
     useEffect(() => applicationContext.registerScope(sliceScope), [applicationContext, sliceScope]);
 
@@ -185,10 +182,15 @@ export const Arc = (props: ArcProps) => {
 
     return (
         <ObservableQueryHeadersContext.Provider value={getQueryHeaders}>
-            <ArcContext.Provider value={configuration}>
+            <ArcContext.Provider value={{ ...configuration, container: scope?.container, clientFactory: scope?.clientFactory }}>
                 <MessengerScopeContext.Provider value={configuration.messenger}>
                     <QueryInstanceCacheContext.Provider value={queryCache}>
-                        <IdentityProvider httpHeadersCallback={props.httpHeadersCallback} detailsType={props.detailsType}>
+                        <IdentityProvider
+                            httpHeadersCallback={props.httpHeadersCallback}
+                            detailsType={props.detailsType}
+                            provider={scope?.identity}
+                            configureGlobalFallback={configureGlobalFallback}
+                        >
                             <CommandScope>
                                 <SliceScopeContext.Provider value={sliceScope}>
                                     {props.children}
@@ -200,3 +202,20 @@ export const Arc = (props: ArcProps) => {
             </ArcContext.Provider>
         </ObservableQueryHeadersContext.Provider>);
 };
+
+function initializeGlobalFallback(configuration: ArcConfiguration): boolean {
+    if (configuration.localeStore) {
+        if (typeof window === 'undefined' || configuration.localeStore.requestScoped) return false;
+    }
+    Bindings.initialize(
+        configuration.microservice,
+        configuration.apiBasePath,
+        configuration.origin,
+        configuration.httpHeadersCallback,
+        configuration.queryTransportMethod,
+        configuration.queryConnectionCount,
+        configuration.queryDirectMode,
+        configuration.observableQueryTransferMode,
+        configuration.eventSourceFactory);
+    return true;
+}

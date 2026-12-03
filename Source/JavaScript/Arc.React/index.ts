@@ -13,6 +13,7 @@ import * as stories from './stories/index.js';
 
 export * from './Arc.js';
 export * from './ArcContext.js';
+export { ArcClientFactory } from './ArcClientFactory.js';
 export * from './applicationContext/index.js';
 export * from './WellKnownBindings.js';
 

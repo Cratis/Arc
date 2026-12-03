@@ -153,12 +153,12 @@ export abstract class ObservableQueryFor<
         );
         const connectionQueryArguments: any = {
             ...parameterValues,
-            ...(connectsToQueryRoute() ? unusedParameters : (args as object) || {}),
+            ...(connectsToQueryRoute(this._requestDefaults) ? unusedParameters : (args as object) || {}),
             ...this.buildQueryArguments(),
         };
 
         // The stream locale is transport metadata, not a query argument.
-        if (locale && Globals.queryTransportMethod !== QueryTransportMethod.Polling) delete connectionQueryArguments._cratisUiCulture;
+        if (locale && this.usesStreamTransport()) delete connectionQueryArguments._cratisUiCulture;
 
         const subscriber = new ObservableQuerySubscription(this._connection);
         this._connection.connect((data) => {
@@ -176,6 +176,10 @@ export abstract class ObservableQueryFor<
             }
         }, connectionQueryArguments);
         return subscriber;
+    }
+
+    private usesStreamTransport(): boolean {
+        return (this._requestDefaults?.observableQuery ?? Globals).queryTransportMethod !== QueryTransportMethod.Polling;
     }
 
     private createConnection(args?: TParameters): IObservableQueryConnection<TDataType> {

@@ -72,7 +72,7 @@ function readVersion<T>(state: Versioned<T> | undefined, version: number | undef
     return state && state.version === version ? state.value : undefined;
 }
 
-function useChangeSetForVersion<T>(version: number | undefined) {
+function useChangeSetForVersion<T>(version: number | undefined, transferMode: ObservableQueryTransferMode) {
     const [state, setState] = useState<Versioned<ChangeSet<T>>>();
     const baseline = useRef<Versioned<T[]>>();
     const changes = readVersion(state, version) ?? emptyChangeSet;
@@ -81,16 +81,16 @@ function useChangeSetForVersion<T>(version: number | undefined) {
         const current = Array.isArray(result.data) ? result.data : [];
         const previous = readVersion(baseline.current, version);
         baseline.current = { version, value: current };
-        const next = changeSetForSnapshot(result.changeSet as ChangeSet<T> | undefined, current, previous, getKey);
+        const next = changeSetForSnapshot(result.changeSet as ChangeSet<T> | undefined, current, previous, transferMode, getKey);
         if (next) setState({ version, value: next });
     }
 
     return [changes, update] as const;
 }
 
-function changeSetForSnapshot<T>(provided: ChangeSet<T> | undefined, current: T[], previous: T[] | undefined, getKey?: (item: T) => unknown): ChangeSet<T> | undefined {
+function changeSetForSnapshot<T>(provided: ChangeSet<T> | undefined, current: T[], previous: T[] | undefined, transferMode: ObservableQueryTransferMode, getKey?: (item: T) => unknown): ChangeSet<T> | undefined {
     if (provided) return provided;
-    if (!previous || Globals.observableQueryTransferMode === ObservableQueryTransferMode.Full) {
+    if (!previous || transferMode === ObservableQueryTransferMode.Full) {
         return { added: current, replaced: [], removed: [] };
     }
     const changes = computeChangeSet(previous, current, getKey);
@@ -106,8 +106,9 @@ function useChangeStreamInternal<TDataType, TQuery extends IChangeStreamFor<TDat
     args: TArguments | undefined,
     isEnabled: boolean
 ): ChangeSet<TDataType> {
-    const { queryVersion } = useContext(ArcContext);
-    const [changeSet, setChangeSet] = useChangeSetForVersion<TDataType>(queryVersion);
+    const { queryVersion, localeStore, observableQueryTransferMode } = useContext(ArcContext);
+    const transferMode = localeStore ? observableQueryTransferMode ?? ObservableQueryTransferMode.Delta : Globals.observableQueryTransferMode;
+    const [changeSet, setChangeSet] = useChangeSetForVersion<TDataType>(queryVersion, transferMode);
 
     // Keep a stable ref to `getKey` so the effect closure always sees the latest version
     // without triggering unnecessary re-subscriptions.
@@ -129,7 +130,7 @@ function useChangeStreamInternal<TDataType, TQuery extends IChangeStreamFor<TDat
 
     useEffect(() => {
         if (isEnabled && !result.isPerforming) setChangeSet(result, getKeyRef.current);
-    }, [result, isEnabled, queryVersion]);
+    }, [result, isEnabled, queryVersion, transferMode]);
 
     return changeSet;
 }

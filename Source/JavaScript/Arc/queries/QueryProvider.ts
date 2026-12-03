@@ -11,23 +11,24 @@ import { GetHttpHeaders } from '../GetHttpHeaders.js';
  */
 export class QueryProvider implements IQueryProvider {
 
-    /**
-     * Initializes a new instance of {@link QueryProvider}
-     * @param _microservice Name of the microservice to provide queries for.
-     * @param _apiBasePath Base path for the API to use for the query.
-     * @param _origin Origin to use for the query.
-     * @param _httpHeadersCallback Callback to get HTTP headers for the query.
-     */
+    /** Configures each query with the defaults of its owning scope. */
+    constructor(configure: (query: IQuery) => void);
+    /** Initializes a provider with fixed request settings. */
+    constructor(microservice: string, apiBasePath: string, origin: string, httpHeadersCallback: GetHttpHeaders);
     constructor(
-        private readonly _microservice: string,
-        private readonly _apiBasePath: string,
-        private readonly _origin: string,
-        private readonly _httpHeadersCallback: GetHttpHeaders) { }
+        private readonly _microserviceOrConfigure: string | ((query: IQuery) => void),
+        private readonly _apiBasePath = '',
+        private readonly _origin = '',
+        private readonly _httpHeadersCallback: GetHttpHeaders = () => ({})) { }
 
     /** @inheritdoc */
     get<T extends IQuery>(queryType: Constructor<T>): T {
         const query = new queryType();
-        query.setMicroservice(this._microservice);
+        if (typeof this._microserviceOrConfigure === 'function') {
+            this._microserviceOrConfigure(query);
+            return query;
+        }
+        query.setMicroservice(this._microserviceOrConfigure);
         query.setApiBasePath(this._apiBasePath);
         query.setOrigin(this._origin);
         query.setHttpHeadersCallback(this._httpHeadersCallback);
