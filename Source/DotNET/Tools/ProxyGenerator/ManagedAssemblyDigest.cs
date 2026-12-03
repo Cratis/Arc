@@ -13,12 +13,11 @@ namespace Cratis.Arc.ProxyGenerator;
 /// </summary>
 /// <remarks>
 /// The digest covers the metadata (tables and heaps, with only the module version id masked), every method
-/// body including its header, local signature and exception regions, the managed resources and the CLR header
-/// flags. It leaves out the build stamp, the debug directory (including an embedded PDB), the strong-name
-/// signature and the PE layout. A source edit that changes no emitted code, such as a blank line or a comment,
-/// therefore keeps the digest, while any change to a type, member or method body changes it. Anything the
-/// reader cannot account for (mapped field data, native code, linked files) yields no digest so callers fall
-/// back to hashing the whole file.
+/// body including its header, local signature and exception regions, mapped field data, managed resources and
+/// the CLR header flags. It leaves out the build stamp, the debug directory (including an embedded PDB), the
+/// strong-name signature and the PE layout. A source edit that changes no emitted code, such as a blank line
+/// or a comment, therefore keeps the digest. Anything the reader cannot account for (such as unsized mapped
+/// field data, native code or linked files) yields no digest so callers fall back to hashing the whole file.
 /// </remarks>
 internal static class ManagedAssemblyDigest
 {
@@ -47,6 +46,7 @@ internal static class ManagedAssemblyDigest
             Append(hash, BitConverter.GetBytes(cor.EntryPointTokenOrRelativeVirtualAddress));
             AppendMetadata(hash, pe, reader, module);
             AppendMethodBodies(hash, pe, reader);
+            if (!TryAppendMappedFieldData(hash, pe, reader)) return null;
             AppendResources(hash, pe, cor);
             return Convert.ToHexString(hash.GetHashAndReset());
         }
@@ -61,7 +61,6 @@ internal static class ManagedAssemblyDigest
 
     static bool HasOnlyManagedContent(MetadataReader reader, CorHeader cor) =>
         cor.Flags.HasFlag(CorFlags.ILOnly) &&
-        reader.GetTableRowCount(TableIndex.FieldRva) == 0 &&
         reader.AssemblyFiles.Count == 0 &&
         new[] { cor.ManagedNativeHeaderDirectory, cor.VtableFixupsDirectory, cor.ExportAddressTableJumpsDirectory }.All(_ => _.Size == 0);
 
@@ -90,6 +89,57 @@ internal static class ManagedAssemblyDigest
         }
     }
 
+    static bool TryAppendMappedFieldData(IncrementalHash hash, PEReader pe, MetadataReader reader)
+    {
+        var remaining = reader.GetTableRowCount(TableIndex.FieldRva);
+        if (remaining == 0) return true;
+
+        foreach (var handle in reader.FieldDefinitions)
+        {
+            var field = reader.GetFieldDefinition(handle);
+            var rva = field.GetRelativeVirtualAddress();
+            if (rva == 0) continue;
+
+            var size = GetMappedFieldSize(reader, field);
+            var data = pe.GetSectionData(rva);
+            if (size <= 0 || size > data.Length) return false;
+
+            Append(hash, BitConverter.GetBytes(MetadataTokens.GetRowNumber(handle)));
+            Append(hash, data.GetContent(0, size).AsSpan());
+            remaining--;
+        }
+
+        // Lookup by field can miss malformed rows, such as duplicate rows or invalid field handles.
+        return remaining == 0;
+    }
+
+    static int GetMappedFieldSize(MetadataReader reader, FieldDefinition field)
+    {
+        var signature = reader.GetBlobReader(field.Signature);
+        if (signature.ReadSignatureHeader().RawValue != (byte)SignatureKind.Field) return 0;
+
+        // Read the raw type byte to distinguish a value type from a class; ReadSignatureTypeCode folds them together.
+        var type = signature.ReadByte();
+        var size = type == (byte)SignatureTypeKind.ValueType
+            ? GetLocalTypeSize(reader, signature.ReadTypeHandle())
+            : GetPrimitiveSize((SignatureTypeCode)type);
+        return signature.RemainingBytes == 0 ? size : 0;
+    }
+
+    static int GetLocalTypeSize(MetadataReader reader, EntityHandle type) =>
+        type.Kind == HandleKind.TypeDefinition && !type.IsNil && MetadataTokens.GetRowNumber(type) <= reader.TypeDefinitions.Count
+            ? reader.GetTypeDefinition((TypeDefinitionHandle)type).GetLayout().Size
+            : 0;
+
+    static int GetPrimitiveSize(SignatureTypeCode type) => type switch
+    {
+        SignatureTypeCode.Boolean or SignatureTypeCode.Byte or SignatureTypeCode.SByte => 1,
+        SignatureTypeCode.Char or SignatureTypeCode.Int16 or SignatureTypeCode.UInt16 => 2,
+        SignatureTypeCode.Int32 or SignatureTypeCode.UInt32 or SignatureTypeCode.Single => 4,
+        SignatureTypeCode.Int64 or SignatureTypeCode.UInt64 or SignatureTypeCode.Double => 8,
+        _ => 0
+    };
+
     static void AppendResources(IncrementalHash hash, PEReader pe, CorHeader cor)
     {
         var directory = cor.ResourcesDirectory;
@@ -97,7 +147,7 @@ internal static class ManagedAssemblyDigest
         Append(hash, resources);
     }
 
-    static void Append(IncrementalHash hash, byte[] value)
+    static void Append(IncrementalHash hash, ReadOnlySpan<byte> value)
     {
         hash.AppendData(BitConverter.GetBytes(value.Length));
         hash.AppendData(value);
