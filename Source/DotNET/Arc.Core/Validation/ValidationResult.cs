@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Serialization;
+
 namespace Cratis.Arc.Validation;
 
 /// <summary>
@@ -48,6 +50,19 @@ public record ValidationResult(ValidationResultSeverity Severity, string Message
     public string? ReasonDetail { get; init; }
 
     /// <summary>
+    /// Gets optional named values for the message descriptor. Only strings, booleans and finite numbers
+    /// (with JavaScript-safe integers) are retained. Do not supply rejected input or diagnostic data.
+    /// </summary>
+    [JsonPropertyName("messageArguments")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(MessageArgumentsJsonConverter))]
+    public IReadOnlyDictionary<string, object>? MessageArguments
+    {
+        get;
+        init => field = value is null ? null : MessageArgumentsJsonConverter.CopyScalars(value);
+    }
+
+    /// <summary>
     /// Creates a new <see cref="ValidationResult"/> representing information.
     /// </summary>
     /// <param name="message">Message of the information.</param>
@@ -82,4 +97,17 @@ public record ValidationResult(ValidationResultSeverity Severity, string Message
     /// <returns>A <see cref="ValidationResult"/>.</returns>
     public static ValidationResult Error(string message, IEnumerable<string>? members = default, object? state = default, ValidationResultReason? reason = default, string? reasonDetail = default)
         => new(ValidationResultSeverity.Error, message, members ?? [], state!) { Reason = reason ?? ValidationResultReason.Rule, ReasonDetail = reasonDetail };
+
+    /// <summary>
+    /// Creates an error with named values for its message descriptor.
+    /// </summary>
+    /// <param name="message">Message for clients that do not format the descriptor.</param>
+    /// <param name="members">Collection of member names that caused the error.</param>
+    /// <param name="state">State associated with the validation result.</param>
+    /// <param name="reason">What composed the result, or <see langword="null"/> for <see cref="ValidationResultReason.Rule"/>.</param>
+    /// <param name="reasonDetail">The identity of the specific thing within <paramref name="reason"/>.</param>
+    /// <param name="messageArguments">Named scalar values for the message descriptor.</param>
+    /// <returns>A <see cref="ValidationResult"/>.</returns>
+    public static ValidationResult Error(string message, IEnumerable<string>? members, object? state, ValidationResultReason? reason, string? reasonDetail, IReadOnlyDictionary<string, object>? messageArguments)
+        => Error(message, members, state, reason, reasonDetail) with { MessageArguments = messageArguments };
 }
