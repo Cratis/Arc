@@ -12,8 +12,7 @@ public class and_no_provider_can_provide : Specification
         {
             Endpoint = new("https://platform.example/connections"),
             Authentication = new() { Type = HttpConnectionResolverAuthenticationType.AzureCredential }
-        },
-        new HttpClient()));
+        }));
 
     [Fact] void should_fail_with_not_supported() => _error.ShouldBeOfExactType<HttpConnectionResolverAuthenticationNotSupported>();
     [Fact] void should_name_the_package() => _error.Message.ShouldContain("Cratis.Arc.Connections.Azure");

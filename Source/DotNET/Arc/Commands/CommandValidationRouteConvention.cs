@@ -64,6 +64,7 @@ public class CommandValidationRouteConvention : IApplicationModelProvider
                     : null
             };
 
+            validationSelector.EndpointMetadata.Add(new CommandValidationEndpointMetadata());
             action.Selectors.Add(validationSelector);
         }
     }

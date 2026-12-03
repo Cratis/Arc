@@ -132,6 +132,7 @@ public partial class ObservableQueryDemultiplexer
                 SubscriptionContext = subscriptionContext,
                 Subscriptions = state.Subscriptions,
                 ConnectionId = body.ConnectionId,
+                ConnectionCancellation = state.CancellationTokenSource,
                 QueryId = body.QueryId,
                 Request = body.Request,
                 Operation = operation,

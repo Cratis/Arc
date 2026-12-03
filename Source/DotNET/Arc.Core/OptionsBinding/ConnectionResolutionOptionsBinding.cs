@@ -20,6 +20,7 @@ internal static class ConnectionResolutionOptionsBinding
         Member.Of<ConnectionResolutionOptions, ConnectionResolverOptions>("Connection", ConnectionResolverOptionsBinding.Bound, static _ => _.Connection, static (o, v) => o.Connection = v),
         Member.Of<ConnectionResolutionOptions, ConnectionResolverOptions>("Identity", ConnectionResolverOptionsBinding.Bound, static _ => _.Identity, static (o, v) => o.Identity = v),
         Member.Of<ConnectionResolutionOptions, TimeSpan>("CacheDuration", Leaves.TimeSpan, static _ => _.CacheDuration, static (o, v) => o.CacheDuration = v),
+        Member.Of<ConnectionResolutionOptions, int>("CacheCapacity", Leaves.Int, static _ => _.CacheCapacity, static (o, v) => o.CacheCapacity = v),
         Member.Of<ConnectionResolutionOptions, bool>("IsConfigured", Leaves.Bool, static _ => _.IsConfigured)
     ];
 }

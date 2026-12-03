@@ -9,8 +9,7 @@ public class when_creating_without_an_endpoint : Specification
 
     void Because()
     {
-        using var httpClient = new HttpClient();
-        _error = Catch.Exception(() => _ = new HttpConnectionResolver(new(), httpClient));
+        _error = Catch.Exception(() => _ = new HttpConnectionResolver(new()));
     }
 
     [Fact] void should_fail() => _error.ShouldBeOfExactType<HttpConnectionResolverEndpointNotConfigured>();

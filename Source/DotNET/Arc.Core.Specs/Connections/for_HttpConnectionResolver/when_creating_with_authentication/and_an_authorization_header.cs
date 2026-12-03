@@ -13,8 +13,7 @@ public class and_an_authorization_header : Specification
             Endpoint = new("https://platform.example/connections"),
             Headers = new Dictionary<string, string> { ["authorization"] = "Bearer static" },
             Authentication = new() { Type = HttpConnectionResolverAuthenticationType.ClientCredentials }
-        },
-        new HttpClient()));
+        }));
 
     [Fact] void should_fail_with_a_conflict() => _error.ShouldBeOfExactType<HttpConnectionResolverAuthorizationHeaderConflict>();
 }

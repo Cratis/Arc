@@ -15,6 +15,7 @@ public class a_client_credentials_provider : Specification
     protected HttpRequestMessage? _sentRequest;
     protected string _sentBody = string.Empty;
     protected ClientCredentialsAccessTokenProvider _provider;
+    protected TimeProvider _time;
 
     void Establish()
     {
@@ -22,15 +23,20 @@ public class a_client_credentials_provider : Specification
         _options = new()
         {
             Type = HttpConnectionResolverAuthenticationType.ClientCredentials,
+            StrictTransport = true,
             TokenEndpoint = new("https://login.example/tenant/oauth2/v2.0/token"),
             ClientId = "the-client",
             ClientSecret = "the-secret",
             Scope = "api://platform/.default"
         };
-        var time = Substitute.For<TimeProvider>();
-        time.GetUtcNow().Returns(_now);
-        _provider = new(new HttpClient(new Handler(this)), time);
+        _time = Substitute.For<TimeProvider>();
+        _time.GetUtcNow().Returns(_now);
+        var transport = new HttpMessageInvoker(new Handler(this));
+        _provider = new(transport, _time, transport);
     }
+
+    protected ClientCredentialsAccessTokenProvider CreateLegacyProvider() =>
+        new(httpClient: new HttpClient(new Handler(this)), timeProvider: _time);
 
     sealed class Handler(a_client_credentials_provider context) : HttpMessageHandler
     {

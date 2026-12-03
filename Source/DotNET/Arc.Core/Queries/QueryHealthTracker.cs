@@ -102,12 +102,10 @@ public sealed class QueryHealthTracker : IQueryHealthTracker, IDisposable
     }
 
     /// <inheritdoc/>
-    public ISubject<IEnumerable<QueryConnectionHealth>> ObserveHealth()
-    {
-        var newSubject = new BehaviorSubject<IEnumerable<QueryConnectionHealth>>(_healthSubject.Value);
-        _healthSubject.Subscribe(newSubject);
-        return newSubject;
-    }
+    /// <remarks>
+    /// Each subscription receives the latest snapshot first and stops receiving updates once it is disposed.
+    /// </remarks>
+    public ISubject<IEnumerable<QueryConnectionHealth>> ObserveHealth() => QueryHealthSubject.Create(_healthSubject);
 
     /// <inheritdoc/>
     public void Dispose()

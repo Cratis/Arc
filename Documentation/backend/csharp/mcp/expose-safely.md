@@ -37,6 +37,7 @@ Arc checks every tool when the application starts. Each failure below throws an 
 - Expose a command only if an agent acting for a user should be able to do what the command does. The command's own authorization still applies, but exposing it is a product decision.
 - Do not expose commands that need approval. Arc refuses them.
 - Streaming (observable) queries are not available as tools; a call returns the tool error "The tool is not available on this host." Queries whose declared return type is a stream are refused before the query runs, including streams wrapped in `Task<T>` or `ValueTask<T>`.
+- MCP cannot run MVC authorization filters or enforce authorization applied only to a mapped controller route, such as `RequireAuthorization(...)`. Arc refuses to dispatch controller queries that depend on those restrictions. Expose a query with authorization that the Arc query pipeline enforces instead.
 
 ## Layer extra requirements
 

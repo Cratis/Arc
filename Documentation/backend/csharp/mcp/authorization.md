@@ -53,6 +53,7 @@ There is no MCP session: the transport is stateless and each request is verified
 - Add required scopes with `[RequiresScope("...")]`; see [Scopes and descriptions](scopes-and-descriptions.md).
 - Implement `IMcpToolAuthorizer` for rules a scope cannot express, such as "only members of this organisation". See [Tool sources and authorizers](advanced.md#tool-authorizers).
 - Commands that require approval are never exposed.
+- MCP refuses to run a controller query when its MVC authorization filters cannot be enforced outside MVC. This includes filters created by factories whose result Arc cannot determine. To expose the query over both transports, express the restriction as a shared Arc authorization rule, or expose a separate operation protected by a tool authorizer.
 
 ## Which Identity vectors Arc checks
 

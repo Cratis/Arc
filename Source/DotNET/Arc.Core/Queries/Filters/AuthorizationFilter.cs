@@ -21,6 +21,12 @@ public class AuthorizationFilter(IQueryPerformerProviders queryPerformerProvider
             return QueryResult.Success(context.CorrelationId);
         }
 
+        if (performer is IMvcAuthorizedQueryTarget mvc && (context.ServiceProvider is not { } mvcServices || mvc.RequiresMvcAuthorization(mvcServices, transportAppliesFallback: true)))
+        {
+            // The query pipeline never runs MVC filters or endpoint authorization, so it must not stand in for them.
+            return QueryResult.Unauthorized(context.CorrelationId);
+        }
+
         if (context.ServiceProvider is null)
         {
             var typeRequiresScope = performer.Type is { } type && AuthorizationAttributeGuard.RequiresScopedEvaluation(type);

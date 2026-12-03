@@ -34,7 +34,7 @@ public record AddNote([property: Description("The note text, plain text.")] stri
 
 Arc does not infer argument descriptions from names or XML comments; an argument without the attribute has none.
 
-For query tools, the parameter schema is generated from the query parameters. If the query supports paging, the tool also accepts `page` (0 or more) and `page_size` (1 or more); paging applies only when `page_size` is given.
+For query tools, the parameter schema is generated from the query parameters. If the query supports paging, the tool also accepts `page` (0 or more) and `page_size` (1 or more); paging applies only when `page_size` is given. Those two names are reserved: a pageable query with a parameter whose wire name is `page` or `page_size`, in any casing, fails startup with `McpQueryParameterReservedForPaging`.
 
 ## Read and write scopes
 

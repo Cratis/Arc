@@ -116,6 +116,9 @@ internal sealed class McpOperations(
 
     static bool HasGenericDefinition(Type type, Type definition) => type.IsGenericType && type.GetGenericTypeDefinition() == definition;
 
+    static bool RequiresMvcAuthorization(IQueryPerformer performer, IServiceProvider services) =>
+        performer is IMvcAuthorizedQueryTarget target && target.RequiresMvcAuthorization(services, transportAppliesFallback: false);
+
     async ValueTask<McpToolResult> RunCommand(McpOperationCall call)
     {
         var commandType = (Type)call.Tool.Operation!;
@@ -137,6 +140,11 @@ internal sealed class McpOperations(
         if (!performers.TryGetPerformersFor(name, out var performer))
         {
             throw new McpArgumentsInvalid(call.Tool.Name);
+        }
+
+        if (RequiresMvcAuthorization(performer, call.Services))
+        {
+            return McpToolResult.Error(Unsupported);
         }
 
         RejectUndeclared(call);

@@ -3,6 +3,7 @@
 
 using System.Net;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cratis.Arc.Http;
 
@@ -84,12 +85,26 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         return Path.Combine(AppContext.BaseDirectory, fileSystemPath);
     }
 
-    static async Task ServeFileAsync(HttpListenerContext context, string filePath)
+    static string? FindDefaultFile(string root, string realRoot, string directory, IEnumerable<string> defaultFileNames)
+    {
+        foreach (var name in defaultFileNames)
+        {
+            var path = StaticFilePath.InRoot(root, realRoot, Path.Combine(directory, name));
+            if (path is not null && File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    static async Task ServeFileAsync(HttpListenerContext context, string filePath, SafeFileHandle file)
     {
         context.Response.ContentType = MimeTypes.GetMimeTypeFromPath(filePath);
-        context.Response.ContentLength64 = new FileInfo(filePath).Length;
+        context.Response.ContentLength64 = RandomAccess.GetLength(file);
 
-        await using var fileStream = File.OpenRead(filePath);
+        await using var fileStream = new FileStream(file, FileAccess.Read);
         await fileStream.CopyToAsync(context.Response.OutputStream);
     }
 
@@ -100,48 +115,49 @@ public class StaticFilesMiddleware(ILogger<StaticFilesMiddleware> logger) : IHtt
         foreach (var config in _staticFileConfigurations)
         {
             var relativePath = GetRelativePath(requestPath, config.RequestPath);
-            if (relativePath is null)
+            if (relativePath is not null && await TryServeFromAsync(context, config, relativePath))
             {
-                continue;
-            }
-
-            var fileSystemPath = GetAbsoluteFileSystemPath(config.FileSystemPath);
-            var filePath = Path.Combine(fileSystemPath, relativePath.TrimStart('/'));
-
-            // Handle directory requests with default files
-            var directoryExists = Directory.Exists(filePath);
-            if (directoryExists && config.ServeDefaultFiles)
-            {
-                foreach (var defaultFileName in config.DefaultFileNames)
-                {
-                    var defaultFilePath = Path.Combine(filePath, defaultFileName);
-                    if (File.Exists(defaultFilePath))
-                    {
-                        filePath = defaultFilePath;
-                        break;
-                    }
-                }
-            }
-
-            // Ensure the resolved path is still within the configured file system path (prevent directory traversal)
-            var fullResolvedPath = Path.GetFullPath(filePath);
-            var fullBasePath = Path.GetFullPath(fileSystemPath);
-            if (!fullResolvedPath.StartsWith(fullBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var fileExists = File.Exists(filePath);
-            if (fileExists)
-            {
-                logger.ServingStaticFile(filePath);
-                await ServeFileAsync(context, filePath);
                 return true;
             }
-
-            logger.StaticFileNotFound(filePath, directoryExists, fileExists);
         }
 
         return false;
+    }
+
+    async Task<bool> TryServeFromAsync(HttpListenerContext context, StaticFileOptions config, string relativePath)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(GetAbsoluteFileSystemPath(config.FileSystemPath)));
+        var realRoot = StaticFilePath.RealRoot(root);
+        if (realRoot is null)
+        {
+            logger.StaticFileRootUnavailable(root);
+            return false;
+        }
+
+        var candidatePath = Path.Combine(root, relativePath.TrimStart('/'));
+        var filePath = StaticFilePath.InRoot(root, realRoot, candidatePath);
+        if (filePath is null)
+        {
+            logger.StaticFileNotFound(candidatePath, false, false);
+            return false;
+        }
+
+        var directoryExists = Directory.Exists(filePath);
+        if (directoryExists && config.ServeDefaultFiles)
+        {
+            filePath = FindDefaultFile(root, realRoot, filePath, config.DefaultFileNames) ?? filePath;
+        }
+
+        var fileExists = File.Exists(filePath);
+        using var file = fileExists ? StaticFilePath.OpenInRoot(realRoot, filePath) : null;
+        if (file is null)
+        {
+            logger.StaticFileNotFound(filePath, directoryExists, fileExists);
+            return false;
+        }
+
+        logger.ServingStaticFile(filePath);
+        await ServeFileAsync(context, filePath, file);
+        return true;
     }
 }

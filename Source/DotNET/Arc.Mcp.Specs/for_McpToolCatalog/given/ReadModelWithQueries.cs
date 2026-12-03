@@ -13,4 +13,6 @@ public class ReadModelWithQueries
     public static IEnumerable<ReadModelWithQueries> Exposed() => [];
 
     public static IEnumerable<ReadModelWithQueries> NotExposed() => [];
+
+    public static IQueryable<ReadModelWithQueries> ByPage(string page) => Enumerable.Empty<ReadModelWithQueries>().AsQueryable();
 }

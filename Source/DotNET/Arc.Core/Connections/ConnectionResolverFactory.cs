@@ -21,7 +21,8 @@ public class ConnectionResolverFactory(IServiceProvider serviceProvider) : IConn
         new CachingConnectionResolver(
             new CompositeConnectionResolver([CreateResolver(options.Connection), CreateResolver(options.Identity)]),
             options.CacheDuration,
-            TimeProvider);
+            TimeProvider,
+            options.CacheCapacity);
 
     IConnectionResolver CreateResolver(ConnectionResolverOptions options) => options.Resolver switch
     {
@@ -34,8 +35,7 @@ public class ConnectionResolverFactory(IServiceProvider serviceProvider) : IConn
     HttpConnectionResolver CreateHttp(HttpConnectionResolverOptions options) =>
         new(
             options,
-            ConnectionResolutionHttpClient.Instance,
-            [.. serviceProvider.GetServices<IConnectionResolverAccessTokenProvider>(), new ClientCredentialsAccessTokenProvider(ConnectionResolutionHttpClient.Instance, TimeProvider)],
+            [.. serviceProvider.GetServices<IConnectionResolverAccessTokenProvider>(), new ClientCredentialsAccessTokenProvider(TimeProvider)],
             TimeProvider);
 
     IConnectionResolver CreateCustom([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type? type)

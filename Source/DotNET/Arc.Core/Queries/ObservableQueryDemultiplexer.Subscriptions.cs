@@ -206,7 +206,8 @@ public partial class ObservableQueryDemultiplexer
                     (id, errorMsg, operationToken) => DeliverError(session, id, errorMsg, operationToken),
                     (id, operationToken) => DeliverTermination(session, id, ObservableQueryEmissionVerdict.DenyAndTerminate, operationToken),
                     (id, verdict, operationToken) => DeliverTermination(session, id, verdict, operationToken),
-                    () => TerminateSubscription(session.Subscriptions, session.QueryId, operation)),
+                    () => TerminateSubscription(session.Subscriptions, session.QueryId, operation),
+                    message => DeliverBacklogError(session, message)),
                 operation.Token);
 
             AttachSubscription(session, subscription);
@@ -255,6 +256,23 @@ public partial class ObservableQueryDemultiplexer
 
         var msg = ObservableQueryHubMessage.CreateError(id, errorMsg, session.Operation.Revision);
         await session.Send(msg, operationToken);
+    }
+
+    async Task DeliverBacklogError(SubscriptionSession session, string message)
+    {
+        if (!IsCurrent(session.Subscriptions, session.QueryId, session.Operation))
+        {
+            return;
+        }
+
+        // Once queued, this terminal notice must outlive removal of the operation that fell behind.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(session.ConnectionCancellation.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var error = ObservableQueryHubMessage.CreateError(session.QueryId, message, session.Operation.Revision);
+        if (!await session.Send(error, deadline.Token))
+        {
+            await CancelQuietly(session.ConnectionCancellation);
+        }
     }
 
     async Task DeliverTermination(SubscriptionSession session, string id, ObservableQueryEmissionVerdict verdict, CancellationToken operationToken)
@@ -395,9 +413,8 @@ public partial class ObservableQueryDemultiplexer
             IDisposable? subscription = null;
             try
             {
-                subscription = SubscribeToStreamingData(
-                    new ObservableQuerySubscriptionContext(context, queryId, queryResult.Paging, request.TransferMode, queryResult.CorrelationId, identity, callbacks.OnPush, callbacks.OnError, callbacks.OnGuardTermination, callbacks.OnCompleted, queryResult.AuthorizedQueryContext, token),
-                    streamingData);
+                var subscriptionContext = new ObservableQuerySubscriptionContext(context, queryId, queryResult.Paging, request.TransferMode, queryResult.CorrelationId, identity, callbacks.OnPush, callbacks.OnError, callbacks.OnGuardTermination, callbacks.OnCompleted, queryResult.AuthorizedQueryContext, token);
+                subscription = SubscribeToStreamingData(subscriptionContext with { OnBacklogOverflow = callbacks.OnBacklogOverflow }, streamingData);
                 if (TransferScopeToSubscription(subscription, ownedScope))
                 {
                     ownedScope = null;
@@ -643,7 +660,8 @@ public partial class ObservableQueryDemultiplexer
         Func<string, string, CancellationToken, Task> OnError,
         Func<string, CancellationToken, Task> OnUnauthorized,
         Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
-        Action OnCompleted);
+        Action OnCompleted,
+        Func<string, Task> OnBacklogOverflow);
 
     readonly record struct SubscriptionTarget(
         IHttpRequestContext Context,
@@ -664,6 +682,7 @@ public partial class ObservableQueryDemultiplexer
         public required ObservableQuerySubscriptionHttpRequestContext SubscriptionContext { get; init; }
         public required ObservableQuerySubscriptionStates Subscriptions { get; init; }
         public required string ConnectionId { get; init; }
+        public required CancellationTokenSource ConnectionCancellation { get; init; }
         public required string QueryId { get; init; }
         public required ObservableQuerySubscriptionRequest Request { get; init; }
         public required ObservableQuerySubscriptionOperation Operation { get; init; }
