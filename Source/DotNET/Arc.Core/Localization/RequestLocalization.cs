@@ -77,8 +77,10 @@ internal sealed class RequestLocalization
     static string? GetValue(IReadOnlyDictionary<string, string> values, string name) =>
         values.TryGetValue(name, out var value) ? value : values.FirstOrDefault(pair => pair.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
 
-    static string? ReadCultureCookie(string? value)
+    static string? ReadCultureCookie(IHttpRequestContext request)
     {
+        var header = GetValue(request.Headers, "Cookie");
+        var value = header is null ? GetValue(request.Cookies, CultureCookie) : GetSingleCultureCookie(header);
         if (value is null)
         {
             return null;
@@ -94,11 +96,46 @@ internal sealed class RequestLocalization
         return uiCulture.Length > 4 ? uiCulture[4..] : culture[2..];
     }
 
-    static bool IsStreamRequest(IHttpRequestContext context) =>
-        context.WebSockets.IsWebSocketRequest ||
-        (string.Equals(context.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
-         (string.Equals(context.Path, ObservableQueryDemultiplexerEndpointMapper.SseRoute, StringComparison.OrdinalIgnoreCase) ||
-          GetValue(context.Headers, "Accept")?.Split(',').Any(AcceptsEventStream) == true));
+    static string? GetSingleCultureCookie(string header)
+    {
+        string? cookie = null;
+
+        // Some adapters combine multiple Cookie field lines with a comma.
+        foreach (var part in header.Split([';', ',']))
+        {
+            var separator = part.IndexOf('=');
+            if (separator < 0 || !part.AsSpan(0, separator).Trim().Equals(CultureCookie, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (cookie is not null)
+            {
+                return null;
+            }
+
+            cookie = part[(separator + 1)..].Trim();
+        }
+
+        return cookie is { Length: > 1 } && cookie[0] == '"' && cookie[^1] == '"' ? cookie[1..^1] : cookie;
+    }
+
+    static bool IsStreamRequest(IHttpRequestContext context)
+    {
+        if (IsStreamControlPath(context.Path))
+        {
+            return false;
+        }
+
+        return context.WebSockets.IsWebSocketRequest ||
+            (string.Equals(context.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
+             (string.Equals(context.Path, ObservableQueryDemultiplexerEndpointMapper.SseRoute, StringComparison.OrdinalIgnoreCase) ||
+              GetValue(context.Headers, "Accept")?.Split(',').Any(AcceptsEventStream) == true));
+    }
+
+    static bool IsStreamControlPath(string path) =>
+        string.Equals(path, ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(path, ObservableQueryDemultiplexerEndpointMapper.SseUnsubscribeRoute, StringComparison.OrdinalIgnoreCase);
 
     static bool AcceptsEventStream(string value) =>
         MediaTypeWithQualityHeaderValue.TryParse(value, out var mediaType) &&
@@ -126,7 +163,7 @@ internal sealed class RequestLocalization
                     match = _matcher.Match(GetValue(context.Query, CultureQueryParameter));
                     break;
                 case RequestCultureProvider.Cookie:
-                    match = _matcher.Match(ReadCultureCookie(GetValue(context.Cookies, CultureCookie)));
+                    match = _matcher.Match(ReadCultureCookie(context));
                     break;
                 default:
                     match = null;
@@ -142,9 +179,14 @@ internal sealed class RequestLocalization
         return header?.FirstEligible(_default, _supported) ?? _default;
     }
 
-    string? MatchTransportCulture(IHttpRequestContext context) =>
-        context is ICanReadQueryValues query && IsStreamRequest(context) &&
-        query.GetQueryValues(ObservableQueryHttp.TransportCultureQueryStringKey) is [var tag]
-            ? _matcher.Match(tag)
-            : null;
+    string? MatchTransportCulture(IHttpRequestContext context)
+    {
+        const string name = ObservableQueryHttp.TransportCultureQueryStringKey;
+        var hint = context switch
+        {
+            ICanReadQueryValues query => query.GetQueryValues(name) is [var tag] ? tag : null,
+            _ => GetValue(context.Query, name)
+        };
+        return hint is not null && IsStreamRequest(context) ? _matcher.Match(hint) : null;
+    }
 }

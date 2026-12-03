@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json;
-using Cratis.Arc.Http;
+using Cratis.Arc.Localization.for_RequestLocalization.given;
 using Cratis.Arc.Queries;
 
 namespace Cratis.Arc.Localization.for_RequestLocalization;
@@ -32,7 +32,11 @@ public class when_running_the_shared_vectors
         localization.ApplyResponseHeaders(request, selected);
 
         selected.Name.ShouldEqual(spec.Expect);
-        request.Received(1).SetResponseHeader("Content-Language", spec.Expect);
+        request.GetResponseHeader("Content-Language").ShouldEqual(spec.Expect);
+        foreach (var (name, expected) in spec.ExpectHeaders ?? [])
+        {
+            request.GetResponseHeader(name).ShouldEqual(expected);
+        }
     }
 
     static Dictionary<string, LocalizationCase> LoadCases()
@@ -51,21 +55,65 @@ public class when_running_the_shared_vectors
         return cases.Count > 0 ? cases : throw new InvalidDataException("No localization vectors found.");
     }
 
-    static IHttpRequestContext CreateRequest(LocalizationCase spec)
+    static ConformanceRequest CreateRequest(LocalizationCase spec)
     {
-        var request = Substitute.For<IHttpRequestContext, ICanReadQueryValues>();
-        request.Method.Returns(spec.Transport == "sse-control" ? "POST" : "GET");
-        request.Path.Returns(spec.Transport == "sse-control" ? ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute : "/probe");
-        request.WebSockets.IsWebSocketRequest.Returns(spec.Transport == "ws");
-        ((ICanReadQueryValues)request).GetQueryValues(ObservableQueryHttp.TransportCultureQueryStringKey).Returns(spec.Hints ?? []);
+        var query = new Dictionary<string, string>();
+        if ((spec.Tag ?? spec.Query) is { } tag)
+        {
+            query["ui-culture"] = tag;
+        }
 
+        var cookies = new Dictionary<string, string>();
+        if (spec.Cookie is { } cookie)
+        {
+            cookies[".AspNetCore.Culture"] = cookie;
+        }
+
+        var request = CreateContext(spec, query);
+        request.Headers = CreateHeaders(spec);
+        request.Cookies = cookies;
+        request.Query = query;
+        request.Path = RequestPath(spec.Transport);
+        request.Method = spec.Transport == "sse-control" ? "POST" : "GET";
+        request.WebSockets.IsWebSocketRequest.Returns(spec.Transport == "ws");
+        foreach (var (name, value) in spec.InitialHeaders ?? [])
+        {
+            request.SetResponseHeader(name, value);
+        }
+
+        return request;
+    }
+
+    static ConformanceRequest CreateContext(LocalizationCase spec, Dictionary<string, string> query)
+    {
+        if (spec.LegacyHint is not { } hint)
+        {
+            return new ConformanceRequest.WithQueryValues(spec.Hints ?? []);
+        }
+
+        query[ObservableQueryHttp.TransportCultureQueryStringKey] = hint;
+        return new ConformanceRequest();
+    }
+
+    static string RequestPath(string? transport)
+    {
+        if (transport == "sse-control" || transport == "sse-control-get")
+        {
+            return ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute;
+        }
+
+        return transport == "sse-hub" ? ObservableQueryDemultiplexerEndpointMapper.SseRoute : "/probe";
+    }
+
+    static Dictionary<string, string> CreateHeaders(LocalizationCase spec)
+    {
         var headers = new Dictionary<string, string>();
         if (spec.Header is { } header)
         {
             headers["Accept-Language"] = spec.PadHeaderToBytes is { } size ? header.PadRight(size) : header;
         }
 
-        if (spec.Transport == "sse" || spec.Transport == "sse-control")
+        if (spec.Transport == "sse" || spec.Transport == "sse-control" || spec.Transport == "sse-control-get")
         {
             headers["Accept"] = "text/event-stream";
         }
@@ -74,10 +122,12 @@ public class when_running_the_shared_vectors
             headers["Upgrade"] = "websocket";
         }
 
-        request.Headers.Returns(headers);
-        request.Query.Returns((spec.Tag ?? spec.Query) is { } tag ? new Dictionary<string, string> { ["ui-culture"] = tag } : new Dictionary<string, string>());
-        request.Cookies.Returns(spec.Cookie is { } cookie ? new Dictionary<string, string> { [".AspNetCore.Culture"] = cookie } : new Dictionary<string, string>());
-        return request;
+        if (spec.CookieHeader is { } cookieHeader)
+        {
+            headers["Cookie"] = cookieHeader;
+        }
+
+        return headers;
     }
 
     sealed record LocalizationCase(
@@ -93,5 +143,9 @@ public class when_running_the_shared_vectors
         string[]? Hints,
         string[]? Providers,
         string? Query,
-        string? Cookie);
+        string? Cookie,
+        string? CookieHeader,
+        string? LegacyHint,
+        Dictionary<string, string>? InitialHeaders,
+        Dictionary<string, string?>? ExpectHeaders);
 }

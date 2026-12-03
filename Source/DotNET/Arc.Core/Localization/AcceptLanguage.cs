@@ -35,42 +35,13 @@ internal sealed partial class AcceptLanguage(AcceptLanguage.Preference[] ranges)
         for (var index = 0; index < Math.Min(count, MaximumEntries); index++)
         {
             if (ReadEntry(header.AsSpan()[items[index]], index, aliases) is { } entry &&
-                (!entries.TryGetValue(entry.Language, out var previous) || entry.Preference.Quality > previous.Quality))
+                (!entries.TryGetValue(entry.Tag, out var previous) || entry.Quality > previous.Quality))
             {
-                entries[entry.Language] = entry.Preference;
+                entries[entry.Tag] = entry;
             }
         }
 
         return new([.. entries.Values.OrderByDescending(range => range.Quality).ThenBy(range => range.Index)]);
-    }
-
-    /// <summary>
-    /// Checks the syntax of an RFC 4647 basic language range (other than the wildcard).
-    /// </summary>
-    /// <param name="language">The language range.</param>
-    /// <returns>Whether the range has valid syntax.</returns>
-    internal static bool IsBasicRange(string language)
-    {
-        var first = true;
-        var length = 0;
-        foreach (var character in language)
-        {
-            if (character == '-' && length > 0)
-            {
-                first = false;
-                length = 0;
-            }
-            else if ((first ? char.IsAsciiLetter(character) : char.IsAsciiLetterOrDigit(character)) && length < 8)
-            {
-                length++;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        return length > 0;
     }
 
     /// <summary>
@@ -108,18 +79,14 @@ internal sealed partial class AcceptLanguage(AcceptLanguage.Preference[] ranges)
     internal string? FirstEligible(string defaultTag, string[] supported) =>
         IsEligible(defaultTag) ? defaultTag : supported.FirstOrDefault(IsEligible);
 
-    static (string Language, Preference Preference)? ReadEntry(ReadOnlySpan<char> item, int index, LanguageAliases aliases)
+    static Preference? ReadEntry(ReadOnlySpan<char> item, int index, LanguageAliases aliases)
     {
         var separator = item.IndexOf(';');
         var language = (separator < 0 ? item : item[..separator]).Trim(" \t").ToString();
-        if (language != "*" && !IsBasicRange(language))
-        {
-            return null;
-        }
-
         var quality = separator < 0 ? 1000 : ReadQuality(item[(separator + 1)..].Trim(" \t"));
-        return quality >= 0 && LanguageTag.BaseOfRange(language) is { } tag
-            ? (language, new Preference(tag, tag == "*" ? tag : aliases.Resolve(tag), quality, index))
+        var tag = language == "*" ? language : LanguageTag.GetBase(language);
+        return quality >= 0 && tag is not null
+            ? new Preference(tag, tag == "*" ? tag : aliases.Resolve(tag), quality, index)
             : null;
     }
 
@@ -135,6 +102,15 @@ internal sealed partial class AcceptLanguage(AcceptLanguage.Preference[] ranges)
         _ => -1
     };
 
+    static int PreferenceRank(Preference range, string tag)
+    {
+        var written = Specificity(range.Tag, tag);
+        var aliased = Specificity(range.Alias, tag);
+
+        // At equal prefix length, matching the written range is more specific than matching its alias.
+        return written >= aliased ? (written * 2) + 1 : aliased * 2;
+    }
+
     [GeneratedRegex(@"\A[qQ]=(0(\.[0-9]{0,3})?|1(\.0{0,3})?)\z", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking)]
     private static partial Regex QualityParameter();
 
@@ -144,7 +120,7 @@ internal sealed partial class AcceptLanguage(AcceptLanguage.Preference[] ranges)
         var excluded = -1;
         foreach (var range in ranges)
         {
-            var specificity = Math.Max(Specificity(range.Tag, tag), Specificity(range.Alias, tag));
+            var specificity = PreferenceRank(range, tag);
             if (range.Quality == 0)
             {
                 excluded = Math.Max(excluded, specificity);

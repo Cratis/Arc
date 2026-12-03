@@ -5,19 +5,22 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createLocale } from '../createLocale.js';
 
-interface LocaleCase {
+type LocaleCase = ConcreteTagCase | { readonly category: 'accept-language' | 'stream' | 'cookie' | 'response-headers'; };
+
+interface ConcreteTagCase {
+    readonly category: 'tag';
     readonly id: string;
     readonly languages: string[];
     readonly default: string;
     readonly expect: string;
-    readonly tag?: string;
+    readonly tag: string;
     readonly aliases?: Readonly<Record<string, string>>;
 }
 
 const root = new URL('../../../../../Specifications/localization/v1/', import.meta.url);
 const cases = readdirSync(root).filter(file => file.endsWith('.json')).sort()
     .flatMap(file => JSON.parse(readFileSync(new URL(file, root), 'utf8')) as LocaleCase[])
-    .filter((spec): spec is LocaleCase & { tag: string } => spec.tag !== undefined);
+    .filter((spec): spec is ConcreteTagCase => spec.category === 'tag');
 
 if (cases.length === 0) throw new Error('No concrete localization vectors found.');
 
