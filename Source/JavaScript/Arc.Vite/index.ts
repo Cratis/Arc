@@ -3,3 +3,4 @@
 
 export * from './AddQueryStringToReferences.js';
 export * from './EmitMetadataPlugin.js';
+export * from './LocalizationPlugin.js';

@@ -55,6 +55,76 @@ const formatter = createValidationFormatter(await registry.load('nb-NO'));
 
 `Cratis.Arc.Locale.Nb` is the reserved NuGet name, not a published or planned server catalog for this release. Servers continue to send English feedback and descriptors; the client supplies the localized text.
 
+## Generate catalog loaders for an app
+
+Use `cratis-l10n`, the npm executable included in `@cratis/arc`, to generate lazy catalog imports instead of maintaining them by hand. The CLI and Vite `localization()` plugin require Node.js 22.15 or later on the 22.x line, 23.5 or later on the 23.x line, or Node.js 24 and later. This requirement applies only to the localization tooling, not the browser runtime.
+
+Put `localization.json` in the app root and declare the supported languages and default:
+
+```json
+{
+    "languages": ["en", "fr"],
+    "default": "en"
+}
+```
+
+| File | Purpose |
+| --- | --- |
+| `Features/Hours/Register/messages.en.json` | Author English next to the feature. Use a flat map of full IDs to ICU MessageFormat 1 strings, such as `{"app.hours.title":"Hours"}`. |
+| `Shell/messages.en.json` | Author shared `app.common.*` messages. |
+| `locales/fr/hours.json` | Translate `app.hours.*` IDs. The second segment of the ID determines the filename. Use canonical language tags for directories, for example `pt-BR`. |
+| `locales/fr/overrides.json` | Optionally override a subset of `arc.*` and `components.*` messages. |
+| `locales/en/hours.json` | Exchange English templates with translators. Only `export` writes these files. The app always loads English from the slice files instead. |
+| `generated/` | Generated TypeScript. Keep this directory out of version control. Set `generatedDir` in `localization.json` to a different project-relative output directory if needed. |
+
+Run the commands from the app root, or pass `--root <dir>` to select a different app. Use `cratis-l10n --help` for usage.
+
+- `cratis-l10n build` generates `localization-types.ts` (`MessageId` and `MessageParameters`) and `localization-loaders.ts`. If several slice files contribute to one feature, a generated `localization-feature-<feature>.ts` module groups them behind one lazy entry.
+- `cratis-l10n add fr` adds a language and fills in missing keys with English. It leaves existing translations in place. For partial translations, omit keys that should use the runtime's fallback.
+- `cratis-l10n export` writes the English exchange templates and their content revision in `locales/en/.revision.json`. Rerun it after changing English copy or IDs before sending the templates to translators.
+- `cratis-l10n check` checks IDs, ICU syntax, placeholder names and types, and coverage against the available English templates. Missing entries in partial catalogs and stale template revisions are warnings. Exit codes are `0` for success (including warnings), `1` for validation errors, and `2` for usage or I/O errors.
+
+### Run generation with Vite or a prebuild script
+
+Register `localization()` in `vite.config.ts`. It generates files before building and regenerates them as you edit the source catalogs, translations, or language configuration in dev.
+
+```typescript
+import { localization } from '@cratis/arc.vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [localization()] });
+```
+
+Without Vite, add the following scripts to `package.json` and run `check:l10n` in CI. Use a bundler that supports literal dynamic JSON imports and enable TypeScript `resolveJsonModule`.
+
+```json
+{
+    "scripts": {
+        "prebuild": "cratis-l10n build",
+        "check:l10n": "cratis-l10n check"
+    }
+}
+```
+
+### Load the open route's catalog
+
+Register a route's feature map, not the entire generated map. The registry loads the configured language and its fallbacks without requesting catalogs for unopened routes. Enable `resolveJsonModule` for imports of JSON policy and catalogs.
+
+```typescript
+import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
+import policy from './localization.json';
+import { catalogLoaders, overrideLoaders, packLoaders } from './generated/localization-loaders';
+
+const hours = createCatalogRegistry({
+    default: policy.default,
+    catalog: [packLoaders.arc, overrideLoaders, catalogLoaders.hours],
+});
+const translator = await hours.load('fr');
+const title = translator.t('app.hours.title');
+```
+
+`packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them. Use `packLoaders.components` with the Components catalog, not the Arc registry.
+
 ## Use the locale store and literal-tree translations
 
 ```typescript
