@@ -656,7 +656,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
                             feedback: summary.feedback, refusalSummary: formatter.refusalSummary,
                         })} />
                     )}
-                    {contextValue.showErrors && commandResult?.isAuthorized === false && (
+                    {contextValue.showErrors && !props.onUnauthorized && commandResult?.isAuthorized === false && (
                         <FeedbackAnnouncement messages={formatter.formatCommandFeedback(commandResult)} />
                     )}
                     <CommandFormNativeResultContext.Provider value={nativeResultContext}>
