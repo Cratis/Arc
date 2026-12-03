@@ -4,7 +4,7 @@
 import { unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { messageArguments } from './messageArguments.js';
-import { findPacks, products, type Report } from './packs.js';
+import { findPacks, products, requireLocalizationNode, type Report } from './packs.js';
 import { entries, fileExists, localeChain, readEnglish, readProject, readText, writeText, type EnglishCatalogs, type LocalizationProject } from './project.js';
 
 const banner = `// Copyright (c) Cratis. All rights reserved.
@@ -27,7 +27,7 @@ function generateTypes(english: EnglishCatalogs): string {
         const { message, file } = english.messages.get(id)!;
         const args = [...messageArguments(message, `${file}: ${id}`)];
         const shape = args.length > 0
-            ? `{ ${args.map(([name, { type }]) => `readonly ${JSON.stringify(name)}: ${type}`).join('; ')} }`
+            ? `{ ${args.map(([name, type]) => `readonly ${JSON.stringify(name)}: ${type}`).join('; ')} }`
             : 'undefined';
         return `    readonly ${JSON.stringify(id)}: ${shape};`;
     });
@@ -100,6 +100,7 @@ export interface LocalizationBuildResult {
 
 /** Generate TypeScript localization types and lazy loaders for an app root. Runs in Node only. */
 export function buildLocalization(root: string, report: (message: string) => void = console.warn): LocalizationBuildResult {
+    requireLocalizationNode();
     const project = readProject(root);
     const english = readEnglish(project);
     const outputs = new Map([[join(project.generatedDir, 'localization-types.ts'), generateTypes(english)]]);

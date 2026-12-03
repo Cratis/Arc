@@ -9,8 +9,9 @@ type Ast = ReturnType<IntlMessageFormat['getAst']>;
 const Element = { Argument: 1, Number: 2, Date: 3, Time: 4, Select: 5, Plural: 6 } as const;
 type ElementType = typeof Element[keyof typeof Element];
 
-type ArgumentType = 'number' | 'string' | 'string | number | boolean';
-type Arguments = ReadonlyMap<string, { type: ArgumentType; shape: string }>;
+export const scalarArgumentType = 'string | number | boolean';
+type ArgumentType = 'number' | 'string' | typeof scalarArgumentType;
+export type MessageArguments = ReadonlyMap<string, ArgumentType>;
 
 function parseMessage(message: string, label: string): Ast {
     try {
@@ -37,7 +38,7 @@ function* placeholders(nodes: Ast): Generator<[string, ElementType]> {
     }
 }
 
-export function messageArguments(message: string, label: string): Arguments {
+export function messageArguments(message: string, label: string): MessageArguments {
     const uses = new Map<string, Set<ElementType>>();
     for (const [name, type] of placeholders(parseMessage(message, label))) {
         const types = uses.get(name) ?? new Set<ElementType>();
@@ -45,10 +46,10 @@ export function messageArguments(message: string, label: string): Arguments {
         uses.set(name, types);
     }
     return new Map([...uses.keys()].sort().map(name => {
-        const types = [...uses.get(name)!].sort();
-        const numeric = types.some(type => type !== Element.Select && type !== Element.Argument);
-        const select = types.includes(Element.Select);
+        const types = uses.get(name)!;
+        const numeric = [...types].some(type => type !== Element.Select && type !== Element.Argument);
+        const select = types.has(Element.Select);
         if (numeric && select) throw new ValidationError(`${label}: conflicting types for placeholder ${name}.`);
-        return [name, { type: numeric ? 'number' : select ? 'string' : 'string | number | boolean', shape: types.join(',') }];
+        return [name, numeric ? 'number' : select ? 'string' : scalarArgumentType];
     }));
 }

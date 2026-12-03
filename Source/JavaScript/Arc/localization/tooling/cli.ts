@@ -5,7 +5,8 @@
 import { parseArgs } from 'node:util';
 import { buildLocalization } from './build.js';
 import { checkLocalization } from './check.js';
-import { readEnglish, readProject, ValidationError } from './project.js';
+import { requireLocalizationNode, type Report } from './packs.js';
+import { readEnglish, readProject, ValidationError, type LocalizationProject } from './project.js';
 import { addLanguage, exportTemplates } from './templates.js';
 
 const help = `Usage: cratis-l10n [--root <dir>] <command>
@@ -39,17 +40,30 @@ async function run(): Promise<number> {
         if (command === 'build') {
             buildLocalization(root, warn);
         } else {
+            requireLocalizationNode();
             const project = readProject(root);
+            if (command === 'check') return await runCheck(project, warn);
             const english = readEnglish(project);
             if (command === 'add') addLanguage(project, english, tag);
             if (command === 'export') exportTemplates(project, english);
-            if (command === 'check') await checkLocalization(project, english, warn);
         }
         return 0;
     } catch (error) {
         console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
         return error instanceof ValidationError ? 1 : 2;
     }
+}
+
+async function runCheck(project: LocalizationProject, warn: Report): Promise<number> {
+    let failed = false;
+    await checkLocalization(project, {
+        warn,
+        error(message) {
+            failed = true;
+            console.error(`Error: ${message}`);
+        },
+    });
+    return failed ? 1 : 0;
 }
 
 void run().then(code => { process.exitCode = code; });

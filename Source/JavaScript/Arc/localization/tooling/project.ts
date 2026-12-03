@@ -7,6 +7,21 @@ import { canonicalLocale } from '../localeBase.js';
 
 export class ValidationError extends Error {}
 
+export function collectValidation<T>(action: () => T, report?: (message: string) => void): T | undefined {
+    try {
+        return action();
+    } catch (error) {
+        if (!(error instanceof ValidationError)) throw error;
+        reportValidation(error, report);
+        return undefined;
+    }
+}
+
+function reportValidation(error: ValidationError, report?: (message: string) => void): void {
+    if (!report) throw error;
+    report(error.message);
+}
+
 export type Dictionary = Record<string, string>;
 
 export interface LocalizationProject {
@@ -81,7 +96,7 @@ export function dictionary(value: unknown, label: string): Dictionary {
     return value as Dictionary;
 }
 
-export function readDictionary(file: string): Dictionary {
+export function readDictionary(file: string, report?: (message: string) => void): Dictionary {
     const text = readFileSync(file, 'utf8');
     const messages = dictionary(parseJson(text, file), file);
     // JSON.parse keeps only the last value. After verifying the flat shape, inspect the key tokens too.
@@ -89,7 +104,7 @@ export function readDictionary(file: string): Dictionary {
     for (const [, token, colon] of text.matchAll(/("(?:\\.|[^"\\])*")\s*(:)?/gu)) {
         if (!colon) continue;
         const id = JSON.parse(token) as string;
-        if (seen.has(id)) throw new ValidationError(`Duplicate message ID ${id} in ${file}.`);
+        if (seen.has(id)) reportValidation(new ValidationError(`Duplicate message ID ${id} in ${file}.`), report);
         seen.add(id);
     }
     return messages;
@@ -130,9 +145,9 @@ function generatedDirectory(root: string, configured: unknown, file: string): st
     return generatedDir;
 }
 
-const ignoredDirectories = new Set(['node_modules', 'dist', 'generated', 'locales', '.git', '.yarn', '.ai-work']);
+const ignoredDirectoryNames = new Set(['node_modules', '.git', '.yarn', '.ai-work']);
 
-export function readEnglish(project: LocalizationProject): EnglishCatalogs {
+export function readEnglish(project: LocalizationProject, report?: (message: string) => void): EnglishCatalogs {
     const messages = new Map<string, { message: string; file: string }>();
     const sizes = new Map<string, number>();
     const features = new Map<string, { files: Map<string, string[]>; messages: Dictionary }>();
@@ -151,18 +166,22 @@ export function readEnglish(project: LocalizationProject): EnglishCatalogs {
         feature.messages[id] = message;
         features.set(namespace, feature);
     }
-    for (const file of sourceFiles(project.root, project.generatedDir)) {
-        const authored = Object.entries(readDictionary(file));
+    const ignoredPaths = new Set([project.generatedDir, join(project.root, 'dist'), join(project.root, 'locales')]);
+    for (const file of sourceFiles(project.root, ignoredPaths)) {
+        const dictionary = collectValidation(() => readDictionary(file, report), report);
+        if (!dictionary) continue;
+        const authored = Object.entries(dictionary);
         sizes.set(file, authored.length);
-        for (const [id, message] of authored) addMessage(id, message, file);
+        for (const [id, message] of authored) collectValidation(() => addMessage(id, message, file), report);
     }
     return { messages, features, sizes };
 }
 
-function* sourceFiles(directory: string, generated: string): Generator<string> {
+function* sourceFiles(directory: string, ignoredPaths: ReadonlySet<string>): Generator<string> {
     for (const entry of entries(directory)) {
         const path = join(directory, entry.name);
-        if (entry.isDirectory() && !ignoredDirectories.has(entry.name) && path !== generated) yield* sourceFiles(path, generated);
+        if (ignoredPaths.has(path) || ignoredDirectoryNames.has(entry.name)) continue;
+        if (entry.isDirectory()) yield* sourceFiles(path, ignoredPaths);
         if (entry.isFile() && entry.name === 'messages.en.json') yield path;
     }
 }

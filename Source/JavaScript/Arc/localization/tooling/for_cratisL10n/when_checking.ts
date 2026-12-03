@@ -9,6 +9,9 @@ const project = givenProject();
 
 it.each([
     ['renamed argument', 'hours', { [people]: '{count, plural, other {# avec {group}}}' }, people],
+    ['removed argument', 'hours', { [people]: '{count} personnes' }, people],
+    ['added argument', 'hours', { [people]: '{count} personnes avec {team} et {group}' }, people],
+    ['narrowed type', 'hours', { [people]: '{count} personnes avec {team, number}' }, people],
     ['changed type', 'hours', { [people]: '{count, select, other {Avec {team}}}' }, people],
     ['plural without other', 'hours', { [people]: '{count, plural, one {Une personne}}' }, people],
     ['select without other', 'hours', { [people]: '{count, select, yes {Avec {team}}}' }, people],
@@ -20,6 +23,26 @@ it.each([
     const result = project.cli('check');
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(id);
+});
+
+it.each(['{count}', '{count, number}'])('accepts a numeric placeholder written as %s instead of a plural', count => {
+    project.write('locales/fr/hours.json', { [title]: 'Heures', [people]: `${count} personnes avec {team}` });
+    expect(project.cli('check').status).toBe(0);
+});
+
+it('prints all independent validation errors and warnings from one check', () => {
+    expect(project.cli('export').status).toBe(0);
+    project.write('Features/Hours/messages.en.json', { ...english, [title]: 'Updated title' });
+    project.write('locales/fr/hours.json', { [title]: '{', [people]: '{number} personnes avec {team}' });
+    project.write('locales/fr/overrides.json', { 'arc.validation.notFound': 'Introuvable' });
+    const result = project.cli('check');
+    expect(result.status).toBe(1);
+    const errors = result.stderr.split('\n').filter(line => line.startsWith('Error:'));
+    expect(errors).toHaveLength(3);
+    expect(errors.join('\n')).toContain(title);
+    expect(errors.join('\n')).toContain(people);
+    expect(errors.join('\n')).toContain('arc.validation.notFound');
+    expect(result.stderr).toMatch(/Warning: .*revision mismatch/);
 });
 
 it('warns about old exchange templates and partial translations without rejecting locale-specific plural branches', () => {

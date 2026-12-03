@@ -68,6 +68,21 @@ it('emits stable message and parameter types for nested named, numeric and selec
     expect(project.read(target)).toBe(generated);
 });
 
+it.each(['dist', 'locales', 'generated'])('scans a nested slice named %s but not the corresponding output directory', directory => {
+    const id = 'app.nested.title';
+    const configuredOutput = directory === 'generated' ? 'client/generated' : directory;
+    project.write('localization.json', { languages: ['en'], default: 'en', generatedDir: 'client/generated' });
+    project.write(`Features/${directory}/messages.en.json`, { [id]: 'Nested slice' });
+    project.write(`${configuredOutput}/messages.en.json`, { [id]: 'Not source' });
+    expect(project.cli('build').status).toBe(0);
+    const result = project.node('--input-type=module', '--eval', `
+        import { catalogLoaders } from './client/generated/localization-loaders.ts';
+        console.log(JSON.stringify(await catalogLoaders.nested.en()));
+    `);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ [id]: 'Nested slice' });
+});
+
 it.each(['build', 'check'])('rejects duplicate IDs across slices in %s', command => {
     project.write('Features/Other/messages.en.json', { [title]: 'Duplicate' });
     const result = project.cli(command);

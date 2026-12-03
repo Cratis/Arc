@@ -1,11 +1,11 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { createRequire, findPackageJSON, registerHooks } from 'node:module';
+import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { arcCatalogTemplateRevision } from '../catalogPack.js';
-import { dictionary, entries, fileExists, isRecord, localeChain, readDictionary, readJson, ValidationError, type Dictionary, type LocalizationProject } from './project.js';
+import { collectValidation, dictionary, entries, fileExists, isRecord, localeChain, readDictionary, readJson, ValidationError, type Dictionary, type LocalizationProject } from './project.js';
 
 export const products = ['arc', 'components'] as const;
 export type Product = typeof products[number];
@@ -18,11 +18,17 @@ export interface InstalledPack {
     entry: string;
 }
 
+export function requireLocalizationNode(): void {
+    if (typeof nodeModule.registerHooks !== 'function' || typeof nodeModule.findPackageJSON !== 'function') {
+        throw new Error('Arc localization tooling requires Node.js 22.15+ on the 22.x line, 23.5+ on the 23.x line, or 24 and later.');
+    }
+}
+
 export function findPacks(project: LocalizationProject, report: Report): InstalledPack[] {
     const manifest = join(project.root, 'package.json');
     const data = fileExists(manifest) ? readJson(manifest) : undefined;
     const dependencies = isRecord(data) && isRecord(data.dependencies) ? data.dependencies : {};
-    const resolve = createRequire(manifest).resolve;
+    const resolve = nodeModule.createRequire(manifest).resolve;
     const tags = [...new Set(project.languages.flatMap(localeChain))].filter(tag => tag !== 'en').sort();
     return products.flatMap(product => {
         const packs = tags.map(tag => findPack(product, tag, dependencies, resolve)).filter(pack => pack !== undefined);
@@ -51,7 +57,7 @@ function reportFallbacks(languages: readonly string[], product: Product, packs: 
 
 function resolvePackImport(name: string, resolve: NodeJS.RequireResolve): string {
     // Resolve from the app, with the same export condition as the generated dynamic import.
-    const hook = registerHooks({
+    const hook = nodeModule.registerHooks({
         resolve(specifier, context, nextResolve) {
             return nextResolve(specifier, {
                 ...context,
@@ -91,19 +97,19 @@ function isPackManifest(manifest: unknown, pack: InstalledPack): manifest is { s
     return matchesIdentity && hasMetadata && ['complete', 'partial'].includes(manifest.coverage as string);
 }
 
-export interface PlatformTemplates {
+interface PlatformTemplates {
     messages: Dictionary;
     revision?: string;
 }
 
-export function platformTemplates(project: LocalizationProject, product: Product): PlatformTemplates | undefined {
+export function platformTemplates(project: LocalizationProject, product: Product, error: Report): PlatformTemplates | undefined {
     const app = pathToFileURL(join(project.root, 'package.json'));
     // The bin itself ships Arc's templates; an app need not be a Node workspace to use them.
-    const ownManifest = () => product === 'arc' ? createRequire(import.meta.url).resolve('@cratis/arc/package.json') : undefined;
+    const ownManifest = () => product === 'arc' ? nodeModule.createRequire(import.meta.url).resolve('@cratis/arc/package.json') : undefined;
     const manifest = resolveManifest(`@cratis/${product}`, app) ?? ownManifest();
     if (!manifest) return undefined;
     for (const name of ['localization', 'Localization']) {
-        const templates = readTemplates(join(dirname(manifest), name, 'locales', 'en'));
+        const templates = readTemplates(join(dirname(manifest), name, 'locales', 'en'), error);
         if (templates) return { ...templates, revision: templates.revision ?? (product === 'arc' ? arcCatalogTemplateRevision : undefined) };
     }
     return undefined;
@@ -111,19 +117,22 @@ export function platformTemplates(project: LocalizationProject, product: Product
 
 function resolveManifest(name: string, app: URL): string | undefined {
     try {
-        return findPackageJSON(name, app);
+        return nodeModule.findPackageJSON(name, app);
     } catch (error) {
         if (!notInstalled(error)) throw error;
         return undefined;
     }
 }
 
-function readTemplates(directory: string): PlatformTemplates | undefined {
+function readTemplates(directory: string, error: Report): PlatformTemplates | undefined {
     const files = entries(directory).filter(entry => entry.isFile() && isCatalogFile(entry.name));
     if (files.length === 0) return undefined;
-    const messages = Object.fromEntries(files.flatMap(({ name }) => Object.entries(readDictionary(join(directory, name)))));
+    const messages = Object.fromEntries(files.flatMap(({ name }) => {
+        const catalog = collectValidation(() => readDictionary(join(directory, name), error), error);
+        return Object.entries(catalog ?? {});
+    }));
     const revisionFile = join(directory, '.revision.json');
-    const metadata = fileExists(revisionFile) ? readJson(revisionFile) : undefined;
+    const metadata = fileExists(revisionFile) ? collectValidation(() => readJson(revisionFile), error) : undefined;
     const revision = isRecord(metadata) && typeof metadata.sourceTemplateRevision === 'string' ? metadata.sourceTemplateRevision : undefined;
     return { messages, revision };
 }
