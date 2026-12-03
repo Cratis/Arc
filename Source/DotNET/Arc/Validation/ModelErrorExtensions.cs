@@ -27,7 +27,8 @@ public static class ModelErrorExtensions
         // was read - no rule was reached at all.
         return new ValidationResult(ValidationResultSeverity.Error, error.ErrorMessage, members, new object())
         {
-            Reason = ValidationResultReason.MalformedRequest
+            Reason = ValidationResultReason.MalformedRequest,
+            ReasonDetail = "Arc.ModelBinding"
         };
     }
 }

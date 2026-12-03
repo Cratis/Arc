@@ -72,6 +72,14 @@ public partial class QueryPipeline(
         return await Observe(request, activity => PerformHostedGuarded(request, activity, cancellationToken), cancellationToken);
     }
 
+    static ValidationResult PagingValidationFailure(string property, string message, string detail, int minimum) => ValidationResult.Error(
+        message,
+        [property],
+        state: null,
+        reason: ValidationResultReason.Rule,
+        reasonDetail: detail,
+        messageArguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["min"] = minimum });
+
     /// <summary>
     /// Gets the slice location of the query a performer performs.
     /// </summary>
@@ -368,9 +376,15 @@ public partial class QueryPipeline(
         }
 
         var validationResult = await validator.ValidateAsync(new ValidationContext<T>(value));
+        var validatorType = validator.GetType();
         foreach (var error in validationResult.Errors)
         {
-            result.MergeWith(QueryResult.WithValidationError(result.CorrelationId, property, error.ErrorMessage));
+            var failure = validatorType == typeof(PageNumberValidator)
+                ? PagingValidationFailure(property, error.ErrorMessage, "Arc.PageMin", PageNumberValidator.Minimum)
+                : validatorType == typeof(PageSizeValidator)
+                    ? PagingValidationFailure(property, error.ErrorMessage, "Arc.PageSizeMin", PageSizeValidator.Minimum)
+                    : ValidationResult.Error(error.ErrorMessage, [property]);
+            result.MergeWith(new QueryResult { CorrelationId = result.CorrelationId, ValidationResults = [failure] });
         }
     }
 

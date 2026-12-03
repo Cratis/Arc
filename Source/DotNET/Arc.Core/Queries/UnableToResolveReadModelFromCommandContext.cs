@@ -31,5 +31,6 @@ public class UnableToResolveReadModelFromCommandContext(Type readModelType)
     /// </remarks>
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         "The command is missing the identifier required to load its current state.",
-        reason: ValidationResultReason.DependencyUnavailable);
+        reason: ValidationResultReason.DependencyUnavailable,
+        reasonDetail: "Arc.TargetKeyMissing");
 }

@@ -70,7 +70,7 @@ public class ValidatorInvoker(ILogger<ValidatorInvoker> logger) : IValidatorInvo
             // genuine rejection. Without the reason a client could only tell the two apart by matching the
             // message, which is a developer diagnostic it should not have been reading in the first place.
             logger.ValidatorThrew(instance.GetType().FullName ?? instance.GetType().Name, ex);
-            return [ValidationResult.Error(CouldNotValidateMessage, reason: ValidationResultReason.ValidatorFailed)];
+            return [ValidationResult.Error(CouldNotValidateMessage, reason: ValidationResultReason.ValidatorFailed, reasonDetail: "Arc.ValidatorThrew")];
         }
     }
 

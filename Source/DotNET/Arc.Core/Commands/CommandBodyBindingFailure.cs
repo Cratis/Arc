@@ -24,11 +24,12 @@ internal static class CommandBodyBindingFailure
         var message = exception is IArcBindingRefusal refusal
             ? refusal.MessageFor(members.FirstOrDefault() ?? string.Empty)
             : "The request body could not be read or is not valid for this command.";
+        var detail = exception is ValueRequiresExplicitOffset ? "Arc.ExplicitOffset" : "Arc.CommandBody";
 
         return new CommandResult
         {
             CorrelationId = correlationId,
-            ValidationResults = [ValidationResult.Error(message, members, reason: ValidationResultReason.MalformedRequest)]
+            ValidationResults = [ValidationResult.Error(message, members, reason: ValidationResultReason.MalformedRequest, reasonDetail: detail)]
         };
     }
 }

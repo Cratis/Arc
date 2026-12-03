@@ -19,7 +19,7 @@ public sealed class ProtectedReadModelDoesNotExist : Exception, IValidationFailu
         : base($"{model.Name} does not exist.")
     {
         _ = key;
-        ValidationResult = ValidationResult.Error(Message);
+        ValidationResult = ValidationResult.Error(Message, reasonDetail: "Arc.ProtectedReadMissing");
     }
 
     /// <inheritdoc/>

@@ -25,5 +25,9 @@ public class MissingArgumentForQuery(string parameterName, Type parameterType, F
     /// <inheritdoc/>
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         $"Missing argument '{parameterName}' of type '{parameterType.Name}' when performing query '{queryName}'",
-        [parameterName]);
+        [parameterName],
+        state: null,
+        reason: ValidationResultReason.Rule,
+        reasonDetail: "Required",
+        messageArguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["field"] = JsonPathMembers.Normalize(parameterName) });
 }

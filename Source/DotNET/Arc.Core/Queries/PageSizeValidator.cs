@@ -12,10 +12,15 @@ namespace Cratis.Arc.Queries;
 public class PageSizeValidator : ConceptValidator<PageSize>
 {
     /// <summary>
+    /// The exclusive lower bound for the page size.
+    /// </summary>
+    internal const int Minimum = 0;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PageSizeValidator"/> class.
     /// </summary>
     public PageSizeValidator()
     {
-        RuleFor(x => x.Value).GreaterThan(0).WithMessage("Page size must be greater than 0");
+        RuleFor(x => x.Value).GreaterThan(Minimum).WithMessage("Page size must be greater than 0");
     }
 }

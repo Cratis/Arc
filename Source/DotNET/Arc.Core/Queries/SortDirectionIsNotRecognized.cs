@@ -34,5 +34,6 @@ public class SortDirectionIsNotRecognized(string value, string member)
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         "The sort direction is not a recognized value.",
         members: [member],
-        reason: ValidationResultReason.MalformedRequest);
+        reason: ValidationResultReason.MalformedRequest,
+        reasonDetail: "Arc.SortDirection");
 }
