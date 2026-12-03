@@ -28,7 +28,8 @@ export function givenProject() {
     });
     afterEach(() => rmSync(root, { recursive: true, force: true }));
     function node(...args: string[]) {
-        const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
+        // Node 23 reports type stripping as experimental; specs assert only the tool's own output.
+        const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ...args], { cwd: root, encoding: 'utf8' });
         if (result.error) throw result.error;
         return result;
     }

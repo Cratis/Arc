@@ -28,47 +28,46 @@ export function findPacks(project: LocalizationProject, report: Report): Install
     const manifest = join(project.root, 'package.json');
     const data = fileExists(manifest) ? readJson(manifest) : undefined;
     const dependencies = isRecord(data) && isRecord(data.dependencies) ? data.dependencies : {};
-    const resolve = nodeModule.createRequire(manifest).resolve;
+    const app = pathToFileURL(manifest);
     const tags = [...new Set(project.languages.flatMap(localeChain))].filter(tag => tag !== 'en').sort();
     return products.flatMap(product => {
-        const packs = tags.map(tag => findPack(product, tag, dependencies, resolve)).filter(pack => pack !== undefined);
+        const packs = tags.map(tag => findPack(product, tag, dependencies, app)).filter(pack => pack !== undefined);
         reportFallbacks(project.languages, product, packs, report);
         return packs;
     });
 }
 
-function findPack(product: Product, tag: string, dependencies: object, resolve: NodeJS.RequireResolve): InstalledPack | undefined {
+function findPack(product: Product, tag: string, dependencies: object, app: URL): InstalledPack | undefined {
     const name = `@cratis/${product}.locale.${tag.toLowerCase()}`;
     if (!Object.hasOwn(dependencies, name)) return undefined;
-    try {
-        return { product, tag, name, entry: resolvePackImport(name, resolve) };
-    } catch (error) {
-        if (!notInstalled(error)) throw error;
-        return undefined;
-    }
+    const manifest = resolveManifest(name, app);
+    if (!manifest) return undefined;
+    const data = readJson(manifest);
+    const target = isRecord(data) ? packEntry(data) : undefined;
+    return target ? { product, tag, name, entry: join(dirname(manifest), target) } : undefined;
+}
+
+// Resolve the package root export with the same conditions as the generated dynamic import.
+const importConditions = ['import', 'node', 'default'];
+
+function packEntry(data: Record<string, unknown>): string | undefined {
+    if (!Object.hasOwn(data, 'exports')) return typeof data.main === 'string' ? data.main : 'index.js';
+    return exportTarget(data.exports, true);
+}
+
+function exportTarget(exports: unknown, root: boolean): string | undefined {
+    if (typeof exports === 'string') return exports;
+    if (Array.isArray(exports)) return exports.map(value => exportTarget(value, false)).find(value => value !== undefined);
+    if (!isRecord(exports)) return undefined;
+    if (root && Object.keys(exports).some(key => key.startsWith('.'))) return exportTarget(exports['.'], false);
+    const match = Object.entries(exports).find(([condition, value]) => importConditions.includes(condition) && exportTarget(value, false) !== undefined);
+    return match ? exportTarget(match[1], false) : undefined;
 }
 
 function reportFallbacks(languages: readonly string[], product: Product, packs: readonly InstalledPack[], report: Report): void {
     for (const tag of languages.filter(tag => tag !== 'en').sort()) {
         const chain = localeChain(tag);
         if (!packs.some(pack => chain.includes(pack.tag))) report(`${tag}: no installed @cratis/${product} language pack; English fallback.`);
-    }
-}
-
-function resolvePackImport(name: string, resolve: NodeJS.RequireResolve): string {
-    // Resolve from the app, with the same export condition as the generated dynamic import.
-    const hook = nodeModule.registerHooks({
-        resolve(specifier, context, nextResolve) {
-            return nextResolve(specifier, {
-                ...context,
-                conditions: [...context.conditions].map(condition => condition === 'require' ? 'import' : condition),
-            });
-        },
-    });
-    try {
-        return resolve(name);
-    } finally {
-        hook.deregister();
     }
 }
 
