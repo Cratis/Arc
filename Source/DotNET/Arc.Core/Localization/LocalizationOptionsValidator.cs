@@ -21,7 +21,7 @@ internal sealed class LocalizationOptionsValidator : IValidateOptions<ArcOptions
 
         var known = CultureInfo.GetCultures(CultureTypes.AllCultures).Select(culture => culture.Name).ToHashSet(StringComparer.Ordinal);
         var supported = localization.SupportedUICultures;
-        if (supported is not { Count: > 0 } || supported.Any(tag => string.IsNullOrEmpty(tag) || !AcceptLanguage.IsBasicRange(tag) || !known.Contains(tag)) ||
+        if (supported is not { Count: > 0 } || supported.Any(tag => string.IsNullOrEmpty(tag) || LanguageTag.GetBase(tag) != tag || !known.Contains(tag)) ||
             supported.Distinct(StringComparer.OrdinalIgnoreCase).Count() != supported.Count)
         {
             return ValidateOptionsResult.Fail("Arc Localization:SupportedUICultures must contain distinct canonical culture names and cannot be empty.");

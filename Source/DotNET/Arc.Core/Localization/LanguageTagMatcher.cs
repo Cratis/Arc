@@ -49,7 +49,7 @@ internal sealed class LanguageTagMatcher(string[] supported, LanguageAliases ali
         }
 
         var prefix = aliased + "-";
-        return supported.Where(tag => tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray() is [var descendant] && isEligible(descendant)
+        return supported.Where(tag => tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && isEligible(tag)).Take(2).ToArray() is [var descendant]
             ? descendant
             : null;
     }

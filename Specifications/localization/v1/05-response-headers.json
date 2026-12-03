@@ -1,0 +1,8 @@
+[
+  {"category":"response-headers","id":"header-provider-merges-vary","languages":["en","fr"],"default":"en","header":"fr","initialHeaders":{"Vary":"Origin","Cache-Control":"public, max-age=60"},"expectHeaders":{"Vary":"Origin, Accept-Language","Cache-Control":"public, max-age=60"},"expect":"fr"},
+  {"category":"response-headers","id":"header-and-cookie-providers-preserve-vary-wildcard","languages":["en","fr"],"default":"en","header":"fr","providers":["AcceptLanguage","Cookie"],"initialHeaders":{"Vary":"*","Cache-Control":"public, max-age=60"},"expectHeaders":{"Vary":"*","Cache-Control":"no-store, private"},"expect":"fr"},
+  {"category":"response-headers","id":"header-provider-does-not-duplicate-vary-token","languages":["en","fr"],"default":"en","header":"fr","initialHeaders":{"Vary":"Origin, accept-language"},"expectHeaders":{"Vary":"Origin, accept-language","Cache-Control":null},"expect":"fr"},
+  {"category":"response-headers","id":"cookie-provider-varies-even-without-cookie","languages":["en","fr"],"default":"en","header":"fr","providers":["Cookie"],"initialHeaders":{"Vary":"Origin"},"expectHeaders":{"Vary":"Origin, Cookie","Cache-Control":"no-store, private"},"expect":"en"},
+  {"category":"response-headers","id":"query-only-does-not-add-vary-or-cache-control","languages":["en","fr"],"default":"en","providers":["QueryString"],"query":"fr","expectHeaders":{"Vary":null,"Cache-Control":null},"expect":"fr"},
+  {"category":"response-headers","id":"sse-handshake-varies-on-enabled-provider","languages":["en","fr"],"default":"en","transport":"sse","hints":["fr"],"header":"en","expectHeaders":{"Content-Language":"fr","Vary":"Accept-Language","Cache-Control":null},"expect":"fr"}
+]

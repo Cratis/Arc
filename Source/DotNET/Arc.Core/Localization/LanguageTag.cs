@@ -17,7 +17,7 @@ internal static partial class LanguageTag
     /// <returns>The base tag, or null if the tag cannot select a UI language.</returns>
     internal static string? GetBase(string? tag)
     {
-        if (tag is null)
+        if (tag is null || tag.Length > 35 || tag.AsSpan().Count('-') >= 8)
         {
             return null;
         }
@@ -33,24 +33,6 @@ internal static partial class LanguageTag
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// Removes extensions and private use from a validated basic language range.
-    /// </summary>
-    /// <param name="range">The basic range, including a possible wildcard.</param>
-    /// <returns>The remaining range, or null for private use only.</returns>
-    internal static string? BaseOfRange(string range)
-    {
-        foreach (var subtag in range.AsSpan().Split('-'))
-        {
-            if (range.AsSpan()[subtag].Length == 1 && range != "*")
-            {
-                return subtag.Start.Value == 0 ? null : range[..(subtag.Start.Value - 1)];
-            }
-        }
-
-        return range;
     }
 
     /// <summary>
