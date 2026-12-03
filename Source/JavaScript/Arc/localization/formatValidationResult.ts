@@ -27,6 +27,9 @@ const validationCopy = defineTranslations('en', {
     },
 });
 
+const legacyBokmal = validationCopy.forLocale('nb');
+let warnedAboutLegacyBokmal = false;
+
 /**
  * Formats Arc-owned validation feedback in English or Bokmål, retaining the legacy wording.
  * @deprecated Use `createValidationFormatter` with an application catalog registry instead.
@@ -36,7 +39,7 @@ export function formatValidationResult(
     locale: string,
     context: ValidationResultDisplayContext = {},
 ): string {
-    const copy = validationCopy.forLocale(locale);
+    const copy = legacyValidationCopyForLocale(locale);
     switch (result.reason) {
         case ValidationResultReason.Rule:
             return result.reasonDetail === ValidationResultReasonDetail.Required
@@ -48,6 +51,15 @@ export function formatValidationResult(
         case ValidationResultReason.FrameworkFailure: return copy.frameworkFailure;
         default: return result.message;
     }
+}
+
+function legacyValidationCopyForLocale(locale: string) {
+    const copy = validationCopy.forLocale(locale);
+    if (copy === legacyBokmal && !warnedAboutLegacyBokmal) {
+        warnedAboutLegacyBokmal = true;
+        console.warn('Built-in Bokmål validation is deprecated. Register a Bokmål catalog and use createValidationFormatter instead.');
+    }
+    return copy;
 }
 
 function formatRequired(

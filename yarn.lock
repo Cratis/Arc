@@ -223,6 +223,12 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@cratis/arc.locale.nb@workspace:Source/JavaScript/Arc.Locale.Nb":
+  version: 0.0.0-use.local
+  resolution: "@cratis/arc.locale.nb@workspace:Source/JavaScript/Arc.Locale.Nb"
+  languageName: unknown
+  linkType: soft
+
 "@cratis/arc.proxy-generator.specs@workspace:Source/DotNET/Tools/ProxyGenerator.Specs/Scenarios":
   version: 0.0.0-use.local
   resolution: "@cratis/arc.proxy-generator.specs@workspace:Source/DotNET/Tools/ProxyGenerator.Specs/Scenarios"

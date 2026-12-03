@@ -1,0 +1,21 @@
+{
+    "arc.validation.required": "En verdi er påkrevd.",
+    "arc.validation.requiredField": "{field} er påkrevd.",
+    "arc.validation.validatorFailed": "Valideringen kunne ikke fullføres. Prøv igjen.",
+    "arc.validation.dependencyUnavailable": "Informasjon som trengs for validering, er utilgjengelig. Prøv igjen.",
+    "arc.validation.targetMissing": "Elementet som trengs for å fullføre forespørselen, finnes ikke lenger.",
+    "arc.validation.targetKeyMissing": "Kunne ikke identifisere elementet som trengs for å fullføre forespørselen.",
+    "arc.validation.malformedRequest": "Forespørselen kunne ikke leses. Sjekk inndataene og prøv igjen.",
+    "arc.validation.argumentType": "{field} har en ugyldig verdi.",
+    "arc.validation.collectionArgument": "Listen med verdier kunne ikke leses. Sjekk inndataene og prøv igjen.",
+    "arc.validation.explicitOffset": "Oppgi dato og klokkeslett med tidsforskyvning fra UTC.",
+    "arc.validation.sortDirection": "Velg stigende eller synkende sortering.",
+    "arc.validation.pageMin": "Sidetallet må være minst {min, number}.",
+    "arc.validation.pageSizeMin": "Sidestørrelsen må være større enn {min, number}.",
+    "arc.validation.readChanged": "Informasjonen er endret. Oppdater og prøv igjen.",
+    "arc.validation.readIncomplete": "Informasjonen er ikke klar ennå. Prøv igjen.",
+    "arc.validation.protectedReadMissing": "Fant ikke elementet du ba om.",
+    "arc.validation.identifierCollision": "Den genererte identifikatoren er allerede i bruk. Prøv igjen.",
+    "arc.validation.defaultStreamCompletion": "Standardstrømmen kan ikke avsluttes.",
+    "arc.validation.frameworkFailure": "Forespørselen kunne ikke fullføres. Prøv igjen."
+}

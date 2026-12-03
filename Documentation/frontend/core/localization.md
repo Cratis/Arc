@@ -28,7 +28,28 @@ Catalog files contain flat, full message IDs, such as `arc.validation.requiredFi
 
 An `ArcCatalogPack` provides `messages` and a `manifest` containing `product: '@cratis/arc'`, a canonical `locale`, `catalogFormat: 'icu-mf1'`, a `coreRange` such as `>=1.2.0 <1.3.0`, a `sourceTemplateRevision`, and `coverage: 'complete'` or `'partial'`. Register the pack directly in `catalog` or through a loader keyed by its locale. Arc compares the declared range with its package's major and minor version before using the catalog. Prereleases use the same minor line as the corresponding stable release. A malformed pack or incompatible range reports an error and is ignored. A template revision mismatch reports a warning and still registers the pack if it is compatible. Use `onDiagnostic` to receive these diagnostics instead of writing them to the console.
 
-The deprecated `formatValidationResult(result, locale, context)` from `@cratis/arc/localization` retains its original English and Bokmål copy. The standalone catalog entry point includes only built-in English, so register other languages explicitly.
+### Register Norwegian Bokmål
+
+`@cratis/arc.locale.nb` is available in the Arc source tree but is not yet on npm. In your source workspace, register it under `nb`. The module exports the catalog as its default export and a named `manifest`. Pass both to the registry so Arc can check compatibility.
+
+```typescript
+import { createCatalogRegistry, createValidationFormatter } from '@cratis/arc/localization/catalog';
+
+const registry = createCatalogRegistry({
+    default: 'en',
+    catalog: [{
+        nb: async () => {
+            const { default: messages, manifest } = await import('@cratis/arc.locale.nb');
+            return { messages, manifest };
+        },
+    }],
+});
+const formatter = createValidationFormatter(await registry.load('nb-NO'));
+```
+
+`nb-NO` falls back to its parent `nb`. Without the pack, Arc-owned messages use the built-in English catalog. The deprecated `formatValidationResult(result, locale, context)` from `@cratis/arc/localization` retains its original English and Bokmål copy and warns once on use of its built-in Bokmål. Use `createValidationFormatter` and register non-English catalogs explicitly for new applications.
+
+`Cratis.Arc.Locale.Nb` is the reserved NuGet name, not a published or planned server catalog for this release. Servers continue to send English feedback and descriptors; the client supplies the localized text.
 
 ## Use the locale store and literal-tree translations
 
