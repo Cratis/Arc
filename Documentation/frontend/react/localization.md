@@ -34,7 +34,7 @@ Place any UI providers that consume Arc's locale inside `<Arc>`. Library adapter
 
 `<Arc locale={…}>` also accepts stable `LocaleOptions`. Keep the store or options reference stable across renders. Locale changes refresh query results and re-establish live subscriptions instead of remounting the app, so input values and local React state are preserved. A localized root sets `<html lang>` and restores the previous value when removed. A document has only one language; keep independently localized roots in separate documents if their document languages matter.
 
-Each localized Arc root has a child of the application's DI container. Queries from an injected `IQueryProvider` and proxies injected into MVVM view models use that root's locale and headers. To create a proxy explicitly, inject `ArcClientFactory` from `@cratis/arc.react` and call its `create(ProxyType)` method. Browser roots still configure the global transport and identity fallback for unscoped clients. A root never sets `Globals.locale`, and server renders do not change global settings.
+Each localized Arc root has a child of the application's DI container. Queries from an injected `IQueryProvider` and proxies injected into MVVM view models use that root's locale and headers. To create a proxy explicitly, inject `ArcClientFactory` from `@cratis/arc.react` and call its `create(ProxyType)` method. Browser roots and roots without a locale still configure the global transport and identity fallback for unscoped clients. A root never sets `Globals.locale`, and localized server renders do not change global settings.
 
 ## Translate with ICU catalogs
 

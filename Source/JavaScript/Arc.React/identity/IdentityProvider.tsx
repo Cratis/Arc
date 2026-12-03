@@ -57,7 +57,7 @@ export interface IdentityProviderProps {
     detailsType?: Constructor;
     /** A provider with request defaults and cache owned by this Arc root. */
     provider?: ScopedIdentityProvider;
-    /** Whether browser renders configure the legacy global provider. */
+    /** Whether renders configure the legacy global provider. */
     configureGlobalFallback?: boolean;
 }
 
@@ -67,7 +67,7 @@ export const IdentityProvider = (props: IdentityProviderProps) => {
     // Keep the root identity provider's settings in sync on every render
     // so that identity.refresh() always uses the latest callback and paths.
     const provider = props.provider ?? RootIdentityProvider;
-    if (typeof window !== 'undefined' && props.configureGlobalFallback !== false) {
+    if (props.configureGlobalFallback !== false) {
         RootIdentityProvider.setHttpHeadersCallback(props.httpHeadersCallback ?? (() => ({})));
         RootIdentityProvider.setApiBasePath(arc.apiBasePath ?? '');
         RootIdentityProvider.setOrigin(arc.origin ?? '');

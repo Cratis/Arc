@@ -8,7 +8,8 @@ import { Globals } from '@cratis/arc';
 import { IdentityProvider, IIdentityProvider } from '@cratis/arc/identity';
 import type { Constructor } from '@cratis/fundamentals';
 import { createLocale, type LocaleRequest } from '@cratis/arc/localization';
-import { QueryProvider } from '@cratis/arc/queries';
+import { IQueryProvider, QueryProvider } from '@cratis/arc/queries';
+import { container } from 'tsyringe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Arc } from '../Arc.js';
 import { ArcContext } from '../ArcContext.js';
@@ -95,5 +96,39 @@ describe('when rendering localized requests without a DOM', () => {
         } });
         expect(renderToString(<Arc locale={locale}><Selection /></Arc>)).toContain('<output>nb</output>');
         expect(JSON.parse(JSON.stringify(locale.getServerSnapshot())).locale).toBe('nb');
+    });
+});
+
+describe('when rendering an Arc root without a locale in Node', () => {
+    it('configures the global transport, query provider, and identity fallback', async () => {
+        const globals = { ...Globals };
+        const identity = {
+            origin: IdentityProvider.origin,
+            apiBasePath: IdentityProvider.apiBasePath,
+            headers: IdentityProvider.httpHeadersCallback,
+        };
+        const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ data: [] }));
+        vi.stubGlobal('fetch', fetch);
+        const apiBasePath = '/legacy';
+        const httpHeadersCallback = () => ({ 'X-Root': 'unscoped' });
+
+        try {
+            renderToString(<Arc origin={origin} apiBasePath={apiBasePath} httpHeadersCallback={httpHeadersCallback} />);
+
+            expect(Globals).toMatchObject({ origin, apiBasePath, httpHeadersCallback });
+            expect(IdentityProvider.origin).toBe(origin);
+            expect(IdentityProvider.apiBasePath).toBe(apiBasePath);
+            expect(IdentityProvider.httpHeadersCallback).toBe(httpHeadersCallback);
+            const provider = container.resolve(IQueryProvider as Constructor<IQueryProvider>);
+            await provider.get(FakeQuery).perform();
+            const [[url, init]] = fetch.mock.calls;
+            expect(String(url)).toBe(`${origin}${apiBasePath}/api/fake-query`);
+            expect(new Headers(init?.headers).get('X-Root')).toBe('unscoped');
+        } finally {
+            Object.assign(Globals, globals);
+            IdentityProvider.setOrigin(identity.origin);
+            IdentityProvider.setApiBasePath(identity.apiBasePath);
+            IdentityProvider.httpHeadersCallback = identity.headers;
+        }
     });
 });

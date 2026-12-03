@@ -204,7 +204,9 @@ export const Arc = (props: ArcProps) => {
 };
 
 function initializeGlobalFallback(configuration: ArcConfiguration): boolean {
-    if (typeof window === 'undefined' || configuration.localeStore?.requestScoped) return false;
+    if (configuration.localeStore) {
+        if (typeof window === 'undefined' || configuration.localeStore.requestScoped) return false;
+    }
     Bindings.initialize(
         configuration.microservice,
         configuration.apiBasePath,
