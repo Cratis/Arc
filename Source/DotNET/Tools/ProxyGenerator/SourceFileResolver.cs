@@ -1,8 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Immutable;
 using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 
 namespace Cratis.Arc.ProxyGenerator;
@@ -12,6 +12,8 @@ namespace Cratis.Arc.ProxyGenerator;
 /// </summary>
 public static class SourceFileResolver
 {
+    static readonly char[] _invalidFileNameCharacters = Path.GetInvalidFileNameChars();
+
     /// <summary>
     /// Builds a map from type full name to the source C# file name (without extension).
     /// </summary>
@@ -26,7 +28,14 @@ public static class SourceFileResolver
     /// output shape depend on build configuration. Callers treat an unmapped type as belonging in its own
     /// output file, which is both deterministic and mirrors the source layout.
     /// </remarks>
-    public static IReadOnlyDictionary<string, string> BuildTypeToSourceFileMap(string assemblyPath)
+    public static IReadOnlyDictionary<string, string> BuildTypeToSourceFileMap(string assemblyPath) =>
+        BuildTypeToSourceFileMap(assemblyPath, null);
+
+    /// <summary>Builds the source file map and reports names that cannot be used for grouping.</summary>
+    /// <param name="assemblyPath">Path to the assembly file.</param>
+    /// <param name="message">Optional logger for warnings.</param>
+    /// <returns>The safe source file names by type full name.</returns>
+    internal static IReadOnlyDictionary<string, string> BuildTypeToSourceFileMap(string assemblyPath, Action<string>? message)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -40,71 +49,13 @@ public static class SourceFileResolver
             using var assemblyStream = File.OpenRead(assemblyPath);
             using var peReader = new PEReader(assemblyStream);
 
-            MetadataReaderProvider? debugProvider = null;
-            try
+            using var debugProvider = OpenDebugInformation(peReader, assemblyPath);
+            if (debugProvider is null)
             {
-                var debugDirectories = peReader.ReadDebugDirectory();
-                var embeddedPdbEntry = debugDirectories.FirstOrDefault(d => d.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
-
-                if (embeddedPdbEntry.Type == DebugDirectoryEntryType.EmbeddedPortablePdb)
-                {
-                    debugProvider = peReader.ReadEmbeddedPortablePdbDebugDirectoryData(embeddedPdbEntry);
-                }
-                else
-                {
-                    var pdbPath = Path.ChangeExtension(assemblyPath, ".pdb");
-                    if (File.Exists(pdbPath))
-                    {
-                        var pdbBytes = File.ReadAllBytes(pdbPath);
-                        debugProvider = MetadataReaderProvider.FromPortablePdbImage(
-                            System.Collections.Immutable.ImmutableArray.Create(pdbBytes));
-                    }
-                }
-
-                if (debugProvider is null)
-                {
-                    return result;
-                }
-
-                var debugReader = debugProvider.GetMetadataReader();
-                var peMetadataReader = peReader.GetMetadataReader();
-
-                foreach (var typeDefHandle in peMetadataReader.TypeDefinitions)
-                {
-                    var typeDef = peMetadataReader.GetTypeDefinition(typeDefHandle);
-                    var typeNamespace = peMetadataReader.GetString(typeDef.Namespace);
-                    var typeName = peMetadataReader.GetString(typeDef.Name);
-                    var fullName = string.IsNullOrEmpty(typeNamespace) ? typeName : $"{typeNamespace}.{typeName}";
-
-                    foreach (var methodHandle in typeDef.GetMethods())
-                    {
-                        try
-                        {
-                            var rowNumber = MetadataTokens.GetRowNumber(methodHandle);
-                            var debugInfoHandle = MetadataTokens.MethodDebugInformationHandle(rowNumber);
-                            var methodDebugInfo = debugReader.GetMethodDebugInformation(debugInfoHandle);
-
-                            if (methodDebugInfo.Document.IsNil)
-                            {
-                                continue;
-                            }
-
-                            var document = debugReader.GetDocument(methodDebugInfo.Document);
-                            var documentName = debugReader.GetString(document.Name);
-                            result[fullName] = Path.GetFileNameWithoutExtension(documentName);
-                            break;
-                        }
-                        catch
-                        {
-                            // Some methods may not have debug info
-                        }
-                    }
-                }
+                return result;
             }
-            finally
-            {
-                debugProvider?.Dispose();
-            }
+
+            ReadTypeSourceFiles(peReader.GetMetadataReader(), debugProvider.GetMetadataReader(), result, message);
         }
         catch
         {
@@ -112,5 +63,100 @@ public static class SourceFileResolver
         }
 
         return result;
+    }
+
+    static MetadataReaderProvider? OpenDebugInformation(PEReader peReader, string assemblyPath)
+    {
+        var embeddedPdbEntry = peReader.ReadDebugDirectory().FirstOrDefault(d => d.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
+        if (embeddedPdbEntry.Type == DebugDirectoryEntryType.EmbeddedPortablePdb)
+        {
+            return peReader.ReadEmbeddedPortablePdbDebugDirectoryData(embeddedPdbEntry);
+        }
+
+        var pdbPath = Path.ChangeExtension(assemblyPath, ".pdb");
+        return File.Exists(pdbPath)
+            ? MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(File.ReadAllBytes(pdbPath)))
+            : null;
+    }
+
+    static void ReadTypeSourceFiles(MetadataReader assemblyReader, MetadataReader debugReader, Dictionary<string, string> result, Action<string>? message)
+    {
+        foreach (var handle in assemblyReader.TypeDefinitions)
+        {
+            var type = assemblyReader.GetTypeDefinition(handle);
+            var fileName = FindSourceFileName(debugReader, type);
+            if (fileName is null)
+            {
+                continue;
+            }
+
+            var fileStem = GetSafeFileStem(fileName);
+            if (fileStem is null)
+            {
+                message?.Invoke("  Warning: Skipping an unsafe source file name and using the default proxy file name.");
+                continue;
+            }
+
+            var typeNamespace = assemblyReader.GetString(type.Namespace);
+            var typeName = assemblyReader.GetString(type.Name);
+            var fullName = string.IsNullOrEmpty(typeNamespace) ? typeName : $"{typeNamespace}.{typeName}";
+            result[fullName] = fileStem;
+        }
+    }
+
+    static string? FindSourceFileName(MetadataReader debugReader, TypeDefinition typeDef)
+    {
+        foreach (var methodHandle in typeDef.GetMethods())
+        {
+            try
+            {
+                var debugInfoHandle = methodHandle.ToDebugInformationHandle();
+                var methodDebugInfo = debugReader.GetMethodDebugInformation(debugInfoHandle);
+                if (!methodDebugInfo.Document.IsNil)
+                {
+                    var document = debugReader.GetDocument(methodDebugInfo.Document);
+                    return GetDocumentFileName(debugReader, document.Name);
+                }
+            }
+            catch
+            {
+                // Some methods may not have debug info.
+            }
+        }
+
+        return null;
+    }
+
+    static string GetDocumentFileName(MetadataReader debugReader, DocumentNameBlobHandle name)
+    {
+        // A Portable PDB document name contains a separator byte followed by blob handles for the path parts.
+        var parts = debugReader.GetBlobReader(name);
+        parts.ReadByte();
+        BlobHandle fileName = default;
+        while (parts.RemainingBytes > 0)
+        {
+            fileName = parts.ReadBlobHandle();
+        }
+
+        var fileNameBlob = debugReader.GetBlobReader(fileName);
+        return fileNameBlob.ReadUTF8(fileNameBlob.Length);
+    }
+
+    static string? GetSafeFileStem(string fileName)
+    {
+        if (!TypeScriptModuleSpecifier.CanWriteSingleQuoted(fileName))
+        {
+            return null;
+        }
+
+        if (fileName.Contains('"') || fileName.IndexOfAny(_invalidFileNameCharacters) >= 0)
+        {
+            return null;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        return stem.Length == 0 || string.Equals(stem, ".", StringComparison.Ordinal) || string.Equals(stem, "..", StringComparison.Ordinal)
+            ? null
+            : stem;
     }
 }

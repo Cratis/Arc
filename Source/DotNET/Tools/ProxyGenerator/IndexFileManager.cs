@@ -101,6 +101,7 @@ public static partial class IndexFileManager
         var (existingExports, manualLines) = ParseIndexFile(location);
 
         var finalExports = BuildFinalExports(existingExports, inDirectory, location);
+        RemoveUnsafeExports(finalExports, output);
         if (output.CanKeepExports(location, inDirectory, existingExports, finalExports))
         {
             // No changes - don't rewrite
@@ -172,9 +173,8 @@ public static partial class IndexFileManager
     /// <returns><see langword="true"/> if the export is stale; otherwise <see langword="false"/>.</returns>
     static bool IsStaleExport(string export, IndexLocation location)
     {
-        // A non-relative (bare/package) specifier, e.g. '@cratis/components', is never something the
-        // generator wrote and never something it can verify on disk — treat it as manual, never stale.
-        if (!export.StartsWith('.'))
+        // Only interpret a safe relative specifier as a file path. Unsafe exports are handled when writing.
+        if (!export.StartsWith('.') || !TypeScriptModuleSpecifier.CanWriteSingleQuoted(export))
         {
             return false;
         }
@@ -220,6 +220,14 @@ public static partial class IndexFileManager
     {
         var index = exports.FindIndex(_ => string.Compare(newFileName, _.TrimStart('.', '/'), StringComparison.OrdinalIgnoreCase) < 0);
         return index < 0 ? exports.Count : index;
+    }
+
+    static void RemoveUnsafeExports(List<string> exports, IndexOutput output)
+    {
+        if (exports.RemoveAll(export => !TypeScriptModuleSpecifier.CanWriteSingleQuoted(export)) > 0)
+        {
+            output.Message("    Warning: Skipping index exports with unsafe module specifiers.");
+        }
     }
 
     static string BuildIndexContent(IndexOutput output, IndexLocation location, List<string> manualLines, List<string> exports)

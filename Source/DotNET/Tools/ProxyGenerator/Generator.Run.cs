@@ -96,7 +96,7 @@ public static partial class Generator
 
         IReadOnlyDictionary<string, string>? ConfigureSourceFileGrouping(string assemblyFile)
         {
-            var sourceFileMap = settings.UseSourceFileAsOutputFile ? SourceFileResolver.BuildTypeToSourceFileMap(assemblyFile) : null;
+            var sourceFileMap = settings.UseSourceFileAsOutputFile ? SourceFileResolver.BuildTypeToSourceFileMap(assemblyFile, settings.Message) : null;
             TypeExtensions.SetSourceFileMap(sourceFileMap);
 
             return sourceFileMap;
