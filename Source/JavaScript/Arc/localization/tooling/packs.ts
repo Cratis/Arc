@@ -4,6 +4,7 @@
 import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import semver from 'semver';
 import { arcCatalogTemplateRevision } from '../catalogPack.js';
 import { collectValidation, dictionary, entries, fileExists, isRecord, localeChain, readDictionary, readJson, ValidationError, type Dictionary, type LocalizationProject } from './project.js';
 
@@ -35,6 +36,52 @@ export function findPacks(project: LocalizationProject, report: Report): Install
         reportFallbacks(project.languages, product, packs, report);
         return packs;
     });
+}
+
+export function findBuildPacks(project: LocalizationProject, report: Report): InstalledPack[] {
+    const packs = findPacks(project, report);
+    if (!packs.some(pack => pack.product === 'components')) return packs;
+    const version = installedComponentsVersion(project.root);
+    return packs.filter(pack =>
+        pack.product === 'arc' || collectValidation(() => validateComponentsPack(pack, version), report) === true,
+    );
+}
+
+function installedComponentsVersion(root: string): string | undefined {
+    const manifest = resolveManifest('@cratis/components', pathToFileURL(join(root, 'package.json')));
+    const data = manifest && readJson(manifest);
+    const version = isRecord(data) ? data.version : undefined;
+    return typeof version === 'string' && semver.valid(version) ? version : undefined;
+}
+
+function validateComponentsPack(pack: InstalledPack, version: string | undefined): true {
+    if (!version) throw new ValidationError(`${pack.name}: skipped because the installed @cratis/components version could not be determined.`);
+    const module = loadComponentsPack(pack);
+    const range = componentsCoreRange(module.manifest, pack);
+    if (!range) throw new ValidationError(`${pack.name}: invalid catalog pack manifest.`);
+    if (!semver.satisfies(version, range)) {
+        throw new ValidationError(`${pack.name}: skipped because @cratis/components ${version} is outside the pack's range ${range}.`);
+    }
+    dictionary(module.default, pack.name);
+    return true;
+}
+
+function loadComponentsPack(pack: InstalledPack): Record<string, unknown> {
+    let module: unknown;
+    try {
+        // Components packs are synchronous ES modules, so Vite can keep using the synchronous build API.
+        module = nodeModule.createRequire(import.meta.url)(pack.entry);
+    } catch {
+        throw new ValidationError(`${pack.name}: could not load the catalog pack at build time.`);
+    }
+    if (!isRecord(module)) throw new ValidationError(`${pack.name}: expected a catalog pack module.`);
+    return module;
+}
+
+function componentsCoreRange(manifest: unknown, pack: InstalledPack): string | undefined {
+    if (!isRecord(manifest) || !matchesPackIdentity(manifest, pack)) return undefined;
+    const range = manifest.coreRange;
+    return typeof range === 'string' && range.trim() && semver.validRange(range) ? range : undefined;
 }
 
 function findPack(product: Product, tag: string, dependencies: object, app: URL): InstalledPack | undefined {
@@ -90,10 +137,13 @@ export async function readPack(pack: InstalledPack) {
 
 function isPackManifest(manifest: unknown, pack: InstalledPack): manifest is { sourceTemplateRevision: string; coverage: string } {
     if (!isRecord(manifest)) return false;
-    const expected = { product: `@cratis/${pack.product}`, locale: pack.tag, catalogFormat: 'icu-mf1' };
-    const matchesIdentity = Object.entries(expected).every(([key, value]) => manifest[key] === value);
     const hasMetadata = ['coreRange', 'sourceTemplateRevision'].every(key => typeof manifest[key] === 'string');
-    return matchesIdentity && hasMetadata && ['complete', 'partial'].includes(manifest.coverage as string);
+    return matchesPackIdentity(manifest, pack) && hasMetadata;
+}
+
+function matchesPackIdentity(manifest: Record<string, unknown>, pack: InstalledPack): boolean {
+    return manifest.product === `@cratis/${pack.product}` && manifest.locale === pack.tag && manifest.catalogFormat === 'icu-mf1'
+        && (manifest.coverage === 'complete' || manifest.coverage === 'partial');
 }
 
 interface PlatformTemplates {

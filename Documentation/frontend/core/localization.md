@@ -123,7 +123,9 @@ const translator = await hours.load('fr');
 const title = translator.t('app.hours.title');
 ```
 
-`packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them. Use `packLoaders.components` with the Components catalog, not the Arc registry.
+`packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them.
+
+Arc packs keep their manifests for runtime validation. For Components packs, the generator checks the installed `@cratis/components` version against the pack's declared range. It warns and omits the loader if it cannot confirm compatibility. Rerun generation after updating Components or its packs. Register `packLoaders.components` in a [separate Components catalog](../react/localization.md#translate-cratis-components).
 
 ## Use the locale store and literal-tree translations
 

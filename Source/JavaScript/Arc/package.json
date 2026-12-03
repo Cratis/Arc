@@ -164,10 +164,12 @@
     "dependencies": {
         "@cratis/fundamentals": "^7.34.4",
         "intl-messageformat": "^10.7.18",
-        "rxjs": "^7.8.2"
+        "rxjs": "^7.8.2",
+        "semver": "^7.7.3"
     },
     "devDependencies": {
         "@cratis/fundamentals": "7.34.4",
-        "@rollup/plugin-json": "^6.1.0"
+        "@rollup/plugin-json": "^6.1.0",
+        "@types/semver": "^7.8.0"
     }
 }
