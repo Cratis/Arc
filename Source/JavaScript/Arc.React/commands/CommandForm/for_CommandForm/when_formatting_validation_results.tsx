@@ -7,8 +7,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Globals } from '@cratis/arc';
 import { Command } from '@cratis/arc/commands';
 import { createLocale, defineTranslations } from '@cratis/arc/localization';
+import { createCatalogRegistry, createValidationFormatter } from '@cratis/arc/localization/catalog';
 import { PropertyDescriptor } from '@cratis/arc/reflection';
-import { ValidationResultReason, ValidationResultReasonDetail, ValidationResultSeverity } from '@cratis/arc/validation';
+import { ValidationResultReason, ValidationResultReasonDetail, ValidationResultSeverity, type ValidationResult } from '@cratis/arc/validation';
 import { Arc } from '../../../Arc.js';
 import { CommandForm, useCommandFormContext, type CommandFormProps } from '../CommandForm.js';
 import { CommandFormDefaults } from '../CommandFormDefaults.js';
@@ -34,14 +35,14 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function stubServer(message: string, summary?: string) {
+function stubServer(message: string, summary?: string, descriptor?: Pick<ValidationResult, 'reason' | 'reasonDetail' | 'messageArguments'>) {
     const error = (message: string, members: string[]) => ({ severity: ValidationResultSeverity.Error, message, members });
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) => String(url).endsWith('/api/format-validation')
         ? Response.json({
             correlationId: '00000000-0000-0000-0000-000000000000',
             isSuccess: false, isAuthorized: true, isValid: false, hasExceptions: false,
             response: null, exceptionMessages: [], exceptionStackTrace: '', authorizationFailureReason: '',
-            validationResults: [error(message, ['code']), ...(summary ? [error(summary, [])] : [])],
+            validationResults: [{ ...error(message, ['code']), ...descriptor }, ...(summary ? [error(summary, [])] : [])],
         })
         : Response.json({ id: '', name: '', roles: [], details: {} }));
     vi.stubGlobal('fetch', fetch);
@@ -82,6 +83,21 @@ it.each(['Koden ble avvist av serveren.', 'Code is required.'])('displays the au
     expect(fetch.mock.calls.some(([url, options]) => String(url).endsWith('/api/format-validation') &&
         new Headers(options?.headers).get('Accept-Language') === 'nb')).toBe(true);
     expect(screen.getByText(message)).toBeDefined();
+});
+
+it('renders server message arguments with the catalog formatter and the field title', async () => {
+    stubServer('The code is too short.', undefined, { reason: ValidationResultReason.Rule, reasonDetail: 'CodeLength', messageArguments: { min: 5 } });
+    const registry = createCatalogRegistry({
+        default: 'en', catalog: [{ fr: () => ({ 'app.code.minimum': '{field} : au moins {min, number} caractères.' }) }],
+    });
+    const formatter = createValidationFormatter(await registry.load('fr'), { 'rule/CodeLength': 'app.code.minimum' });
+    const formRef = React.createRef<CommandFormHandle>();
+    render(form({ command: UpdateCode, formRef, initialValues: { code: 'abc' }, formatValidationResult: formatter.formatValidationResult }),
+        { wrapper: new a_command_form_context().createWrapper() });
+
+    await act(async () => { await formRef.current!.execute(); });
+
+    expect(screen.getByText('Code : au moins 5 caractères.')).toBeDefined();
 });
 
 it.each(['form', 'defaults'])('uses the %s formatter for the titled field and summary without changing originals or custom errors', async source => {
