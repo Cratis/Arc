@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { buildHttpHeaders, jsonRequestHeaders } from '../buildHttpHeaders.js';
+import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
@@ -231,7 +231,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
             headers['X-Ignore-Warnings'] = 'true';
         }
 
-        return buildHttpHeaders(this._requestDefaults, this._httpHeadersCallback, headers);
+        return buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, headers);
     }
 
     private async performRequest(

@@ -68,8 +68,8 @@ export interface IGlobals {
      */
     observableQueryTransferMode: ObservableQueryTransferMode;
     /**
-     * Callback that returns custom HTTP headers to include in hub transport requests
-     * (e.g. SSE subscribe/unsubscribe POST calls).
+     * Callback that returns custom HTTP headers for command, polling, and SSE hub control
+     * requests that do not have client-scoped defaults.
      */
     httpHeadersCallback: GetHttpHeaders;
     /** Optional locale store for plain browser clients. Do not set per request on an SSR server. */
