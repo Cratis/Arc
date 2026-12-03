@@ -32,6 +32,32 @@ export function App() {
 
 Place any UI providers that consume Arc's locale inside `<Arc>`. Library adapters can read `ArcContext.locale`, which contains `locale`, `supported`, `formatLocale`, and `setLocale`. If the provider didn't configure localization, both that context member and `useLocale()` return `undefined`, and `useTranslation()` uses the catalogue fallback.
 
-`<Arc locale={…}>` also accepts stable `LocaleOptions`. Keep the store or options reference stable across renders. Locale changes refresh query results and re-establish live subscriptions instead of remounting the app, so input values and local React state are preserved. Specify localization on the Arc root that owns the document: it sets `<html lang>` and restores the previous value when removed. A document only has one language; use one document-owning localized `<Arc>` root per page. Locale stores are scoped to their provider; transport settings are still shared as before. In SSR, create a store per request and use the same default locale on the server and client.
+`<Arc locale={…}>` also accepts stable `LocaleOptions`. Keep the store or options reference stable across renders. Locale changes refresh query results and re-establish live subscriptions instead of remounting the app, so input values and local React state are preserved. A localized root sets `<html lang>` and restores the previous value when removed. A document has only one language; keep independently localized roots in separate documents if their document languages matter.
+
+Each localized Arc root has a child of the application's DI container. Queries from an injected `IQueryProvider` and proxies injected into MVVM view models use that root's locale and headers. To create a proxy explicitly, inject `ArcClientFactory` from `@cratis/arc.react` and call its `create(ProxyType)` method. Global bindings remain available and `Globals` is still the fallback outside a localized root.
+
+## Translate with ICU catalogs
+
+Pass a `catalogRegistry` from `@cratis/arc/localization/catalog` in the locale options. Read `useLocale()?.t?.('profile.greeting', { name })` in React to subscribe to translation changes, or inject `LocaleService` from `@cratis/arc/localization` in TypeScript to call `t` against the current snapshot. Use `setLanguage(tag)` to await a change. It publishes the selected language and its loaded messages together, returning `false` if the language is unsupported, its catalog fails to load, or a newer request supersedes it. The existing `setLocale(tag)` remains a fire-and-forget action.
+
+Set `initialLocale` for a choice supplied by your app or the user's profile. Otherwise the store checks persisted guest preferences, then the browser language if detection is enabled, then the default. `onChange(tag)` receives the matched tag after a user-initiated change, so apps can save it to a profile.
+
+## Hydrate a server-rendered language
+
+Create a fresh store for each request. In cookie mode, supply the raw `Cookie` and `Accept-Language` headers. Arc tries `.AspNetCore.Culture` before `Accept-Language` and ignores a malformed, repeated, or unsupported cookie. Client changes write the selected tag to `.AspNetCore.Culture` with `Path=/`, `SameSite=Lax`, and `Secure` on HTTPS. Send cookie-varying pages with `Cache-Control: no-store, private` and an appropriate `Vary` header.
+
+```ts
+// On the server, before rendering <Arc locale={serverLocale}>.
+const options = { supported: ['en', 'nb'], cookie: true, detectBrowserLanguage: true };
+const serverLocale = createLocale({ ...options, request: { cookieHeader, acceptLanguage } });
+await serverLocale.ready;
+const snapshot = JSON.stringify(serverLocale.getServerSnapshot());
+
+// In the browser, before hydrating <Arc locale={clientLocale}>.
+const clientLocale = createLocale({ ...options, hydration: JSON.parse(snapshot) });
+await clientLocale.ready;
+```
+
+Transfer the serialized snapshot using your framework's safe hydration data mechanism. Use the same supported languages and catalog configuration on both sides. The hydrated choice wins over client detection.
 
 Fetch paths automatically use the active language unless a callback overrides it. Native stream handshakes use a locale hint instead of a custom header; see [observable transports](queries/observable-query-multiplexing.md) and the [header callback](arc.md#http-headers-callback).

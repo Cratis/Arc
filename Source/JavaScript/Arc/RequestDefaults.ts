@@ -3,9 +3,22 @@
 
 import type { GetHttpHeaders } from './GetHttpHeaders.js';
 import type { LocaleStore } from './localization/index.js';
+import type { EventSourceFactory } from './EventSourceFactory.js';
+import type { ObservableQueryTransferMode } from './Globals.js';
+import type { QueryTransportMethod } from './queries/QueryTransportMethod.js';
+
+/** Per-scope settings for live query connections. */
+export interface ObservableQueryRequestOptions {
+    readonly queryTransportMethod: QueryTransportMethod;
+    readonly queryConnectionCount: number;
+    readonly queryDirectMode: boolean;
+    readonly observableQueryTransferMode: ObservableQueryTransferMode;
+    readonly eventSourceFactory?: EventSourceFactory;
+}
 
 /** Request defaults scoped to an Arc client instead of inherited from Globals. */
 export interface RequestDefaults {
     readonly locale?: LocaleStore;
     readonly httpHeadersCallback?: GetHttpHeaders;
+    readonly observableQuery?: ObservableQueryRequestOptions;
 }

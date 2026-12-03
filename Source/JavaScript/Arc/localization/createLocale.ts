@@ -3,12 +3,19 @@
 
 import { canonicalLocale, localeBase } from './localeBase.js';
 import { createLocaleMatcher } from './localeTag.js';
+import { localePreferences } from './localePreferences.js';
+import type { LocaleRequest } from './requestLocale.js';
+import type { CatalogRegistry, CatalogTranslator } from './createCatalogRegistry.js';
+
+export type { LocaleRequest } from './requestLocale.js';
 
 /** The UI language and independent regional formatting preference. */
 export interface LocaleSnapshot {
     readonly locale: string;
     readonly supported: readonly string[];
     readonly formatLocale: string;
+    /** Formats against the catalogs loaded for this snapshot. Omitted from JSON. */
+    readonly t?: CatalogTranslator['t'];
 }
 
 export interface LocaleStore {
@@ -16,6 +23,29 @@ export interface LocaleStore {
     getServerSnapshot(): LocaleSnapshot;
     subscribe(listener: () => void): () => void;
     setLocale(tag: string): void;
+    setLanguage?(tag: string): Promise<boolean>;
+}
+
+/** Runtime locale actions and translation; also the token for injection under an Arc root. */
+export class LocaleService implements CatalogTranslator {
+    constructor(private readonly getStore: () => LocaleStore | undefined) {}
+
+    async setLanguage(tag: string): Promise<boolean> {
+        const store = this.getStore();
+        if (store?.setLanguage) return store.setLanguage(tag);
+        store?.setLocale(tag);
+        return store?.getSnapshot().locale === tag;
+    }
+
+    t(id: string, values?: Parameters<CatalogTranslator['t']>[1]): string | undefined {
+        return this.getStore()?.getSnapshot().t?.(id, values);
+    }
+}
+
+export interface LanguageStore extends LocaleStore, CatalogTranslator {
+    setLanguage(tag: string): Promise<boolean>;
+    /** Resolves once the initial language's catalogs have loaded, or false on load failure. */
+    readonly ready: Promise<boolean>;
 }
 
 export interface LocaleOptions {
@@ -27,6 +57,17 @@ export interface LocaleOptions {
     readonly formatLocale?: string;
     readonly detectBrowserLanguage?: boolean;
     readonly aliases?: Readonly<Record<string, string>>;
+    /** An application or signed-in profile's selected UI language. */
+    readonly initialLocale?: string;
+    readonly catalogRegistry?: CatalogRegistry;
+    /** Called with the matched tag after a user-initiated change commits. */
+    readonly onChange?: (tag: string) => void;
+    /** Reads and writes the ASP.NET Core culture cookie instead of requiring local storage. */
+    readonly cookie?: boolean;
+    /** Server only: the headers for this request. Cookie mode checks Cookie before Accept-Language. */
+    readonly request?: LocaleRequest;
+    /** Client only: the serialized locale snapshot from the server's render. */
+    readonly hydration?: Pick<LocaleSnapshot, 'locale'> & Partial<Pick<LocaleSnapshot, 'formatLocale'>>;
 }
 
 function requireLocale(tag: string): string {
@@ -42,7 +83,7 @@ function requireUiLocale(tag: string): string {
 }
 
 /** Creates an independent locale store. Persisted and browser preferences are opt-in. */
-export function createLocale(options: LocaleOptions = {}): LocaleStore {
+export function createLocale(options: LocaleOptions = {}): LanguageStore {
     const defaultLocale = requireUiLocale(options.defaultLocale ?? options.catalogue?.fallbackLocale ?? 'en');
     const supported = Object.freeze([...new Set((options.supported ?? options.catalogue?.locales ?? [defaultLocale]).map(requireUiLocale))]);
     const fallbackLocale = requireUiLocale(options.fallbackLocale ?? options.catalogue?.fallbackLocale ?? defaultLocale);
@@ -50,59 +91,73 @@ export function createLocale(options: LocaleOptions = {}): LocaleStore {
         throw new RangeError('Default and fallback locales must be supported.');
     }
     const match = createLocaleMatcher(supported, options.aliases);
-    const formatLocale = options.formatLocale === undefined ? undefined : requireLocale(options.formatLocale);
-    const snapshotFor = (locale: string): LocaleSnapshot => Object.freeze({ locale, supported, formatLocale: formatLocale ?? locale });
-    const serverSnapshot = snapshotFor(defaultLocale);
-    const browser = typeof window === 'undefined' ? undefined : window;
-    const key = options.storageKey;
-    let storage: Storage | undefined;
-    let saved: string | undefined;
-    try {
-        storage = key === undefined ? undefined : browser?.localStorage;
-        const value = key === undefined ? undefined : storage?.getItem(key);
-        saved = value ? match(value) : undefined;
-    } catch {
-        // Storage may be disabled or unavailable in this context.
-    }
-    const browserMatch = options.detectBrowserLanguage
-        ? browser?.navigator?.languages?.map(match).find(tag => tag !== undefined)
-        : undefined;
-    const initialLocale = saved ?? browserMatch ?? defaultLocale;
-    let snapshot = initialLocale === defaultLocale ? serverSnapshot : snapshotFor(initialLocale);
+    const preferences = localePreferences(options, match, supported, defaultLocale);
+    const formatLocale = resolveFormatLocale(options, preferences.hydrated);
+    const snapshotFor = (locale: string, translator?: CatalogTranslator): LocaleSnapshot => Object.freeze({
+        locale, supported, formatLocale: formatLocale ?? locale,
+        ...(translator && { t: translator.t.bind(translator) }),
+    });
+    let serverSnapshot = snapshotFor(preferences.server);
+    let snapshot = preferences.initial === preferences.server ? serverSnapshot : snapshotFor(preferences.initial);
+    let requestId = 0;
     const listeners = new Set<() => void>();
 
-    function update(tag: string, persist: boolean): void {
-        const canonical = match(tag);
-        if (!canonical) return;
-        if (canonical === snapshot.locale) return;
-        snapshot = snapshotFor(canonical);
-        if (persist && key !== undefined) {
-            try {
-                storage?.setItem(key, canonical);
-            } catch {
-                // Keep the in-memory selection when writing is denied.
-            }
-        }
+    let unsubscribePreferences: (() => void) | undefined;
+
+    function commit(next: LocaleSnapshot, persist: boolean): void {
+        const saveSelection = persist && snapshot.locale !== next.locale;
+        snapshot = next;
+        if (saveSelection) preferences.persist(next.locale);
         listeners.forEach(listener => listener());
+        if (saveSelection) options.onChange?.(next.locale);
     }
 
-    function onStorage(event: StorageEvent): void {
-        if (event.storageArea !== storage) return;
-        if (event.key === key || event.key === null) update(event.newValue ?? browserMatch ?? defaultLocale, false);
+    function isReady(canonical: string): boolean {
+        return canonical === snapshot.locale && (!options.catalogRegistry || snapshot.t !== undefined);
     }
+
+    async function update(tag: string, persist: boolean, initial = false): Promise<boolean> {
+        const id = ++requestId;
+        const canonical = match(tag);
+        if (!canonical) return false;
+        if (isReady(canonical)) return true;
+        let translator: CatalogTranslator | undefined;
+        try {
+            if (options.catalogRegistry) translator = await options.catalogRegistry.load(canonical);
+        } catch {
+            return false;
+        }
+        if (id !== requestId) return false;
+        const next = snapshotFor(canonical, translator);
+        if (initial && serverSnapshot.locale === canonical) serverSnapshot = next;
+        commit(next, persist);
+        return true;
+    }
+
+    const ready = update(preferences.initial, false, true);
 
     return {
         getSnapshot: () => snapshot,
         getServerSnapshot: () => serverSnapshot,
         subscribe: listener => {
             const subscription = () => listener();
-            if (listeners.size === 0 && storage) browser?.addEventListener('storage', onStorage);
+            if (listeners.size === 0) unsubscribePreferences = preferences.subscribe(tag => { void update(tag, false); });
             listeners.add(subscription);
             return () => {
                 listeners.delete(subscription);
-                if (listeners.size === 0 && storage) browser?.removeEventListener('storage', onStorage);
+                if (listeners.size === 0) unsubscribePreferences?.();
             };
         },
-        setLocale: tag => update(tag, true),
+        setLocale: tag => { void update(tag, true); },
+        setLanguage: tag => update(tag, true),
+        t: (id, values) => snapshot.t?.(id, values),
+        ready,
     };
+}
+
+function resolveFormatLocale(options: LocaleOptions, hydrated?: string): string | undefined {
+    if (options.formatLocale !== undefined) return requireLocale(options.formatLocale);
+    if (!hydrated || !options.hydration?.formatLocale) return undefined;
+    const format = canonicalLocale(options.hydration.formatLocale);
+    return format === hydrated ? undefined : format;
 }

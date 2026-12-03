@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import type { ObservableQueryRequestOptions } from '../RequestDefaults.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { QueryResult } from './QueryResult.js';
@@ -35,7 +36,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
      * Initializes a new instance of {@link ServerSentEventQueryConnection}.
      * @param {URL} url The fully qualified URL of the SSE endpoint (including query parameters).
      */
-    constructor(private readonly _url: URL) {}
+    constructor(private readonly _url: URL, private readonly _options?: ObservableQueryRequestOptions) {}
 
     /** @inheritdoc */
     connect(dataReceived: DataReceived<TDataType>, queryArguments?: object): void {
@@ -43,7 +44,8 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
 
         // Guard against environments where EventSource is not available (e.g. Node.js, SSR)
         // and no custom factory has been supplied to substitute it.
-        if (!Globals.eventSourceFactory && typeof EventSource === 'undefined') {
+        const createEventSource = (this._options ?? Globals).eventSourceFactory;
+        if (!createEventSource && typeof EventSource === 'undefined') {
             return;
         }
 
@@ -59,7 +61,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
             }
         }
 
-        this._eventSource = Globals.eventSourceFactory ? Globals.eventSourceFactory(url) : new EventSource(url);
+        this._eventSource = createEventSource ? createEventSource(url) : new EventSource(url);
 
         this._eventSource.onmessage = (event: MessageEvent) => this.handleMessage(event, url, dataReceived);
 

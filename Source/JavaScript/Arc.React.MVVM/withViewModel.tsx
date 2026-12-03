@@ -16,7 +16,7 @@ import {
     useDialogMediator
 } from './dialogs/index.js';
 import { IViewModelDetached } from './IViewModelDetached.js';
-import { ArcContext } from '@cratis/arc.react';
+import { ArcContext, type ArcConfiguration } from '@cratis/arc.react';
 import { useMessenger } from '@cratis/arc.react/messaging';
 import { WellKnownBindings } from "./WellKnownBindings.js";
 import { deepEqual, ICanBeConfigured } from '@cratis/arc';
@@ -49,6 +49,16 @@ function disposeViewModel(viewModel: IViewModel) {
         const container = viewModel.__childContainer as DependencyContainer;
         container.dispose();
     }
+}
+
+function configureProxy(proxy: ICanBeConfigured, arc: ArcConfiguration) {
+    if (arc.clientFactory) {
+        arc.clientFactory.configure(proxy);
+        return;
+    }
+    proxy.setMicroservice(arc.microservice);
+    proxy.setApiBasePath(arc.apiBasePath ?? '');
+    proxy.setOrigin(arc.origin ?? '');
 }
 
 function handleProps(viewModel: IViewModel, params: object) {
@@ -139,7 +149,7 @@ export function withViewModel<TViewModel extends object, TProps extends object =
 
             dialogMediatorContext.current = new DialogMediatorHandler(parentDialogMediator);
 
-            const child = container.createChildContainer();
+            const child = (applicationContext.container ?? container).createChildContainer();
             child.registerInstance(WellKnownBindings.props, props);
             child.registerInstance(WellKnownBindings.params, deserializeRouteParams(params));
             child.registerInstance(WellKnownBindings.queryParams, deserializeQueryParams(queryParamsObject));
@@ -159,10 +169,7 @@ export function withViewModel<TViewModel extends object, TProps extends object =
                 if (type.prototype instanceof ObservableQueryFor ||
                     type.prototype instanceof QueryFor ||
                     type.prototype instanceof Command) {
-                    const query = instance as ICanBeConfigured;
-                    query.setMicroservice(applicationContext.microservice);
-                    query.setApiBasePath(applicationContext.apiBasePath ?? '');
-                    query.setOrigin(applicationContext.origin ?? '');
+                    configureProxy(instance as ICanBeConfigured, applicationContext);
 
                     const location = SliceLocation.ofType(type);
                     if (!location.isEmpty && !resolvedSliceLocations.some(resolved => resolved.equals(location))) {

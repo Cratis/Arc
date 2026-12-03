@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import type { ObservableQueryRequestOptions } from '../RequestDefaults.js';
 import { buildHttpHeaders, globalTransportDefaults } from '../buildHttpHeaders.js';
 import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { UnavailableRetry } from './UnavailableRetry.js';
@@ -96,6 +97,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         private readonly _connectTimeoutMs: number = 15000,
         private readonly _policy: IReconnectPolicy = new ReconnectPolicy(),
         private readonly _getHeaders: GetHttpHeaders = () => buildHttpHeaders(globalTransportDefaults, undefined, { 'Content-Type': 'application/json' }),
+        private readonly _options?: ObservableQueryRequestOptions,
     ) {
         // SSE is server→client only: the client cannot send pings. Instead we watch for
         // inactivity — if the server stops sending messages (including its own keep-alive
@@ -258,9 +260,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._connectionId = undefined;
         this._supportsUnavailable = false;
         this._supportsSubscriptionRevisions = false;
-        const eventSource = Globals.eventSourceFactory
-            ? Globals.eventSourceFactory(url)
-            : new EventSource(url);
+        const createEventSource = (this._options ?? Globals).eventSourceFactory;
+        const eventSource = createEventSource ? createEventSource(url) : new EventSource(url);
         this._eventSource = eventSource;
 
         eventSource.onopen = () => {
