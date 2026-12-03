@@ -16,12 +16,12 @@ internal sealed class MessageArgumentsJsonConverter : JsonConverter<IReadOnlyDic
     const double MaxSafeInteger = 9_007_199_254_740_991;
 
     /// <inheritdoc/>
-    public override IReadOnlyDictionary<string, object> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override IReadOnlyDictionary<string, object>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var document = JsonDocument.ParseValue(ref reader);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
-            throw new JsonException("Message arguments must be an object.");
+            return null;
         }
 
         var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -81,7 +81,7 @@ internal sealed class MessageArgumentsJsonConverter : JsonConverter<IReadOnlyDic
                     break;
             }
         }
-        return new ReadOnlyDictionary<string, object>(arguments);
+        return new ScalarSnapshot(arguments);
     }
 
     static object? ReadScalar(JsonElement value) => value.ValueKind switch
@@ -95,4 +95,27 @@ internal sealed class MessageArgumentsJsonConverter : JsonConverter<IReadOnlyDic
 
     static bool IsAllowed(double number) =>
         double.IsFinite(number) && (Math.Truncate(number) != number || Math.Abs(number) <= MaxSafeInteger);
+
+    /// <summary>
+    /// Provides value equality to the validation record without changing its synthesized equality members.
+    /// </summary>
+    /// <param name="values">The snapshot of normalized arguments.</param>
+    sealed class ScalarSnapshot(Dictionary<string, object> values) : ReadOnlyDictionary<string, object>(values)
+    {
+        /// <inheritdoc/>
+        public override bool Equals(object? obj) => obj is ScalarSnapshot other && Count == other.Count &&
+            this.All(entry => other.TryGetValue(entry.Key, out var value) && Equals(entry.Value, value));
+
+        /// <inheritdoc/>
+        public override int GetHashCode()
+        {
+            var entriesHash = 0;
+            foreach (var (key, value) in this)
+            {
+                // Entries can be inserted in any order.
+                entriesHash ^= HashCode.Combine(StringComparer.Ordinal.GetHashCode(key), value);
+            }
+            return HashCode.Combine(Count, entriesHash);
+        }
+    }
 }

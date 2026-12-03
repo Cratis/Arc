@@ -65,4 +65,38 @@ public class when_exchanging_message_arguments : Specification
 
         result.MessageArguments!.Single().Value.ShouldEqual(false);
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("false")]
+    [InlineData("42")]
+    [InlineData("\"text\"")]
+    [InlineData("[{}, 1]")]
+    void should_ignore_non_object_arguments_without_losing_the_rest_of_the_result(string arguments)
+    {
+        var payload = $$"""
+            {"messageArguments":{{arguments}},"Severity":2,"Message":"fallback","Members":["field"],"State":null}
+            """;
+        var result = JsonSerializer.Deserialize<ValidationResult>(payload)!;
+
+        result.MessageArguments.ShouldBeNull();
+        result.Message.ShouldEqual("fallback");
+        result.Members.Single().ShouldEqual("field");
+    }
+
+    [Fact]
+    void should_compare_argument_values_independently_of_insertion_order()
+    {
+        var original = ValidationResult.Error("fallback", ["field"], null, ValidationResultReason.Rule, "Required", new Dictionary<string, object>
+        {
+            ["field"] = "pageSize",
+            ["min"] = 1
+        });
+        var equivalent = original with { MessageArguments = new Dictionary<string, object> { ["min"] = 1d, ["field"] = "pageSize" } };
+        var different = original with { MessageArguments = new Dictionary<string, object> { ["min"] = 2, ["field"] = "pageSize" } };
+
+        (original == equivalent).ShouldBeTrue();
+        original.GetHashCode().ShouldEqual(equivalent.GetHashCode());
+        (original != different).ShouldBeTrue();
+    }
 }
