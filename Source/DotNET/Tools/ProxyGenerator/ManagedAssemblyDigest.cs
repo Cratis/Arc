@@ -38,19 +38,9 @@ internal static class ManagedAssemblyDigest
             if (!pe.HasMetadata || pe.PEHeaders.CorHeader is not { } cor) return null;
 
             var reader = pe.GetMetadataReader();
-            if (reader.GetTableRowCount(TableIndex.FieldRva) != 0 ||
-                reader.AssemblyFiles.Count != 0 ||
-                !cor.Flags.HasFlag(CorFlags.ILOnly) ||
-                cor.ManagedNativeHeaderDirectory.Size != 0 ||
-                cor.VtableFixupsDirectory.Size != 0 ||
-                cor.ExportAddressTableJumpsDirectory.Size != 0)
-            {
-                return null;
-            }
+            if (!IsFullyUnderstood(reader, cor)) return null;
 
             var module = reader.GetModuleDefinition();
-            if (module.Mvid.IsNil || module.Mvid == module.GenerationId || module.Mvid == module.BaseGenerationId) return null;
-
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             Append(hash, BitConverter.GetBytes((int)pe.PEHeaders.CoffHeader.Machine));
             Append(hash, BitConverter.GetBytes((int)cor.Flags));
@@ -65,6 +55,18 @@ internal static class ManagedAssemblyDigest
             return null;
         }
     }
+
+    static bool IsFullyUnderstood(MetadataReader reader, CorHeader cor) =>
+        HasOnlyManagedContent(reader, cor) && HasUnsharedModuleId(reader.GetModuleDefinition());
+
+    static bool HasOnlyManagedContent(MetadataReader reader, CorHeader cor) =>
+        cor.Flags.HasFlag(CorFlags.ILOnly) &&
+        reader.GetTableRowCount(TableIndex.FieldRva) == 0 &&
+        reader.AssemblyFiles.Count == 0 &&
+        new[] { cor.ManagedNativeHeaderDirectory, cor.VtableFixupsDirectory, cor.ExportAddressTableJumpsDirectory }.All(_ => _.Size == 0);
+
+    static bool HasUnsharedModuleId(ModuleDefinition module) =>
+        !module.Mvid.IsNil && module.Mvid != module.GenerationId && module.Mvid != module.BaseGenerationId;
 
     static void AppendMetadata(IncrementalHash hash, PEReader pe, MetadataReader reader, ModuleDefinition module)
     {
