@@ -95,6 +95,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({ plugins: [localization()] });
 ```
 
+The plugin uses the Vite root by default. If `localization.json` and your catalogs live one directory above it, use `localization({ root: '..' })` to generate and watch from that directory instead. Relative paths are resolved against the Vite root.
+
 Without Vite, add the following scripts to `package.json` and run `check:l10n` in CI. Use a bundler that supports literal dynamic JSON imports and enable TypeScript `resolveJsonModule`.
 
 ```json
