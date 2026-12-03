@@ -26,6 +26,7 @@ internal static class GenerationFingerprint
     internal static string? Compute(string assemblyFile, IEnumerable<string> arguments, string fileHeaderTemplate, string? toolIdentity = null)
     {
         var depsFile = Path.ChangeExtension(assemblyFile, ".deps.json");
+        var argumentList = arguments.ToArray();
         if (!File.Exists(assemblyFile) || !File.Exists(depsFile)) return null;
 
         try
@@ -36,14 +37,15 @@ internal static class GenerationFingerprint
             if (context is null) return null;
 
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            Append(hash, "cratis-proxies-state-v2");
+            Append(hash, "cratis-proxies-state-v3");
             Append(hash, toolIdentity ?? GetToolIdentity());
             Append(hash, RuntimeEnvironment.GetRuntimeDirectory());
             Append(hash, Environment.CurrentDirectory);
-            foreach (var argument in arguments) Append(hash, argument);
+            foreach (var argument in argumentList) Append(hash, argument);
             Append(hash, fileHeaderTemplate);
             AppendFile(hash, depsFile);
-            AppendManagedAssemblies(hash, context, Path.GetFullPath(assemblyFile));
+            var useSourceFiles = argumentList.Contains("--use-source-file-as-output-file", StringComparer.Ordinal);
+            AppendManagedAssemblies(hash, context, Path.GetFullPath(assemblyFile), useSourceFiles);
             return Convert.ToHexString(hash.GetHashAndReset());
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException)
@@ -53,14 +55,48 @@ internal static class GenerationFingerprint
         }
     }
 
-    static void AppendManagedAssemblies(IncrementalHash hash, DependencyContext context, string assemblyFile)
+    static void AppendManagedAssemblies(IncrementalHash hash, DependencyContext context, string assemblyFile, bool useSourceFiles)
     {
         var paths = TypeExtensions.GetRequiredAssemblyPaths(context, Path.GetDirectoryName(assemblyFile)!, assemblyFile);
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal))
         {
-            AppendFile(hash, path);
-            AppendFile(hash, Path.ChangeExtension(path, ".pdb"));
+            AppendAssembly(hash, path);
+            if (useSourceFiles) AppendSourceFileMap(hash, path);
             AppendFile(hash, Path.ChangeExtension(path, ".xml"));
+        }
+    }
+
+    /// <summary>
+    /// Appends what an assembly can do, not how it was built, so a build that emits the same code keeps its identity.
+    /// An assembly the digest cannot account for is hashed whole, so it can only ever miss, never falsely hit.
+    /// </summary>
+    /// <param name="hash">The hash to append to.</param>
+    /// <param name="path">The assembly file.</param>
+    static void AppendAssembly(IncrementalHash hash, string path)
+    {
+        var digest = ManagedAssemblyDigest.TryCompute(path);
+        if (digest is null)
+        {
+            AppendFile(hash, path);
+            return;
+        }
+
+        Append(hash, path);
+        Append(hash, digest);
+    }
+
+    /// <summary>
+    /// Appends the type to source file map, the only way symbols influence generation, so line-level churn is not an input.
+    /// </summary>
+    /// <param name="hash">The hash to append to.</param>
+    /// <param name="path">The assembly file.</param>
+    static void AppendSourceFileMap(IncrementalHash hash, string path)
+    {
+        Append(hash, path);
+        foreach (var (type, file) in SourceFileResolver.BuildTypeToSourceFileMap(path).OrderBy(_ => _.Key, StringComparer.Ordinal))
+        {
+            Append(hash, type);
+            Append(hash, file);
         }
     }
 
