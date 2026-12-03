@@ -30,7 +30,7 @@ describe('when restoring a language preference', () => {
 
             expect(locale.getSnapshot().locale).toBe('fr');
             expect(await locale.setLanguage('en-US')).toBe(true);
-            expect(cookie).toBe(`.AspNetCore.Culture=c%3Den%7Cuic%3Den; Path=/; SameSite=Lax${secure}`);
+            expect(cookie).toBe(`.AspNetCore.Culture=c%3Den%7Cuic%3Den; Path=/; SameSite=Lax; Max-Age=31536000${secure}`);
         },
     );
 });

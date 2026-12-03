@@ -42,6 +42,36 @@ describe('when changing a language with catalogs', () => {
         expect(initial.t?.('greeting', values)).toBe('Hello, Ada');
     });
 
+    it('does not cancel a supported selection in flight when the next tag is unsupported', async () => {
+        const { locale, onChange, finishSlowCatalog } = localeWithSlowCatalog();
+        await locale.ready;
+
+        const change = locale.setLanguage('nb');
+        expect(await locale.setLanguage('xx')).toBe(false);
+        finishSlowCatalog({ greeting: 'Hei, {name}' });
+
+        expect(await change).toBe(true);
+        expect(locale.getSnapshot().locale).toBe('nb');
+        expect(locale.t('greeting', { name: 'Ada' })).toBe('Hei, Ada');
+        expect(onChange).toHaveBeenCalledExactlyOnceWith('nb');
+    });
+
+    it('reports a failing persistence callback without rejecting a committed change', async () => {
+        const reportError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const locale = createLocale({
+                supported: ['en', 'nb'],
+                onChange: () => { throw new Error('Offline'); },
+            });
+
+            expect(await locale.setLanguage('nb')).toBe(true);
+            expect(locale.getSnapshot().locale).toBe('nb');
+            expect(reportError).toHaveBeenCalledTimes(1);
+        } finally {
+            reportError.mockRestore();
+        }
+    });
+
     it.each(['nb', 'de'])('preserves the committed language and text when %s cannot be selected', async tag => {
         const onChange = vi.fn();
         const locale = createLocale({

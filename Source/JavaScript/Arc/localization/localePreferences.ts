@@ -18,11 +18,12 @@ export function localePreferences(options: LocaleOptions, match: MatchLocale, su
         if (header !== undefined) return matchAcceptLanguage(header, supported, fallback, options.aliases);
         return detectBrowserLanguage(options, browser, match) ?? fallback;
     };
-    const initial = hydrated ?? app ?? cookie ?? matchPreference(guest?.saved, match) ?? browserOrDefault();
+    const saved = matchPreference(guest?.saved, match);
+    const initial = app ?? cookie ?? saved ?? hydrated ?? browserOrDefault();
 
     return {
         initial,
-        server: browser && !hydrated && !app ? fallback : initial,
+        server: hydrated ?? (browser && !app ? fallback : initial),
         hydrated,
         persist: (tag: string) => guest?.persist(tag),
         subscribe(onChange: (tag: string) => void) {

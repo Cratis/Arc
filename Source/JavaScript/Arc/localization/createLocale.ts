@@ -19,6 +19,8 @@ export interface LocaleSnapshot {
 }
 
 export interface LocaleStore {
+    /** Indicates a server request even when the render environment exposes a window. */
+    readonly requestScoped?: boolean;
     getSnapshot(): LocaleSnapshot;
     getServerSnapshot(): LocaleSnapshot;
     subscribe(listener: () => void): () => void;
@@ -44,7 +46,7 @@ export class LocaleService implements CatalogTranslator {
 
 export interface LanguageStore extends LocaleStore, CatalogTranslator {
     setLanguage(tag: string): Promise<boolean>;
-    /** Resolves once the initial language's catalogs have loaded, or false on load failure. */
+    /** Resolves once the initial and hydration catalogs have loaded, or false on failure or if the initial selection is superseded. */
     readonly ready: Promise<boolean>;
 }
 
@@ -109,34 +111,54 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
         snapshot = next;
         if (saveSelection) preferences.persist(next.locale);
         listeners.forEach(listener => listener());
-        if (saveSelection) options.onChange?.(next.locale);
+        if (saveSelection) notifyChange(next.locale);
+    }
+
+    function notifyChange(tag: string): void {
+        try {
+            options.onChange?.(tag);
+        } catch {
+            console.error('The locale onChange callback failed.');
+        }
     }
 
     function isReady(canonical: string): boolean {
         return canonical === snapshot.locale && (!options.catalogRegistry || snapshot.t !== undefined);
     }
 
+    async function loadSnapshot(tag: string): Promise<LocaleSnapshot | undefined> {
+        try {
+            return snapshotFor(tag, await options.catalogRegistry?.load(tag));
+        } catch {
+            return undefined;
+        }
+    }
+
     async function update(tag: string, persist: boolean, initial = false): Promise<boolean> {
-        const id = ++requestId;
         const canonical = match(tag);
         if (!canonical) return false;
+        const id = ++requestId;
         if (isReady(canonical)) return true;
-        let translator: CatalogTranslator | undefined;
-        try {
-            if (options.catalogRegistry) translator = await options.catalogRegistry.load(canonical);
-        } catch {
-            return false;
-        }
-        if (id !== requestId) return false;
-        const next = snapshotFor(canonical, translator);
+        const next = options.catalogRegistry ? await loadSnapshot(canonical) : snapshotFor(canonical);
+        if (!next || id !== requestId) return false;
         if (initial && serverSnapshot.locale === canonical) serverSnapshot = next;
         commit(next, persist);
         return true;
     }
 
-    const ready = update(preferences.initial, false, true);
+    async function prepareHydration(): Promise<boolean> {
+        if (!options.catalogRegistry || !preferences.hydrated || preferences.server === preferences.initial) return true;
+        const hydrated = await loadSnapshot(preferences.server);
+        if (!hydrated) return false;
+        serverSnapshot = hydrated;
+        return true;
+    }
+
+    const selection = update(preferences.initial, false, true);
+    const ready = Promise.all([selection, prepareHydration()]).then(results => results.every(Boolean));
 
     return {
+        ...(options.request && { requestScoped: true }),
         getSnapshot: () => snapshot,
         getServerSnapshot: () => serverSnapshot,
         subscribe: listener => {

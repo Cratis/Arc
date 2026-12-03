@@ -32,7 +32,7 @@ export function readCultureCookie(header = ''): string | undefined {
 export function writeCultureCookie(document: Document, tag: string): void {
     const value = encodeURIComponent(`c=${tag}|uic=${tag}`);
     const secure = document.location?.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${cultureCookie}=${value}; Path=/; SameSite=Lax${secure}`;
+    document.cookie = `${cultureCookie}=${value}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
 }
 
 interface Preference {

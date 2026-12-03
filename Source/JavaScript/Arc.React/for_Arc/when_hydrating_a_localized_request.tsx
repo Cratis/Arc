@@ -22,16 +22,21 @@ afterEach(() => {
     act(() => root?.unmount());
     element?.remove();
     root = undefined;
+    window.localStorage.removeItem('hydration-language');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
 
 describe('when hydrating a localized request', () => {
-    it('uses the serialized request language and updates subscribed ICU text after selection', async () => {
+    it.each([
+        { saved: undefined, expected: 'Bonjour, Ada', next: 'en-US', matched: 'en', afterChange: 'Hello, Ada' },
+        { saved: 'en-US', expected: 'Hello, Ada', next: 'fr-FR', matched: 'fr', afterChange: 'Bonjour, Ada' },
+    ])('hydrates without a mismatch and then renders $expected with saved choice $saved', async ({ saved, expected, next, matched, afterChange }) => {
+        if (saved) window.localStorage.setItem('hydration-language', saved);
         const preferences = vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['en-US']);
         vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ roles: [], details: {} })));
         const options = {
-            supported: ['en', 'fr'], cookie: true, detectBrowserLanguage: true,
+            supported: ['en', 'fr'], cookie: true, detectBrowserLanguage: true, storageKey: 'hydration-language',
             catalogRegistry: createCatalogRegistry({ default: 'en', catalog: [{
                 en: () => ({ greeting: 'Hello, {name}' }),
                 fr: () => ({ greeting: 'Bonjour, {name}' }),
@@ -44,19 +49,20 @@ describe('when hydrating a localized request', () => {
         await client.ready;
         element = document.createElement('div');
         element.innerHTML = renderToString(<Arc locale={server}><Greeting /></Arc>);
+        expect(within(element).getByText('Bonjour, Ada')).toBeDefined();
         document.body.appendChild(element);
         const onRecoverableError = vi.fn();
 
         await act(async () => {
             root = hydrateRoot(element!, <Arc locale={client}><Greeting /></Arc>, { onRecoverableError });
         });
-        expect(within(element).getByText('Bonjour, Ada')).toBeDefined();
+        expect(within(element).getByText(expected)).toBeDefined();
         expect(onRecoverableError).not.toHaveBeenCalled();
         expect(preferences).not.toHaveBeenCalled();
 
         const writeCookie = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
-        await act(async () => { await client.setLanguage('en-US'); });
-        expect(within(element).getByText('Hello, Ada')).toBeDefined();
-        expect(writeCookie).toHaveBeenCalledWith('.AspNetCore.Culture=c%3Den%7Cuic%3Den; Path=/; SameSite=Lax');
+        await act(async () => { await client.setLanguage(next); });
+        expect(within(element).getByText(afterChange)).toBeDefined();
+        expect(writeCookie).toHaveBeenCalledWith(`.AspNetCore.Culture=c%3D${matched}%7Cuic%3D${matched}; Path=/; SameSite=Lax; Max-Age=31536000`);
     });
 });
