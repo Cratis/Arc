@@ -70,7 +70,14 @@ function parseJson(text: string, file: string): unknown {
     }
 }
 
-export function entries(directory: string) {
+/** A directory entry, without exposing Node types in the published declarations. */
+export interface DirectoryEntry {
+    name: string;
+    isFile(): boolean;
+    isDirectory(): boolean;
+}
+
+export function entries(directory: string): DirectoryEntry[] {
     try {
         return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
     } catch (error) {

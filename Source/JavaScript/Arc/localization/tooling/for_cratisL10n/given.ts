@@ -14,6 +14,13 @@ export const title = 'app.hours.title';
 export const people = 'app.hours.people';
 export const english = { [title]: 'Hours', [people]: '{count, plural, one {One person} other {# people with {team}}}' };
 
+/** The outcome of one Node process, without exposing Node types in the emitted declarations. */
+export interface ProcessResult {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+}
+
 export function givenProject() {
     let root: string;
     function path(file: string) { return join(root, file); }
@@ -27,7 +34,7 @@ export function givenProject() {
         write('Features/Hours/messages.en.json', english);
     });
     afterEach(() => rmSync(root, { recursive: true, force: true }));
-    function node(...args: string[]) {
+    function node(...args: string[]): ProcessResult {
         // Node 23 reports type stripping as experimental; specs assert only the tool's own output.
         const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ...args], { cwd: root, encoding: 'utf8' });
         if (result.error) throw result.error;
