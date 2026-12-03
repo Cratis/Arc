@@ -11,7 +11,7 @@ function mergeHeaders(result: Map<string, [string, string]>, headers: HeadersIni
     for (const [name, value] of entries) result.set(name.toLowerCase(), [name, value]);
 }
 
-/** Legacy polling and SSE control requests use global headers when not scoped to a client. */
+/** Commands, polling, and SSE control requests use global headers when not scoped to a client. */
 export const globalTransportDefaults: RequestDefaults = {
     get locale() { return Globals.locale; },
     get httpHeadersCallback() { return Globals.httpHeadersCallback; },
