@@ -125,7 +125,24 @@ export interface ScopedIdentityProvider extends IIdentityProvider {
     clearCache(): void;
 }
 
+class ScopedIdentityProviderInstance extends IdentityProvider implements ScopedIdentityProvider {
+    private readonly session: IdentitySession;
+
+    constructor(options: () => IdentityRequestOptions) {
+        super();
+        this.session = new IdentitySession(options);
+    }
+
+    override getCurrent<TDetails extends object = object>(type?: Constructor<TDetails>): Promise<IIdentity<TDetails>> {
+        return this.session.getCurrent(type);
+    }
+
+    clearCache(): void {
+        this.session.clearCache();
+    }
+}
+
 /** Creates an identity provider with request settings and cache owned by the caller. */
 export function createScopedIdentityProvider(options: () => IdentityRequestOptions): ScopedIdentityProvider {
-    return new IdentitySession(options);
+    return new ScopedIdentityProviderInstance(options);
 }

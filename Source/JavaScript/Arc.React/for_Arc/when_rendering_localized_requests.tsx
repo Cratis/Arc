@@ -5,7 +5,8 @@
 import React, { useContext } from 'react';
 import { renderToString } from 'react-dom/server';
 import { Globals } from '@cratis/arc';
-import { IdentityProvider } from '@cratis/arc/identity';
+import { IdentityProvider, IIdentityProvider } from '@cratis/arc/identity';
+import type { Constructor } from '@cratis/fundamentals';
 import { createLocale, type LocaleRequest } from '@cratis/arc/localization';
 import { QueryProvider } from '@cratis/arc/queries';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +64,10 @@ describe('when rendering localized requests without a DOM', () => {
         const pending: Promise<{ id: string; name: string }>[] = [];
 
         function RequestIdentity() {
-            const provider = useContext(ArcContext).container!.resolve(IdentityProvider);
+            const scope = useContext(ArcContext).container!;
+            const provider = scope.resolve(IdentityProvider);
+            expect(provider).toBeInstanceOf(IdentityProvider);
+            expect(scope.resolve(IIdentityProvider as Constructor<IIdentityProvider>)).toBe(provider);
             pending.push(provider.getCurrent());
             return <Selection />;
         }
