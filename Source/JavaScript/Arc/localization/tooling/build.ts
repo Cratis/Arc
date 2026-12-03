@@ -4,7 +4,7 @@
 import { unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { messageArguments } from './messageArguments.js';
-import { findPacks, products, requireLocalizationNode, type Report } from './packs.js';
+import { findBuildPacks, products, requireLocalizationNode, type Report } from './packs.js';
 import { entries, fileExists, localeChain, readEnglish, readProject, readText, writeText, type EnglishCatalogs, type LocalizationProject } from './project.js';
 
 const banner = `// Copyright (c) Cratis. All rights reserved.
@@ -66,17 +66,20 @@ function addLoaders(project: LocalizationProject, english: EnglishCatalogs, outp
         '    },',
     ]);
     const overrides = tags.flatMap(tag => translationLoader(tag, 'overrides', '    '));
-    const packs = findPacks(project, report);
+    const packs = findBuildPacks(project, report);
     const packLoaders = products.flatMap(product => [
         `    ${product}: {`,
-        ...packs.filter(pack => pack.product === product).map(({ tag, name }) =>
-            `        ${JSON.stringify(tag)}: () => import(${JSON.stringify(name)}).then(packData),`),
+        ...packs.filter(pack => pack.product === product).map(({ tag, name }) => {
+            // Components compatibility is checked at generation time; Arc validates its own packs at runtime.
+            const adapt = product === 'components' ? 'module => module.default' : 'packData';
+            return `        ${JSON.stringify(tag)}: () => import(${JSON.stringify(name)}).then(${adapt}),`;
+        }),
         '    },',
     ]);
-    const adaptPack = packs.length === 0 ? '' : `
+    const adaptPack = packs.some(pack => pack.product === 'arc') ? `
 function packData<T, M>(module: { default: T; manifest?: M }) {
     return module.manifest ? { manifest: module.manifest, messages: module.default } : module.default;
-}\n`;
+}\n` : '';
     outputs.set(join(project.generatedDir, 'localization-loaders.ts'), `${banner}
 export const catalogLoaders = {
 ${features.join('\n')}

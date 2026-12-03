@@ -42,6 +42,33 @@ Pass a `catalogRegistry` from `@cratis/arc/localization/catalog` in the locale o
 
 Set `initialLocale` for a choice supplied by your app or the user's profile. Otherwise the store checks the culture cookie (if enabled), the saved guest choice, and the serialized server locale, in that order. If none matches, it checks the browser language if detection is enabled, then uses the default. `onChange(tag)` receives the matched tag after a user-initiated change, so apps can save it to a profile.
 
+## Translate Cratis Components
+
+Once [`cratis-l10n build`](../core/localization.md#generate-catalog-loaders-for-an-app) has generated the loaders, register `packLoaders.components` in its own catalog registry. Pass the translator for the active UI language as `value.catalog` on `CratisComponentsProvider`:
+
+```tsx
+import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
+import { CratisComponentsProvider } from '@cratis/components';
+import { packLoaders } from './generated/localization-loaders';
+
+const componentsCatalogs = createCatalogRegistry({
+    default: 'en',
+    catalog: [packLoaders.components],
+});
+const locale = 'nb-NO';
+const catalog = await componentsCatalogs.load(locale);
+
+export function LocalizedApp() {
+    return (
+        <CratisComponentsProvider value={{ locale, catalog }}>
+            <App />
+        </CratisComponentsProvider>
+    );
+}
+```
+
+A regional tag such as `nb-NO` can use the `nb` pack. When the UI language changes, load the translator for the new tag and pass both the tag and translator to the provider. Components uses its English text for any message not supplied by the catalog.
+
 ## Hydrate a server-rendered language
 
 Create a fresh store for each request. In cookie mode, supply the raw `Cookie` and `Accept-Language` headers. Arc tries `.AspNetCore.Culture` before `Accept-Language` and ignores a malformed, repeated, or unsupported cookie. Client changes write the selected tag to `.AspNetCore.Culture` with `Path=/`, `SameSite=Lax`, a one-year lifetime, and `Secure` on HTTPS. Send cookie-varying pages with `Cache-Control: no-store, private` and an appropriate `Vary` header.
