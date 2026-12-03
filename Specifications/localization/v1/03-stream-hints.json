@@ -1,0 +1,21 @@
+[
+  {"category":"stream","id":"neutral-sse","languages":["en","nb-NO"],"default":"en","transport":"sse","hints":["nb"],"header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"neutral-websocket","languages":["en","nb-NO"],"default":"en","transport":"ws","hints":["nb"],"header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"alias-and-extensions-on-stream","languages":["en","nb-NO"],"default":"en","aliases":{"no":"nb"},"transport":"sse","hints":["no-NO-u-ca-gregory-x-demo"],"header":"en,nb;q=0","expect":"nb-NO"},
+  {"category":"stream","id":"stream-hint-before-explicit-providers","languages":["en","fr","nb-NO"],"default":"en","providers":["Cookie","QueryString","AcceptLanguage"],"query":"fr","cookie":"c=fr|uic=fr","transport":"sse","hints":["nb"],"header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"ignore-hint-on-regular-http","languages":["en","nb-NO"],"default":"en","transport":"http","hints":["nb"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-hint-on-sse-control-post","languages":["en","nb-NO"],"default":"en","transport":"sse-control","hints":["nb"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-hint-on-upgrade-header-alone","languages":["en","nb-NO"],"default":"en","transport":"upgrade-header-only","hints":["nb"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-repeated-sse-hint","languages":["en","nb-NO"],"default":"en","transport":"sse","hints":["nb","nb"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-repeated-websocket-hint","languages":["en","nb-NO"],"default":"en","transport":"ws","hints":["","nb"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-malformed-stream-hint","languages":["en","nb-NO"],"default":"en","transport":"sse","hints":["nb_NO"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-wildcard-stream-hint","languages":["en","nb-NO"],"default":"en","transport":"ws","hints":["*"],"header":"nb","expect":"nb-NO"},
+  {"category":"stream","id":"ignore-unmatched-hint","languages":["en","fr-FR"],"default":"en","transport":"ws","hints":["fr-CA"],"header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-ambiguous-hint","languages":["en","fr-FR","fr-CA"],"default":"en","transport":"sse","hints":["fr"],"header":"en","expect":"en"},
+  {"category":"stream","id":"legacy-query-dictionary-on-sse","languages":["en","nb-NO"],"default":"en","transport":"sse","legacyHint":"nb","header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"legacy-query-dictionary-on-websocket","languages":["en","nb-NO"],"default":"en","transport":"ws","legacyHint":"nb","header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"legacy-query-dictionary-on-regular-http","languages":["en","nb-NO"],"default":"en","transport":"http","legacyHint":"nb","header":"en","expect":"en"},
+  {"category":"stream","id":"ignore-combined-legacy-hint","languages":["en","nb-NO"],"default":"en","transport":"sse","legacyHint":"nb,nb","header":"en","expect":"en"},
+  {"category":"stream","id":"recognize-registered-sse-hub-without-accept","languages":["en","nb-NO"],"default":"en","transport":"sse-hub","hints":["nb"],"header":"en","expect":"nb-NO"},
+  {"category":"stream","id":"ignore-hint-on-sse-control-path-even-with-accept","languages":["en","nb-NO"],"default":"en","transport":"sse-control-get","hints":["nb"],"header":"en","expect":"en"}
+]

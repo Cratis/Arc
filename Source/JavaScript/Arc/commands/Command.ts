@@ -198,7 +198,8 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                         [propertyDescriptor.name],
                         null,
                         ValidationResultReason.Rule,
-                        ValidationResultReasonDetail.Required
+                        ValidationResultReasonDetail.Required,
+                        { field: propertyDescriptor.name }
                     ));
                 }
             }

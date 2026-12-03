@@ -1,24 +1,40 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-export function canonicalLocale(tag: string): string | undefined {
-    try {
-        return Intl.getCanonicalLocales(tag)[0];
-    } catch {
-        return undefined;
-    }
-}
+import { createAliasResolver } from './localeAliases.js';
 
-export function matchLocale(tag: string, available: readonly string[]): string | undefined {
-    const canonical = canonicalLocale(tag);
-    if (!canonical || available.includes(canonical)) return canonical;
+import { localeBase } from './localeBase.js';
 
-    let parent = new Intl.Locale(canonical).baseName;
-    while (parent) {
-        if (available.includes(parent)) return parent;
-        const separator = parent.lastIndexOf('-');
-        if (separator < 0) break;
-        parent = parent.slice(0, separator);
-    }
-    return undefined;
+export { canonicalLocale } from './localeBase.js';
+
+export function createLocaleMatcher(
+    available: readonly string[],
+    aliases: Readonly<Record<string, string>> = {}
+): (tag: string) => string | undefined {
+    const supported = new Map(available.map(tag => [tag.toLowerCase(), tag]));
+    const resolveAliases = createAliasResolver(aliases);
+    return tag => {
+        const candidate = localeBase(tag)?.toLowerCase();
+        if (!candidate) return undefined;
+        const exact = supported.get(candidate);
+        if (exact !== undefined) return exact;
+
+        const aliased = resolveAliases(candidate);
+        let parent = aliased;
+        while (parent) {
+            const match = supported.get(parent);
+            if (match !== undefined) return match;
+            const separator = parent.lastIndexOf('-');
+            if (separator < 0) break;
+            parent = parent.slice(0, separator);
+        }
+
+        let descendant: string | undefined;
+        for (const [base, spelling] of supported) {
+            if (!base.startsWith(`${aliased}-`)) continue;
+            if (descendant !== undefined) return undefined;
+            descendant = spelling;
+        }
+        return descendant;
+    };
 }

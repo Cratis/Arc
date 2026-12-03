@@ -6,6 +6,9 @@ import { ValidationResultSeverity } from './ValidationResultSeverity.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+/** Named scalar values used by a validation message descriptor. */
+export type ValidationMessageArguments = Readonly<Record<string, string | number | boolean>>;
+
 /**
  * Represents a validation error with a message for one or more members.
  * Client-generated missing required properties use `rule` with `ValidationResultReasonDetail.Required`.
@@ -23,6 +26,7 @@ export class ValidationResult {
      * @param reasonDetail Which specific thing within {@link reason} produced the result - the name of the violated
      * constraint for `constraintViolation`, for instance. Undefined when the reason carries no finer identity.
      * Branch on this rather than matching {@link message}, which is prose and free to change.
+     * @param messageArguments Named values for the message descriptor, when available.
      */
     constructor(
         readonly severity: ValidationResultSeverity,
@@ -30,6 +34,7 @@ export class ValidationResult {
         readonly members: string[],
         readonly state: any,
         readonly reason: ValidationResultReason = ValidationResultReason.Rule,
-        readonly reasonDetail?: string) {
+        readonly reasonDetail?: string,
+        readonly messageArguments?: ValidationMessageArguments) {
     }
 }

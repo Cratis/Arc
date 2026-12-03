@@ -26,5 +26,11 @@ public class with_invalid_paging : given.a_query_pipeline
 
     [Fact] void should_not_be_successful() => _result.IsSuccess.ShouldBeFalse();
     [Fact] void should_not_be_valid() => _result.IsValid.ShouldBeFalse();
-    [Fact] void should_have_a_validation_error() => _result.ValidationResults.ShouldNotBeEmpty();
+    [Fact]
+    void should_describe_the_page_size_failure()
+    {
+        var failure = _result.ValidationResults.Single();
+        failure.ReasonDetail.ShouldEqual("Arc.PageSizeMin");
+        failure.MessageArguments!["min"].ShouldEqual(0d);
+    }
 }

@@ -33,5 +33,6 @@ public class ReadModelDoesNotExistForCommand(Type readModelType)
     /// </remarks>
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         "The command targets an entity that does not exist.",
-        reason: ValidationResultReason.DependencyUnavailable);
+        reason: ValidationResultReason.DependencyUnavailable,
+        reasonDetail: "Arc.TargetMissing");
 }

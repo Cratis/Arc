@@ -1,0 +1,99 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { canonicalLocale } from './localeBase.js';
+
+/** A partial dictionary of full message IDs to plain ICU MessageFormat 1 templates. */
+export type MessageCatalog = Readonly<Record<string, string>>;
+
+/** Revision of Arc's English source templates, not a compatibility boundary. */
+export const arcCatalogTemplateRevision = '1';
+
+/** Manifest for an independently distributed Arc catalog. */
+export interface ArcCatalogPackManifest {
+    readonly product: '@cratis/arc';
+    readonly locale: string;
+    readonly catalogFormat: 'icu-mf1';
+    /** Of the form `>=x.y.0 <x.(y+1).0`. */
+    readonly coreRange: string;
+    readonly sourceTemplateRevision: string;
+    readonly coverage: 'complete' | 'partial';
+}
+
+/** Data exported by an Arc language pack. */
+export interface ArcCatalogPack {
+    readonly manifest: ArcCatalogPackManifest;
+    readonly messages: MessageCatalog;
+}
+
+/** Describes a refused pack or a compatible pack based on a different template revision. */
+export interface CatalogDiagnostic {
+    readonly severity: 'error' | 'warning';
+    readonly message: string;
+}
+
+export function isCatalogPackCandidate(value: unknown): boolean {
+    return isRecord(value) && (hasPackField(value, 'manifest') || hasPackField(value, 'messages'));
+}
+
+export function isCatalogPack(value: unknown): value is ArcCatalogPack {
+    return isRecord(value) && isManifest(value.manifest) && isRecord(value.messages)
+        && Object.values(value.messages).every(message => typeof message === 'string');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasPackField(value: Record<string, unknown>, field: string): boolean {
+    // A string here can be an app message, and a function can be a tag loader.
+    return Object.hasOwn(value, field) && typeof value[field] !== 'string' && typeof value[field] !== 'function';
+}
+
+const manifestStringFields = ['locale', 'coreRange', 'sourceTemplateRevision'];
+const coverageKinds = new Set<unknown>(['complete', 'partial']);
+
+function isManifest(value: unknown): value is ArcCatalogPackManifest {
+    if (!isRecord(value)) return false;
+    if (value.product !== '@cratis/arc' || value.catalogFormat !== 'icu-mf1') return false;
+    return coverageKinds.has(value.coverage) && manifestStringFields.every(field => isNonEmptyString(value[field]));
+}
+
+function isNonEmptyString(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0;
+}
+
+export function checkPack(
+    manifest: ArcCatalogPackManifest,
+    coreVersion: string,
+    locale: string,
+    report: (diagnostic: CatalogDiagnostic) => void,
+): boolean {
+    if (manifest.locale !== locale || canonicalLocale(locale) !== locale) {
+        report({ severity: 'error', message: `Arc refused an invalid catalog pack manifest for ${locale}.` });
+        return false;
+    }
+    if (!matchesCoreRange(manifest.coreRange, coreVersion)) {
+        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${coreVersion} is outside its same-minor range ${manifest.coreRange}.` });
+        return false;
+    }
+    if (manifest.sourceTemplateRevision !== arcCatalogTemplateRevision) {
+        report({ severity: 'warning', message: `The ${locale} Arc catalog pack uses a different English template revision.` });
+    }
+    return true;
+}
+
+const versionPart = '(0|[1-9][0-9]*)';
+const versionIdentifiers = '[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*';
+const sameMinorRange = new RegExp(`^>=${versionPart}\\.${versionPart}\\.0 <${versionPart}\\.${versionPart}\\.0$`);
+const packageVersion = new RegExp(`^${versionPart}\\.${versionPart}\\.${versionPart}(?:-${versionIdentifiers})?(?:\\+${versionIdentifiers})?$`);
+
+function matchesCoreRange(range: string, coreVersion: string): boolean {
+    const bounds = sameMinorRange.exec(range);
+    const core = packageVersion.exec(coreVersion);
+    if (!bounds || !core) return false;
+    const [, major, minor, nextMajor, nextMinor] = bounds;
+    const minorNumber = Number(minor);
+    return Number.isSafeInteger(minorNumber + 1) && major === nextMajor && String(minorNumber + 1) === nextMinor
+        && major === core[1] && minor === core[2];
+}

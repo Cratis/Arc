@@ -18,5 +18,8 @@ public class InvalidQueryArgument(string argumentName, Type argumentType, FullyQ
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         $"Invalid argument '{argumentName}' of type '{argumentType.Name}' when performing query '{queryName}'",
         [argumentName],
-        reason: ValidationResultReason.MalformedRequest);
+        state: null,
+        reason: ValidationResultReason.MalformedRequest,
+        reasonDetail: "Arc.ArgumentType",
+        messageArguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["field"] = JsonPathMembers.Normalize(argumentName) });
 }

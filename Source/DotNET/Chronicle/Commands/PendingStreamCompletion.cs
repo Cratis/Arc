@@ -30,7 +30,7 @@ internal sealed record PendingStreamCompletion(IEventLog EventLog, EventStreamTy
         if (!completion.IsSuccess && (!completion.TryGetError(out var error) || error != CompleteStreamError.AlreadyCompleted))
         {
             result.ValidationResults = [.. result.ValidationResults, ValidationResult.Error(
-                $"Stream '{StreamType}/{StreamId}' could not be completed: {error}.", reason: ValidationResultReason.FrameworkFailure)];
+                $"Stream '{StreamType}/{StreamId}' could not be completed: {error}.", reason: ValidationResultReason.FrameworkFailure, reasonDetail: "Arc.StreamCompletionFailed")];
         }
     }
 }

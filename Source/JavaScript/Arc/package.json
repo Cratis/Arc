@@ -28,7 +28,8 @@
     "files": [
         "dist",
         "**/*.ts",
-        "**/*.tsx"
+        "**/*.tsx",
+        "localization/locales/en/*.json"
     ],
     "main": "dist/cjs/index.js",
     "module": "dist/esm/index.js",
@@ -85,6 +86,16 @@
                 "default": "./dist/cjs/localization/index.js"
             }
         },
+        "./localization/catalog": {
+            "import": {
+                "types": "./dist/esm/localization/catalog.d.ts",
+                "default": "./dist/esm/localization/catalog.js"
+            },
+            "require": {
+                "types": "./dist/cjs/localization/catalog.d.ts",
+                "default": "./dist/cjs/localization/catalog.js"
+            }
+        },
         "./messaging": {
             "import": {
                 "types": "./dist/esm/messaging/index.d.ts",
@@ -139,9 +150,11 @@
     },
     "dependencies": {
         "@cratis/fundamentals": "^7.34.4",
+        "intl-messageformat": "^10.7.18",
         "rxjs": "^7.8.2"
     },
     "devDependencies": {
-        "@cratis/fundamentals": "7.34.4"
+        "@cratis/fundamentals": "7.34.4",
+        "@rollup/plugin-json": "^6.1.0"
     }
 }

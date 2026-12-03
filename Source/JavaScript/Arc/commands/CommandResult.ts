@@ -3,7 +3,7 @@
 
 import { Guid } from '@cratis/fundamentals';
 import { ICommandResult } from './ICommandResult.js';
-import { ValidationResult } from '../validation/ValidationResult.js';
+import { ValidationResult, type ValidationMessageArguments } from '../validation/ValidationResult.js';
 import { isNotAvailable } from '../availability/isNotAvailable.js';
 import { isSuspended } from '../availability/isSuspended.js';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
@@ -51,6 +51,7 @@ type ServerCommandResult = {
         state: object;
         reason?: string;
         reasonDetail?: string;
+        messageArguments?: ValidationMessageArguments;
     }[];
     exceptionMessages: string[];
     exceptionStackTrace: string;
@@ -110,7 +111,8 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
                 members: _.members,
                 state: _.state,
                 reason: _.reason,
-                reasonDetail: _.reasonDetail
+                reasonDetail: _.reasonDetail,
+                messageArguments: _.messageArguments
             })),
             exceptionMessages: [],
             exceptionStackTrace: '',
@@ -170,7 +172,7 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
         this.isAuthorized = result.isAuthorized;
         this.isValid = result.isValid;
         this.hasExceptions = result.hasExceptions;
-        this.validationResults = result.validationResults.map(_ => new ValidationResult(_.severity, _.message, _.members, _.state, _.reason, _.reasonDetail));
+        this.validationResults = result.validationResults.map(_ => new ValidationResult(_.severity, _.message, _.members, _.state, _.reason, _.reasonDetail, _.messageArguments));
         this.exceptionMessages = result.exceptionMessages;
         this.exceptionStackTrace = result.exceptionStackTrace;
         this.authorizationFailureReason = result.authorizationFailureReason;

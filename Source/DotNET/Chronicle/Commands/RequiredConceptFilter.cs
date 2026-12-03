@@ -53,11 +53,19 @@ public class RequiredConceptFilter : ICommandFilter
         result.MergeWith(new CommandResult
         {
             CorrelationId = context.CorrelationId,
-            ValidationResults = [.. missingProperties.Select(name => ValidationResult.Error("The value is required.", [name]))]
+            ValidationResults = [.. missingProperties.Select(MissingRequiredConcept)]
         });
 
         return Task.FromResult(result);
     }
+
+    static ValidationResult MissingRequiredConcept(string name) => ValidationResult.Error(
+        "The value is required.",
+        [name],
+        state: null,
+        reason: ValidationResultReason.Rule,
+        reasonDetail: "Required",
+        messageArguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["field"] = JsonPathMembers.Normalize(name) });
 
     static PropertyInfo[] RequiredConceptPropertiesFor(Type commandType)
     {

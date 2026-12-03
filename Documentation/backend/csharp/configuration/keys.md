@@ -65,6 +65,7 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 | `Localization:DefaultUICulture` | not set | Fallback UI culture. Must be in `SupportedUICultures` when localization is configured. |
 | `Localization:FormattingCulture` | invariant when localization is enabled | Fixed culture used for parsing and formatting, independent of the request language. |
 | `Localization:Providers` | `AcceptLanguage` only | Optional ordered list of `QueryString`, `Cookie`, or `AcceptLanguage` providers. |
+| `Localization:Aliases` | empty | Optional explicit UI tag aliases, such as `{"no":"nb"}`. Aliases cannot contain cycles. |
 | `Hosting:ApplicationUrl` | `http://+:5001/` | Arc.Core host only. The default binds every network interface; use `http://localhost:5001/` for local-only. |
 | `IdentityDetailsProvider` | not set (discovered) | Code only in practice; set a type when discovery finds none or several. |
 | `JsonSerializerOptions` | Arc serialization defaults | **Code only**: customize the serializer used by the host. |

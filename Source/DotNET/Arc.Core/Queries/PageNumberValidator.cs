@@ -12,10 +12,15 @@ namespace Cratis.Arc.Queries;
 public class PageNumberValidator : ConceptValidator<PageNumber>
 {
     /// <summary>
+    /// The lowest valid page number.
+    /// </summary>
+    internal const int Minimum = 0;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PageNumberValidator"/> class.
     /// </summary>
     public PageNumberValidator()
     {
-        RuleFor(x => x.Value).GreaterThanOrEqualTo(0).WithMessage("Page number must be greater than or equal to 0");
+        RuleFor(x => x.Value).GreaterThanOrEqualTo(Minimum).WithMessage("Page number must be greater than or equal to 0");
     }
 }

@@ -167,7 +167,8 @@ public class CommandResult
         CorrelationId = correlationId,
         ValidationResults = [ValidationResult.Error(
             "The request body could not be read or is not valid for this command.",
-            reason: ValidationResultReason.MalformedRequest)]
+            reason: ValidationResultReason.MalformedRequest,
+            reasonDetail: "Arc.CommandBody")]
     };
 
     /// <summary>

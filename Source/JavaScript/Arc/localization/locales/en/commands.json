@@ -1,0 +1,4 @@
+{
+    "arc.commands.failed": "The request could not be completed. Please try again.",
+    "arc.commands.unauthorized": "You are not allowed to complete this request."
+}

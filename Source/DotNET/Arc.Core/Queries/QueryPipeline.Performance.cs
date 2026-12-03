@@ -7,7 +7,6 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Contexts;
 using Cratis.Arc.Observability;
-using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Arc.Validation;
 using Cratis.Execution;
@@ -120,11 +119,6 @@ public partial class QueryPipeline
         try
         {
             return await RunPerformance(state);
-        }
-        catch (MissingArgumentForQuery ex)
-        {
-            OperationActivity.RecordException(activity, ex);
-            state.Result.MergeWith(QueryResult.WithValidationError(correlationId, ex.ParameterName, ex.Message));
         }
         catch (Exception ex) when (ex is IValidationFailure)
         {

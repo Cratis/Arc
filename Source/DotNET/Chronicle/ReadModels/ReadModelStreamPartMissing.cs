@@ -13,5 +13,11 @@ namespace Cratis.Arc.Chronicle.ReadModels;
 public class ReadModelStreamPartMissing(Type model, string property) : Exception($"'{property}' is required to read {model.Name}"), IValidationFailure
 {
     /// <inheritdoc/>
-    public ValidationResult ValidationResult { get; } = ValidationResult.Error($"'{property}' is required to read {model.Name}", [property]);
+    public ValidationResult ValidationResult { get; } = ValidationResult.Error(
+        $"'{property}' is required to read {model.Name}",
+        [property],
+        state: null,
+        reason: ValidationResultReason.Rule,
+        reasonDetail: "Required",
+        messageArguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["field"] = JsonPathMembers.Normalize(property) });
 }

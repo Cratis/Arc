@@ -1,6 +1,36 @@
 # Localization in Arc clients
 
-Use `@cratis/arc/localization` to define translation packs and create a locale store. The package does not depend on React.
+Use `@cratis/arc/localization/catalog` for ICU message catalogs and command feedback. Use `@cratis/arc/localization` for the existing locale store and literal-tree translations without loading the ICU formatter. Neither entry point depends on React.
+
+## Format command feedback with catalogs
+
+Create one catalog registry for the application root. A bare dictionary registers app English; tag entries can load partial catalogs on demand. Enable TypeScript `resolveJsonModule` to import the JSON directly.
+
+```typescript
+import { createCatalogRegistry, createValidationFormatter } from '@cratis/arc/localization/catalog';
+import en from './messages.en.json';
+
+const registry = createCatalogRegistry({
+    default: 'en',
+    catalog: [en, { fr: () => import('./locales/fr/validation.json') }],
+});
+const translator = await registry.load('fr-CA');
+const formatter = createValidationFormatter(translator, {
+    'constraintViolation/UniqueHours': 'app.hours.duplicate',
+});
+```
+
+Pass `formatter.formatValidationResult` to `CommandForm` for field feedback. Use `formatter.formatCommandResult(result)` for a command summary, including results returned by `useCommand`. Both use the same descriptor, rather than matching the server's English text. Pass a field title to `formatValidationResult` to prefer it over the field name. An optional `messageArguments` payload supplies named scalar values; unmapped application-authored messages are shown as written. Known framework failures fall back to generic copy rather than displaying internal diagnostics.
+
+Catalog files contain flat, full message IDs, such as `arc.validation.requiredField` from Arc's `validation` namespace and `arc.commands.failed` from the `commands` namespace. Values are plain ICU MessageFormat 1 strings such as `"{field} is required."`. Plurals use the language of the matching catalog. For each key, the registry checks the selected tag, its parents, the app default and its parents, and English. At a given tag, an app dictionary wins over pack copy. A failed loader rejects `load` without changing previously loaded translators; retry by calling `load` again.
+
+### Register an external pack
+
+An `ArcCatalogPack` provides `messages` and a `manifest` containing `product: '@cratis/arc'`, a canonical `locale`, `catalogFormat: 'icu-mf1'`, a `coreRange` such as `>=1.2.0 <1.3.0`, a `sourceTemplateRevision`, and `coverage: 'complete'` or `'partial'`. Register the pack directly in `catalog` or through a loader keyed by its locale. Arc compares the declared range with its package's major and minor version before using the catalog. Prereleases use the same minor line as the corresponding stable release. A malformed pack or incompatible range reports an error and is ignored. A template revision mismatch reports a warning and still registers the pack if it is compatible. Use `onDiagnostic` to receive these diagnostics instead of writing them to the console.
+
+The deprecated `formatValidationResult(result, locale, context)` from `@cratis/arc/localization` retains its original English and Bokmål copy. The standalone catalog entry point includes only built-in English, so register other languages explicitly.
+
+## Use the locale store and literal-tree translations
 
 ```typescript
 import { createLocale, defineTranslations } from '@cratis/arc/localization';

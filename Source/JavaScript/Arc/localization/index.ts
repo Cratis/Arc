@@ -3,4 +3,4 @@
 
 export * from './createLocale.js';
 export * from './defineTranslations.js';
-export * from './formatValidationResult.js';
+export { formatValidationResult, type ValidationResultDisplayContext } from './formatValidationResult.js';

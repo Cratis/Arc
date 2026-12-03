@@ -46,6 +46,8 @@ public class when_the_middleware_is_placed_explicitly
             ("", "fr", "nb-NO", false, "nb-NO"),
             ("", null, "nb-NO", false, "nb-NO"),
             ("?_cratisUiCulture=nb-no&ui-culture=en", "en", "en", true, "nb-NO"),
+            ("?_cratisUiCulture=%6E%62&ui-culture=en", "en", "en", true, "nb-NO"),
+            ("?_cratisUiCulture=nb&_cratisUiCulture=nb&ui-culture=en", "en", "en", true, "en"),
             ("?_cratisUiCulture=nb-no&ui-culture=en", "en", "en", false, "en"),
             ("?_cratisUiCulture=fr&ui-culture=nb-NO", "en", "en", true, "nb-NO")
         ];

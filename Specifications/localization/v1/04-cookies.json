@@ -1,0 +1,10 @@
+[
+  {"category":"cookie","id":"percent-decode-culture-cookie","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":"other=a; .AspNetCore.Culture=c%3Den%7Cuic%3Dfr","header":"en","expect":"fr"},
+  {"category":"cookie","id":"empty-ui-cookie-value-falls-back-to-c","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=c%3Dfr%7Cuic%3D","header":"en","expect":"fr"},
+  {"category":"cookie","id":"cookie-with-wrong-key-is-ignored","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=c=fr|ui=fr","header":"en","expect":"en"},
+  {"category":"cookie","id":"cookie-with-extra-part-is-ignored","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=c=fr|uic=fr|extra=fr","header":"en","expect":"en"},
+  {"category":"cookie","id":"cookie-with-invalid-ui-does-not-use-c","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=c=fr|uic=fr-u","header":"en","expect":"en"},
+  {"category":"cookie","id":"cookie-with-unmatched-quote-is-ignored","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=\"c=en|uic=fr","header":"en","expect":"en"},
+  {"category":"cookie","id":"repeated-cookie-value-is-ignored","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=c=en|uic=fr; .AspNetCore.Culture=c=en|uic=fr","header":"en","cookie":"c=en|uic=fr","expect":"en"},
+  {"category":"cookie","id":"repeated-cookie-across-header-lines-is-ignored","languages":["en","fr"],"default":"en","providers":["Cookie","AcceptLanguage"],"cookieHeader":".AspNetCore.Culture=malformed, .ASPNETCORE.CULTURE=c=en|uic=fr","header":"en","cookie":"c=en|uic=fr","expect":"en"}
+]

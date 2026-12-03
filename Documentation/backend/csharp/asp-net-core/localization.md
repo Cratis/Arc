@@ -44,7 +44,9 @@ Use distinct, canonical .NET culture names, such as `nb-NO`, and include the def
 
 ## How Arc picks a language
 
-By default Arc reads only `Accept-Language`, in descending quality (`q`) order with header order breaking ties. It skips malformed values, zero weights, and the wildcard. It looks for an exact match (case-insensitive), a supported parent, or a unique supported regional match. For example, `nb` can select `nb-NO` when `nb-NO` is the only supported `nb` variant. If nothing matches, Arc uses `DefaultUICulture`.
+By default Arc reads only `Accept-Language`, in descending quality (`q`) order with header order breaking ties. It skips malformed entries and uses `q=0` to exclude languages unless a more specific positive range applies. A positive wildcard selects the default or the first non-excluded language in configured order. Arc considers up to 32 header entries and ignores headers larger than 8 KiB. If all languages are excluded, Arc still uses `DefaultUICulture` rather than returning 406.
+
+Arc ignores language-tag extensions and private-use suffixes for UI matching. It tries an exact match (case-insensitive), an explicit alias, a supported parent, then a unique descendant of the original tag after aliasing. For example, `nb` can select `nb-NO`, but `fr-CA` cannot select `fr-FR`. Configure an alias only if you want one: `Aliases = new Dictionary<string, string> { ["no"] = "nb" }` in C#, or `"Aliases": { "no": "nb" }` in configuration. There are no built-in Norwegian aliases.
 
 For explicit overrides, set `Providers` to a nonempty list in priority order, for example `["QueryString", "Cookie", "AcceptLanguage"]`. In C#, the identifiers are members of `Cratis.Arc.Localization.RequestCultureProvider`. An unsupported value falls through to the next provider.
 
@@ -54,7 +56,7 @@ For explicit overrides, set `Providers` to a nonempty list in priority order, fo
 | `Cookie` | The `.AspNetCore.Culture` cookie, for example `c%3Den%7Cuic%3Dnb-NO`. Arc uses `uic` (or `c` if `uic` is empty) for UI culture only, not formatting. |
 | `AcceptLanguage` | The `Accept-Language` header. |
 
-The Arc client uses the reserved `_cratisUiCulture` query parameter on observable-query WebSocket and SSE URLs because browser stream APIs cannot set `Accept-Language`. When localization is enabled, a tag that exactly matches a supported culture (ignoring case) takes precedence for the stream; other values fall through to the configured providers. The parameter does not bind as a query argument.
+The Arc client uses the reserved `_cratisUiCulture` query parameter on observable-query WebSocket and SSE URLs because browser stream APIs cannot set `Accept-Language`. When localization is enabled, one valid hint that resolves to a supported culture takes precedence on the handshake. Invalid, unmatched, and repeated hints fall through to the configured providers. Arc ignores the hint on requests that do not look like a handshake. When Arc cannot tell whether an endpoint streams, it falls back to the host's WebSocket handshake signal or a GET accepting `text/event-stream`. Custom request adapters can supply a single stream hint through their existing query dictionary. If your app uses ASP.NET Core WebSocket middleware, install `UseWebSockets()` before request localization so Arc can recognize the handshake. The parameter does not bind as a query argument.
 
 Arc sends the selected `Content-Language`, sets `Vary: Accept-Language` when that provider is enabled, and prevents caches from storing responses when the cookie provider is enabled.
 

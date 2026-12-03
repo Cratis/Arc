@@ -17,5 +17,6 @@ public class InvalidCollectionQueryArgument(Type targetType, object? value)
     public ValidationResult ValidationResult { get; } = ValidationResult.Error(
         $"Invalid collection argument of type '{targetType.Name}'.",
         members: ["arguments"],
-        reason: ValidationResultReason.MalformedRequest);
+        reason: ValidationResultReason.MalformedRequest,
+        reasonDetail: "Arc.CollectionArgument");
 }
