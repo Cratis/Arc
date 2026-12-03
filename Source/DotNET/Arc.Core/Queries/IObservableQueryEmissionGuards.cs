@@ -24,7 +24,7 @@ public interface IObservableQueryEmissionGuards
     /// <param name="context">The <see cref="ObservableQueryEmissionContext"/> describing the emission.</param>
     /// <returns>The most restrictive <see cref="ObservableQueryEmissionVerdict"/> any guard returned.</returns>
     /// <remarks>
-    /// The aggregate is most-restrictive-wins, and the first
+    /// The aggregate is most-restrictive-wins: Allow, Suppress, Unavailable, then DenyAndTerminate. The first
     /// <see cref="ObservableQueryEmissionVerdict.DenyAndTerminate"/> short-circuits the remaining guards. A guard that
     /// throws is treated as <see cref="ObservableQueryEmissionVerdict.DenyAndTerminate"/> — the failure is logged and
     /// never rethrown, because a guard that fails open would leave an application believing it is protected.

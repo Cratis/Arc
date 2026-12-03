@@ -7,8 +7,8 @@ namespace Cratis.Arc.Queries;
 /// Defines the verdict an <see cref="IGuardObservableQueryEmission"/> gives for a single observable query emission.
 /// </summary>
 /// <remarks>
-/// The values are ordered from least to most restrictive, so aggregating several guards is a matter of keeping the
-/// highest verdict any of them returned.
+/// Precedence is Allow, Suppress, Unavailable, then DenyAndTerminate, from least to most restrictive.
+/// The numeric values do not represent precedence.
 /// </remarks>
 public enum ObservableQueryEmissionVerdict
 {
@@ -25,5 +25,10 @@ public enum ObservableQueryEmissionVerdict
     /// <summary>
     /// The emission is withheld, the client is told it is no longer authorized, and the subscription is torn down.
     /// </summary>
-    DenyAndTerminate = 2
+    DenyAndTerminate = 2,
+
+    /// <summary>
+    /// The check could not complete. The emission is withheld and the operation ends, but capable clients can retry.
+    /// </summary>
+    Unavailable = 3
 }

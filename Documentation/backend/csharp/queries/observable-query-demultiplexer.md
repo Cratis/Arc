@@ -32,8 +32,9 @@ A direct per-query SSE GET is a different protocol: it streams plain `QueryResul
 | `Ping` | 5 | Keep-alive; `timestamp` is Unix milliseconds |
 | `Pong` | 6 | Echo of a ping timestamp |
 | `Connected` | 7 | Connection ID in `payload`, plus capability/keep-alive metadata |
+| `Unavailable` | 8 | Temporary guard failure ends the owning revision of `queryId`; no data |
 
-Envelope properties are `type`, `queryId`, `revision`, `payload`, `timestamp`, `keepAliveIntervalMs`, and `supportsSubscriptionRevisions`. Not every field is meaningful on every message; nullable/default fields may be omitted according to serializer configuration.
+Envelope properties are `type`, `queryId`, `revision`, `payload`, `timestamp`, `keepAliveIntervalMs`, `supportsSubscriptionRevisions`, and `supportsUnavailable`. Not every field is meaningful on every message; nullable/default fields may be omitted according to serializer configuration.
 
 ## WebSocket transport
 
@@ -130,11 +131,19 @@ Send both POSTs as `application/json`. The validated control requests return 400
 
 ## Revisions and compatibility
 
-When `Connected.supportsSubscriptionRevisions` is true, use positive monotonically increasing revisions for each `queryId`. A higher subscribe revision replaces older work; duplicate or stale subscribes are ignored. Unsubscribe uses the exact revision being canceled, and can arrive before a delayed subscribe to tombstone it. An older unsubscribe cannot tear down a newer subscription. Discard stale result/error/denial frames on the client.
+When `Connected.supportsSubscriptionRevisions` is true, use positive monotonically increasing revisions for each `queryId`. A higher subscribe revision replaces older work; duplicate or stale subscribes are ignored. Unsubscribe uses the exact revision being canceled, and can arrive before a delayed subscribe to tombstone it. An older unsubscribe cannot tear down a newer subscription. Discard stale result/error/denial/unavailable frames on the client.
 
 Legacy clients may omit revisions. Once a query ID has become revision-aware, revisionless operations cannot replace/cancel that state. Older servers may omit `Connected` on WebSocket or omit the capability field; clients requiring compatibility must support the legacy behavior rather than indefinitely waiting for an advertisement those servers never send.
 
 Tombstones are bounded: the current implementation retains them for two minutes and at most 1,024 inactive entries per connection. This is an ordering window, not indefinite deduplication or durable resumption.
+
+## Temporary guard unavailability
+
+Opt in by adding `supportsUnavailable=true` to the opening WebSocket upgrade URL or SSE stream GET. A capable server echoes `supportsUnavailable: true` in `Connected` only for opted-in connections. An SSE subscribe POST cannot opt in. Older servers can ignore the query parameter.
+
+The server sends `Unavailable` **only** when the opening request opted in and the affected subscribe carried a revision. The frame always carries that owning revision and no data. Otherwise the server sends the existing terminal `Unauthorized` frame. This includes revisionless subscriptions sent after the WebSocket client's grace period: a late `Connected` does not switch their revision mode or replay them. An actual denial always sends `Unauthorized`. For SSE, a negotiated `Unavailable` is delivered on the stream and does not change a successful subscribe POST from 200; an immediate `Unauthorized` still returns 401.
+
+The supplied client retries only the affected subscription, with the same query ID and request but a new revision. It ignores notices for older revisions and schedules at most one retry per subscription. The delay is randomized between one second and an exponentially growing upper limit capped at 30 seconds. Only delivery of data resets the backoff. Unsubscribe, replacement, terminal denial or validation, and disposal cancel pending retries. The retry goes through normal query admission; sibling subscriptions keep streaming.
 
 ## Transfer modes
 

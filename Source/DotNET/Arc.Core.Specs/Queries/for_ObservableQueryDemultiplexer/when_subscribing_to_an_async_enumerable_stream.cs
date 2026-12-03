@@ -36,7 +36,7 @@ public class when_subscribing_to_an_async_enumerable_stream : given.an_observabl
                 new ObservableQuerySubscriptionIdentity("[TestApp].[TestQuery]", QueryArguments.Empty, null),
                 OnNext,
                 OnError,
-                OnUnauthorized,
+                (id, _, token) => OnUnauthorized(id, token),
                 () => { },
                 null,
                 CancellationToken.None),

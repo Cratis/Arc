@@ -66,7 +66,7 @@ public class when_subscribing_to_a_collection_without_identity : given.an_observ
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),

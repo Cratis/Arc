@@ -50,7 +50,7 @@ public class a_delta_subscription : an_observable_query_demultiplexer
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),

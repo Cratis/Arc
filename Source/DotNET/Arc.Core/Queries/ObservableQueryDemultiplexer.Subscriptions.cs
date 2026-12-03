@@ -204,7 +204,8 @@ public partial class ObservableQueryDemultiplexer
                     (result, operationToken) => DeliverResult(session, result, operationToken),
                     (result, operationToken) => DeliverResult(session, result, operationToken, isPush: true),
                     (id, errorMsg, operationToken) => DeliverError(session, id, errorMsg, operationToken),
-                    (id, operationToken) => DeliverUnauthorized(session, id, operationToken),
+                    (id, operationToken) => DeliverTermination(session, id, ObservableQueryEmissionVerdict.DenyAndTerminate, operationToken),
+                    (id, verdict, operationToken) => DeliverTermination(session, id, verdict, operationToken),
                     () => TerminateSubscription(session.Subscriptions, session.QueryId, operation)),
                 operation.Token);
 
@@ -256,19 +257,31 @@ public partial class ObservableQueryDemultiplexer
         await session.Send(msg, operationToken);
     }
 
-    async Task DeliverUnauthorized(SubscriptionSession session, string id, CancellationToken operationToken)
+    async Task DeliverTermination(SubscriptionSession session, string id, ObservableQueryEmissionVerdict verdict, CancellationToken operationToken)
     {
         if (!IsCurrent(session.Subscriptions, id, session.Operation))
         {
             return;
         }
 
-        operationToken.ThrowIfCancellationRequested();
-        session.WasUnauthorized = true;
-        var msg = ObservableQueryHubMessage.CreateUnauthorized(id, session.Operation.Revision);
-        await session.Send(msg, operationToken);
-
-        TerminateSubscription(session.Subscriptions, id, session.Operation);
+        try
+        {
+            operationToken.ThrowIfCancellationRequested();
+            var retryableRevision = session.SupportsUnavailable ? session.Operation.Revision : null;
+            if (verdict == ObservableQueryEmissionVerdict.Unavailable && retryableRevision is { } revision)
+            {
+                await session.Send(ObservableQueryHubMessage.CreateUnavailable(id, revision), operationToken);
+            }
+            else
+            {
+                session.WasUnauthorized = true;
+                await session.Send(ObservableQueryHubMessage.CreateUnauthorized(id, session.Operation.Revision), operationToken);
+            }
+        }
+        finally
+        {
+            TerminateSubscription(session.Subscriptions, id, session.Operation);
+        }
     }
 
     bool TryAttachCurrent(SubscriptionSession session, IDisposable subscription) =>
@@ -383,7 +396,7 @@ public partial class ObservableQueryDemultiplexer
             try
             {
                 subscription = SubscribeToStreamingData(
-                    new ObservableQuerySubscriptionContext(context, queryId, queryResult.Paging, request.TransferMode, queryResult.CorrelationId, identity, callbacks.OnPush, callbacks.OnError, callbacks.OnUnauthorized, callbacks.OnCompleted, queryResult.AuthorizedQueryContext, token),
+                    new ObservableQuerySubscriptionContext(context, queryId, queryResult.Paging, request.TransferMode, queryResult.CorrelationId, identity, callbacks.OnPush, callbacks.OnError, callbacks.OnGuardTermination, callbacks.OnCompleted, queryResult.AuthorizedQueryContext, token),
                     streamingData);
                 if (TransferScopeToSubscription(subscription, ownedScope))
                 {
@@ -463,7 +476,7 @@ public partial class ObservableQueryDemultiplexer
             using var emissionIdentity = ObservableEmissionIdentity.Begin(
                 target.Context, guardServices, snapshotIdentity.Principal ?? target.Context.User, snapshotIdentity.AuthorizedTenant, accessor: httpRequestContextAccessor);
             var guardRequest = new GuardRequest(target.QueryId, snapshotIdentity, queryResult.CorrelationId, guardServices, IsFirstEmission: true, IsSnapshot: true);
-            if (await EvaluateGuard(guardRequest, callbacks.OnUnauthorized, token) != GuardOutcome.Deliver)
+            if (await EvaluateGuard(guardRequest, callbacks.OnGuardTermination, token) != GuardOutcome.Deliver)
             {
                 return;
             }
@@ -629,6 +642,7 @@ public partial class ObservableQueryDemultiplexer
         Func<QueryResult, CancellationToken, Task> OnPush,
         Func<string, string, CancellationToken, Task> OnError,
         Func<string, CancellationToken, Task> OnUnauthorized,
+        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
         Action OnCompleted);
 
     readonly record struct SubscriptionTarget(
@@ -656,6 +670,7 @@ public partial class ObservableQueryDemultiplexer
         public required string Protocol { get; init; }
         public required ObservableQuerySubscriptionServiceScope Scope { get; init; }
         public required Func<ObservableQueryHubMessage, CancellationToken, Task<bool>> Send { get; init; }
+        public required bool SupportsUnavailable { get; init; }
         public bool WasUnauthorized { get; set; }
         public ObservableQueryTelemetry? Telemetry { get; set; }
     }

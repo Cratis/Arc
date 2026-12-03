@@ -10,6 +10,7 @@ import { DataReceived } from './ObservableQueryConnection.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { PollingOptions } from './PollingOptions.js';
 import { QueryResult } from './QueryResult.js';
+import { UnavailableRetry } from './UnavailableRetry.js';
 import { isAbortError } from './isAbortError.js';
 
 /** Response header specifying the next poll delay in seconds. */
@@ -27,6 +28,7 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
     private _lastPingLatency = 0;
     private _totalLatency = 0;
     private _requestCount = 0;
+    private readonly _unavailableRetry = new UnavailableRetry();
 
     /**
      * Initializes a polling connection.
@@ -107,13 +109,27 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
             this.emitChanged(result, body, dataReceived);
             return 0;
         }
+        if (this.isUnavailable(response, result)) {
+            return this.clamp(this._unavailableRetry.nextDelay(this.readDelay(response, 'Retry-After')));
+        }
         const success = response.status === 200 && result !== undefined;
+        if (success) this._unavailableRetry.resetOnData(result);
         if (result && (success || response.status >= 500)) this.emitChanged(result, body, dataReceived);
         if (success) this._failures = 0;
         const delay = success ? this.clamp(this._options.intervalMs) : this.backoff();
-        const hint = response.headers.get(QUERY_POLL_AFTER_HEADER);
+        const hint = this.readDelay(response, QUERY_POLL_AFTER_HEADER);
+        return hint === undefined ? delay : this.clamp(hint);
+    }
+
+    private isUnavailable(response: Response, result: QueryResult<TDataType> | undefined): boolean {
+        if (response.status !== 503 || result?.isRetryable !== true) return false;
+        return response.headers.has('Retry-After');
+    }
+
+    private readDelay(response: Response, header: string): number | undefined {
+        const hint = response.headers.get(header);
         const seconds = hint?.trim() ? Number(hint) : NaN;
-        return Number.isFinite(seconds) && seconds >= 0 ? this.clamp(seconds * 1000) : delay;
+        return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
     }
 
     private parseResult(body: string): QueryResult<TDataType> | undefined {

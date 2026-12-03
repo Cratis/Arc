@@ -5,11 +5,16 @@ namespace Cratis.Arc.Queries.for_ClientEnumerableObservableSSE.when_handling_con
 
 public class and_guard_denies_an_emission : given.a_guarded_client_enumerable_observable_sse
 {
-    void Establish() => _verdict = _ => ObservableQueryEmissionVerdict.DenyAndTerminate;
+    [Theory]
+    [InlineData(ObservableQueryEmissionVerdict.DenyAndTerminate)]
+    [InlineData(ObservableQueryEmissionVerdict.Unavailable)]
+    async Task should_withhold_data_and_terminate_the_stream(ObservableQueryEmissionVerdict verdict)
+    {
+        _verdict = _ => verdict;
+        await RunConnection();
 
-    async Task Because() => await RunConnection();
-
-    [Fact] void should_not_write_the_emission() => WrittenResults.Count(_ => _.IsAuthorized).ShouldEqual(0);
-    [Fact] void should_write_a_terminal_unauthorized_result() => WrittenResults.Count(_ => !_.IsAuthorized).ShouldEqual(1);
-    [Fact] void should_stop_consulting_the_guard() => _guardCalls.Count.ShouldEqual(1);
+        WrittenResults.Count(_ => _.IsAuthorized).ShouldEqual(0);
+        WrittenResults.Count(_ => !_.IsAuthorized).ShouldEqual(1);
+        _guardCalls.Count.ShouldEqual(1);
+    }
 }

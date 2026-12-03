@@ -48,4 +48,9 @@ public enum ObservableQueryHubMessageType
     /// SSE clients also use its connection identifier to correlate subscribe/unsubscribe POST requests with the stream.
     /// </summary>
     Connected = 7,
+
+    /// <summary>
+    /// Server ends a revisioned subscription because an emission check could not complete. The client may retry.
+    /// </summary>
+    Unavailable = 8,
 }

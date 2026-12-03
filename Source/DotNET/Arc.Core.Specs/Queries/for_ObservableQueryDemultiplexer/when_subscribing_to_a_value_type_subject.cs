@@ -44,7 +44,7 @@ public class when_subscribing_to_a_value_type_subject : given.an_observable_quer
                     return Task.CompletedTask;
                 },
                 (_, _, _) => Task.CompletedTask,
-                (_, _) => Task.CompletedTask,
+                (_, _, _) => Task.CompletedTask,
                 () => { },
                 null,
                 CancellationToken.None),
