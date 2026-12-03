@@ -299,6 +299,8 @@ __metadata:
     "@rollup/plugin-json": "npm:^6.1.0"
     intl-messageformat: "npm:^10.7.18"
     rxjs: "npm:^7.8.2"
+  bin:
+    cratis-l10n: ./dist/esm/localization/tooling/cli.js
   languageName: unknown
   linkType: soft
 
