@@ -37,16 +37,16 @@ public class HttpConnectionResolver : IConnectionResolver
     readonly ConnectionResolverAccessTokens? _accessTokens;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's shared transport.
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
     public HttpConnectionResolver(HttpConnectionResolverOptions options)
-        : this(options, [new ClientCredentialsAccessTokenProvider()], TimeProvider.System)
+        : this(options, ConnectionResolutionHttpClient.Legacy)
     {
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's no-redirect transport.
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class using Arc's shared transport.
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
     /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
@@ -55,7 +55,37 @@ public class HttpConnectionResolver : IConnectionResolver
         HttpConnectionResolverOptions options,
         IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
         TimeProvider timeProvider)
-        : this(options, ConnectionResolutionHttpClient.Instance, accessTokenProviders, timeProvider)
+        : this(options, ConnectionResolutionHttpClient.Legacy, accessTokenProviders, timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="httpClient">The client used for resolution and client credentials token requests when strict transport is off for the relevant endpoint.</param>
+    public HttpConnectionResolver(HttpConnectionResolverOptions options, HttpClient httpClient)
+        : this(options, httpClient, [new ClientCredentialsAccessTokenProvider(httpClient, TimeProvider.System)], TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
+    /// </summary>
+    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
+    /// <param name="httpClient">The client used for resolution when <see cref="HttpConnectionResolverOptions.StrictTransport"/> is off.</param>
+    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
+    /// <param name="timeProvider">The clock used to check token expiry.</param>
+    public HttpConnectionResolver(
+        HttpConnectionResolverOptions options,
+        HttpClient httpClient,
+        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
+        TimeProvider timeProvider)
+        : this(
+            options,
+            transport: options.StrictTransport ? ConnectionResolutionHttpClient.Strict : httpClient,
+            accessTokenProviders,
+            timeProvider)
     {
     }
 
@@ -66,7 +96,7 @@ public class HttpConnectionResolver : IConnectionResolver
     /// <param name="transport">The internal HTTP transport.</param>
     /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
     /// <param name="timeProvider">The clock used to check token expiry.</param>
-    /// <param name="loopbackTransport">An optional internal transport for loopback HTTP requests.</param>
+    /// <param name="loopbackTransport">An optional internal transport for strict loopback HTTP requests.</param>
     internal HttpConnectionResolver(
         HttpConnectionResolverOptions options,
         HttpMessageInvoker transport,
@@ -75,8 +105,16 @@ public class HttpConnectionResolver : IConnectionResolver
         HttpMessageInvoker? loopbackTransport = null)
     {
         _options = options;
-        _endpoint = GetEndpoint(options);
-        _transport = ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport, loopbackTransport);
+        _endpoint = options.Endpoint ?? throw new HttpConnectionResolverEndpointNotConfigured();
+        var strict = options.StrictTransport;
+        if (strict && !ConnectionResolutionHttpClient.IsAllowedEndpoint(_endpoint, options.AllowLoopbackHttp))
+        {
+            throw new HttpConnectionResolverEndpointMustUseHttps();
+        }
+
+        _transport = strict
+            ? ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport, loopbackTransport)
+            : transport;
         _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
     }
 
@@ -112,14 +150,6 @@ public class HttpConnectionResolver : IConnectionResolver
 
             return resolved ?? ResolvedConnection.Unchanged;
         }
-    }
-
-    static Uri GetEndpoint(HttpConnectionResolverOptions options)
-    {
-        var endpoint = options.Endpoint ?? throw new HttpConnectionResolverEndpointNotConfigured();
-        return ConnectionResolutionHttpClient.IsAllowedEndpoint(endpoint, options.AllowLoopbackHttp)
-            ? endpoint
-            : throw new HttpConnectionResolverEndpointMustUseHttps();
     }
 
     static ConnectionResolverAccessTokens? CreateAccessTokens(

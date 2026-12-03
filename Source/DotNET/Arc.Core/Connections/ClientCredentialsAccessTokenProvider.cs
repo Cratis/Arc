@@ -20,11 +20,12 @@ namespace Cratis.Arc.Connections;
 public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTokenProvider
 {
     readonly HttpMessageInvoker _transport;
+    readonly HttpMessageInvoker _legacyTransport;
     readonly HttpMessageInvoker? _loopbackTransport;
     readonly TimeProvider _timeProvider;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's shared transport.
     /// </summary>
     public ClientCredentialsAccessTokenProvider()
         : this(TimeProvider.System)
@@ -32,11 +33,21 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's no-redirect transport.
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class using Arc's shared transport.
     /// </summary>
     /// <param name="timeProvider">The clock used to compute token expiry.</param>
     public ClientCredentialsAccessTokenProvider(TimeProvider timeProvider)
-        : this(ConnectionResolutionHttpClient.Instance, timeProvider)
+        : this(ConnectionResolutionHttpClient.Legacy, timeProvider)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientCredentialsAccessTokenProvider"/> class.
+    /// </summary>
+    /// <param name="httpClient">The client used to call the token endpoint when <see cref="HttpConnectionResolverAuthenticationOptions.StrictTransport"/> is off.</param>
+    /// <param name="timeProvider">The clock used to compute token expiry.</param>
+    public ClientCredentialsAccessTokenProvider(HttpClient httpClient, TimeProvider timeProvider)
+        : this(ConnectionResolutionHttpClient.Strict, timeProvider, legacyTransport: httpClient)
     {
     }
 
@@ -45,10 +56,16 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
     /// </summary>
     /// <param name="transport">The internal HTTP transport.</param>
     /// <param name="timeProvider">The clock used to compute token expiry.</param>
-    /// <param name="loopbackTransport">An optional internal transport for loopback HTTP requests.</param>
-    internal ClientCredentialsAccessTokenProvider(HttpMessageInvoker transport, TimeProvider timeProvider, HttpMessageInvoker? loopbackTransport = null)
+    /// <param name="loopbackTransport">An optional internal transport for strict loopback HTTP requests.</param>
+    /// <param name="legacyTransport">An optional separate transport for requests without strict transport.</param>
+    internal ClientCredentialsAccessTokenProvider(
+        HttpMessageInvoker transport,
+        TimeProvider timeProvider,
+        HttpMessageInvoker? loopbackTransport = null,
+        HttpMessageInvoker? legacyTransport = null)
     {
         _transport = transport;
+        _legacyTransport = legacyTransport ?? transport;
         _timeProvider = timeProvider;
         _loopbackTransport = loopbackTransport;
     }
@@ -58,13 +75,17 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
         options.Type == HttpConnectionResolverAuthenticationType.ClientCredentials;
 
     /// <inheritdoc/>
-    /// <exception cref="ConnectionResolverTokenEndpointMustUseHttps">The token endpoint does not use HTTPS or explicitly allowed loopback HTTP.</exception>
+    /// <exception cref="ConnectionResolverTokenEndpointMustUseHttps">The token endpoint does not use HTTPS or permitted loopback HTTP.</exception>
     public async ValueTask<ConnectionResolverAccessToken> GetToken(HttpConnectionResolverAuthenticationOptions options, CancellationToken cancellationToken)
     {
         var tokenEndpoint = options.TokenEndpoint ?? throw NotConfigured(nameof(options.TokenEndpoint));
-        if (!ConnectionResolutionHttpClient.IsAllowedEndpoint(tokenEndpoint, options.AllowLoopbackHttp))
+        var strict = options.StrictTransport;
+        var allowed = strict
+            ? ConnectionResolutionHttpClient.IsAllowedEndpoint(tokenEndpoint, options.AllowLoopbackHttp)
+            : IsLegacyEndpoint(tokenEndpoint);
+        if (!allowed)
         {
-            throw new ConnectionResolverTokenEndpointMustUseHttps();
+            throw new ConnectionResolverTokenEndpointMustUseHttps(strict);
         }
 
         var clientId = string.IsNullOrEmpty(options.ClientId) ? throw NotConfigured(nameof(options.ClientId)) : options.ClientId;
@@ -82,7 +103,9 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
         }
 
         using var message = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint) { Content = new FormUrlEncodedContent(form) };
-        var transport = ConnectionResolutionHttpClient.ForEndpoint(tokenEndpoint, _transport, _loopbackTransport);
+        var transport = strict
+            ? ConnectionResolutionHttpClient.ForEndpoint(tokenEndpoint, _transport, _loopbackTransport)
+            : _legacyTransport;
         using var response = await transport.SendAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -100,6 +123,10 @@ public class ClientCredentialsAccessTokenProvider : IConnectionResolverAccessTok
         var now = _timeProvider.GetUtcNow();
         return new(issued.AccessToken, issued.ExpiresIn is { } seconds ? now.AddSeconds(seconds) : now);
     }
+
+    static bool IsLegacyEndpoint(Uri endpoint) =>
+        endpoint.IsAbsoluteUri &&
+        (endpoint.Scheme == Uri.UriSchemeHttps || (endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback));
 
     static HttpConnectionResolverAuthenticationNotConfigured NotConfigured(string setting) =>
         new(HttpConnectionResolverAuthenticationType.ClientCredentials, setting);

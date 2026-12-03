@@ -29,7 +29,13 @@ public class HttpConnectionResolverOptions
     public HttpConnectionResolverAuthenticationOptions Authentication { get; set; } = new();
 
     /// <summary>
-    /// Gets or sets a value indicating whether to allow plain HTTP to a loopback resolution endpoint for local development. Defaults to false.
+    /// Gets or sets a value indicating whether the resolution endpoint uses Arc's HTTPS-only, no-redirect transport. Defaults to false.
+    /// </summary>
+    /// <remarks>With strict transport enabled, plain HTTP requires <see cref="AllowLoopbackHttp"/> and a loopback endpoint.</remarks>
+    public bool StrictTransport { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to allow plain HTTP to a loopback resolution endpoint when strict transport is enabled, for local development only. Defaults to false.
     /// </summary>
     public bool AllowLoopbackHttp { get; set; }
 }

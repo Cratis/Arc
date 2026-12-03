@@ -84,7 +84,9 @@ The `Http` resolver posts what it connects for (`storage`, `purpose` and a `scop
 
 Configure static headers, such as an API key, under `Http:Headers`. The default timeout is 10 seconds (`Http:Timeout`).
 
-Use an HTTPS endpoint. For local development only, set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. Arc uses its own HTTP transport for both resolution and OAuth token requests and does not follow redirects. When constructing `HttpConnectionResolver` or `ClientCredentialsAccessTokenProvider` in code, use the constructors that take no `HttpClient`. The overloads that accepted an `HttpClient` were removed, so passing one is a compile error, because Arc cannot verify an external client's redirect policy.
+Use an HTTPS endpoint. To enforce HTTPS and refuse redirects for resolution requests, set `Http:StrictTransport` to `true` on the `Connection` or `Identity` slot. For local development only, also set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. The strict loopback transport connects directly and does not use a proxy.
+
+In v25, `StrictTransport` defaults to `false`, preserving existing HTTP and redirect behavior. The constructors that take an `HttpClient` remain available. Arc uses the supplied client for requests with strict transport off and its own no-redirect transport for requests with strict transport on. To opt in for the built-in OAuth client credentials provider as well, configure its transport separately as described below. Arc v26 will make strict transport mandatory and remove the constructors that take an `HttpClient`.
 
 ## Authenticate to the endpoint
 
@@ -106,7 +108,9 @@ Configuring both `Authentication` and an `Authorization` header under `Http:Head
 
 ### Client credentials
 
-`TokenEndpoint` must use HTTPS. For local development only, set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Arc bypasses configured proxies for both types of loopback HTTP request.
+Set `Http:Authentication:StrictTransport` to `true` to enforce HTTPS and refuse redirects at the token endpoint. For local development only, also set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Strict loopback token requests bypass configured proxies.
+
+With strict transport off, the legacy token endpoint rule still applies: `TokenEndpoint` must use HTTPS or loopback HTTP, with no separate loopback opt-in. The client can follow redirects as before.
 
 `ClientCredentials` works with any OAuth 2.0 provider and needs nothing beyond Arc:
 

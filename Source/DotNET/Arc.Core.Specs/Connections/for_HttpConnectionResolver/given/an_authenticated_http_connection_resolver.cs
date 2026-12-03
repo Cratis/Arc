@@ -31,7 +31,7 @@ public class an_authenticated_http_connection_resolver : Specification
         _provider.CanProvide(Arg.Any<HttpConnectionResolverAuthenticationOptions>()).Returns(true);
         _provider.GetToken(Arg.Any<HttpConnectionResolverAuthenticationOptions>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<ConnectionResolverAccessToken>(new ConnectionResolverAccessToken($"token-{++_tokensIssued}", DateTimeOffset.UtcNow.AddHours(1))));
-        _resolver = new(_options, new HttpMessageInvoker(new Handler(this)), [_provider], TimeProvider.System);
+        _resolver = new(options: _options, httpClient: new HttpClient(new Handler(this)), accessTokenProviders: [_provider], timeProvider: TimeProvider.System);
     }
 
     protected string? AuthorizationOf(int request) => _sentRequests[request].Headers.Authorization?.ToString();

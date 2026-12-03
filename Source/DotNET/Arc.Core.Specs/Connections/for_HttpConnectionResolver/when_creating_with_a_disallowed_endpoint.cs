@@ -19,6 +19,7 @@ public class when_creating_with_a_disallowed_endpoint
         var options = new HttpConnectionResolverOptions
         {
             Endpoint = new(endpoint, UriKind.RelativeOrAbsolute),
+            StrictTransport = true,
             AllowLoopbackHttp = allowLoopbackHttp
         };
 
