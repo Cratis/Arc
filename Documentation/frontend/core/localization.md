@@ -57,7 +57,7 @@ const formatter = createValidationFormatter(await registry.load('nb-NO'));
 
 ## Generate catalog loaders for an app
 
-Use `cratis-l10n`, the npm executable included in `@cratis/arc`, to generate lazy catalog imports instead of maintaining them by hand. The tooling runs on Node.js 24 or later (or Node.js 22.15+ or 23.5+).
+Use `cratis-l10n`, the npm executable included in `@cratis/arc`, to generate lazy catalog imports instead of maintaining them by hand. The CLI and Vite `localization()` plugin require Node.js 22.15 or later on the 22.x line, 23.5 or later on the 23.x line, or Node.js 24 and later. This requirement applies only to the localization tooling, not the browser runtime.
 
 Put `localization.json` in the app root and declare the supported languages and default:
 
