@@ -1,18 +1,28 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { unlinkSync } from 'node:fs';
-import { createServer } from 'vite';
+import { mkdirSync, unlinkSync } from 'node:fs';
+import { posix } from 'node:path';
+import { createServer, normalizePath } from 'vite';
+import { it } from 'vitest';
 import { localization } from '../index.js';
 import { givenApp } from './given.js';
 
 const app = givenApp();
 
-it('reloads the lazy map after policy changes and catalogs are created or removed', async () => {
+it.each([
+    { source: 'the Vite root by default', external: false },
+    { source: 'an absolute root outside Vite', external: true },
+])('reloads the lazy map after policy and catalog edits under $source', async ({ external }) => {
+    const root = app.path(external ? 'web' : '.');
+    mkdirSync(root, { recursive: true });
     const server = await createServer({
-        root: app.path('.'), configFile: false, logLevel: 'silent', plugins: [localization()], server: { middlewareMode: true },
+        root, configFile: false, logLevel: 'silent', server: { middlewareMode: true },
+        plugins: [external ? localization({ root: app.path('.') }) : localization()],
     });
-    const url = '/generated/localization-loaders.ts';
+    const url = external
+        ? posix.join('/@fs', normalizePath(app.path('generated/localization-loaders.ts')))
+        : '/generated/localization-loaders.ts';
     const languages = { languages: ['en', 'fr'], default: 'en' };
     const french = 'locales/fr/hours.json';
     try {
