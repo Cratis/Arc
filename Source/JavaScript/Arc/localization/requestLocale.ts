@@ -13,13 +13,10 @@ export interface LocaleRequest {
 
 const cultureCookie = '.AspNetCore.Culture';
 
-/** A single reply tag, or the highest-priority concrete language sent by this request. */
-export function replyLanguage(contentLanguage?: string | null, acceptLanguage?: string): string | undefined {
+/** The single language tag declared by the server, if present. */
+export function replyLanguage(contentLanguage?: string | null): string | undefined {
     const reply = contentLanguage?.trim();
-    if (reply && localeBase(reply)) return canonicalLocale(reply) ?? reply;
-    if (!acceptLanguage) return undefined;
-    const requested = readPreferences(acceptLanguage, {}).find(preference => preference.quality > 0 && preference.tag !== '*')?.tag;
-    return requested && (canonicalLocale(requested) ?? requested);
+    return reply && localeBase(reply) ? canonicalLocale(reply) ?? reply : undefined;
 }
 
 export function readCultureCookie(header = ''): string | undefined {

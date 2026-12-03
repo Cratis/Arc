@@ -8,10 +8,12 @@ import { Globals } from '@cratis/arc';
 import { Command, type ICommandResult } from '@cratis/arc/commands';
 import { createLocale, defineTranslations } from '@cratis/arc/localization';
 import { createCatalogRegistry, createValidationFormatter } from '@cratis/arc/localization/catalog';
-import { QueryFor } from '@cratis/arc/queries';
+import { QueryFor, QueryInstanceCache } from '@cratis/arc/queries';
 import { PropertyDescriptor } from '@cratis/arc/reflection';
 import { ValidationResultReason, ValidationResultReasonDetail, ValidationResultSeverity, type ValidationResult } from '@cratis/arc/validation';
 import { Arc } from '../../../Arc.js';
+import { QueryInstanceCacheContext } from '../../../queries/QueryInstanceCacheContext.js';
+import { useQuery } from '../../../queries/useQuery.js';
 import { CommandFeedback } from '../../CommandFeedback.js';
 import { CommandForm, useCommandFormContext, type CommandFormProps } from '../CommandForm.js';
 import { CommandFormDefaults } from '../CommandFormDefaults.js';
@@ -206,7 +208,7 @@ it.each(['before', 'after'] as const)('presents one refusal in the active langua
     }] });
 });
 
-it.each([{ header: 'fr-CA', language: 'fr-CA' }, { header: undefined, language: 'en' }])(
+it.each([{ header: 'fr-CA', language: 'fr-CA' }, { header: undefined, language: undefined }])(
     'preserves authored feedback with reply language $language when Content-Language is $header',
     async ({ header, language }) => {
         const { reply, requests } = deferServerRefusal();
@@ -229,17 +231,51 @@ it.each([{ header: 'fr-CA', language: 'fr-CA' }, { header: undefined, language: 
         });
 
         const [field, detail] = screen.getAllByText(authored);
-        expect(field.getAttribute('lang')).toBe(language);
-        expect(detail.getAttribute('lang')).toBe(language);
+        expect(field.getAttribute('lang')).toBe(language ?? null);
+        expect(detail.getAttribute('lang')).toBe(language ?? null);
         const summary = 'Forespørselen kunne ikke fullføres. Prøv igjen.';
-        expect(within(field.closest<HTMLElement>('[aria-live]')!).getByText(summary).hasAttribute('lang')).toBe(false);
+        const fieldLiveRegion = within(field.closest<HTMLElement>('[aria-live]')!);
         const alert = within(screen.getByRole('dialog')).getByRole('alert');
-        expect(within(alert).getByText(summary).hasAttribute('lang')).toBe(false);
+        if (language) {
+            expect(fieldLiveRegion.getByText(summary).hasAttribute('lang')).toBe(false);
+            expect(within(alert).getByText(summary).hasAttribute('lang')).toBe(false);
+        } else {
+            expect(fieldLiveRegion.queryByText(summary)).toBeNull();
+            expect(within(alert).queryByText(summary)).toBeNull();
+        }
         expect(within(alert).getByText(authored)).toBe(detail);
         expect((await execution).replyLanguage).toBe(language);
         expect(requests).toHaveBeenCalledTimes(1);
     },
 );
+
+it.each(['legacy', 'missing', 'translated'] as const)('marks English framework fallback when the catalog is %s', async mode => {
+    stubServer('Original message.', undefined, { reason: 'rule', reasonDetail: 'Arc.PageMin', messageArguments: { min: 2 } });
+    const english = 'The page number must be at least 2.';
+    const norwegian = 'Sidenummeret må være minst 2.';
+    const registry = mode === 'legacy' ? undefined : createCatalogRegistry({
+        default: 'en',
+        catalog: [{ nb: (): Record<string, string> => mode === 'translated' ? { 'arc.validation.pageMin': norwegian } : {} }],
+    });
+    const store = createLocale({ catalogue, catalogRegistry: registry });
+    await store.setLanguage!('nb');
+    const formRef = React.createRef<CommandFormHandle>();
+    function Content() {
+        const [result, setResult] = React.useState<ICommandResult<unknown>>();
+        return <>{form({ command: UpdateCode, formRef, initialValues: { code: 'abc' }, onFailed: setResult })}
+            <RefusalDialog result={result} />
+        </>;
+    }
+    render(<Arc locale={store}><Content /></Arc>);
+    await act(async () => { await formRef.current!.execute(); });
+
+    const expected = mode === 'translated' ? norwegian : english;
+    const lang = mode === 'translated' ? null : 'en';
+    const [field, detail] = screen.getAllByText(expected);
+    expect(field.getAttribute('lang')).toBe(lang);
+    expect(detail.getAttribute('lang')).toBe(lang);
+    expect(within(screen.getByRole('dialog')).getByText(expected)).toBe(detail);
+});
 
 class CodeSeedQuery extends QueryFor<{ code: string }> {
     readonly route = '/api/code-seed';
@@ -249,12 +285,14 @@ class CodeSeedQuery extends QueryFor<{ code: string }> {
     constructor() { super(Object, false); }
 }
 
-it('keeps the draft and refusal when the locale refreshes the form population query', async () => {
+it.each([false, true])('keeps the draft and refusal when the locale refreshes population (cached: %s)', async cached => {
+    let norwegianReplies = 0;
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
         switch (new URL(String(url), 'http://localhost').pathname) {
             case '/api/code-seed': {
                 const language = new Headers(options?.headers).get('Accept-Language');
-                return Response.json({ data: { code: `Seed (${language})` }, isSuccess: true, isAuthorized: true, isValid: true,
+                const code = language === 'nb' ? `Seed (nb ${++norwegianReplies})` : `Seed (${language})`;
+                return Response.json({ data: { code }, isSuccess: true, isAuthorized: true, isValid: true,
                     validationResults: [], exceptionMessages: [], paging: { page: 0, size: 0, totalItems: 0, totalPages: 0 } });
             }
             case '/api/format-validation': return codeRefusal({ message: 'Required.', reason: 'rule', reasonDetail: 'Required' }, 'en');
@@ -262,10 +300,24 @@ it('keeps the draft and refusal when the locale refreshes the form population qu
         }
     });
     vi.stubGlobal('fetch', fetch);
-    const store = createLocale({ catalogue });
+    const store = createLocale({ catalogue, defaultLocale: cached ? 'nb' : 'en' });
     const formRef = React.createRef<CommandFormHandle>();
     const validation = vi.spyOn(UpdateCode.prototype, 'validateClientSide');
-    render(<Arc locale={store}>{form({ command: UpdateCode, formRef, populateFromQuery: CodeSeedQuery, validateOn: 'change' })}</Arc>);
+    const cache = new QueryInstanceCache();
+    function WarmPopulation() {
+        const [result] = useQuery<{ code: string }, CodeSeedQuery>(CodeSeedQuery);
+        return <output>{result.data.code}</output>;
+    }
+    const withCache = (child: React.ReactNode) => <Arc locale={store}>
+        <QueryInstanceCacheContext.Provider value={cache}>{child}</QueryInstanceCacheContext.Provider>
+    </Arc>;
+    const rendered = render(withCache(cached ? <WarmPopulation /> : null));
+    if (cached) {
+        await screen.findByText('Seed (nb 1)');
+        rendered.rerender(withCache(null));
+        await act(async () => { await store.setLanguage!('en'); });
+    }
+    rendered.rerender(withCache(form({ command: UpdateCode, formRef, populateFromQuery: CodeSeedQuery, validateOn: 'change' })));
     const input = screen.getByRole('textbox', { name: /Code/ }) as HTMLInputElement;
     await waitFor(() => expect(input.value).toBe('Seed (en)'));
     fireEvent.change(input, { target: { value: 'my draft' } });
@@ -275,10 +327,13 @@ it('keeps the draft and refusal when the locale refreshes the form population qu
 
     await act(async () => { await store.setLanguage!('nb'); });
 
+    expect(norwegianReplies).toBe(cached ? 2 : 1);
     expect(input.value).toBe('my draft');
     expect(screen.getByText('Code er påkrevd.')).toBeDefined();
     expect(validation).toHaveBeenCalledTimes(validations);
     expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/format-validation'))).toHaveLength(1);
     fireEvent.change(input, { target: { value: 'updated draft' } });
     expect(validation.mock.calls.length).toBeGreaterThan(validations);
+    rendered.unmount();
+    cache.dispose();
 });

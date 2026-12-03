@@ -244,7 +244,6 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
     ): Promise<CommandResult<TCommandResponse>> {
         const payload = this.buildPayload();
         const headers = this.buildHeaders(options.allowedSeverity, options.ignoreWarnings);
-        const requestedLanguage = Object.entries(headers).find(([name]) => name.toLowerCase() === 'accept-language')?.[1];
         const actualRoute = joinPaths(this._apiBasePath, route);
         const url = UrlHelpers.createUrlFrom(this._origin, this._apiBasePath, actualRoute);
 
@@ -255,11 +254,11 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 body: JsonSerializer.serialize(payload)
             });
 
-            const language = replyLanguage(response.headers?.get('Content-Language'), requestedLanguage);
             if (response.status === 404) {
-                return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`], language) as CommandResult<TCommandResponse>;
+                return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`]) as CommandResult<TCommandResponse>;
             }
 
+            const language = replyLanguage(response.headers?.get('Content-Language'));
             const result = await response.json();
             return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable, language);
         } catch (ex) {

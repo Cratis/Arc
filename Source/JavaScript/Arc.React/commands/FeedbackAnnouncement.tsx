@@ -4,16 +4,18 @@
 import type { CSSProperties } from 'react';
 import type { FeedbackMessage } from '@cratis/arc/localization/catalog';
 
-export function FeedbackAnnouncement({ messages, summary, className, style }: {
+export function FeedbackAnnouncement({ messages, summary, summaryLanguage, className, style }: {
     messages: readonly FeedbackMessage[];
     summary?: string;
+    summaryLanguage?: string;
     className?: string;
     style?: CSSProperties;
 }) {
     const visible = new Map(messages.filter(({ text }) => text.trim()).map(message => [JSON.stringify([message.lang, message.text]), message]));
     if (visible.size === 0) return null;
+    const showSummary = summary && messages.some(({ text, lang }) => lang && text.trim()) && !visible.has(JSON.stringify([summaryLanguage, summary]));
     return <div role='alert' className={className} style={style}>
-        {messages.some(message => message.lang && message.text.trim()) && summary && <p>{summary}</p>}
+        {showSummary && <p lang={summaryLanguage}>{summary}</p>}
         <ul>{Array.from(visible, ([key, { text, lang }]) => <li key={key} lang={lang}>{text}</li>)}</ul>
     </div>;
 }

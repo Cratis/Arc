@@ -19,5 +19,5 @@ export interface CommandFeedbackProps {
 export function CommandFeedback({ result, descriptors, fieldContext, className }: CommandFeedbackProps) {
     const formatter = useCommandFeedbackFormatter(descriptors);
     if (!result) return null;
-    return <FeedbackAnnouncement messages={formatter.formatCommandFeedback(result, fieldContext)} summary={formatter.refusalSummary} className={className} />;
+    return <FeedbackAnnouncement messages={formatter.formatCommandFeedback(result, fieldContext)} summary={formatter.refusalSummary} summaryLanguage={formatter.refusalSummaryLanguage} className={className} />;
 }

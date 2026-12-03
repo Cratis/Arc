@@ -105,6 +105,8 @@ export interface CommandFormContextValue<TCommand> {
     getFieldFeedback?: (propertyName: string, fieldTitle?: string) => FeedbackMessage | undefined;
     /** Localized introduction when the form announces foreign-language detail. */
     refusalSummary?: string;
+    /** Language of the introduction if it falls back to English. */
+    refusalSummaryLanguage?: string;
     isValid: boolean;
     isAuthorized: boolean;
 

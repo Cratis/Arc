@@ -7,4 +7,6 @@
 export interface ExceptionDisplayProps {
     /** The caller-provided safe message, or the default unexpected-error message. */
     message: string;
+    /** Language of the message if it falls back to English. */
+    lang?: string;
 }

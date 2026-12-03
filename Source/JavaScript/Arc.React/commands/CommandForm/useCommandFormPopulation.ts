@@ -15,27 +15,41 @@ type Population = {
     key: SourceKey;
     locale: string | undefined;
     source: object | undefined;
-    observed: object | undefined;
+    observed: PopulationObservation;
     awaitingLocaleReply?: boolean;
 };
 
-/** A locale refresh of an already populated form must not be treated as a new draft seed. */
-export function useCommandFormPopulation(source: object | undefined, locale: string | undefined, options: PopulationOptions): object | undefined {
+type PopulationObservation = {
+    result?: { readonly isPerforming: boolean };
+    data?: object;
+};
+
+/** A locale refresh must not re-seed a populated or edited draft. */
+export function useCommandFormPopulation(observed: PopulationObservation, locale: string | undefined, options: PopulationOptions, dirty: boolean): object | undefined {
     const key: SourceKey = [options.populateFromQuery, options.populateFromObservableQuery, serializeArgsForDependency(options.populateFromQueryArgs)];
-    const [previous, setPopulation] = useState<Population>(() => ({ key, locale, source, observed: source }));
-    const next = resolvePopulation(previous, key, locale, source);
+    const [previous, setPopulation] = useState<Population>(() => ({ key, locale, source: observed.data, observed }));
+    const next = resolvePopulation(previous, { key, locale, source: observed.data, observed }, dirty);
     if (next !== previous) setPopulation(next);
     return next.source;
 }
 
-function resolvePopulation(previous: Population, key: SourceKey, locale: string | undefined, observed: object | undefined): Population {
-    if (key.some((part, i) => part !== previous.key[i])) return { key, locale, source: observed, observed };
-    if (previous.locale !== locale && previous.source !== undefined) {
-        return { ...previous, locale, observed, awaitingLocaleReply: observed === undefined };
+function resolvePopulation(previous: Population, next: Population, dirty: boolean): Population {
+    if (next.key.some((part, i) => part !== previous.key[i])) return next;
+    if (previous.locale !== next.locale && shouldKeepDraft(previous, dirty)) {
+        // A cached result may already be visible. Guard the ensuing refresh as well.
+        return { ...next, source: previous.source, awaitingLocaleReply: true };
     }
-    if (previous.awaitingLocaleReply) {
-        return observed === undefined ? previous : { ...previous, observed, awaitingLocaleReply: false };
-    }
-    if (previous.locale === locale && deepEqual(previous.observed, observed)) return previous;
-    return { key, locale, source: observed, observed };
+    if (previous.awaitingLocaleReply) return keepDraftUntilRefreshed(previous, next);
+    if (previous.locale === next.locale && deepEqual(previous.observed.data, next.observed.data)) return previous;
+    return next;
+}
+
+function shouldKeepDraft(previous: Population, dirty: boolean): boolean {
+    return previous.source !== undefined || dirty;
+}
+
+function keepDraftUntilRefreshed(previous: Population, next: Population): Population {
+    const result = next.observed.result;
+    if (!result || result === previous.observed.result || result.isPerforming) return previous;
+    return { ...next, source: previous.source };
 }

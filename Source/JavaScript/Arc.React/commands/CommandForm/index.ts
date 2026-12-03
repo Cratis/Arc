@@ -12,7 +12,7 @@ export * from './CommandFormContext.js';
 export * from './CommandFormField.js';
 export * from './CommandFormFields.js';
 export * from './ExceptionDisplayProps.js';
-export * from './usePopulateFromQuery.js';
+export { usePopulateFromQuery, usePopulateFromObservableQuery } from './usePopulateFromQuery.js';
 export * from './ValidationMessage.js';
 export * from './withCommandFormFieldBinding.js';
 export * from './fields/index.js';

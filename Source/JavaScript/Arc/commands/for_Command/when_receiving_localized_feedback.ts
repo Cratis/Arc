@@ -27,11 +27,20 @@ describe('when receiving localized feedback', given(a_command, context => {
         }
     });
 
+    it.each(['execute', 'validate'] as const)('does not tag client-generated 404 feedback for %s', async operation => {
+        context.fetchStub.resolves(new Response(null, { status: 404, headers: { 'Content-Language': 'fr-CA' } }));
+
+        const result = await context.command[operation]();
+
+        expect(result.hasExceptions).toBe(true);
+        expect(result.replyLanguage).toBeUndefined();
+    });
+
     it.each([
         ['execute', 'fr-CA', 'fr-CA'],
-        ['execute', undefined, 'nb'],
+        ['execute', undefined, undefined],
         ['validate', 'fr-CA', 'fr-CA'],
-        ['validate', undefined, 'nb'],
+        ['validate', undefined, undefined],
     ] as const)('keeps the reply language for %s with Content-Language %s', async (operation, contentLanguage, language) => {
         const store = createLocale({ supported: ['en', 'nb'] });
         context.command.setRequestDefaults({ locale: store });

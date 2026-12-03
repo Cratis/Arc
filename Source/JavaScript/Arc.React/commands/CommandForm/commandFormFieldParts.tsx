@@ -115,7 +115,7 @@ export const FieldError = ({ context, feedback, propertyName }: {
 }) => {
     if (!context.showErrors) return null;
     return <div aria-live='polite' aria-atomic='true'>
-        {feedback?.lang && <span style={visuallyHiddenFeedbackStyle}>{context.refusalSummary}</span>}
+        {feedback?.lang && <span lang={context.refusalSummaryLanguage} style={visuallyHiddenFeedbackStyle}>{context.refusalSummary}</span>}
         {feedback?.text && displayFieldError(context, feedback, propertyName)}
     </div>;
 };

@@ -13,10 +13,12 @@ export interface ValidationSummaryProps {
     feedback?: readonly FeedbackMessage[];
     /** Localized introduction to foreign-language feedback. */
     refusalSummary?: string;
+    /** Language of the introduction if it falls back to English. */
+    refusalSummaryLanguage?: string;
 }
 
 /** Accessible default display for form-level validation failures. */
-export function ValidationSummary({ validationResults, feedback, refusalSummary }: ValidationSummaryProps) {
+export function ValidationSummary({ validationResults, feedback, refusalSummary, refusalSummaryLanguage }: ValidationSummaryProps) {
     const messages = feedback ?? validationResults.map(({ message }) => ({ text: message }));
-    return <FeedbackAnnouncement messages={messages} summary={refusalSummary} className='command-form-validation-summary' />;
+    return <FeedbackAnnouncement messages={messages} summary={refusalSummary} summaryLanguage={refusalSummaryLanguage} className='command-form-validation-summary' />;
 }

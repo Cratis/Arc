@@ -62,13 +62,19 @@ export function legacyFeedbackTranslator(locale: string): CatalogTranslator {
         ['arc.validation.frameworkFailure', copy.frameworkFailure],
         ['arc.commands.failed', copy.frameworkFailure],
     ]);
-    if (copy === validationCopy.forLocale('nb')) {
+    const language = copy === validationCopy.forLocale('nb') ? 'nb' : 'en';
+    if (language === 'nb') {
         messages.set('arc.commands.unauthorized', 'Du har ikke tillatelse til å fullføre denne forespørselen.');
     }
+    const t: CatalogTranslator['t'] = (id, values) => id === 'arc.validation.requiredField' && typeof values?.field === 'string'
+        ? values.field + copy.requiredField
+        : messages.get(id);
     return {
-        t: (id, values) => id === 'arc.validation.requiredField' && typeof values?.field === 'string'
-            ? values.field + copy.requiredField
-            : messages.get(id),
+        t,
+        tWithLocale(id, values) {
+            const text = t(id, values);
+            return text === undefined ? undefined : { text, locale: language };
+        },
     };
 }
 

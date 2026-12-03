@@ -31,10 +31,7 @@ import { useCommandFeedbackFormatter } from '../useCommandFeedbackFormatter.js';
 import { FeedbackAnnouncement } from '../FeedbackAnnouncement.js';
 import { useLocale } from '../../localization/useLocale.js';
 import { markAsCommandFormColumn } from './commandFormMarkers.js';
-import {
-    usePopulateFromObservableQuery,
-    usePopulateFromQuery,
-} from './usePopulateFromQuery.js';
+import { useCommandPopulationQuery } from './usePopulateFromQuery.js';
 import { withoutUndefinedValues } from './withoutUndefinedValues.js';
 import type { CommandFormSettings } from './CommandFormSettings.js';
 import { useCommandFormDefaults } from './CommandFormDefaults.js';
@@ -199,18 +196,10 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     // Resolve a population source independently of field registration. A query result may already be
     // warm when a conditional field first mounts, so newly registered metadata is evaluated against
     // the latest source rather than treating source arrival as the only population trigger.
-    const queryPopulatedSource = usePopulateFromQuery(
-        props.populateFromQuery,
-        props.populateFromQueryArgs,
-    );
-    const observableQueryPopulatedSource = usePopulateFromObservableQuery(
-        props.populateFromObservableQuery,
-        props.populateFromQueryArgs,
-    );
+    const population = useCommandPopulationQuery(props.populateFromQuery, props.populateFromObservableQuery, props.populateFromQueryArgs);
     const locale = useLocale();
-    const populatedSource = useCommandFormPopulation(
-        queryPopulatedSource ?? observableQueryPopulatedSource, locale?.locale, props,
-    );
+    const populationCommand = React.useRef<Command>(undefined);
+    const populatedSource = useCommandFormPopulation(population, locale?.locale, props, populationCommand.current?.hasChanges ?? false);
 
     const { fieldRegistration, registeredFields, registeredFieldNames, initialValuesFromFields, populatedValues } =
         useCommandFormFieldRegistry<TCommand>(populatedSource);
@@ -265,6 +254,9 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
     );
     // SAFETY: useCommand constructs the command from props.command, whose instance type is TCommand.
     const commandInstance = useCommandResult[0] as unknown as TCommand;
+    React.useLayoutEffect(() => {
+        populationCommand.current = commandInstance as unknown as Command;
+    }, [commandInstance]);
     const setCommandValuesInternal = useCommandResult[1] as SetCommandValues<TCommand>;
     const [commandVersion, setCommandVersion] = useState(0);
     const {
@@ -599,6 +591,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         commandResult?.hasExceptions || (commandResult?.exceptionMessages?.length ?? 0) > 0;
     const exceptionMessage =
         props.exceptionMessage ?? (locale ? formatter.refusalSummary : 'An unexpected error occurred. Please try again.');
+    const exceptionLanguage = props.exceptionMessage === undefined ? formatter.refusalSummaryLanguage : undefined;
     const ExceptionDisplay = props.exceptionDisplayComponent;
 
     const contextValue: CommandFormContextValue<TCommand> = {
@@ -611,6 +604,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
         getFieldError: (propertyName, fieldTitle) => getFieldFeedback(propertyName, fieldTitle)?.text,
         getFieldFeedback,
         refusalSummary: formatter.refusalSummary,
+        refusalSummaryLanguage: formatter.refusalSummaryLanguage,
         get isValid() {
             return isCommandValid && !hasCustomFieldErrors(customFieldErrorsRef.current);
         },
@@ -654,6 +648,7 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
                     {summary.feedback.some(message => message.text.trim()) && (
                         <Summary validationResults={summary.validationResults} {...(summary.feedback.some(message => message.lang) && {
                             feedback: summary.feedback, refusalSummary: formatter.refusalSummary,
+                            ...(formatter.refusalSummaryLanguage && { refusalSummaryLanguage: formatter.refusalSummaryLanguage }),
                         })} />
                     )}
                     {contextValue.showErrors && !props.onUnauthorized && commandResult?.isAuthorized === false && (
@@ -664,10 +659,11 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
                     </CommandFormNativeResultContext.Provider>
                     {(props.showErrors ?? true) && hasExceptions && (
                         ExceptionDisplay ? (
-                            <ExceptionDisplay message={exceptionMessage} />
+                            <ExceptionDisplay message={exceptionMessage} {...(exceptionLanguage && { lang: exceptionLanguage })} />
                         ) : (
                             <div
                                 role='alert'
+                                lang={exceptionLanguage}
                                 style={{
                                     marginTop: '1rem',
                                     padding: '1rem',
