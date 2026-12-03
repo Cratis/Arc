@@ -61,7 +61,7 @@ function generatePackageJson(cjsPath, esmPath) {
     };
 }
 
-export function rollup(cjsPath, esmPath, tsconfigPath, pkg) {
+export function rollup(cjsPath, esmPath, tsconfigPath, pkg, { keepImportAttributes = false } = {}) {
     return {
         input: "index.ts",
 
@@ -77,6 +77,7 @@ export function rollup(cjsPath, esmPath, tsconfigPath, pkg) {
             {
                 dir: esmPath,
                 format: "es",
+                ...(keepImportAttributes ? { importAttributesKey: 'with' } : {}),
                 exports: "named",
                 sourcemap: true,
                 preserveModules: true,
@@ -107,7 +108,8 @@ export function rollup(cjsPath, esmPath, tsconfigPath, pkg) {
                 tsconfig: tsconfigPath,
                 sourceMaps: true,
                 jsc: {
-                    externalHelpers: false
+                    externalHelpers: false,
+                    experimental: { keepImportAttributes }
                 }
             }),
             generatePackageJson(cjsPath, esmPath)

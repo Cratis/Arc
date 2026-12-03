@@ -1,0 +1,21 @@
+{
+    "arc.validation.required": "A value is required.",
+    "arc.validation.requiredField": "{field} is required.",
+    "arc.validation.validatorFailed": "Validation could not be completed. Please try again.",
+    "arc.validation.dependencyUnavailable": "Information needed for validation is unavailable. Please try again.",
+    "arc.validation.targetMissing": "The item needed to complete the request no longer exists.",
+    "arc.validation.targetKeyMissing": "The item needed to complete the request could not be identified.",
+    "arc.validation.malformedRequest": "The request could not be read. Check your input and try again.",
+    "arc.validation.argumentType": "{field} has an invalid value.",
+    "arc.validation.collectionArgument": "The list of values could not be read. Check your input and try again.",
+    "arc.validation.explicitOffset": "Enter a date and time with a UTC offset.",
+    "arc.validation.sortDirection": "Choose ascending or descending sort order.",
+    "arc.validation.pageMin": "The page number must be at least {min, number}.",
+    "arc.validation.pageSizeMin": "The page size must be greater than {min, number}.",
+    "arc.validation.readChanged": "The information has changed. Refresh and try again.",
+    "arc.validation.readIncomplete": "The information is not ready yet. Try again.",
+    "arc.validation.protectedReadMissing": "The requested item could not be found.",
+    "arc.validation.identifierCollision": "The generated identifier is already in use. Please try again.",
+    "arc.validation.defaultStreamCompletion": "The default stream cannot be completed.",
+    "arc.validation.frameworkFailure": "The request could not be completed. Please try again."
+}

@@ -1,0 +1,165 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import packageInfo from '@cratis/arc/package.json' with { type: 'json' };
+import { IntlMessageFormat } from 'intl-messageformat';
+import commands from '../Localization/locales/en/commands.json' with { type: 'json' };
+import validation from '../Localization/locales/en/validation.json' with { type: 'json' };
+import type { ValidationMessageArguments } from '../validation/ValidationResult.js';
+import { checkPack, isCatalogPack, type ArcCatalogPack, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
+
+type CatalogData = MessageCatalog | ArcCatalogPack;
+type CatalogLoader = () => CatalogData | { readonly default: CatalogData } | Promise<CatalogData | { readonly default: CatalogData }>;
+
+/** An English app dictionary, a language pack, or a map of tags to app dictionaries or pack loaders. */
+export type CatalogRegistration = CatalogData | Readonly<Record<string, CatalogLoader>>;
+
+/** Options for a registry owned by one application root. */
+export interface CatalogRegistryOptions {
+    readonly default: string;
+    readonly catalog?: readonly CatalogRegistration[];
+    readonly onDiagnostic?: (diagnostic: CatalogDiagnostic) => void;
+}
+
+/** A translator bound to a resolved catalog snapshot. */
+export interface CatalogTranslator {
+    /** Format an ID, returning undefined if no catalog contains a renderable template. */
+    t(id: string, values?: ValidationMessageArguments): string | undefined;
+}
+
+/** Loads only the catalogs needed for a requested language and its fallbacks. */
+export interface CatalogRegistry {
+    load(tag: string): Promise<CatalogTranslator>;
+}
+
+interface CatalogLayer {
+    readonly pack: boolean;
+    format(id: string, values: ValidationMessageArguments): string | undefined;
+}
+
+type LoadLayer = () => Promise<CatalogLayer | undefined>;
+
+/**
+ * Creates an independent catalog registry without selecting a language or mutating process-wide state.
+ * At any one tag, app dictionaries win over packs and later registrations win within each group.
+ */
+export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogRegistry {
+    const registrations = new Map<string, LoadLayer[]>();
+    const report = options.onDiagnostic ?? ((diagnostic: CatalogDiagnostic) => console.warn(diagnostic.message));
+    const english = createLayer('en', { ...commands, ...validation }, true);
+
+    function register(tag: string, loader: CatalogLoader) {
+        const locale = catalogLocale(tag);
+        if (!locale) {
+            report({ severity: 'error', message: `Arc refused a catalog registration for invalid locale ${tag}.` });
+            return;
+        }
+        let pending: ReturnType<LoadLayer> | undefined;
+        const load = () => pending ??= Promise.resolve().then(loader).then(module => {
+            const data = 'default' in module && typeof module.default === 'object' ? module.default : module as CatalogData;
+            if (!isCatalogPack(data)) return createLayer(locale, data, false);
+            return checkPack(data.manifest, packageInfo.version, locale, report) ? createLayer(locale, data.messages, true) : undefined;
+        }).catch((error: unknown) => {
+            pending = undefined;
+            throw error;
+        });
+        const existing = registrations.get(locale) ?? [];
+        registrations.set(locale, [load, ...existing]);
+    }
+
+    for (const registration of options.catalog ?? []) {
+        if (isCatalogPack(registration)) {
+            register(registration.manifest.locale, () => registration);
+        } else if (isLoaderMap(registration)) {
+            for (const [tag, loader] of Object.entries(registration)) register(tag, loader);
+        } else {
+            register('en', () => registration);
+        }
+    }
+
+    return {
+        async load(tag) {
+            const chain = new Set([...parents(tag), ...parents(options.default), 'en']);
+            const locales = await Promise.all([...chain].map(async locale => {
+                const layers = (await Promise.all((registrations.get(locale) ?? []).map(load => load())))
+                    .filter(layer => layer !== undefined);
+                return [...layers.filter(layer => !layer.pack), ...layers.filter(layer => layer.pack)];
+            }));
+            const layers = [...locales.flat(), english];
+            return {
+                t(id, values) {
+                    const args = scalarArguments(values);
+                    for (const layer of layers) {
+                        const text = layer.format(id, args);
+                        if (text !== undefined) return text;
+                    }
+                    return undefined;
+                },
+            };
+        },
+    };
+}
+
+function isLoaderMap(registration: CatalogRegistration): registration is Readonly<Record<string, CatalogLoader>> {
+    return Object.values(registration).some(value => typeof value === 'function');
+}
+
+function catalogLocale(tag: string): string | undefined {
+    const base = localeBase(tag);
+    return base && canonicalLocale(base);
+}
+
+function parents(tag: string): string[] {
+    const locales: string[] = [];
+    let locale = catalogLocale(tag);
+    while (locale) {
+        locales.push(locale);
+        const separator = locale.lastIndexOf('-');
+        if (separator < 0) break;
+        locale = locale.slice(0, separator);
+    }
+    return locales;
+}
+
+function createLayer(locale: string, messages: MessageCatalog, pack: boolean): CatalogLayer {
+    const templates = new Map(Object.entries(messages));
+    const compiled = new Map<string, IntlMessageFormat | undefined>();
+    return {
+        pack,
+        format(id, values) {
+            try {
+                const template = templates.get(id);
+                if (typeof template !== 'string') return undefined;
+                const formatter = compiled.get(id) ?? (compiled.has(id) ? undefined : new IntlMessageFormat(template, locale, undefined, { ignoreTag: true }));
+                compiled.set(id, formatter);
+                const rendered = formatter?.format(values);
+                return typeof rendered === 'string' ? rendered : undefined;
+            } catch {
+                // An invalid template never blocks lower-priority copy. Missing values can vary by call.
+                if (!compiled.has(id)) compiled.set(id, undefined);
+                return undefined;
+            }
+        },
+    };
+}
+
+function scalarArguments(values?: ValidationMessageArguments): ValidationMessageArguments {
+    const scalars: Record<string, string | number | boolean> = Object.create(null);
+    for (const [name, value] of Object.entries(values ?? {})) {
+        switch (typeof value) {
+            case 'number':
+                if (Number.isSafeInteger(value) || isFiniteFraction(value)) scalars[name] = value;
+                break;
+            case 'string':
+            case 'boolean':
+                scalars[name] = value;
+                break;
+        }
+    }
+    return scalars;
+}
+
+function isFiniteFraction(value: number): boolean {
+    return Number.isFinite(value) && !Number.isInteger(value);
+}

@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Constructor } from '@cratis/fundamentals';
-import { ValidationResult } from '../validation/ValidationResult.js';
+import { ValidationResult, type ValidationMessageArguments } from '../validation/ValidationResult.js';
 import { IQueryResult } from './IQueryResult.js';
 import { PagingInfo } from './PagingInfo.js';
 import { ChangeSet } from './ChangeSet.js';
@@ -43,6 +43,7 @@ type ServerValidationResult = {
     state: object;
     reason?: string;
     reasonDetail?: string;
+    messageArguments?: ValidationMessageArguments;
 };
 
 type ServerPagingInfo = {
@@ -117,6 +118,7 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
                     state: _.state,
                     reason: _.reason,
                     reasonDetail: _.reasonDetail,
+                    messageArguments: _.messageArguments,
                 })),
                 exceptionMessages: [],
                 exceptionStackTrace: '',
@@ -217,6 +219,7 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
                     _.state,
                     _.reason,
                     _.reasonDetail,
+                    _.messageArguments,
                 ),
         );
         this.exceptionMessages = result.exceptionMessages;

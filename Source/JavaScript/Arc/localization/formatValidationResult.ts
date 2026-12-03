@@ -5,12 +5,9 @@ import type { ValidationResult } from '../validation/ValidationResult.js';
 import { ValidationResultReason } from '../validation/ValidationResultReason.js';
 import { ValidationResultReasonDetail } from '../validation/ValidationResultReasonDetail.js';
 import { defineTranslations } from './defineTranslations.js';
+import type { ValidationResultDisplayContext } from './createValidationFormatter.js';
 
-/** The field displaying a validation failure, if the failure is attributed to a field. */
-export interface ValidationResultDisplayContext {
-    readonly fieldTitle?: string;
-    readonly fieldName?: string;
-}
+export type { ValidationResultDisplayContext } from './createValidationFormatter.js';
 
 const validationCopy = defineTranslations('en', {
     required: 'A value is required.',
@@ -30,7 +27,10 @@ const validationCopy = defineTranslations('en', {
     },
 });
 
-/** Formats Arc-owned validation feedback; authored messages and unrecognized reasons pass through. */
+/**
+ * Formats Arc-owned validation feedback in English or Bokmål, retaining the legacy wording.
+ * @deprecated Use `createValidationFormatter` with an application catalog registry instead.
+ */
 export function formatValidationResult(
     result: ValidationResult,
     locale: string,
