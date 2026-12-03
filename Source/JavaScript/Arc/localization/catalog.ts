@@ -3,5 +3,5 @@
 
 export { arcCatalogTemplateRevision } from './catalogPack.js';
 export type { ArcCatalogPack, ArcCatalogPackManifest, CatalogDiagnostic, MessageCatalog } from './catalogPack.js';
-export { createCatalogRegistry, type CatalogRegistration, type CatalogRegistryOptions, type CatalogTranslator, type CatalogRegistry } from './createCatalogRegistry.js';
+export * from './createCatalogRegistry.js';
 export * from './createValidationFormatter.js';

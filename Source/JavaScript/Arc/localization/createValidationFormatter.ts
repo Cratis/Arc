@@ -3,7 +3,8 @@
 
 import type { ICommandResult } from '../commands/ICommandResult.js';
 import type { ValidationMessageArguments, ValidationResult } from '../validation/ValidationResult.js';
-import { englishCatalogTranslator, type CatalogTranslator } from './createCatalogRegistry.js';
+import type { CatalogTranslator } from './createCatalogRegistry.js';
+import { englishFeedback } from './englishFeedback.js';
 import type { LocaleSnapshot } from './createLocale.js';
 import { legacyFeedbackTranslator } from './formatValidationResult.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
@@ -80,7 +81,7 @@ export function createValidationFormatter(translator: CatalogTranslator, descrip
 export function createFeedbackFormatter(locale?: Pick<LocaleSnapshot, 'locale' | 't'>, descriptors: ValidationDescriptors = {}): FeedbackFormatter {
     const legacy = locale && !locale.t ? legacyFeedbackTranslator(locale.locale) : undefined;
     const translator: CatalogTranslator = {
-        t: (id, values) => locale?.t?.(id, values) ?? legacy?.t(id, values) ?? englishCatalogTranslator.t(id, values),
+        t: (id, values) => locale?.t?.(id, values) ?? legacy?.t(id, values) ?? englishFeedback(id, values),
     };
     return feedbackFormatter(translator, locale?.locale, descriptors);
 }

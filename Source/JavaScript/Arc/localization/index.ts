@@ -4,3 +4,4 @@
 export * from './createLocale.js';
 export * from './defineTranslations.js';
 export { formatValidationResult, type ValidationResultDisplayContext } from './formatValidationResult.js';
+export { createFeedbackFormatter, type FeedbackFormatter, type FeedbackMessage } from './createValidationFormatter.js';

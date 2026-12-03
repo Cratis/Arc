@@ -2,7 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { useMemo } from 'react';
-import { createFeedbackFormatter, type FeedbackFormatter, type ValidationDescriptors } from '@cratis/arc/localization/catalog';
+import { createFeedbackFormatter, type FeedbackFormatter } from '@cratis/arc/localization';
+import type { ValidationDescriptors } from '@cratis/arc/localization/catalog';
 import { useLocale } from '../localization/useLocale.js';
 
 /** Formats a retained command result against the current Arc root's language and catalogs. */

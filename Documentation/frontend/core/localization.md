@@ -1,6 +1,6 @@
 # Localization in Arc clients
 
-Use `@cratis/arc/localization/catalog` for ICU message catalogs and command feedback. Use `@cratis/arc/localization` for the existing locale store and literal-tree translations without loading the ICU formatter. Neither entry point depends on React.
+Use `@cratis/arc/localization/catalog` for ICU message catalogs. Use `@cratis/arc/localization` for the locale store, literal-tree translations, and command feedback without loading ICU. Neither entry point depends on React.
 
 ## Format command feedback with catalogs
 
