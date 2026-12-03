@@ -27,7 +27,7 @@ const origin = 'https://example.test';
 
 afterEach(() => {
     cleanup();
-    Object.assign(Globals, originalGlobals);
+    Object.assign(Globals, originalGlobals, { locale: originalGlobals.locale });
     IdentityProvider.setOrigin(originalIdentity.origin);
     IdentityProvider.setApiBasePath(originalIdentity.apiBasePath);
     IdentityProvider.httpHeadersCallback = originalIdentity.headers;
