@@ -18,7 +18,7 @@
     "include": [
         "**/*.ts",
         "**/*.tsx",
-        "Localization/locales/**/*.json",
+        "localization/locales/**/*.json",
         "package.json"
     ],
     "exclude": [

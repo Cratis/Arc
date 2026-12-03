@@ -32,24 +32,49 @@ export interface CatalogDiagnostic {
     readonly message: string;
 }
 
+export function isCatalogPackCandidate(value: unknown): boolean {
+    return isRecord(value) && (hasPackField(value, 'manifest') || hasPackField(value, 'messages'));
+}
+
 export function isCatalogPack(value: unknown): value is ArcCatalogPack {
-    return typeof value === 'object' && value !== null
-        && 'manifest' in value && typeof value.manifest === 'object' && value.manifest !== null
-        && 'messages' in value && typeof value.messages === 'object' && value.messages !== null;
+    return isRecord(value) && isManifest(value.manifest) && isRecord(value.messages)
+        && Object.values(value.messages).every(message => typeof message === 'string');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasPackField(value: Record<string, unknown>, field: string): boolean {
+    // A string here can be an app message, and a function can be a tag loader.
+    return Object.hasOwn(value, field) && typeof value[field] !== 'string' && typeof value[field] !== 'function';
+}
+
+const manifestStringFields = ['locale', 'coreRange', 'sourceTemplateRevision'];
+const coverageKinds = new Set<unknown>(['complete', 'partial']);
+
+function isManifest(value: unknown): value is ArcCatalogPackManifest {
+    if (!isRecord(value)) return false;
+    if (value.product !== '@cratis/arc' || value.catalogFormat !== 'icu-mf1') return false;
+    return coverageKinds.has(value.coverage) && manifestStringFields.every(field => isNonEmptyString(value[field]));
+}
+
+function isNonEmptyString(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0;
 }
 
 export function checkPack(
     manifest: ArcCatalogPackManifest,
-    coreVersion: string | undefined,
+    coreVersion: string,
     locale: string,
     report: (diagnostic: CatalogDiagnostic) => void,
 ): boolean {
-    if (!hasValidManifest(manifest, locale)) {
+    if (manifest.locale !== locale || canonicalLocale(locale) !== locale) {
         report({ severity: 'error', message: `Arc refused an invalid catalog pack manifest for ${locale}.` });
         return false;
     }
     if (!matchesCoreRange(manifest.coreRange, coreVersion)) {
-        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${coreVersion ?? '(unknown)'} is outside its same-minor range ${manifest.coreRange}.` });
+        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${coreVersion} is outside its same-minor range ${manifest.coreRange}.` });
         return false;
     }
     if (manifest.sourceTemplateRevision !== arcCatalogTemplateRevision) {
@@ -58,21 +83,14 @@ export function checkPack(
     return true;
 }
 
-const coverageKinds = new Set(['complete', 'partial']);
-
-function hasValidManifest(manifest: ArcCatalogPackManifest, locale: string): boolean {
-    if (manifest.product !== '@cratis/arc' || manifest.catalogFormat !== 'icu-mf1') return false;
-    if (manifest.locale !== locale || canonicalLocale(manifest.locale) !== locale) return false;
-    return coverageKinds.has(manifest.coverage) && typeof manifest.sourceTemplateRevision === 'string' && manifest.sourceTemplateRevision.length > 0;
-}
-
 const versionPart = '(0|[1-9][0-9]*)';
+const versionIdentifiers = '[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*';
 const sameMinorRange = new RegExp(`^>=${versionPart}\\.${versionPart}\\.0 <${versionPart}\\.${versionPart}\\.0$`);
-const stableVersion = new RegExp(`^${versionPart}\\.${versionPart}\\.${versionPart}(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`);
+const packageVersion = new RegExp(`^${versionPart}\\.${versionPart}\\.${versionPart}(?:-${versionIdentifiers})?(?:\\+${versionIdentifiers})?$`);
 
-function matchesCoreRange(range: string, coreVersion: string | undefined): boolean {
+function matchesCoreRange(range: string, coreVersion: string): boolean {
     const bounds = sameMinorRange.exec(range);
-    const core = coreVersion && stableVersion.exec(coreVersion);
+    const core = packageVersion.exec(coreVersion);
     if (!bounds || !core) return false;
     const [, major, minor, nextMajor, nextMinor] = bounds;
     const minorNumber = Number(minor);

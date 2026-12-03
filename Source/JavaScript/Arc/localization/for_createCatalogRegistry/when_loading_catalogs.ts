@@ -2,11 +2,12 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { rejects } from 'node:assert/strict';
-import packageInfo from '@cratis/arc/package.json' with { type: 'json' };
 import { expect, it, vi } from 'vitest';
 import { arcCatalogTemplateRevision, createCatalogRegistry, type ArcCatalogPack } from '../catalog.js';
+import { checkPack } from '../catalogPack.js';
+import { arcCoreVersion } from '../coreVersion.js';
 
-const [major, minor] = packageInfo.version.split('.').map(Number);
+const [major, minor] = arcCoreVersion.split('.').map(Number);
 const compatibleRange = `>=${major}.${minor}.0 <${major}.${minor + 1}.0`;
 
 const required = 'arc.validation.required';
@@ -69,6 +70,33 @@ it('warns but accepts a same-minor pack made from a different template revision'
 
     expect((await registry.load('fr')).t(required)).toBe('Un champ est requis.');
     expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warning' }));
+});
+
+it.each([
+    ['direct with no locale', { ...pack, manifest: { ...pack.manifest, locale: undefined } }, false],
+    ['direct with a numeric locale', { ...pack, manifest: { ...pack.manifest, locale: 42 } }, false],
+    ['lazy with a numeric range', { ...pack, manifest: { ...pack.manifest, coreRange: 42 } }, true],
+    ['lazy with invalid coverage', { ...pack, manifest: { ...pack.manifest, coverage: 'all' } }, true],
+    ['lazy with missing messages', { manifest: pack.manifest }, true],
+])('diagnoses a malformed pack: %s', async (_scenario, data, lazy) => {
+    const onDiagnostic = vi.fn();
+    const malformed = data as unknown as ArcCatalogPack;
+    const registry = createCatalogRegistry({ default: 'en', catalog: [lazy ? { fr: () => malformed } : malformed], onDiagnostic });
+
+    expect((await registry.load('fr')).t(required)).toBe('A value is required.');
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error' }));
+});
+
+it.each([
+    ['25.11.0-pr123.1', true],
+    ['25.11.2-rc.1+build.sha', true],
+    ['25.12.0-pr123.1', false],
+])('checks prerelease core %s by major and minor', (version, accepted) => {
+    const onDiagnostic = vi.fn();
+    const manifest = { ...pack.manifest, coreRange: '>=25.11.0 <25.12.0' };
+
+    expect(checkPack(manifest, version, 'fr', onDiagnostic)).toBe(accepted);
+    expect(onDiagnostic).toHaveBeenCalledTimes(accepted ? 0 : 1);
 });
 
 it('can retry loading a catalog without invalidating an earlier snapshot', async () => {

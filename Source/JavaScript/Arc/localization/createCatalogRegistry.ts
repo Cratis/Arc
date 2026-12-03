@@ -1,12 +1,12 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import packageInfo from '@cratis/arc/package.json' with { type: 'json' };
 import { IntlMessageFormat } from 'intl-messageformat';
-import commands from '../Localization/locales/en/commands.json' with { type: 'json' };
-import validation from '../Localization/locales/en/validation.json' with { type: 'json' };
+import commands from './locales/en/commands.json' with { type: 'json' };
+import validation from './locales/en/validation.json' with { type: 'json' };
 import type { ValidationMessageArguments } from '../validation/ValidationResult.js';
-import { checkPack, isCatalogPack, type ArcCatalogPack, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
+import { checkPack, isCatalogPack, isCatalogPackCandidate, type ArcCatalogPack, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
+import { arcCoreVersion } from './coreVersion.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
 
 type CatalogData = MessageCatalog | ArcCatalogPack;
@@ -49,6 +49,14 @@ export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogR
     const report = options.onDiagnostic ?? ((diagnostic: CatalogDiagnostic) => console.warn(diagnostic.message));
     const english = createLayer('en', { ...commands, ...validation }, true);
 
+    function loadPack(data: unknown, locale: string): CatalogLayer | undefined {
+        if (!isCatalogPack(data)) {
+            report({ severity: 'error', message: `Arc refused a malformed catalog pack for ${locale}.` });
+            return undefined;
+        }
+        return checkPack(data.manifest, arcCoreVersion, locale, report) ? createLayer(locale, data.messages, true) : undefined;
+    }
+
     function register(tag: string, loader: CatalogLoader) {
         const locale = catalogLocale(tag);
         if (!locale) {
@@ -58,8 +66,7 @@ export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogR
         let pending: ReturnType<LoadLayer> | undefined;
         const load = () => pending ??= Promise.resolve().then(loader).then(module => {
             const data = 'default' in module && typeof module.default === 'object' ? module.default : module as CatalogData;
-            if (!isCatalogPack(data)) return createLayer(locale, data, false);
-            return checkPack(data.manifest, packageInfo.version, locale, report) ? createLayer(locale, data.messages, true) : undefined;
+            return isCatalogPackCandidate(data) ? loadPack(data, locale) : createLayer(locale, data as MessageCatalog, false);
         }).catch((error: unknown) => {
             pending = undefined;
             throw error;
@@ -71,6 +78,8 @@ export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogR
     for (const registration of options.catalog ?? []) {
         if (isCatalogPack(registration)) {
             register(registration.manifest.locale, () => registration);
+        } else if (isCatalogPackCandidate(registration)) {
+            report({ severity: 'error', message: 'Arc refused a malformed catalog pack.' });
         } else if (isLoaderMap(registration)) {
             for (const [tag, loader] of Object.entries(registration)) register(tag, loader);
         } else {
