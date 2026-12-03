@@ -32,6 +32,15 @@ public class ConnectionResolutionOptions
     public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// Gets or sets the number of resolved connections kept in memory, at least one.
+    /// </summary>
+    /// <remarks>
+    /// Defaults to <see cref="CachingConnectionResolver.DefaultCapacity"/>. When the cache is full, expired entries are
+    /// dropped first and then the ones that expire soonest.
+    /// </remarks>
+    public int CacheCapacity { get; set; } = CachingConnectionResolver.DefaultCapacity;
+
+    /// <summary>
     /// Gets a value indicating whether any slot resolves anything. When not, the configured connection is used as it is.
     /// </summary>
     public bool IsConfigured =>

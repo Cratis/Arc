@@ -44,6 +44,9 @@ public class with_command_action_having_route : given.a_command_validation_route
     [Fact] void should_preserve_original_selector() => _action.Selectors[0].AttributeRouteModel.Template.ShouldEqual(RouteTemplate);
     [Fact] void should_add_validate_suffix_to_template() => _action.Selectors[1].AttributeRouteModel.Template.ShouldEqual($"{RouteTemplate}/validate");
     [Fact] void should_preserve_order() => _action.Selectors[1].AttributeRouteModel.Order.ShouldEqual(_action.Selectors[0].AttributeRouteModel.Order);
+    [Fact] void should_mark_only_the_validation_endpoint() =>
+        _action.Selectors.Single(selector => selector.EndpointMetadata.OfType<CommandValidationEndpointMetadata>().Any())
+            .AttributeRouteModel.Template.ShouldEqual($"{RouteTemplate}/validate");
 
     class TestController : ControllerBase
     {

@@ -34,4 +34,10 @@ internal sealed record ObservableQuerySubscriptionContext(
     Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
     Action OnCompleted,
     QueryContext? AuthorizedQueryContext,
-    CancellationToken Token);
+    CancellationToken Token)
+{
+    /// <summary>
+    /// Gets the optional hub callback for an overflow notice independent of the subscription token.
+    /// </summary>
+    public Func<string, Task>? OnBacklogOverflow { get; init; }
+}

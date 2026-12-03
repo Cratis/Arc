@@ -84,6 +84,10 @@ The `Http` resolver posts what it connects for (`storage`, `purpose` and a `scop
 
 Configure static headers, such as an API key, under `Http:Headers`. The default timeout is 10 seconds (`Http:Timeout`).
 
+Use an HTTPS endpoint. To enforce HTTPS and refuse redirects for resolution requests, set `Http:StrictTransport` to `true` on the `Connection` or `Identity` slot. For local development only, also set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. The strict loopback transport connects directly and does not use a proxy.
+
+In v25, `StrictTransport` defaults to `false`, preserving existing HTTP and redirect behavior. The constructors that take an `HttpClient` remain available. Arc uses the supplied client for requests with strict transport off and its own no-redirect transport for requests with strict transport on. To opt in for the built-in OAuth client credentials provider as well, configure its transport separately as described below. Arc v26 will make strict transport mandatory and remove the constructors that take an `HttpClient`.
+
 ## Authenticate to the endpoint
 
 The resolver can call your endpoint with an OAuth 2.0 bearer token instead of, or next to, a static API key. Configure it under `Http:Authentication`, and every request carries `Authorization: Bearer <token>`:
@@ -104,7 +108,9 @@ Configuring both `Authentication` and an `Authorization` header under `Http:Head
 
 ### Client credentials
 
-`TokenEndpoint` must use HTTPS; HTTP is allowed only for loopback hosts (such as `localhost`, `127.0.0.1` or `::1`) during local development.
+Set `Http:Authentication:StrictTransport` to `true` to enforce HTTPS and refuse redirects at the token endpoint. For local development only, also set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Strict loopback token requests bypass configured proxies.
+
+With strict transport off, the legacy token endpoint rule still applies: `TokenEndpoint` must use HTTPS or loopback HTTP, with no separate loopback opt-in. The client can follow redirects as before.
 
 `ClientCredentials` works with any OAuth 2.0 provider and needs nothing beyond Arc:
 
@@ -158,6 +164,8 @@ Your endpoint must validate the token; see [Security](../../../connection-resolu
 ## Caching and credentials
 
 Arc caches each resolution in memory, keyed by storage, purpose and tenant, never by credential. It does not log credentials. An entry expires one minute before its `ExpiresAt`, or after `CacheDuration` when the resolver supplies no expiry. The default duration is five minutes; set it to `00:00:00` to resolve on every connection.
+
+The cache keeps at most `CacheCapacity` resolutions, 10,000 by default. When it is full, Arc drops expired entries first and then the ones that expire soonest. Expired entries are also dropped on a timer, so tenants that connect once do not stay in memory. Concurrent requests for the same tenant still share one resolution.
 
 When a connection fails to authenticate, Arc drops the cached entry, so the next attempt resolves again and picks up rotated credentials. The failed attempt itself is not retried.
 

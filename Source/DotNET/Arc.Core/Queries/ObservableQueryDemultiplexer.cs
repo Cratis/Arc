@@ -332,7 +332,7 @@ public partial class ObservableQueryDemultiplexer(
         }
 
         // The consumer cannot keep up: detach from the producer so nothing more queues, then tell the client why.
-        // The notice is best effort and must not hold the producer's thread, so it runs detached on the connection token.
+        // Delivering the terminal notice must not hold the producer or delay teardown of this subscription.
         void TerminateOnBacklogOverflow()
         {
             if (!backlog.TryMarkOverflowed())
@@ -347,13 +347,12 @@ public partial class ObservableQueryDemultiplexer(
 
         async Task NotifyOverflow()
         {
-            // The error is started first because the hub only delivers it while the subscription is still current, but
-            // it is not awaited before completing: a stalled socket holds the write lock, and the subscription must
-            // still be released.
+            // Queue the notice while this operation is still current, then release it without waiting for the write.
             Task notice;
             try
             {
-                notice = onError(queryId, "The subscription was closed because the client fell too far behind. Subscribe again to receive a fresh result.", token);
+                const string message = "The subscription was closed because the client fell too far behind. Subscribe again to receive a fresh result.";
+                notice = subscription.OnBacklogOverflow?.Invoke(message) ?? onError(queryId, message, token);
             }
             catch (Exception error) when (!IsFatal(error))
             {

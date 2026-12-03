@@ -67,6 +67,7 @@ public static class McpSchemaBuilder
     /// <param name="parameters">The query parameters.</param>
     /// <param name="supportsPaging">Whether the query supports paging.</param>
     /// <returns>The JSON schema as a string.</returns>
+    /// <exception cref="McpQueryParameterReservedForPaging">The query supports paging and a parameter has the wire name of a paging input.</exception>
     public static string ForQuery(IEnumerable<QueryParameter> parameters, bool supportsPaging) =>
         ForQuery(parameters, supportsPaging, new JsonSerializerOptions().ConfigureArcDefaults());
 
@@ -77,6 +78,7 @@ public static class McpSchemaBuilder
     /// <param name="supportsPaging">Whether the query supports paging.</param>
     /// <param name="options">The effective Arc serializer options.</param>
     /// <returns>The JSON schema as a string.</returns>
+    /// <exception cref="McpQueryParameterReservedForPaging">The query supports paging and a parameter has the wire name of a paging input.</exception>
     public static string ForQuery(IEnumerable<QueryParameter> parameters, bool supportsPaging, JsonSerializerOptions options) =>
         ForQuery(parameters, supportsPaging, options, new Dictionary<string, string>());
 
@@ -88,19 +90,22 @@ public static class McpSchemaBuilder
     /// <param name="options">The effective Arc serializer options.</param>
     /// <param name="descriptions">The explicit argument descriptions, keyed by parameter name.</param>
     /// <returns>The JSON schema as a string.</returns>
+    /// <exception cref="McpQueryParameterReservedForPaging">The query supports paging and a parameter has the wire name of a paging input.</exception>
     internal static string ForQuery(IEnumerable<QueryParameter> parameters, bool supportsPaging, JsonSerializerOptions options, IReadOnlyDictionary<string, string> descriptions)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         options = new JsonSerializerOptions(options);
+        var declared = parameters.ToArray();
+        McpPagingInputs.EnsureNoCollision(declared, supportsPaging, options);
         var properties = new JsonObject();
         var required = new JsonArray();
-        foreach (var parameter in parameters)
+        foreach (var parameter in declared)
         {
             descriptions.TryGetValue(parameter.Name, out var description);
-            properties[ToWireName(parameter.Name, options)] = McpArgumentDescriptions.Apply(Export(parameter.Type, options), description);
+            properties[McpPagingInputs.WireNameOf(parameter.Name, options)] = McpArgumentDescriptions.Apply(Export(parameter.Type, options), description);
             if (parameter.IsRequired)
             {
-                required.Add(ToWireName(parameter.Name, options));
+                required.Add(McpPagingInputs.WireNameOf(parameter.Name, options));
             }
         }
 
@@ -119,8 +124,6 @@ public static class McpSchemaBuilder
         root["additionalProperties"] = false;
         return root.ToJsonString();
     }
-
-    static string ToWireName(string name, JsonSerializerOptions options) => options.PropertyNamingPolicy?.ConvertName(name) ?? name;
 
     static JsonNode Export(Type type, JsonSerializerOptions options) => options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
     {

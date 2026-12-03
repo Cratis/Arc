@@ -1,7 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
+using System.Reactive.Disposables;
+using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Cratis.Arc.Queries.ModelBound;
 
@@ -63,40 +64,14 @@ public sealed record QueryHealth
     /// </summary>
     /// <param name="healthTracker">The query health tracker service.</param>
     /// <returns>Observable subject emitting query health snapshots.</returns>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership of the subject and subscription is transferred to the returned DisposableQueryHealthSubject, which disposes both.")]
-    public static ISubject<QueryHealth> ObserveHealth(IQueryHealthTracker healthTracker)
-    {
-#pragma warning disable CA2000 // DisposableQueryHealthSubject owns and disposes the BehaviorSubject returned from this method.
-        var subject = new BehaviorSubject<QueryHealth>(new QueryHealth
+    /// <remarks>
+    /// Each subscription follows the tracker only while it is subscribed, starting from the current snapshot.
+    /// </remarks>
+    public static ISubject<QueryHealth> ObserveHealth(IQueryHealthTracker healthTracker) =>
+        QueryHealthSubject.Create(Observable.Create<QueryHealth>(observer =>
         {
-            Connections = healthTracker.GetAllConnectionHealth()
-        });
-#pragma warning restore CA2000
-
-        var subscription = healthTracker.ObserveHealth().Subscribe(connections =>
-            subject.OnNext(new QueryHealth { Connections = connections }));
-
-        // Return a subject that will clean up the subscription when disposed
-        return new DisposableQueryHealthSubject(subject, subscription);
-    }
-
-    private sealed class DisposableQueryHealthSubject(ISubject<QueryHealth> inner, IDisposable subscription) : ISubject<QueryHealth>, IDisposable
-    {
-        public void OnCompleted() => inner.OnCompleted();
-
-        public void OnError(Exception error) => inner.OnError(error);
-
-        public void OnNext(QueryHealth value) => inner.OnNext(value);
-
-        public IDisposable Subscribe(IObserver<QueryHealth> observer) => inner.Subscribe(observer);
-
-        public void Dispose()
-        {
-            subscription.Dispose();
-            if (inner is IDisposable disposable)
-            {
-                disposable.Dispose();
-            }
-        }
-    }
+            var latest = new BehaviorSubject<QueryHealth>(new QueryHealth { Connections = healthTracker.GetAllConnectionHealth() });
+            var updates = healthTracker.ObserveHealth().Subscribe(connections => latest.OnNext(new QueryHealth { Connections = connections }));
+            return new CompositeDisposable(updates, latest.Subscribe(observer), latest);
+        }));
 }

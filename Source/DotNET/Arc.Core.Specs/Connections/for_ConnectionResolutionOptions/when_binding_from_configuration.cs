@@ -25,7 +25,8 @@ public class when_binding_from_configuration : Specification
             ["Identity:Http:Authentication:RefreshMargin"] = "00:10:00",
             ["Connection:Http:Authentication:TokenEndpoint"] = "https://login.example/token",
             ["Connection:Http:Authentication:ClientSecret"] = "the-secret",
-            ["CacheDuration"] = "00:01:00"
+            ["CacheDuration"] = "00:01:00",
+            ["CacheCapacity"] = "250"
         })
         .Build()
         .Get<ConnectionResolutionOptions>()!;
@@ -44,5 +45,6 @@ public class when_binding_from_configuration : Specification
     [Fact] void should_bind_the_token_endpoint() => _options.Connection.Http.Authentication.TokenEndpoint.ShouldEqual(new Uri("https://login.example/token"));
     [Fact] void should_bind_the_client_secret() => _options.Connection.Http.Authentication.ClientSecret.ShouldEqual("the-secret");
     [Fact] void should_bind_the_cache_duration() => _options.CacheDuration.ShouldEqual(TimeSpan.FromMinutes(1));
+    [Fact] void should_bind_the_cache_capacity() => _options.CacheCapacity.ShouldEqual(250);
     [Fact] void should_be_configured() => _options.IsConfigured.ShouldBeTrue();
 }

@@ -17,7 +17,7 @@ public class an_http_connection_resolver : Specification
 
     void Establish()
     {
-        _endpoint = new("https://platform.example/connections");
+        _endpoint = new("http://platform.example/connections");
         _options = new()
         {
             Endpoint = _endpoint,
@@ -28,7 +28,7 @@ public class an_http_connection_resolver : Specification
             ConnectionPurpose.Runtime,
             new Dictionary<string, string> { [WellKnownConnectionScopeKeys.Tenant] = "acme" });
         _response = new(HttpStatusCode.NoContent);
-        _resolver = new(_options, new HttpClient(new Handler(this)));
+        _resolver = new(options: _options, httpClient: new HttpClient(new Handler(this)));
     }
 
     sealed class Handler(an_http_connection_resolver context) : HttpMessageHandler

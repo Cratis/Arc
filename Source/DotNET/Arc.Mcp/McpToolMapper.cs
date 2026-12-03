@@ -34,6 +34,7 @@ static class McpToolMapper
     /// <exception cref="McpApprovalRequiredCommandExposed">The command requires approval, directly or by inheritance.</exception>
     /// <exception cref="McpToolHasNoScope">The tool would require no scope.</exception>
     /// <exception cref="McpToolScopeBlank">The operation declares a blank scope.</exception>
+    /// <exception cref="McpQueryParameterReservedForPaging">A parameter of a pageable query has the wire name of a paging input.</exception>
     internal static McpToolDescriptor Map(
         McpExposureDeclaration declaration,
         McpOptions options,

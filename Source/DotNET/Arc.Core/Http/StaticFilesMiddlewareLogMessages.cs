@@ -21,4 +21,7 @@ internal static partial class StaticFilesMiddlewareLogMessages
 
     [LoggerMessage(LogLevel.Debug, "Static file not found: {FilePath} (directory exists: {DirectoryExists}, file exists: {FileExists})")]
     internal static partial void StaticFileNotFound(this ILogger<StaticFilesMiddleware> logger, string filePath, bool directoryExists, bool fileExists);
+
+    [LoggerMessage(LogLevel.Debug, "Static file root {Root} is missing, is itself a link or reparse point, or cannot be resolved")]
+    internal static partial void StaticFileRootUnavailable(this ILogger<StaticFilesMiddleware> logger, string root);
 }

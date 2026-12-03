@@ -60,7 +60,7 @@ Chronicle sends a different set, describing the cluster, event store or namespac
 | `204 No Content` | Keep the configured connection unchanged. Use it when you have nothing to say about this request. |
 | Any other status | Resolution fails, and so does the connection that needed it. The caller does not read the body and does not retry immediately; the next connection attempt calls you again. |
 
-Redirects are followed. A `200 OK` whose body is not a JSON object is a failure.
+Arc follows redirects by default in v25. If `Http:StrictTransport` is enabled for a slot, Arc treats a redirect response as a failure and does not send another request. A `200 OK` whose body is not a JSON object is a failure.
 
 ### Body
 

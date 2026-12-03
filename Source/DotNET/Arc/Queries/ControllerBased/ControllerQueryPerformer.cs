@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Cratis.Arc.Authorization;
@@ -23,9 +24,10 @@ namespace Cratis.Arc.Queries.ControllerBased;
 public class ControllerQueryPerformer(
     ControllerActionDescriptor actionDescriptor,
     IServiceProviderIsService serviceProviderIsService,
-    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget
+    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget, IMvcAuthorizedQueryTarget
 {
     readonly Func<QueryContext, bool>? _authorizeFromScope;
+    readonly ConcurrentDictionary<bool, bool> _endpointAuthorization = new();
 
     /// <summary>
     /// Creates a controller performer that resolves authorization in the executing scope.
@@ -77,7 +79,7 @@ public class ControllerQueryPerformer(
 
     /// <inheritdoc/>
     public QueryParameters Parameters { get; } = new(actionDescriptor.MethodInfo.GetParameters()
-        .Where(_ => !IsDependencyParameter(_, serviceProviderIsService))
+        .Where(_ => !IsDependencyParameter(_, BindingInfoFor(_), serviceProviderIsService))
         .Select(_ => new QueryParameter(_.Name ?? string.Empty, _.ParameterType, !IsNullableOrOptional(_))));
 
     /// <inheritdoc/>
@@ -122,6 +124,31 @@ public class ControllerQueryPerformer(
         {
             await DisposeController(controller);
         }
+    }
+
+    /// <inheritdoc/>
+    bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback)
+    {
+        if (actionDescriptor.FilterDescriptors.Any(ControllerQueryAuthorizationFilters.RequiresMvcAuthorization))
+        {
+            return true;
+        }
+
+        var hasFallbackPolicy = HasUnappliedFallbackPolicy(services, transportAppliesFallback);
+        if (_endpointAuthorization.TryGetValue(hasFallbackPolicy, out var cached))
+        {
+            return cached;
+        }
+
+        var endpoints = services.GetService<EndpointDataSource>();
+        var requires = ControllerQueryEndpointAuthorization.RequiresMvcAuthorization(actionDescriptor, endpoints, hasFallbackPolicy);
+        if (endpoints is not null)
+        {
+            // The endpoint catalog is complete once the application serves requests, so the scan is only needed once per action.
+            _endpointAuthorization[hasFallbackPolicy] = requires;
+        }
+
+        return requires;
     }
 
 #pragma warning disable SA1204 // Static members should appear before non-static members
@@ -189,18 +216,22 @@ public class ControllerQueryPerformer(
         return returnType.IsAssignableTo(typeof(IQueryable));
     }
 
-    static bool IsDependencyParameter(ParameterInfo parameter, IServiceProviderIsService serviceProviderIsService)
+    /// <summary>
+    /// Reads a parameter's binding attributes the way MVC does, including the key of <see cref="FromKeyedServicesAttribute"/>.
+    /// </summary>
+    /// <param name="parameter">The action parameter.</param>
+    /// <returns>The binding information, or null if the parameter declares none.</returns>
+    static BindingInfo? BindingInfoFor(ParameterInfo parameter) =>
+        BindingInfo.GetBindingInfo(parameter.GetCustomAttributes(inherit: true));
+
+    static bool IsDependencyParameter(ParameterInfo parameter, BindingInfo? bindingInfo, IServiceProviderIsService serviceProviderIsService)
     {
         if (parameter.ParameterType == typeof(CancellationToken))
         {
             return true;
         }
 
-        var bindingSource = parameter.GetCustomAttributes(inherit: true)
-            .OfType<IBindingSourceMetadata>()
-            .FirstOrDefault()?
-            .BindingSource;
-
+        var bindingSource = bindingInfo?.BindingSource;
         if (bindingSource == BindingSource.Services)
         {
             return true;
@@ -267,10 +298,11 @@ public class ControllerQueryPerformer(
         for (var index = 0; index < parameters.Length; index++)
         {
             var parameter = parameters[index];
+            var bindingInfo = BindingInfoFor(parameter);
 
-            if (IsDependencyParameter(parameter, serviceProviderIsService))
+            if (IsDependencyParameter(parameter, bindingInfo, serviceProviderIsService))
             {
-                args[index] = ResolveDependencyParameter(parameter, serviceProvider);
+                args[index] = ResolveDependencyParameter(parameter, bindingInfo?.ServiceKey, serviceProvider);
                 continue;
             }
 
@@ -285,8 +317,13 @@ public class ControllerQueryPerformer(
         return args;
     }
 
-    static object ResolveDependencyParameter(ParameterInfo parameter, IServiceProvider serviceProvider)
+    static object ResolveDependencyParameter(ParameterInfo parameter, object? serviceKey, IServiceProvider serviceProvider)
     {
+        if (serviceKey is not null)
+        {
+            return serviceProvider.GetRequiredKeyedService(parameter.ParameterType, serviceKey);
+        }
+
         if (parameter.ParameterType == typeof(CancellationToken))
         {
             return serviceProvider.GetService<IHttpRequestContextAccessor>()?.Current?.RequestAborted ?? CancellationToken.None;
@@ -340,6 +377,10 @@ public class ControllerQueryPerformer(
 
         return true;
     }
+
+    static bool HasUnappliedFallbackPolicy(IServiceProvider services, bool transportAppliesFallback) =>
+        !transportAppliesFallback &&
+        services.GetService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>>()?.Value.FallbackPolicy is not null;
 
     static object? UnwrapMvcResult(object? result)
     {

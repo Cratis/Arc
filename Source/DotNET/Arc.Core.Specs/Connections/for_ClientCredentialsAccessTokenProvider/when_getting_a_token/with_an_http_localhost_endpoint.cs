@@ -7,7 +7,11 @@ public class with_an_http_localhost_endpoint : given.a_client_credentials_provid
 {
     ConnectionResolverAccessToken _token;
 
-    void Establish() => _options.TokenEndpoint = new("http://localhost/token");
+    void Establish()
+    {
+        _options.TokenEndpoint = new("http://localhost/token");
+        _options.AllowLoopbackHttp = true;
+    }
 
     async Task Because() => _token = await _provider.GetToken(_options, CancellationToken.None);
 

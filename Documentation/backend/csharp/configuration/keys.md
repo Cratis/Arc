@@ -142,17 +142,22 @@ These keys are relative to `Cratis:Arc:ConnectionResolution`. The same tree exis
 | --- | --- | --- |
 | `Connection`, `Identity` | new `ConnectionResolverOptions` instances | Resolver slots with the child defaults below. |
 | `CacheDuration` | `00:05:00` | In-memory resolved-connection lifetime. |
+| `CacheCapacity` | `10000` | Most resolved connections kept in memory. |
 | `<slot>:Template` | new `TemplateConnectionResolverOptions` | Holds optional connection templates. |
 | `<slot>:Http` | new `HttpConnectionResolverOptions` | Holds HTTP resolution settings. |
 | `<slot>:Http:Authentication` | new `HttpConnectionResolverAuthenticationOptions` | Holds token acquisition settings. |
 | `<slot>:Resolver` | `Default` | Configured connection, template, HTTP, or custom resolver. |
 | `<slot>:Template:ConnectionString`, `<slot>:Template:Database`, `<slot>:Template:Schema` | not set | Optional templates; unset parts retain configured values. |
 | `<slot>:Http:Endpoint` | not set | Resolution endpoint. |
+| `<slot>:Http:StrictTransport` | `false` | Require HTTPS and refuse redirects at the resolution endpoint. |
+| `<slot>:Http:AllowLoopbackHttp` | `false` | With strict transport, allow plain HTTP to a loopback resolution endpoint for local development only. |
 | `<slot>:Http:Headers` | empty dictionary | Additional request headers. |
 | `<slot>:Http:Timeout` | `00:00:10` | Resolution request timeout. |
 | `<slot>:Http:Authentication:Type` | `None` | Bearer-token acquisition method. |
 | `<slot>:Http:Authentication:Scope` | not set | Requested scope. |
 | `<slot>:Http:Authentication:TokenEndpoint` | not set | OAuth token endpoint. |
+| `<slot>:Http:Authentication:StrictTransport` | `false` | Require HTTPS and refuse redirects at the client credentials token endpoint. |
+| `<slot>:Http:Authentication:AllowLoopbackHttp` | `false` | With strict transport, allow plain HTTP to a loopback token endpoint for local development only. |
 | `<slot>:Http:Authentication:ClientId`, `<slot>:Http:Authentication:ClientSecret` | not set | Client credentials; supply secrets through a secret provider. |
 | `<slot>:Http:Authentication:Credential` | `ManagedIdentity` | Azure credential type. |
 | `<slot>:Http:Authentication:RefreshMargin` | `00:05:00` | Token renewal margin. |

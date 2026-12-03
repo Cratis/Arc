@@ -20,6 +20,8 @@ internal static class HttpConnectionResolverOptionsBinding
         Member.Of<HttpConnectionResolverOptions, Uri?>("Endpoint", Leaves.Uri, static _ => _.Endpoint, static (o, v) => o.Endpoint = v),
         Member.Of<HttpConnectionResolverOptions, IDictionary<string, string>>("Headers", new DictionaryType<string>(Leaves.String), static _ => _.Headers, static (o, v) => o.Headers = v),
         Member.Of<HttpConnectionResolverOptions, TimeSpan>("Timeout", Leaves.TimeSpan, static _ => _.Timeout, static (o, v) => o.Timeout = v),
-        Member.Of<HttpConnectionResolverOptions, HttpConnectionResolverAuthenticationOptions>("Authentication", HttpConnectionResolverAuthenticationOptionsBinding.Bound, static _ => _.Authentication, static (o, v) => o.Authentication = v)
+        Member.Of<HttpConnectionResolverOptions, HttpConnectionResolverAuthenticationOptions>("Authentication", HttpConnectionResolverAuthenticationOptionsBinding.Bound, static _ => _.Authentication, static (o, v) => o.Authentication = v),
+        Member.Of<HttpConnectionResolverOptions, bool>("StrictTransport", Leaves.Bool, static _ => _.StrictTransport, static (o, v) => o.StrictTransport = v),
+        Member.Of<HttpConnectionResolverOptions, bool>("AllowLoopbackHttp", Leaves.Bool, static _ => _.AllowLoopbackHttp, static (o, v) => o.AllowLoopbackHttp = v)
     ];
 }
