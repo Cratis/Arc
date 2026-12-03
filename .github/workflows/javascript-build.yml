@@ -61,6 +61,10 @@ jobs:
       - name: Verify npm visibility polling
         run: node --test scripts/wait-for-npm-visibility.test.cjs
 
+      # Root CI skips private workspaces. Remove this step when the pack becomes public.
+      - name: Verify the private Bokmål catalog pack
+        run: yarn workspace @cratis/arc.locale.nb ci
+
       - name: Verify declaration guard roots
         run: node --test scripts/declaration-guard-roots.test.cjs
 

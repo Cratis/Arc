@@ -1,0 +1,4 @@
+{
+    "arc.commands.failed": "Forespørselen kunne ikke fullføres. Prøv igjen.",
+    "arc.commands.unauthorized": "Du har ikke tilgang til å fullføre denne forespørselen."
+}

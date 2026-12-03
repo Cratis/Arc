@@ -1,9 +1,29 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ValidationResult, ValidationResultReason, ValidationResultReasonDetail, ValidationResultSeverity } from '../../validation/index.js';
 import { formatValidationResult } from '../formatValidationResult.js';
+
+it('warns only once when Bokmål is resolved by the legacy formatter', async () => {
+    vi.resetModules();
+    const { formatValidationResult: formatLegacy } = await import('../formatValidationResult.js');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const result = new ValidationResult(
+            ValidationResultSeverity.Error, 'original', ['name'], undefined,
+            ValidationResultReason.Rule, ValidationResultReasonDetail.Required,
+        );
+        expect(formatLegacy(result, 'en')).toBe('A value is required.');
+        expect(warn).not.toHaveBeenCalled();
+        expect(formatLegacy(result, 'nb-NO')).toBe('En verdi er påkrevd.');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(formatLegacy(result, 'nb')).toBe('En verdi er påkrevd.');
+        expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+        warn.mockRestore();
+    }
+});
 
 it.each([
     ['en', { fieldTitle: 'Name', fieldName: 'name' }, 'Name is required.'],
