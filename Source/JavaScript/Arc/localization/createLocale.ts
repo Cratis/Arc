@@ -1,7 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { canonicalLocale, matchLocale } from './localeTag.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
+import { createLocaleMatcher } from './localeTag.js';
 
 /** The UI language and independent regional formatting preference. */
 export interface LocaleSnapshot {
@@ -25,6 +26,7 @@ export interface LocaleOptions {
     readonly storageKey?: string;
     readonly formatLocale?: string;
     readonly detectBrowserLanguage?: boolean;
+    readonly aliases?: Readonly<Record<string, string>>;
 }
 
 function requireLocale(tag: string): string {
@@ -33,14 +35,21 @@ function requireLocale(tag: string): string {
     return canonical;
 }
 
+function requireUiLocale(tag: string): string {
+    const base = localeBase(tag);
+    if (!base) throw new RangeError(`Invalid locale: ${tag}`);
+    return requireLocale(base);
+}
+
 /** Creates an independent locale store. Persisted and browser preferences are opt-in. */
 export function createLocale(options: LocaleOptions = {}): LocaleStore {
-    const defaultLocale = requireLocale(options.defaultLocale ?? options.catalogue?.fallbackLocale ?? 'en');
-    const supported = Object.freeze([...new Set((options.supported ?? options.catalogue?.locales ?? [defaultLocale]).map(requireLocale))]);
-    const fallbackLocale = requireLocale(options.fallbackLocale ?? options.catalogue?.fallbackLocale ?? defaultLocale);
+    const defaultLocale = requireUiLocale(options.defaultLocale ?? options.catalogue?.fallbackLocale ?? 'en');
+    const supported = Object.freeze([...new Set((options.supported ?? options.catalogue?.locales ?? [defaultLocale]).map(requireUiLocale))]);
+    const fallbackLocale = requireUiLocale(options.fallbackLocale ?? options.catalogue?.fallbackLocale ?? defaultLocale);
     if (!supported.includes(defaultLocale) || !supported.includes(fallbackLocale)) {
         throw new RangeError('Default and fallback locales must be supported.');
     }
+    const match = createLocaleMatcher(supported, options.aliases);
     const formatLocale = options.formatLocale === undefined ? undefined : requireLocale(options.formatLocale);
     const snapshotFor = (locale: string): LocaleSnapshot => Object.freeze({ locale, supported, formatLocale: formatLocale ?? locale });
     const serverSnapshot = snapshotFor(defaultLocale);
@@ -51,20 +60,20 @@ export function createLocale(options: LocaleOptions = {}): LocaleStore {
     try {
         storage = key === undefined ? undefined : browser?.localStorage;
         const value = key === undefined ? undefined : storage?.getItem(key);
-        saved = value ? canonicalLocale(value) : undefined;
+        saved = value ? match(value) : undefined;
     } catch {
         // Storage may be disabled or unavailable in this context.
     }
     const browserMatch = options.detectBrowserLanguage
-        ? browser?.navigator?.languages?.map(tag => matchLocale(tag, supported)).find(tag => tag !== undefined)
+        ? browser?.navigator?.languages?.map(match).find(tag => tag !== undefined)
         : undefined;
-    const initialLocale = saved && supported.includes(saved) ? saved : browserMatch ?? defaultLocale;
+    const initialLocale = saved ?? browserMatch ?? defaultLocale;
     let snapshot = initialLocale === defaultLocale ? serverSnapshot : snapshotFor(initialLocale);
     const listeners = new Set<() => void>();
 
     function update(tag: string, persist: boolean): void {
-        const canonical = canonicalLocale(tag);
-        if (!canonical || !supported.includes(canonical)) return;
+        const canonical = match(tag);
+        if (!canonical) return;
         if (canonical === snapshot.locale) return;
         snapshot = snapshotFor(canonical);
         if (persist && key !== undefined) {

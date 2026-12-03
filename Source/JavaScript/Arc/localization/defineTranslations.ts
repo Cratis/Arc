@@ -1,7 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { canonicalLocale, matchLocale } from './localeTag.js';
+import { canonicalLocale, localeBase } from './localeBase.js';
+import { createLocaleMatcher } from './localeTag.js';
 
 type TranslationValue = string | readonly TranslationValue[] | { readonly [key: string]: TranslationValue };
 type TranslationTree = { readonly [key: string]: TranslationValue };
@@ -29,15 +30,16 @@ export function defineTranslations<const Tree extends TranslationTree, const Pac
     fallbackTree: Tree,
     otherPacks: Packs & { [Tag in keyof Packs]: SameKeys<Widen<Tree>, Packs[Tag]> },
 ): TranslationCatalogue<Widen<Tree>> {
-    const fallbackLocale = canonicalLocale(fallbackTag);
+    const fallbackLocale = canonicalLocale(localeBase(fallbackTag) ?? '');
     if (!fallbackLocale) throw new RangeError(`Invalid locale: ${fallbackTag}`);
     const fallback = fallbackTree as unknown as Widen<Tree>;
     const packs = new Map([[fallbackLocale, fallback]]);
     for (const [tag, tree] of Object.entries(otherPacks)) {
-        const locale = canonicalLocale(tag);
+        const locale = canonicalLocale(localeBase(tag) ?? '');
         if (!locale || packs.has(locale)) throw new RangeError(`Invalid or duplicate translation locale: ${tag}`);
         packs.set(locale, tree);
     }
     const locales = Object.freeze([...packs.keys()]);
-    return { locales, fallbackLocale, forLocale: tag => packs.get(matchLocale(tag, locales) ?? fallbackLocale) ?? fallback };
+    const match = createLocaleMatcher(locales);
+    return { locales, fallbackLocale, forLocale: tag => packs.get(match(tag) ?? fallbackLocale) ?? fallback };
 }
