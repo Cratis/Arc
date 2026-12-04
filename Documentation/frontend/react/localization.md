@@ -24,7 +24,7 @@ This recipe connects the server, the Arc root, Cratis Components and a language 
 
     ```json
     {
-        "$schema": "./node_modules/@cratis/arc/localization/schema.json",
+        "$schema": "./node_modules/@cratis/arc/dist/localization/schema.json",
         "languages": ["en", "nb-NO"],
         "default": "en",
         "aliases": { "no": "nb-NO" }

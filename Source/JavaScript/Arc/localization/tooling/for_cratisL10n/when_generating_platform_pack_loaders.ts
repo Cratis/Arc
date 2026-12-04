@@ -81,7 +81,7 @@ it.each([
 ])('loads $expected for a $preference no preference with $supported and $aliases', ({ preference, aliases, supported, expected }) => {
     const localized = 'En verdi er påkrevd.';
     installPack('arc', { coreRange: `>=${major}.${minor}.0 <${major}.${minor + 1}.0`, sourceTemplateRevision: '1' }, { [arcMessage]: localized });
-    project.write('localization.json', { $schema: './node_modules/@cratis/arc/localization/schema.json', languages: supported, default: 'en', aliases });
+    project.write('localization.json', { $schema: './node_modules/@cratis/arc/dist/localization/schema.json', languages: supported, default: 'en', aliases });
     expect(project.cli('build').status).toBe(0);
 
     const result = project.node('--input-type=module', '--eval', `

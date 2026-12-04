@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import { cpSync, mkdirSync } from 'node:fs';
 import { it } from 'vitest';
 import { givenProject } from './given.js';
 
@@ -36,8 +37,11 @@ it.each([
     expect(project.cli('check').status).toBe(1);
 });
 
-it('resolves the published schema from the consumer project', () => {
-    project.linkArc();
+it('resolves the public schema from the built package without its sources', () => {
+    const installed = 'node_modules/@cratis/arc';
+    mkdirSync(project.path(installed), { recursive: true });
+    cpSync(new URL('../../../package.json', import.meta.url), project.path(`${installed}/package.json`));
+    cpSync(new URL('../../../dist', import.meta.url), project.path(`${installed}/dist`), { recursive: true });
     const result = project.node('--input-type=module', '--eval', `
         import schema from '@cratis/arc/localization/schema.json' with { type: 'json' };
         console.log(JSON.stringify(schema.required));

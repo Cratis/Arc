@@ -4,7 +4,7 @@
 /* eslint-disable */
 
 import { builtinModules } from 'node:module';
-import { chmodSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync } from 'node:fs';
 import json from '@rollup/plugin-json';
 import { rollup } from '../../../rollup.config.mjs';
 
@@ -29,9 +29,13 @@ config.plugins.unshift({
 }, json({ include: '**/localization/locales/**/*.json' }));
 
 config.plugins.push({
-    name: 'arc-l10n-bin',
+    name: 'arc-l10n-package',
     writeBundle(output) {
-        if (output.format === 'es') chmodSync(pkg.bin['cratis-l10n'], 0o755);
+        if (output.format !== 'es') return;
+        chmodSync(pkg.bin['cratis-l10n'], 0o755);
+        const schema = path.join(import.meta.dirname, pkg.exports['./localization/schema.json']);
+        mkdirSync(path.dirname(schema), { recursive: true });
+        copyFileSync(path.join(import.meta.dirname, 'localization/schema.json'), schema);
     }
 });
 

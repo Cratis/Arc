@@ -63,7 +63,7 @@ Put `localization.json` in the app root and declare the supported languages and 
 
 ```json
 {
-    "$schema": "./node_modules/@cratis/arc/localization/schema.json",
+    "$schema": "./node_modules/@cratis/arc/dist/localization/schema.json",
     "languages": ["en", "fr"],
     "default": "en",
     "aliases": { "fr-CA": "fr" }
