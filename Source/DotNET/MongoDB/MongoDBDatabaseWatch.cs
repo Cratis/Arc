@@ -203,18 +203,13 @@ internal sealed class MongoDBDatabaseWatch(
         }
     }
 
-    bool IsObserved(ChangeStreamDocument<BsonDocument> change) =>
-        change.OperationType is ChangeStreamOperationType.Invalidate or ChangeStreamOperationType.DropDatabase ||
-        (change.CollectionNamespace is not null && _observed.ContainsKey(change.CollectionNamespace)) ||
-        (change.OperationType == ChangeStreamOperationType.Rename && change.RenameTo is not null && _observed.ContainsKey(change.RenameTo));
-
     async Task ReadChanges(IChangeStreamCursor<ChangeStreamDocument<BsonDocument>> cursor)
     {
         while (await cursor.MoveNextAsync(token))
         {
             foreach (var change in cursor.Current)
             {
-                meter?.ChangeReceived(change.OperationType.ToString(), IsObserved(change));
+                meter?.RecordChange(change, _observed);
                 if (change.OperationType == ChangeStreamOperationType.Invalidate)
                 {
                     _resumeToken = null;

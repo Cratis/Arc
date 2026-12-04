@@ -56,6 +56,23 @@ public class a_database_watch : Specification
             Arg.Any<PipelineDefinition<ChangeStreamDocument<BsonDocument>, ChangeStreamDocument<BsonDocument>>>(),
             Arg.Do<ChangeStreamOptions>(_options.Add),
             Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_options.Count == 1 ? _firstCursor : _secondCursor));
+        StartMeterListener();
+        _watch = new(_database, NullLogger<MongoDBWatcher>.Instance, _cts.Token, new Cratis.Metrics.Meter<MongoDBWatcher>(_meter));
+        _subscription = _watch.Changes.Subscribe(change =>
+        {
+            if (change.OperationType == ChangeStreamOperationType.Invalidate)
+            {
+                _resynchronized.TrySetResult();
+            }
+            else
+            {
+                _delivered.TrySetResult(change);
+            }
+        });
+    }
+
+    void StartMeterListener()
+    {
         _listener = new MeterListener
         {
             InstrumentPublished = (instrument, listener) =>
@@ -73,26 +90,11 @@ public class a_database_watch : Specification
             {
                 lock (_metricsGate)
                 {
-                    for (var i = 0; i < value; i++)
-                    {
-                        _changesCounted.Add((operation, observed));
-                    }
+                    _changesCounted.AddRange(Enumerable.Repeat((operation, observed), value));
                 }
             }
         });
         _listener.Start();
-        _watch = new(_database, NullLogger<MongoDBWatcher>.Instance, _cts.Token, new Cratis.Metrics.Meter<MongoDBWatcher>(_meter));
-        _subscription = _watch.Changes.Subscribe(change =>
-        {
-            if (change.OperationType == ChangeStreamOperationType.Invalidate)
-            {
-                _resynchronized.TrySetResult();
-            }
-            else
-            {
-                _delivered.TrySetResult(change);
-            }
-        });
     }
 
     async Task Destroy()
