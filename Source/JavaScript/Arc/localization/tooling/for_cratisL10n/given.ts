@@ -30,6 +30,8 @@ export function givenProject() {
     }
     beforeEach(() => {
         root = mkdtempSync(join(tmpdir(), 'cratis-l10n-'));
+        // Its own package scope, so Node never reads the module type from a package.json above the temporary directory.
+        write('package.json', { name: 'cratis-l10n-spec-app', private: true, type: 'module' });
         write('localization.json', { languages: ['en', 'fr'], default: 'en' });
         write('Features/Hours/messages.en.json', english);
     });
