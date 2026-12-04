@@ -29,4 +29,4 @@ jobs:
           package-manager-cache: false
           node-version: 23.x
       - name: Check workflow helpers
-        run: node --test scripts/chronicle-published-inputs.test.mjs scripts/raise-central-cratis-pins.test.mjs scripts/pr-gate-context.test.mjs scripts/pr-gate-reconcile.test.mjs scripts/pr-gate-workflows.test.mjs
+        run: node --test scripts/chronicle-published-inputs.test.mjs scripts/raise-central-cratis-pins.test.mjs scripts/pr-gate-context.test.mjs scripts/pr-gate-reconcile.test.mjs scripts/pr-gate-workflows.test.mjs scripts/dotnet-javascript-inputs.test.mjs
