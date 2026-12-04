@@ -114,6 +114,7 @@ Starting the host confirms the basic Arc setup. For workers, consoles, or servic
 | `@cratis/arc.react` | React hooks, forms, dialogs, identity, messaging, and query composition for Arc contracts |
 | `@cratis/arc.react.mvvm` | Optional React/MVVM and dependency-injection integration |
 | `@cratis/arc.vite` / `@cratis/eslint-plugin-arc` | Vite metadata/query helpers and Arc-specific frontend lint rules |
+| `@cratis/arc.locale.nb` | Norwegian Bokmål message catalog for Arc clients |
 | [`Source/DotNET`](https://github.com/Cratis/Arc/tree/main/Source/DotNET) | .NET framework source |
 | [`Source/JavaScript`](https://github.com/Cratis/Arc/tree/main/Source/JavaScript) | TypeScript and React package source |
 | [`Documentation`](https://github.com/Cratis/Arc/tree/main/Documentation) | Product-owned documentation rendered on cratis.io |
@@ -145,11 +146,7 @@ Before submitting documentation-only work, verify its links, anchors, and exampl
 
 ### Publish the Bokmål catalog to npm
 
-The `@cratis/arc.locale.nb` workspace is private until its npm name is bootstrapped. The release skips private workspaces both when publishing and when waiting for the packages to become visible on npm.
-
-1. The npm package owner publishes `@cratis/arc.locale.nb@0.0.0-bootstrap` with public access from a temporary source copy (remove `private` and set the bootstrap version only in that copy).
-2. The owner configures npm trusted publishing for `Cratis/Arc`, workflow `publish.yml`. Normal releases use OIDC; do not add a publishing token to CI.
-3. Once the trusted publisher is configured, remove `private` from `Source/JavaScript/Arc.Locale.Nb/package.json` and remove the separate pack verification step in `javascript-build.yml`; root JavaScript CI will then run it. The normal release stamps the pack and core with the same version; the pack regenerates its manifest during npm `prepare`.
+Normal Arc releases publish `@cratis/arc.locale.nb` at the same version as `@cratis/arc`. The pack regenerates its catalog manifest during npm `prepare` to match the release's major and minor version. Publishing uses the npm trusted publisher for `Cratis/Arc` and `publish.yml`; do not add a publishing token to CI. The `0.0.0-bootstrap` version is a placeholder, not a catalog release.
 
 ### Trim and NativeAOT diagnostics
 

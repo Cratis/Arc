@@ -2,7 +2,6 @@
     "type": "module",
     "name": "@cratis/arc.locale.nb",
     "version": "1.0.0",
-    "private": true,
     "description": "Norwegian Bokmål message catalog for Cratis Arc clients.",
     "author": "Cratis",
     "license": "MIT",
