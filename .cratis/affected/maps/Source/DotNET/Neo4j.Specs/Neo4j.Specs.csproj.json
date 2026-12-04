@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "021784f46530b55d12f7b53de53f5f322b6f1710",
+  "builtAt": "be3a450c286061b5e265a8b95f8249a2ebcc3706",
   "project": "Source/DotNET/Neo4j.Specs/Neo4j.Specs.csproj",
   "granularity": "class",
   "files": [
