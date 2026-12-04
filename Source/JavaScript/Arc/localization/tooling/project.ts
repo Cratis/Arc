@@ -3,6 +3,7 @@
 
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createAliasResolver } from '../localeAliases.js';
 import { canonicalLocale } from '../localeBase.js';
 
 export class ValidationError extends Error {}
@@ -28,6 +29,8 @@ export interface LocalizationProject {
     readonly root: string;
     readonly config: Record<string, unknown>;
     readonly languages: readonly string[];
+    readonly defaultLocale: string;
+    readonly aliases: Readonly<Record<string, string>>;
     readonly generatedDir: string;
 }
 
@@ -122,10 +125,38 @@ export function readProject(directory: string): LocalizationProject {
     const file = join(root, 'localization.json');
     const config = readJson(file);
     if (!isRecord(config)) throw new ValidationError(`${file}: expected a localization policy object.`);
-    return { root, config, languages: readLanguages(config, file), generatedDir: generatedDirectory(root, config.generatedDir, file) };
+    if (config.$schema !== undefined && typeof config.$schema !== 'string') throw new ValidationError(`${file}: expected $schema to be a string.`);
+    const policy = readLanguages(config, file);
+    const aliases = readPolicyAliases(config.aliases, file);
+    requireSupportedAliasTargets(aliases, policy.languages, file);
+    return { root, config, ...policy, aliases, generatedDir: generatedDirectory(root, config.generatedDir, file) };
 }
 
-function readLanguages(config: Record<string, unknown>, file: string): string[] {
+export function readPolicyAliases(value: unknown, label: string): Readonly<Record<string, string>> {
+    if (value === undefined) return {};
+    if (!isRecord(value) || !Object.values(value).every(target => typeof target === 'string')) {
+        throw new ValidationError(`${label}: aliases must map requested tags to language tags.`);
+    }
+    const aliases = value as Record<string, string>;
+    try {
+        createAliasResolver(aliases);
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        throw new ValidationError(`${label}: ${error.message}`);
+    }
+    return aliases;
+}
+
+function requireSupportedAliasTargets(aliases: Readonly<Record<string, string>>, languages: readonly string[], file: string): void {
+    const supported = new Set(languages.map(tag => tag.toLowerCase()));
+    for (const [source, target] of Object.entries(aliases)) {
+        if (!supported.has(target.toLowerCase())) {
+            throw new ValidationError(`${file}: alias ${source} must target a supported language (${target}).`);
+        }
+    }
+}
+
+function readLanguages(config: Record<string, unknown>, file: string): Pick<LocalizationProject, 'languages' | 'defaultLocale'> {
     if (!Array.isArray(config.languages)) throw new ValidationError(`${file}: expected a languages array.`);
     const known = new Set<string>();
     for (const tag of config.languages) {
@@ -136,7 +167,7 @@ function readLanguages(config: Record<string, unknown>, file: string): string[] 
     }
     const fallback = typeof config.default === 'string' ? canonicalLocale(config.default) : undefined;
     if (!fallback || !known.has(fallback)) throw new ValidationError(`${file}: languages must include the default language.`);
-    return [...known];
+    return { languages: [...known], defaultLocale: fallback };
 }
 
 function generatedDirectory(root: string, configured: unknown, file: string): string {

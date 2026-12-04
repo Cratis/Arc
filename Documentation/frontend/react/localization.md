@@ -4,24 +4,41 @@
 
 This recipe connects the server, the Arc root, Cratis Components and a language selector. The bridge and `LanguageSelector` need `@cratis/components` 4.80.0 or later, imported from `@cratis/components/Localization`. Translating Components with Arc catalogs through `value.catalog` needs 4.82.0 or later.
 
-1. Configure the supported languages on the server, as described in [request localization](../../backend/csharp/asp-net-core/localization.md#configure-request-localization):
+1. Set `Cratis:Arc:Localization` in the server's `appsettings.json`, as described in [request localization](../../backend/csharp/asp-net-core/localization.md#configure-request-localization):
 
-    ```csharp
-    options.Localization = new()
+    ```json
     {
-        SupportedUICultures = ["en", "nb-NO"],
-        DefaultUICulture = "en"
-    };
+        "Cratis": {
+            "Arc": {
+                "Localization": {
+                    "SupportedUICultures": ["en", "nb-NO"],
+                    "DefaultUICulture": "en",
+                    "Aliases": { "no": "nb-NO" }
+                }
+            }
+        }
+    }
     ```
 
-2. Create a [locale store](../core/localization.md) with the same list:
+2. Put the frontend languages, default and optional aliases in `localization.json`:
+
+    ```json
+    {
+        "$schema": "./node_modules/@cratis/arc/localization/schema.json",
+        "languages": ["en", "nb-NO"],
+        "default": "en",
+        "aliases": { "no": "nb-NO" }
+    }
+    ```
+
+    [Generate the localization policy](../core/localization.md#generate-catalog-loaders-for-an-app) with `cratis-l10n build` or the Vite `localization()` plugin. If the policy is one directory above the Vite root, register `localization({ root: '..' })` and adjust the schema path relative to `localization.json`. Run `cratis-l10n check --server path/to/appsettings.json` to check that the client and server agree. Create the store from the generated policy:
 
     ```tsx
     import { createLocale } from '@cratis/arc/localization';
+    import { localizationPolicy } from './generated/localization-loaders';
 
     export const locale = createLocale({
-        supported: ['en', 'nb-NO'],
-        defaultLocale: 'en',
+        ...localizationPolicy,
         storageKey: 'ui-language',
     });
     ```
@@ -35,11 +52,11 @@ This recipe connects the server, the Arc root, Cratis Components and a language 
     import { createCatalogRegistry, type CatalogTranslator } from '@cratis/arc/localization/catalog';
     import { Arc, useLocale } from '@cratis/arc.react';
     import { ArcComponentsProvider, LanguageSelector } from '@cratis/components/Localization';
-    import { packLoaders } from './generated/localization-loaders';
+    import { localizationPolicy, packLoaders } from './generated/localization-loaders';
     import { locale } from './locale';
 
     const componentsCatalogs = createCatalogRegistry({
-        default: 'en',
+        default: localizationPolicy.defaultLocale,
         catalog: [packLoaders.components],
     });
 

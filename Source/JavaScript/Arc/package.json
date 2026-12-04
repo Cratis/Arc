@@ -29,7 +29,8 @@
         "dist",
         "**/*.ts",
         "**/*.tsx",
-        "localization/locales/en/*.json"
+        "localization/locales/en/*.json",
+        "localization/schema.json"
     ],
     "bin": {
         "cratis-l10n": "./dist/esm/localization/tooling/cli.js"
@@ -99,6 +100,7 @@
                 "default": "./dist/cjs/localization/catalog.js"
             }
         },
+        "./localization/schema.json": "./localization/schema.json",
         "./localization/build": {
             "import": {
                 "types": "./dist/esm/localization/tooling/build.d.ts",

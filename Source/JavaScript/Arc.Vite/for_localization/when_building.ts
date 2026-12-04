@@ -16,10 +16,10 @@ it.each([
 ])('bundles lazy catalogs from $source without requiring source files at runtime', async ({ viteRoot, root }) => {
     app.write('Features/Details/messages.en.json', { 'app.hours.details': 'Details', 'app.details.title': 'All details' });
     app.write('locales/fr/hours.json', { 'app.hours.title': 'Heures' });
-    app.write('localization.json', { languages: ['en', 'fr'], default: 'en' });
+    app.write('localization.json', { languages: ['en', 'fr'], default: 'fr', aliases: { 'fr-CA': 'fr' } });
     app.write(`${viteRoot}/main.ts`, `
-        import { catalogLoaders } from '${root ?? '.'}/generated/localization-loaders';
-        console.log(JSON.stringify([await catalogLoaders.hours.en(), await catalogLoaders.hours.fr()]));
+        import { catalogLoaders, localizationPolicy } from '${root ?? '.'}/generated/localization-loaders';
+        console.log(JSON.stringify([localizationPolicy, await catalogLoaders.hours.en(), await catalogLoaders.hours.fr()]));
     `);
 
     await build({
@@ -32,6 +32,7 @@ it.each([
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual([
+        { supported: ['en', 'fr'], defaultLocale: 'fr', aliases: { 'fr-CA': 'fr' } },
         { 'app.hours.title': 'Hours', 'app.hours.details': 'Details' },
         { 'app.hours.title': 'Heures' },
     ]);

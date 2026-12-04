@@ -59,14 +59,18 @@ const formatter = createValidationFormatter(await registry.load('nb-NO'));
 
 Use `cratis-l10n`, the npm executable included in `@cratis/arc`, to generate lazy catalog imports instead of maintaining them by hand. The CLI and Vite `localization()` plugin require Node.js 22.15 or later on the 22.x line, 23.5 or later on the 23.x line, or Node.js 24 and later. This requirement applies only to the localization tooling, not the browser runtime.
 
-Put `localization.json` in the app root and declare the supported languages and default:
+Put `localization.json` in the app root and declare the supported languages and default. The optional `$schema` points to the JSON Schema shipped with `@cratis/arc`; adjust the path if the policy isn't beside `node_modules`.
 
 ```json
 {
+    "$schema": "./node_modules/@cratis/arc/localization/schema.json",
     "languages": ["en", "fr"],
-    "default": "en"
+    "default": "en",
+    "aliases": { "fr-CA": "fr" }
 }
 ```
+
+Optional `aliases` map requested base tags to supported languages. Matching is case-insensitive, and an exactly supported tag takes precedence over an alias.
 
 | File | Purpose |
 | --- | --- |
@@ -79,10 +83,11 @@ Put `localization.json` in the app root and declare the supported languages and 
 
 Run the commands from the app root, or pass `--root <dir>` to select a different app. Use `cratis-l10n --help` for usage.
 
-- `cratis-l10n build` generates `localization-types.ts` (`MessageId` and `MessageParameters`), `messages.ts` ([typed message accessors](#call-messages-through-typed-accessors)) and `localization-loaders.ts`. If several slice files contribute to one feature, a generated `localization-feature-<feature>.ts` module groups them behind one lazy entry.
-- `cratis-l10n add fr` adds a language and fills in missing keys with English. It leaves existing translations in place. For partial translations, omit keys that should use the runtime's fallback.
+- `cratis-l10n build` generates `localization-types.ts` (`MessageId` and `MessageParameters`), `messages.ts` ([typed message accessors](#call-messages-through-typed-accessors)) and `localization-loaders.ts`. The loaders module also exports `localizationPolicy` for `createLocale(localizationPolicy)`. If several slice files contribute to one feature, a generated `localization-feature-<feature>.ts` module groups them behind one lazy entry.
+- `cratis-l10n add fr` adds a language and fills in missing keys with English. It leaves existing translations in place. For partial translations, omit keys that should use the runtime's fallback. Adding `nb` or `nb-NO` also adds and reports a `no` alias to the added language unless one already exists.
 - `cratis-l10n export` writes the English exchange templates and their content revision in `locales/en/.revision.json`. Rerun it after changing English copy or IDs before sending the templates to translators.
-- `cratis-l10n check` checks IDs, ICU syntax, placeholder names and types, and coverage against the available English templates. Missing entries in partial catalogs and stale template revisions are warnings. Exit codes are `0` for success (including warnings), `1` for validation errors, and `2` for usage or I/O errors.
+- `cratis-l10n check` checks IDs, ICU syntax, placeholder names and types, and coverage against the available English templates. Missing entries in partial catalogs, stale template revisions, and a Bokmål language without a `no` alias are warnings. Exit codes are `0` for success (including warnings), `1` for validation errors, and `2` for usage or I/O errors.
+- `cratis-l10n check --server path/to/appsettings.json` also compares the frontend policy with `Cratis:Arc:Localization` in that JSON file. The path is relative to the working directory. Each frontend language must have one match on the server, the defaults must match in both directions, and both policies must declare the same alias keys with equivalent targets (for example, `nb` and `nb-NO` can match). The check doesn't read environment overrides or change the server configuration.
 
 ### Run generation with Vite or a prebuild script
 
@@ -110,15 +115,14 @@ Without Vite, add the following scripts to `package.json` and run `check:l10n` i
 
 ### Load the open route's catalog
 
-Register a route's feature map, not the entire generated map. The registry loads the configured language and its fallbacks without requesting catalogs for unopened routes. Enable `resolveJsonModule` for imports of JSON policy and catalogs.
+Register a route's feature map, not the entire generated map. The registry loads the configured language and its fallbacks without requesting catalogs for unopened routes. Enable `resolveJsonModule` for the generated catalog imports.
 
 ```typescript
 import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
-import policy from './localization.json';
-import { catalogLoaders, overrideLoaders, packLoaders } from './generated/localization-loaders';
+import { catalogLoaders, localizationPolicy, overrideLoaders, packLoaders } from './generated/localization-loaders';
 
 const hours = createCatalogRegistry({
-    default: policy.default,
+    default: localizationPolicy.defaultLocale,
     catalog: [packLoaders.arc, overrideLoaders, catalogLoaders.hours],
 });
 const translator = await hours.load('fr');
@@ -137,12 +141,12 @@ Arc packs keep their manifests for runtime validation. For Components packs, the
 import { Globals } from '@cratis/arc';
 import { createLocale } from '@cratis/arc/localization';
 import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
-import { catalogLoaders } from './generated/localization-loaders';
+import { catalogLoaders, localizationPolicy } from './generated/localization-loaders';
 import { m } from './generated/messages';
 
 const locale = createLocale({
-    supported: ['en', 'fr'],
-    catalogRegistry: createCatalogRegistry({ default: 'en', catalog: [catalogLoaders.hours] }),
+    ...localizationPolicy,
+    catalogRegistry: createCatalogRegistry({ default: localizationPolicy.defaultLocale, catalog: [catalogLoaders.hours] }),
 });
 Globals.locale = locale;
 await locale.ready;

@@ -21,6 +21,28 @@ it('canonicalizes the tag, keeps existing translations and seeds only missing ke
     expect(project.read(file)).toBe(translation);
 });
 
+it.each(['nb', 'nb-NO'])('adds and announces an explicit Norwegian alias when adding %s', tag => {
+    project.write('localization.json', { languages: ['en'], default: 'en', aliases: { 'en-GB': 'en' } });
+
+    const result = project.cli('add', tag);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('no');
+    expect(result.stdout).toContain(tag);
+    expect(JSON.parse(project.read('localization.json'))).toEqual({
+        languages: ['en', tag], default: 'en', aliases: { 'en-GB': 'en', no: tag },
+    });
+});
+
+it('preserves an existing Norwegian alias regardless of source casing', () => {
+    project.write('localization.json', { languages: ['en', 'nb-NO'], default: 'en', aliases: { NO: 'nb-NO' } });
+
+    const result = project.cli('add', 'nb');
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(project.read('localization.json')).aliases).toEqual({ NO: 'nb-NO' });
+});
+
 it.each(['not_a_tag', '../fr'])('rejects the invalid language tag %s without modifying the policy', tag => {
     const config = project.read('localization.json');
     expect(project.cli('add', tag).status).toBe(1);

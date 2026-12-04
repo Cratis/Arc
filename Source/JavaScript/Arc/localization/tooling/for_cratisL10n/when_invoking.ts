@@ -13,7 +13,7 @@ it('prints help without a localization project', () => {
     expect(result.stdout).toMatch(/cratis-l10n/);
 });
 
-it.each([[], ['bad'], ['add'], ['check', 'fr'], ['--root'], ['--nope']])('returns a usage error for %j', (...args) => {
+it.each([[], ['bad'], ['add'], ['check', 'fr'], ['--root'], ['--nope'], ['check', '--server'], ['build', '--server', 'appsettings.json']])('returns a usage error for %j', (...args) => {
     expect(project.cli(...args).status).toBe(2);
 });
 
