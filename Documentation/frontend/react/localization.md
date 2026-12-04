@@ -1,38 +1,97 @@
 # Localization in React
 
-Pass a [locale store](../core/localization.md) to `<Arc>` to share the active UI language between components and Arc clients. No initialization effect or header callback is needed.
+## Set up localization end to end
 
-```tsx
-import { createLocale, defineTranslations } from '@cratis/arc/localization';
-import { Arc, useLocale, useTranslation } from '@cratis/arc.react';
+This recipe connects the server, the Arc root, Cratis Components and a language selector. The bridge and `LanguageSelector` need `@cratis/components` 4.80.0 or later, imported from `@cratis/components/Localization`. Translating Components with Arc catalogs through `value.catalog` needs 4.82.0 or later.
 
-const translations = defineTranslations('en', { name: 'Name' }, {
-    nb: { name: 'Navn' },
-});
-const locale = createLocale({ catalogue: translations, storageKey: 'ui-language' });
+1. Configure the supported languages on the server, as described in [request localization](../../backend/csharp/asp-net-core/localization.md#configure-request-localization):
 
-function Profile() {
-    const selection = useLocale();
-    const text = useTranslation(translations);
-    return (
-        <>
-            <select aria-label="Language" value={selection?.locale} onChange={event => selection?.setLocale(event.target.value)}>
-                <option value="en" lang="en">English</option>
-                <option value="nb" lang="nb">Norsk bokmål</option>
-            </select>
-            <label>{text.name}<input name="name" /></label>
-        </>
-    );
-}
+    ```csharp
+    options.Localization = new()
+    {
+        SupportedUICultures = ["en", "nb-NO"],
+        DefaultUICulture = "en"
+    };
+    ```
 
-export function App() {
-    return <Arc locale={locale}><Profile /></Arc>;
-}
-```
+2. Create a [locale store](../core/localization.md) with the same list:
 
-Place any UI providers that consume Arc's locale inside `<Arc>`. Library adapters can read `ArcContext.locale`, which contains `locale`, `supported`, `formatLocale`, and `setLocale`. If the provider didn't configure localization, both that context member and `useLocale()` return `undefined`, and `useTranslation()` uses the catalogue fallback.
+    ```tsx
+    import { createLocale } from '@cratis/arc/localization';
 
-`<Arc locale={…}>` also accepts stable `LocaleOptions`. Keep the store or options reference stable across renders. Locale changes refresh query results and re-establish live subscriptions instead of remounting the app, so input values and local React state are preserved. A localized root sets `<html lang>` and restores the previous value when removed. A document has only one language; keep independently localized roots in separate documents if their document languages matter.
+    export const locale = createLocale({
+        supported: ['en', 'nb-NO'],
+        defaultLocale: 'en',
+        storageKey: 'ui-language',
+    });
+    ```
+
+3. Pass the store to `<Arc>`. No initialization effect or header callback is needed, and every command and query sends the active language.
+
+4. Register the Components catalogs and bridge Arc's language into Components. `ArcComponentsProvider` follows `useLocale()` for both the UI language and the regional format; the catalog supplies the translated Components text for the active language.
+
+    ```tsx
+    import { useEffect, useState, type ReactNode } from 'react';
+    import { createCatalogRegistry, type CatalogTranslator } from '@cratis/arc/localization/catalog';
+    import { Arc, useLocale } from '@cratis/arc.react';
+    import { ArcComponentsProvider, LanguageSelector } from '@cratis/components/Localization';
+    import { packLoaders } from './generated/localization-loaders';
+    import { locale } from './locale';
+
+    const componentsCatalogs = createCatalogRegistry({
+        default: 'en',
+        catalog: [packLoaders.components],
+    });
+
+    function LocalizedComponents({ children }: { children: ReactNode }) {
+        const tag = useLocale()?.locale;
+        const [catalog, setCatalog] = useState<CatalogTranslator>();
+
+        useEffect(() => {
+            if (!tag) return;
+            let cancelled = false;
+            void componentsCatalogs.load(tag).then(loaded => {
+                if (!cancelled) setCatalog(loaded);
+            });
+            return () => { cancelled = true; };
+        }, [tag]);
+
+        return <ArcComponentsProvider value={{ ...(catalog && { catalog }) }}>{children}</ArcComponentsProvider>;
+    }
+
+    export function App() {
+        return (
+            <Arc locale={locale}>
+                <LocalizedComponents>
+                    <LanguageSelector />
+                    <Content />
+                </LocalizedComponents>
+            </Arc>
+        );
+    }
+    ```
+
+5. `LanguageSelector` with no props reads Arc's supported languages and current language and calls `setLocale` when the user picks one. The page does not reload, query results refresh and input values are preserved.
+
+Read translated text in your own components with `useTranslation` or `useLocale()?.t`; see [Translate with ICU catalogs](#translate-with-icu-catalogs).
+
+## Read the locale in a library
+
+Place any UI providers that consume Arc's locale inside `<Arc>`. `ArcLocale` is the contract that library providers read from `ArcContext.locale`. Application code gets the same object from `useLocale()`. Both are exported from `@cratis/arc.react`. If the provider didn't configure localization, both return `undefined`, and `useTranslation()` uses the catalogue fallback.
+
+| Member | Meaning |
+| --- | --- |
+| `locale` | The active UI language tag. |
+| `supported` | The supported UI language tags. |
+| `formatLocale` | The regional format for `Intl`. It follows `locale` unless set separately. |
+| `t?`, `tWithLocale?` | Translate against the catalogs loaded for this snapshot. Present when a `catalogRegistry` is configured. |
+| `setLocale(tag)` | Switches the UI language without waiting for the result. |
+| `setLanguage?(tag)` | Switches the UI language and resolves to whether it took effect. |
+| `setFormatLocale?(tag?)` | Changes the regional format. `undefined` follows the UI language again. |
+
+`localeDirection(tag)` from `@cratis/arc/localization` returns `'ltr'` or `'rtl'` for a language tag.
+
+`<Arc locale={…}>` also accepts stable `LocaleOptions`. Keep the store or options reference stable across renders. Locale changes refresh query results and re-establish live subscriptions instead of remounting the app, so input values and local React state are preserved. A localized root sets `<html lang>` and `<html dir>` (`rtl` for languages such as Arabic and Hebrew, `ltr` otherwise) and restores the previous values when removed. An application that sets `dir` itself sees it replaced while the root is mounted. A document has only one language; keep independently localized roots in separate documents if their document languages matter.
 
 Each localized Arc root has a child of the application's DI container. Queries from an injected `IQueryProvider` and proxies injected into MVVM view models use that root's locale and headers. To create a proxy explicitly, inject `ArcClientFactory` from `@cratis/arc.react` and call its `create(ProxyType)` method. Browser roots and roots without a locale still configure the global transport and identity fallback for unscoped clients. A root never sets `Globals.locale`, and localized server renders do not change global settings.
 
@@ -42,9 +101,30 @@ Pass a `catalogRegistry` from `@cratis/arc/localization/catalog` in the locale o
 
 Set `initialLocale` for a choice supplied by your app or the user's profile. Otherwise the store checks the culture cookie (if enabled), the saved guest choice, and the serialized server locale, in that order. If none matches, it checks the browser language if detection is enabled, then uses the default. `onChange(tag)` receives the matched tag after a user-initiated change, so apps can save it to a profile.
 
+## Change the regional format
+
+The regional format controls dates and numbers independently of the UI language. Call `useLocale()?.setFormatLocale?.('nb-NO')` to change it, or `setFormatLocale(undefined)` to follow the UI language again. An invalid tag is ignored. Pass `formatStorageKey` to `createLocale` to remember the choice in local storage. The format is not synchronized across tabs and is never written to the culture cookie, so the server's formatting is unaffected. Components follows the format through `ArcComponentsProvider`. Changing it refreshes locale-scoped queries like a language change does.
+
+## Keep client and server languages aligned
+
+In development, Arc logs a warning in two cases:
+
+- `setLocale` is called with a tag that is not in the supported list. The selection does not change.
+- A command, query or polling response carries a `Content-Language` that does not match the single `Accept-Language` tag the request sent. A regional variant of the request, such as `nb-NO` for `nb`, matches. Each mismatch is logged once.
+
+Fix a mismatch by using the same languages in the server's `SupportedUICultures` and `DefaultUICulture` and in the client's `supported` list. Development means a bundler that defines `import.meta.env.DEV`, such as Vite and Vitest. Production builds stay silent. Native EventSource and WebSocket handshakes expose no response headers and aren't checked.
+
+## Names across layers
+
+| Layer | UI language | Regional format |
+| --- | --- | --- |
+| TypeScript | `locale`, `setLocale` | `formatLocale`, `setFormatLocale` |
+| .NET | `SupportedUICultures`, `DefaultUICulture` | `FormattingCulture`, fixed per host |
+| Wire | `Accept-Language` request, `Content-Language` reply, `_cratisUiCulture` on stream handshakes, `uic` in the culture cookie | None |
+
 ## Translate Cratis Components
 
-Once [`cratis-l10n build`](../core/localization.md#generate-catalog-loaders-for-an-app) has generated the loaders, register `packLoaders.components` in its own catalog registry. Pass the translator for the active UI language as `value.catalog` on `CratisComponentsProvider`:
+Inside `<Arc locale>`, use the [end-to-end recipe](#set-up-localization-end-to-end). Without it, once [`cratis-l10n build`](../core/localization.md#generate-catalog-loaders-for-an-app) has generated the loaders, register `packLoaders.components` in its own catalog registry, and pass the translator for the active UI language as `value.catalog` on `CratisComponentsProvider`:
 
 ```tsx
 import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
