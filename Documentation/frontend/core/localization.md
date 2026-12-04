@@ -79,7 +79,7 @@ Put `localization.json` in the app root and declare the supported languages and 
 
 Run the commands from the app root, or pass `--root <dir>` to select a different app. Use `cratis-l10n --help` for usage.
 
-- `cratis-l10n build` generates `localization-types.ts` (`MessageId` and `MessageParameters`) and `localization-loaders.ts`. If several slice files contribute to one feature, a generated `localization-feature-<feature>.ts` module groups them behind one lazy entry.
+- `cratis-l10n build` generates `localization-types.ts` (`MessageId` and `MessageParameters`), `messages.ts` ([typed message accessors](#call-messages-through-typed-accessors)) and `localization-loaders.ts`. If several slice files contribute to one feature, a generated `localization-feature-<feature>.ts` module groups them behind one lazy entry.
 - `cratis-l10n add fr` adds a language and fills in missing keys with English. It leaves existing translations in place. For partial translations, omit keys that should use the runtime's fallback.
 - `cratis-l10n export` writes the English exchange templates and their content revision in `locales/en/.revision.json`. Rerun it after changing English copy or IDs before sending the templates to translators.
 - `cratis-l10n check` checks IDs, ICU syntax, placeholder names and types, and coverage against the available English templates. Missing entries in partial catalogs and stale template revisions are warnings. Exit codes are `0` for success (including warnings), `1` for validation errors, and `2` for usage or I/O errors.
@@ -128,6 +128,49 @@ const title = translator.t('app.hours.title');
 `packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them.
 
 Arc packs keep their manifests for runtime validation. For Components packs, the generator checks the installed `@cratis/components` version against the pack's declared range. It warns and omits the loader if it cannot confirm compatibility. Rerun generation after updating Components or its packs. Register `packLoaders.components` in a [separate Components catalog](../react/localization.md#translate-cratis-components).
+
+### Call messages through typed accessors
+
+`generated/messages.ts` has one function per message and an `m` object that groups them by the ID's path below `app`. Use them where the ID is known when you write the code, to get completion, go-to-definition and find-usages. Keep `t(id, values)` for IDs that are only known at runtime.
+
+```typescript
+import { Globals } from '@cratis/arc';
+import { createLocale } from '@cratis/arc/localization';
+import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
+import { catalogLoaders } from './generated/localization-loaders';
+import { m } from './generated/messages';
+
+const locale = createLocale({
+    supported: ['en', 'fr'],
+    catalogRegistry: createCatalogRegistry({ default: 'en', catalog: [catalogLoaders.hours] }),
+});
+Globals.locale = locale;
+await locale.ready;
+
+const title = m.hours.title();                              // 'app.hours.title'
+const people = m.hours.people({ count: 2, team: 'Arc' });   // 'app.hours.people'
+const sameAsT = locale.t('app.hours.people', { count: 2, team: 'Arc' });
+```
+
+A message without placeholders takes no argument. A message with placeholders takes one required object with the same types as `MessageParameters`: `number` for `plural`, `selectordinal`, `number`, `date` and `time` (pass dates as epoch milliseconds), `string` for `select`, and `string | number | boolean` for a plain placeholder. An unknown key, a missing value, an extra value and a value of the wrong type are compile errors.
+
+Each call formats through `Globals.locale`, the shared locale store for browser clients, so it uses the same catalogs and the same fallback chain as `t()` and returns the new language after `setLanguage()` resolves. The store's `catalogRegistry` must include the catalogs of the messages you call. An accessor returns the message ID if no store is set, the catalogs have not loaded yet, or no catalog can render the message. Because `Globals.locale` is shared by the whole process, don't use the accessors in a server that renders for several users; use the request's own store and its `t` there.
+
+The module depends only on `@cratis/arc`, not on React. To let a bundler drop unused messages, import the functions by name instead of `m`: `import { hours_title } from './generated/messages'`.
+
+| Message ID | Function | Through `m` |
+| --- | --- | --- |
+| `app.hours.title` | `hours_title` | `m.hours.title` |
+| `app.hours.list.empty` | `hours_list_empty` | `m.hours.list.empty` |
+| `app.sign-in.2fa.code sent` | `sign_in__2fa_code_sent` | `m.sign_in._2fa.code_sent` |
+
+The names come from the ID in three steps:
+
+1. The leading `app` segment is dropped, and the remaining segments form the path in `m`.
+2. In each segment, every character that can't be part of a JavaScript identifier becomes `_`. If the result is empty or can't start an identifier, as with a leading digit, it gets a `_` prefix.
+3. The function name is the mapped segments joined with `_`.
+
+The build fails with an error that names both IDs and their files when two IDs get the same function name (`app.hours.sign-in` and `app.hours.sign_in`, or `app.hours.list_empty` and `app.hours.list.empty`), or when one ID is a prefix of another so that a name would be both a message and a group (`app.hours.list` and `app.hours.list.empty`). Rename one of the IDs.
 
 ## Use the locale store and literal-tree translations
 
