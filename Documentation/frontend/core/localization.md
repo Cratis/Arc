@@ -34,7 +34,7 @@ An `ArcCatalogPack` provides `messages` and a `manifest` containing `product: '@
 
 ### Register Norwegian Bokmål
 
-`@cratis/arc.locale.nb` is available in the Arc source tree but is not yet on npm. In your source workspace, register it under `nb`. The module exports the catalog as its default export and a named `manifest`. Pass both to the registry so Arc can check compatibility.
+Install `@cratis/arc.locale.nb` at the same version as `@cratis/arc`, then register it under `nb`. The module exports the catalog as its default export and a named `manifest`. Pass both to the registry so Arc can check compatibility.
 
 ```typescript
 import { createCatalogRegistry, createValidationFormatter } from '@cratis/arc/localization/catalog';
