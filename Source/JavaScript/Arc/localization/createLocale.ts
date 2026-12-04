@@ -3,7 +3,8 @@
 
 import { canonicalLocale, localeBase } from './localeBase.js';
 import { createLocaleMatcher } from './localeTag.js';
-import { localePreferences } from './localePreferences.js';
+import { formatPreference, localePreferences } from './localePreferences.js';
+import { warnInvalidFormatLocale, warnUnsupportedLocale } from './localizationDiagnostics.js';
 import type { LocaleRequest } from './requestLocale.js';
 import type { CatalogRegistry, CatalogTranslator } from './createCatalogRegistry.js';
 
@@ -28,6 +29,8 @@ export interface LocaleStore {
     subscribe(listener: () => void): () => void;
     setLocale(tag: string): void;
     setLanguage?(tag: string): Promise<boolean>;
+    /** Sets the regional formatting locale. `undefined` follows the UI language. */
+    setFormatLocale?(tag?: string): void;
 }
 
 /** Runtime locale actions and translation; also the token for injection under an Arc root. */
@@ -52,6 +55,9 @@ export interface LanguageStore extends LocaleStore, CatalogTranslator {
     readonly ready: Promise<boolean>;
 }
 
+/** The store {@link createLocale} returns, which always supports changing the regional format. */
+export type FormattableLanguageStore = LanguageStore & { setFormatLocale(tag?: string): void };
+
 export interface LocaleOptions {
     readonly supported?: readonly string[];
     readonly defaultLocale?: string;
@@ -59,6 +65,8 @@ export interface LocaleOptions {
     readonly catalogue?: { readonly locales: readonly string[]; readonly fallbackLocale: string };
     readonly storageKey?: string;
     readonly formatLocale?: string;
+    /** Browser only. Remembers the `setFormatLocale` choice in local storage under this key. */
+    readonly formatStorageKey?: string;
     readonly detectBrowserLanguage?: boolean;
     readonly aliases?: Readonly<Record<string, string>>;
     /** An application or signed-in profile's selected UI language. */
@@ -87,7 +95,7 @@ function requireUiLocale(tag: string): string {
 }
 
 /** Creates an independent locale store. Persisted and browser preferences are opt-in. */
-export function createLocale(options: LocaleOptions = {}): LanguageStore {
+export function createLocale(options: LocaleOptions = {}): FormattableLanguageStore {
     const defaultLocale = requireUiLocale(options.defaultLocale ?? options.catalogue?.fallbackLocale ?? 'en');
     const supported = Object.freeze([...new Set((options.supported ?? options.catalogue?.locales ?? [defaultLocale]).map(requireUiLocale))]);
     const fallbackLocale = requireUiLocale(options.fallbackLocale ?? options.catalogue?.fallbackLocale ?? defaultLocale);
@@ -96,14 +104,16 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
     }
     const match = createLocaleMatcher(supported, options.aliases);
     const preferences = localePreferences(options, match, supported, defaultLocale);
-    const formatLocale = resolveFormatLocale(options, preferences.hydrated);
-    const snapshotFor = (locale: string, translator?: CatalogTranslator): LocaleSnapshot => Object.freeze({
-        locale, supported, formatLocale: formatLocale ?? locale,
+    const resolvedFormat = resolveFormatLocale(options, preferences.hydrated);
+    const formats = formatPreference(options);
+    let formatOverride = (formats.saved ? canonicalLocale(formats.saved) : undefined) ?? resolvedFormat;
+    const snapshotFor = (locale: string, translator: CatalogTranslator | undefined, format: string | undefined): LocaleSnapshot => Object.freeze({
+        locale, supported, formatLocale: format ?? locale,
         ...(translator && { t: translator.t.bind(translator) }),
         ...(translator?.tWithLocale && { tWithLocale: translator.tWithLocale.bind(translator) }),
     });
-    let serverSnapshot = snapshotFor(preferences.server);
-    let snapshot = preferences.initial === preferences.server ? serverSnapshot : snapshotFor(preferences.initial);
+    let serverSnapshot = snapshotFor(preferences.server, undefined, resolvedFormat);
+    let snapshot = preferences.initial === preferences.server && formatOverride === resolvedFormat ? serverSnapshot : snapshotFor(preferences.initial, undefined, formatOverride);
     let requestId = 0;
     const listeners = new Set<() => void>();
 
@@ -129,12 +139,17 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
         return canonical === snapshot.locale && (!options.catalogRegistry || snapshot.t !== undefined);
     }
 
-    async function loadSnapshot(tag: string): Promise<LocaleSnapshot | undefined> {
+    async function loadTranslator(tag: string): Promise<{ translator?: CatalogTranslator } | undefined> {
         try {
-            return snapshotFor(tag, await options.catalogRegistry?.load(tag));
+            return { translator: await options.catalogRegistry?.load(tag) };
         } catch {
             return undefined;
         }
+    }
+
+    function adoptServerSnapshot(next: LocaleSnapshot, translator: CatalogTranslator | undefined, initial: boolean): void {
+        if (!initial || serverSnapshot.locale !== next.locale) return;
+        serverSnapshot = formatOverride === resolvedFormat ? next : snapshotFor(next.locale, translator, resolvedFormat);
     }
 
     async function update(tag: string, persist: boolean, initial = false): Promise<boolean> {
@@ -142,19 +157,37 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
         if (!canonical) return false;
         const id = ++requestId;
         if (isReady(canonical)) return true;
-        const next = options.catalogRegistry ? await loadSnapshot(canonical) : snapshotFor(canonical);
-        if (!next || id !== requestId) return false;
-        if (initial && serverSnapshot.locale === canonical) serverSnapshot = next;
+        const loaded = options.catalogRegistry ? await loadTranslator(canonical) : {};
+        if (!loaded || id !== requestId) return false;
+        const next = snapshotFor(canonical, loaded.translator, formatOverride);
+        adoptServerSnapshot(next, loaded.translator, initial);
         commit(next, persist);
         return true;
     }
 
+    function needsHydrationSnapshot(): boolean {
+        return !!options.catalogRegistry && !!preferences.hydrated && preferences.server !== preferences.initial;
+    }
+
     async function prepareHydration(): Promise<boolean> {
-        if (!options.catalogRegistry || !preferences.hydrated || preferences.server === preferences.initial) return true;
-        const hydrated = await loadSnapshot(preferences.server);
-        if (!hydrated) return false;
-        serverSnapshot = hydrated;
+        if (!needsHydrationSnapshot()) return true;
+        const loaded = await loadTranslator(preferences.server);
+        if (!loaded) return false;
+        serverSnapshot = snapshotFor(preferences.server, loaded.translator, resolvedFormat);
         return true;
+    }
+
+    function setFormatLocale(tag?: string): void {
+        const next = tag === undefined ? undefined : canonicalLocale(tag);
+        if (tag !== undefined && !next) {
+            warnInvalidFormatLocale(tag);
+            return;
+        }
+        if (next === formatOverride) return;
+        formatOverride = next;
+        formats.persist(next);
+        snapshot = Object.freeze({ ...snapshot, formatLocale: next ?? snapshot.locale });
+        listeners.forEach(listener => listener());
     }
 
     const selection = update(preferences.initial, false, true);
@@ -173,7 +206,11 @@ export function createLocale(options: LocaleOptions = {}): LanguageStore {
                 if (listeners.size === 0) unsubscribePreferences?.();
             };
         },
-        setLocale: tag => { void update(tag, true); },
+        setLocale: tag => {
+            if (!match(tag)) warnUnsupportedLocale(tag, supported);
+            void update(tag, true);
+        },
+        setFormatLocale,
         setLanguage: tag => update(tag, true),
         t: (id, values) => snapshot.t?.(id, values),
         ready,

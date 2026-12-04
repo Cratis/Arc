@@ -33,6 +33,19 @@ export function localePreferences(options: LocaleOptions, match: MatchLocale, su
     };
 }
 
+/** Remembers the regional format in local storage under `formatStorageKey`, in a browser only. */
+export function formatPreference({ formatStorageKey, request }: LocaleOptions) {
+    const browser = request || typeof window === 'undefined' || formatStorageKey === undefined ? undefined : window;
+    const storage = browser && tryPreference(() => browser.localStorage);
+    return {
+        saved: formatStorageKey === undefined ? undefined : tryPreference(() => storage?.getItem(formatStorageKey)) ?? undefined,
+        persist(tag: string | undefined) {
+            if (formatStorageKey === undefined) return;
+            tryPreference(() => tag === undefined ? storage?.removeItem(formatStorageKey) : storage?.setItem(formatStorageKey, tag));
+        },
+    };
+}
+
 function matchPreference(tag: string | null | undefined, match: MatchLocale): string | undefined {
     return tag ? match(tag) : undefined;
 }

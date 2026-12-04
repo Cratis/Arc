@@ -11,10 +11,18 @@ import { IMessenger, Messenger } from '@cratis/arc/messaging';
 import React from 'react';
 import type { ApplicationContext } from './applicationContext/ApplicationContext.js';
 
-/** Read-only locale snapshot and actions for React consumers and library providers. */
+/**
+ * Read-only locale snapshot and actions for React consumers and library providers.
+ *
+ * This is the stable contract that libraries such as Cratis Components read from `ArcContext.locale`
+ * (or `useLocale()`): the UI language `locale`, the `supported` list, the regional `formatLocale`,
+ * the optional translators `t` and `tWithLocale`, and the actions that change them.
+ */
 export interface ArcLocale extends LocaleSnapshot {
     readonly setLocale: LocaleStore['setLocale'];
     readonly setLanguage?: LocaleService['setLanguage'];
+    /** Sets the regional formatting locale. `undefined` follows the UI language. Absent on stores that do not support it. */
+    readonly setFormatLocale?: (tag?: string) => void;
 }
 
 export interface ArcConfiguration {
