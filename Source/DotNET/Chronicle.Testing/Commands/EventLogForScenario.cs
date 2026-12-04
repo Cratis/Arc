@@ -2,8 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
-using System.Reactive;
-using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
@@ -136,12 +134,32 @@ internal sealed class EventLogForScenario(IEventLog inner, IUnitOfWorkManager un
     }
 
     static IObservable<T> OutsidePublisherContext<T>(IObservable<T> appends) =>
-        Observable.Create<Notification<T>>(observer => appends.Materialize().Subscribe(notification =>
+        Observable.Create<T>(observer =>
         {
-            // ObserveOn schedules here while the publisher's read protection frame may still be active.
-            using var flow = ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow();
-            observer.OnNext(notification);
-        })).ObserveOn(TaskPoolScheduler.Default).Dematerialize();
+            // Refold inline, before the next append can change the log, but outside the command's context.
+            var context = CaptureSubscriberContext();
+            return appends.Materialize().Subscribe(notification =>
+                ExecutionContext.Run(context, _ => notification.Accept(observer), null));
+        });
+
+    static ExecutionContext CaptureSubscriberContext()
+    {
+        if (ExecutionContext.Capture() is { } context)
+        {
+            return context;
+        }
+
+        // Capture skips suppressed contexts. Restore flow only long enough to take the inline snapshot.
+        ExecutionContext.RestoreFlow();
+        try
+        {
+            return ExecutionContext.Capture()!;
+        }
+        finally
+        {
+            ExecutionContext.SuppressFlow();
+        }
+    }
 
     static bool IsCompleted(Result<EventSequenceNumber, CompleteStreamError> result) =>
         result.IsSuccess || (result.TryGetError(out var error) && error == CompleteStreamError.AlreadyCompleted);
