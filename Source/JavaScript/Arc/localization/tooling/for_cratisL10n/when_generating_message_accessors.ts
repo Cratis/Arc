@@ -60,6 +60,32 @@ it('groups accessors by the ID path and maps segments that are not identifiers',
     `)).toEqual([...ids, ['hours___proto__', 'hours_delete', 'hours_list_empty', 'm', 'sign_in__2fa_code_sent', 'sign_in_title']]);
 });
 
+it('maps every character outside the ASCII identifier alphabet, whatever Unicode version Node has', () => {
+    // U+16EA0 became an identifier character in Unicode 16, so Node versions disagree on it; the others are long-standing letters.
+    const ids = ['app.hours.blåbær', 'app.hours.tag\u{16EA0}', 'app.hours.日本.title'];
+    project.write('Features/Hours/messages.en.json', Object.fromEntries(ids.map(id => [id, 'Text'])));
+    expect(project.cli('build').status).toBe(0);
+
+    expect(evaluate(`
+        import * as accessors from './${accessors}';
+        const { m } = accessors;
+        console.log(JSON.stringify([m.hours.bl_b_r(), m.hours.tag_(), m.hours.__.title(), Object.keys(accessors).sort()]));
+    `)).toEqual([...ids, ['hours____title', 'hours_bl_b_r', 'hours_tag_', 'm']]);
+});
+
+it('gives the groups no members inherited from Object', () => {
+    project.write('Features/Hours/messages.en.json', { 'app.hours.title': 'Hours', 'app.hours.toString': 'Text', 'app.hours.list.empty': 'Empty' });
+    expect(project.cli('build').status).toBe(0);
+
+    expect(evaluate(`
+        import { m } from './${accessors}';
+        console.log(JSON.stringify([
+            m.hours.toString(), typeof m.hours.valueOf, typeof m.hours.list.toString, typeof m.toString,
+            [m, m.hours, m.hours.list].map(group => Object.getPrototypeOf(group)),
+        ]));
+    `)).toEqual(['app.hours.toString', 'undefined', 'undefined', 'undefined', [null, null, null]]);
+});
+
 it('emits the same accessors whatever the order of the source catalog', () => {
     expect(project.cli('build').status).toBe(0);
     const generated = project.read(accessors);
@@ -79,6 +105,7 @@ it('emits an empty accessor object for an app without messages', () => {
 
 it.each([
     { reason: 'two IDs map to the same identifier', ids: ['app.hours.sign-in', 'app.hours.sign_in'] },
+    { reason: 'two non-ASCII IDs map to the same identifier', ids: ['app.hours.blå', 'app.hours.blø'] },
     { reason: 'a nested ID flattens to the name of another', ids: ['app.hours.list_empty', 'app.hours.list.empty'] },
     { reason: 'a message is also a group', ids: ['app.hours.list', 'app.hours.list.empty'] },
     { reason: 'a mapped group is also a message', ids: ['app.hours.list-all.empty', 'app.hours.list_all'] },

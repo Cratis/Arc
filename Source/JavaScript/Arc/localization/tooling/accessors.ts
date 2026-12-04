@@ -6,8 +6,29 @@ import { ValidationError, type EnglishCatalogs } from './project.js';
 
 type Group = Map<string, string | Group>;
 
-const invalidCharacter = /[^\p{ID_Continue}$]/gu;
-const validStart = /^[\p{ID_Start}$_]/u;
+// A fixed ASCII alphabet, so the names do not change with the Unicode tables of the Node version that runs the build.
+const invalidCharacter = /[^A-Za-z0-9_$]/gu;
+const validStart = /^[A-Za-z_$]/u;
+
+// Each helper is emitted only when the module uses it, so the module also compiles under noUnusedLocals.
+const formatHelper = `import { Globals } from '@cratis/arc';
+
+function format(id: string, values?: Readonly<Record<string, string | number | boolean>>): string {
+    return Globals.locale?.getSnapshot().t?.(id, values) ?? id;
+}
+`;
+const exactHelper = `/** Rejects a property that the message has no placeholder for, also when the values come from a variable. */
+type Exact<Shape, T> = T & { readonly [K in keyof T]: K extends keyof Shape ? T[K] : never };
+`;
+const groupHelper = `type Inherited = 'constructor' | 'hasOwnProperty' | 'isPrototypeOf' | 'propertyIsEnumerable' | 'toLocaleString' | 'toString' | 'valueOf';
+
+/** A group of accessors: only its own members, none inherited from Object. */
+type Group<T> = Readonly<T> & { readonly [K in Exclude<Inherited, keyof T>]?: never };
+
+function group<T extends object>(members: T): Group<T> {
+    return Object.assign(Object.create(null), members);
+}
+`;
 
 /** The TypeScript object type of a message's values, or undefined for a message without placeholders. */
 export function parameterShape(args: MessageArguments): string | undefined {
@@ -17,8 +38,9 @@ export function parameterShape(args: MessageArguments): string | undefined {
 }
 
 /**
- * Maps one message ID segment to an identifier. A character that cannot be part of an identifier
- * becomes `_`, and a result that cannot start an identifier is prefixed with `_`.
+ * Maps one message ID segment to an identifier. Every character (Unicode code point) outside
+ * `A-Z`, `a-z`, `0-9`, `_` and `$` becomes `_`, and a result that is empty or starts with a digit
+ * is prefixed with `_`.
  */
 export function accessorName(segment: string): string {
     const name = segment.replace(invalidCharacter, '_');
@@ -32,20 +54,19 @@ export function generateAccessors(english: EnglishCatalogs, shapes: ReadonlyMap<
         const id = ids.get(name)!;
         const shape = shapes.get(id);
         const template = JSON.stringify(english.messages.get(id)!.message).replaceAll('*/', '*\\/');
+        const signature = shape ? `<T extends ${shape}>(values: Exact<${shape}, T>)` : '()';
         return `/** English: ${template} */
-export function ${name}(${shape ? `values: ${shape}` : ''}): string {
+export function ${name}${signature}: string {
     return format(${JSON.stringify(id)}${shape ? ', values' : ''});
-}\n`;
-    });
-    const runtime = functions.length === 0 ? '' : `
-import { Globals } from '@cratis/arc';
-
-function format(id: string, values?: Readonly<Record<string, string | number | boolean>>): string {
-    return Globals.locale?.getSnapshot().t?.(id, values) ?? id;
 }
-
-${functions.join('\n')}`;
-    return `${banner}${runtime}\nexport const m = {${renderGroup(root, '    ')}} as const;\n`;
+`;
+    });
+    const helpers = [
+        ...(functions.length > 0 ? [formatHelper] : []),
+        ...([...ids.values()].some(id => shapes.get(id)) ? [exactHelper] : []),
+        groupHelper,
+    ];
+    return `${banner}\n${[...helpers, ...functions].join('\n')}\nexport const m = ${renderGroup(root, '')};\n`;
 }
 
 /** Places every message ID in the tree of `m`, failing when two IDs need the same name. */
@@ -83,13 +104,13 @@ function firstAccessor(node: string | Group): string {
     return typeof node === 'string' ? node : firstAccessor(node.values().next().value!);
 }
 
-function renderGroup(group: Group, indent: string): string {
-    const lines = [...group.keys()].sort().map(name => {
-        const child = group.get(name)!;
+function renderGroup(members: Group, indent: string): string {
+    const lines = [...members.keys()].sort().map(name => {
+        const child = members.get(name)!;
         // A plain __proto__ key would set the prototype of the object literal instead of a property.
         const key = name === '__proto__' ? "['__proto__']" : name;
-        const value = typeof child === 'string' ? child : `{${renderGroup(child, `${indent}    `)}${indent}}`;
-        return `${indent}${key}: ${value},\n`;
+        return `${indent}    ${key}: ${typeof child === 'string' ? child : renderGroup(child, `${indent}    `)},\n`;
     });
-    return lines.length > 0 ? `\n${lines.join('')}` : '';
+    // The annotation lets a bundler drop the group, and with it the accessors, when nothing reads it.
+    return `/* @__PURE__ */ group({${lines.length > 0 ? `\n${lines.join('')}${indent}` : ''}})`;
 }
