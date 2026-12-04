@@ -7,6 +7,7 @@ import { givenProject } from './given.js';
 
 const project = givenProject();
 const catalogEntry = new URL(`../../../${arc.exports['./localization/catalog'].import.default}`, import.meta.url).href;
+const localeEntry = new URL(`../../../${arc.exports['./localization'].import.default}`, import.meta.url).href;
 const componentsMessage = 'components.chat.justNow';
 const arcMessage = 'arc.validation.required';
 const componentsRange = '~4.0.0';
@@ -72,6 +73,41 @@ it.each(['3.9.9', '4.1.0'])('reports and omits a Components pack incompatible wi
 });
 
 const [major, minor] = arc.version.split('.').map(Number);
+it.each([
+    { preference: 'stored', aliases: { no: 'nb' }, supported: ['en', 'nb'], expected: 'nb' },
+    { preference: 'browser', aliases: { no: 'nb' }, supported: ['en', 'nb'], expected: 'nb' },
+    { preference: 'stored', aliases: undefined, supported: ['en', 'nb'], expected: 'en' },
+    { preference: 'stored', aliases: { no: 'nb' }, supported: ['en', 'nb', 'no'], expected: 'no' },
+])('loads $expected for a $preference no preference with $supported and $aliases', ({ preference, aliases, supported, expected }) => {
+    const localized = 'En verdi er påkrevd.';
+    installPack('arc', { coreRange: `>=${major}.${minor}.0 <${major}.${minor + 1}.0`, sourceTemplateRevision: '1' }, { [arcMessage]: localized });
+    project.write('localization.json', { $schema: './node_modules/@cratis/arc/dist/localization/schema.json', languages: supported, default: 'en', aliases });
+    expect(project.cli('build').status).toBe(0);
+
+    const result = project.node('--input-type=module', '--eval', `
+        import { createLocale } from ${JSON.stringify(localeEntry)};
+        import { createCatalogRegistry } from ${JSON.stringify(catalogEntry)};
+        import { localizationPolicy, packLoaders } from './generated/localization-loaders.ts';
+        const preference = ${JSON.stringify(preference)};
+        globalThis.window = {
+            localStorage: { getItem: () => preference === 'stored' ? 'no' : null },
+            navigator: { languages: preference === 'browser' ? ['no'] : [] },
+        };
+        const store = createLocale({
+            ...localizationPolicy,
+            storageKey: 'language',
+            detectBrowserLanguage: true,
+            catalogRegistry: createCatalogRegistry({ default: localizationPolicy.defaultLocale, catalog: [packLoaders.arc] }),
+        });
+        await store.ready;
+        const { locale, t } = store.getSnapshot();
+        console.log(JSON.stringify({ locale, message: t(${JSON.stringify(arcMessage)}) }));
+    `);
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ locale: expected, message: expected === 'nb' ? localized : 'A value is required.' });
+});
+
 it.each([
     ['malformed', { coreRange: `>=${major}.${minor}.0 <${major}.${minor + 1}.0` }],
     ['out of range', { coreRange: `>=${major}.${minor + 1}.0 <${major}.${minor + 2}.0`, sourceTemplateRevision: '1' }],

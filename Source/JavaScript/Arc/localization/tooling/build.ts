@@ -83,7 +83,10 @@ function addLoaders(project: LocalizationProject, english: EnglishCatalogs, outp
 function packData<T, M>(module: { default: T; manifest?: M }) {
     return module.manifest ? { manifest: module.manifest, messages: module.default } : module.default;
 }\n` : '';
+    const policy = { supported: project.languages, defaultLocale: project.defaultLocale, aliases: project.aliases };
     outputs.set(join(project.generatedDir, 'localization-loaders.ts'), `${banner}
+export const localizationPolicy = ${JSON.stringify(policy, undefined, 4)} as const;
+
 export const catalogLoaders = {
 ${features.join('\n')}
 } as const;

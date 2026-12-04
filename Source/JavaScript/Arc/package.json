@@ -99,6 +99,7 @@
                 "default": "./dist/cjs/localization/catalog.js"
             }
         },
+        "./localization/schema.json": "./dist/localization/schema.json",
         "./localization/build": {
             "import": {
                 "types": "./dist/esm/localization/tooling/build.d.ts",
@@ -164,6 +165,7 @@
     "dependencies": {
         "@cratis/fundamentals": "^7.34.4",
         "intl-messageformat": "^10.7.18",
+        "jsonc-parser": "^3.3.1",
         "rxjs": "^7.8.2",
         "semver": "^7.7.3"
     },

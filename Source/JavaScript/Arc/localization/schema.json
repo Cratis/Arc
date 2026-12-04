@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$comment": "Copyright (c) Cratis. All rights reserved. Licensed under the MIT license. See LICENSE file in the project root for full license information.",
+    "title": "Cratis Arc localization policy",
+    "type": "object",
+    "required": ["languages", "default"],
+    "properties": {
+        "$schema": {
+            "type": "string",
+            "description": "Optional path or URI to this schema for editor validation."
+        },
+        "languages": {
+            "type": "array",
+            "description": "The supported languages as BCP 47 tags.",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/languageTag" }
+        },
+        "default": {
+            "$ref": "#/$defs/languageTag",
+            "description": "The fallback UI language. Must be present in languages."
+        },
+        "aliases": {
+            "type": "object",
+            "description": "Explicit, case-insensitive aliases from requested base tags to supported languages. No cycles are allowed. Exact matches take precedence.",
+            "propertyNames": { "$ref": "#/$defs/languageTag" },
+            "additionalProperties": { "$ref": "#/$defs/languageTag" }
+        },
+        "generatedDir": {
+            "type": "string",
+            "description": "The output directory, relative to the app root and outside locales and node_modules.",
+            "default": "generated"
+        }
+    },
+    "$defs": {
+        "languageTag": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+        }
+    }
+}

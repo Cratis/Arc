@@ -6,7 +6,7 @@ import { canonicalLocale } from '../localeBase.js';
 import { messageArguments, scalarArgumentType, type MessageArguments } from './messageArguments.js';
 import { findPacks, platformTemplates, readPack, type InstalledPack, type Product, type Report } from './packs.js';
 import { collectValidation, entries, fileExists, isRecord, readDictionary, readEnglish, readJson, ValidationError, type Dictionary, type EnglishCatalogs, type LocalizationProject } from './project.js';
-import { sourceTemplateRevision } from './templates.js';
+import { isBokmal, needsNorwegianAlias, sourceTemplateRevision } from './templates.js';
 
 interface Diagnostics {
     readonly error: Report;
@@ -137,6 +137,9 @@ function platformSource(project: LocalizationProject, product: Product, diagnost
 }
 
 export async function checkLocalization(project: LocalizationProject, diagnostics: Diagnostics): Promise<void> {
+    if (project.languages.some(isBokmal) && needsNorwegianAlias(project)) {
+        diagnostics.warn('localization.json: Bokmål is supported without a no alias. Add one if Norwegian no preferences should select Bokmål.');
+    }
     let complete = true;
     const english = readEnglish(project, message => {
         complete = false;

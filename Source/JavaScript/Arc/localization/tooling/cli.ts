@@ -7,6 +7,7 @@ import { buildLocalization } from './build.js';
 import { checkLocalization } from './check.js';
 import { requireLocalizationNode, type Report } from './packs.js';
 import { readEnglish, readProject, ValidationError, type LocalizationProject } from './project.js';
+import { checkServerPolicy } from './serverPolicy.js';
 import { addLanguage, exportTemplates } from './templates.js';
 
 const help = `Usage: cratis-l10n [--root <dir>] <command>
@@ -18,14 +19,15 @@ Commands:
   check       Validate catalogs and translations.
 
 Options:
-  --root <dir>  App directory (defaults to the current directory).
-  --help        Show this help.
+  --root <dir>                 App directory (defaults to the current directory).
+  --server <appsettings.json>   With check, compare against the backend localization policy.
+  --help                       Show this help.
 `;
 
 async function run(): Promise<number> {
     try {
         const { values, positionals } = parseArgs({
-            options: { root: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
+            options: { root: { type: 'string' }, server: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
         });
         if (values.help) {
             process.stdout.write(help);
@@ -35,18 +37,19 @@ async function run(): Promise<number> {
         if (!['build', 'add', 'export', 'check'].includes(command) || positionals.length !== (command === 'add' ? 2 : 1)) {
             throw new Error('Expected build, add <tag>, export, or check. Run cratis-l10n --help for usage.');
         }
+        if (values.server !== undefined && command !== 'check') throw new Error('--server is only supported with check.');
         const root = values.root ?? process.cwd();
         const warn = (message: string) => console.warn(`Warning: ${message}`);
         if (command === 'build') {
             buildLocalization(root, warn);
-        } else {
-            requireLocalizationNode();
-            const project = readProject(root);
-            if (command === 'check') return await runCheck(project, warn);
-            const english = readEnglish(project);
-            if (command === 'add') addLanguage(project, english, tag);
-            if (command === 'export') exportTemplates(project, english);
+            return 0;
         }
+        requireLocalizationNode();
+        const project = readProject(root);
+        if (command === 'check') return await runCheck(project, warn, values.server);
+        const english = readEnglish(project);
+        if (command === 'add') reportAddedAlias(addLanguage(project, english, tag));
+        else exportTemplates(project, english);
         return 0;
     } catch (error) {
         console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
@@ -54,15 +57,18 @@ async function run(): Promise<number> {
     }
 }
 
-async function runCheck(project: LocalizationProject, warn: Report): Promise<number> {
+function reportAddedAlias(target: string | undefined): void {
+    if (target) console.info(`Added the no → ${target} alias to localization.json.`);
+}
+
+async function runCheck(project: LocalizationProject, warn: Report, server: string | undefined): Promise<number> {
     let failed = false;
-    await checkLocalization(project, {
-        warn,
-        error(message) {
-            failed = true;
-            console.error(`Error: ${message}`);
-        },
-    });
+    const error: Report = message => {
+        failed = true;
+        console.error(`Error: ${message}`);
+    };
+    if (server !== undefined) checkServerPolicy(project, server, error);
+    await checkLocalization(project, { warn, error });
     return failed ? 1 : 0;
 }
 
