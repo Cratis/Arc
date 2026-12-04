@@ -18,7 +18,7 @@ Assembly: `Cratis.Arc.Mcp` (depends on `ModelContextProtocol.AspNetCore`).
 |---|---|
 | `Configure(Action<McpOptions>)` | Sets options. |
 | `Expose<TCommand>(name, description)` | Exposes a command as a tool. |
-| `ExposeQuery<TReadModel>(nameof(TReadModel.Method), name, description)` | Exposes a query by read model type and method name. The string overload `ExposeQuery(fullyQualifiedQueryName, name, description)` is obsolete and removed in Arc 24. |
+| `ExposeQuery<TReadModel>(nameof(TReadModel.Method), name, description)` | Exposes a query by read model type and method name. The string overload `ExposeQuery(fullyQualifiedQueryName, name, description)` is obsolete and will be removed in a future major version. |
 | `AddToolSource<T>()` | Registers an `IMcpToolSource` for curated tools. |
 | `AddToolAuthorizer<T>()` | Registers a scoped `IMcpToolAuthorizer`. |
 

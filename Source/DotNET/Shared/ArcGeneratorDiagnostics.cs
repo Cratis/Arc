@@ -28,12 +28,12 @@ internal static class ArcGeneratorDiagnostics
         isEnabledByDefault: true);
 
     /// <summary>
-    /// Explains when a command's key properties cannot be generated and read protection reads them through reflection.
+    /// Explains when a command's key properties cannot be generated, so read protection needs the reflection opt-out for it.
     /// </summary>
     internal static readonly DiagnosticDescriptor CommandKeysNotGenerated = new(
         "ARC0031",
         "Command key properties are read through reflection",
-        "Command '{0}' cannot be named from generated code; read protection uses reflection to read its key properties",
+        "Command '{0}' cannot be named from generated code; read protection requires generated key metadata for it unless ReadProtection:RequireGeneratedMetadata is false",
         "Arc",
         DiagnosticSeverity.Info,
         isEnabledByDefault: true);

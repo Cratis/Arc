@@ -52,7 +52,7 @@ public static class McpEndpointRouteBuilderExtensions
     /// </summary>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <returns>The builder for the MCP endpoint, for further conventions.</returns>
-    [Obsolete("Use MapArcMcp. Will be removed in Arc 24.")]
+    [Obsolete("Use MapArcMcp. Will be removed in a future major version.")]
     public static IEndpointConventionBuilder MapCratisArcMcp(this IEndpointRouteBuilder endpoints) => endpoints.MapArcMcp();
 
     static void Admit(IEndpointConventionBuilder builder, EndpointGroupMetadata group, McpRefusalWriter refusals)
