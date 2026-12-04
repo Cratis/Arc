@@ -9,8 +9,8 @@ Arc 23 renames three MCP APIs and gates the MCP endpoint without requiring `Capa
 
 | Before | Now |
 | --- | --- |
-| `MapCratisArcMcp()` | `MapArcMcp()`. The old name is an obsolete forwarder and is removed in Arc 24. |
-| `ExposeQuery("Namespace.ReadModel.Method", name, description)` | `ExposeQuery<ReadModel>(nameof(ReadModel.Method), name, description)`. The string overload is obsolete and is removed in Arc 24. |
+| `MapCratisArcMcp()` | `MapArcMcp()`. The old name is an obsolete forwarder and will be removed in a future major version. |
+| `ExposeQuery("Namespace.ReadModel.Method", name, description)` | `ExposeQuery<ReadModel>(nameof(ReadModel.Method), name, description)`. The string overload is obsolete and will be removed in a future major version. |
 | `McpToolCeiling` and its factory | `McpToolCatalog` and `McpToolCatalogFactory`. There is no forwarder; update any code that resolves or reads the type. |
 
 "Ceiling" now only describes a caller's scope limit, such as `PatOptions.AllowedScopes`.

@@ -69,7 +69,7 @@ public sealed class McpExposure
     /// <param name="name">The snake_case tool name.</param>
     /// <param name="description">The tool description.</param>
     /// <returns>The exposure for continuation.</returns>
-    [Obsolete("Use ExposeQuery<TReadModel>(nameof(...)) or [ExposeOverMcp]. Will be removed in Arc 24.")]
+    [Obsolete("Use ExposeQuery<TReadModel>(nameof(...)) or [ExposeOverMcp]. Will be removed in a future major version.")]
     public McpExposure ExposeQuery(string fullyQualifiedQueryName, string name, string description) =>
         ExposeQueryNamed(fullyQualifiedQueryName, name, description);
 

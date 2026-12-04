@@ -42,7 +42,7 @@ app.UseCratisArc();
 app.MapArcMcp();
 ```
 
-`MapCratisArcMcp` still works as an obsolete forwarder to `MapArcMcp` and is removed in Arc 24.
+`MapCratisArcMcp` still works as an obsolete forwarder to `MapArcMcp` and will be removed in a future major version.
 
 ## Related
 

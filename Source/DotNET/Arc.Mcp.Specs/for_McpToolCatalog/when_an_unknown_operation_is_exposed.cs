@@ -14,7 +14,7 @@ public class when_an_unknown_operation_is_exposed : a_catalog_context
     void Because()
     {
         _command = Catch.Exception(() => McpToolCatalog.Build(new McpExposure().Expose<UnknownCommand>("unknown_command", "Unknown."), _options, _commands, _queries));
-#pragma warning disable CS0618 // The obsolete string overload stays covered until it is removed in Arc 24.
+#pragma warning disable CS0618 // The obsolete string overload stays covered until it is removed in a future major version.
         _query = Catch.Exception(() => McpToolCatalog.Build(new McpExposure().ExposeQuery(QueryName("Missing"), "unknown_query", "Unknown."), _options, _commands, _queries));
 #pragma warning restore CS0618
         _control = Catch.Exception(() => McpToolCatalog.Build(new McpExposure().Expose<DeclaredCommand>("declared_command", "Known."), _options, _commands, _queries));
