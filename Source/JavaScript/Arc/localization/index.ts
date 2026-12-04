@@ -3,5 +3,6 @@
 
 export * from './createLocale.js';
 export * from './defineTranslations.js';
+export { localeDirection, type LocaleDirection } from './localeDirection.js';
 export { formatValidationResult, type ValidationResultDisplayContext } from './formatValidationResult.js';
 export { createFeedbackFormatter, type FeedbackFormatter, type FeedbackMessage } from './createValidationFormatter.js';

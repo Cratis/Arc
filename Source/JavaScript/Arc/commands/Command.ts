@@ -3,6 +3,7 @@
 
 import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
 import { replyLanguage } from '../localization/requestLocale.js';
+import { reportReplyLanguage } from '../localization/localizationDiagnostics.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { ICommand, PropertyChanged } from './ICommand.js';
 import { CommandResult } from "./CommandResult.js";
@@ -258,6 +259,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`]) as CommandResult<TCommandResponse>;
             }
 
+            reportReplyLanguage(headers, response);
             const language = replyLanguage(response.headers?.get('Content-Language'));
             const result = await response.json();
             return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable, language);

@@ -16,7 +16,7 @@ import { SliceScope } from './slices/SliceScope.js';
 import { SliceScopeContext } from './slices/SliceScopeContext.js';
 import { ApplicationContext } from './applicationContext/ApplicationContext.js';
 import type { LocaleOptions, LocaleStore } from '@cratis/arc/localization';
-import { useArcLocale } from './localization/useArcLocale.js';
+import { useArcRootLocale } from './localization/useArcRootLocale.js';
 import { ObservableQueryHeadersContext } from './configureRequestDefaults.js';
 import { createArcScope } from './createArcScope.js';
 import type React from 'react';
@@ -121,7 +121,7 @@ export const Arc = (props: ArcProps) => {
     // can cancel it — preventing the synthetic unmount from destroying entries that child
     // effects are about to re-acquire.
     const [queryCache] = useState(() => new ReconnectableQueryCache(props.queryCacheRetentionMs ?? Globals.queryCacheRetentionMs));
-    const { locale, store } = useArcLocale(props.locale, queryCache);
+    const { locale, store } = useArcRootLocale(props.locale, queryCache);
     const queryVersion = useSyncExternalStore(subscribeToQueryGeneration, getQueryGeneration, getQueryGeneration);
     const queryHeaders = useRef(props.httpHeadersCallback);
     useInsertionEffect(() => { queryHeaders.current = props.httpHeadersCallback; }, [props.httpHeadersCallback]);

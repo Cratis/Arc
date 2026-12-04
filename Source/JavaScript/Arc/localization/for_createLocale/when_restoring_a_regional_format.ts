@@ -1,0 +1,55 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { afterEach, expect, it, vi } from 'vitest';
+import { createLocale } from '../index.js';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function stubStorage(initial?: string) {
+    const items = new Map<string, string>(initial === undefined ? [] : [['format', initial]]);
+    vi.stubGlobal('window', { localStorage: {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => { items.set(key, value); },
+        removeItem: (key: string) => { items.delete(key); },
+    } });
+    return items;
+}
+
+describe('when restoring a regional format', () => {
+    it('restores, saves and removes the format with a format storage key', () => {
+        const items = stubStorage('en-GB');
+        const locale = createLocale({ supported: ['en', 'nb'], formatStorageKey: 'format' });
+        expect(locale.getSnapshot().formatLocale).toBe('en-GB');
+
+        locale.setFormatLocale('nb-NO');
+        expect(items.get('format')).toBe('nb-NO');
+
+        locale.setFormatLocale(undefined);
+        expect(items.has('format')).toBe(false);
+        expect(locale.getSnapshot().formatLocale).toBe('en');
+    });
+
+    it('writes nothing without a format storage key', () => {
+        const items = stubStorage();
+        createLocale({ supported: ['en'] }).setFormatLocale('nb-NO');
+
+        expect(items.size).toBe(0);
+    });
+
+    it('ignores an invalid saved format', () => {
+        stubStorage('not a tag');
+
+        expect(createLocale({ supported: ['en'], formatStorageKey: 'format' }).getSnapshot().formatLocale).toBe('en');
+    });
+
+    it('keeps the hydrated format for the server snapshot while the client uses the saved one', () => {
+        stubStorage('en-GB');
+        const locale = createLocale({
+            supported: ['en', 'nb'], formatStorageKey: 'format', hydration: { locale: 'nb', formatLocale: 'nb-NO' },
+        });
+
+        expect(locale.getServerSnapshot().formatLocale).toBe('nb-NO');
+        expect(locale.getSnapshot().formatLocale).toBe('en-GB');
+    });
+});

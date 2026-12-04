@@ -9,6 +9,7 @@ import { joinPaths } from '../joinPaths.js';
 import { UrlHelpers } from '../UrlHelpers.js';
 import { Globals } from '../Globals.js';
 import { isAbortError } from './isAbortError.js';
+import { reportReplyLanguage } from '../localization/localizationDiagnostics.js';
 
 /**
  * Options for building an HTTP request for a query.
@@ -155,6 +156,12 @@ function isMethodUnsupported(status: number): boolean {
  * @returns The {@link Response} from the request that was ultimately sent.
  */
 export async function executeQueryHttpRequest(override: QueryHttpMethod | undefined, options: BuildQueryHttpRequestOptions): Promise<Response> {
+    const response = await resolveQueryHttpRequest(override, options);
+    reportReplyLanguage(options.headers, response);
+    return response;
+}
+
+async function resolveQueryHttpRequest(override: QueryHttpMethod | undefined, options: BuildQueryHttpRequestOptions): Promise<Response> {
     // The GET request is built up front when a resolver needs the URL, and reused if GET is chosen.
     let getRequest: { url: URL; init: RequestInit } | undefined;
     let method: QueryHttpMethod;

@@ -5,6 +5,7 @@ import { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { UrlHelpers } from '../UrlHelpers.js';
+import { reportReplyLanguage } from '../localization/localizationDiagnostics.js';
 import { deepEqual } from '../deepEqual.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
@@ -78,6 +79,7 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         try {
             const headers = new Headers(buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, jsonRequestHeaders(this._microservice)));
             const response = await fetch(url.toString(), { method: 'GET', headers, signal: this._controller.signal });
+            reportReplyLanguage(headers, response);
             if (this._disconnected) return;
             const body = await response.text();
             if (this._disconnected) return;
