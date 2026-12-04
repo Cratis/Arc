@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,8 @@ export function givenProject() {
     }
     beforeEach(() => {
         root = mkdtempSync(join(tmpdir(), 'cratis-l10n-'));
+        // Its own package scope, so Node never reads the module type from a package.json above the temporary directory.
+        write('package.json', { name: 'cratis-l10n-spec-app', private: true, type: 'module' });
         write('localization.json', { languages: ['en', 'fr'], default: 'en' });
         write('Features/Hours/messages.en.json', english);
     });
@@ -44,6 +46,11 @@ export function givenProject() {
         path, write, node,
         cli: (...args: string[]) => node(fileURLToPath(bin), ...args),
         read: (file: string) => readFileSync(path(file), 'utf8'),
+        /** Makes the built @cratis/arc package resolvable from the project, as an installed dependency would be. */
+        linkArc() {
+            mkdirSync(path('node_modules/@cratis'), { recursive: true });
+            symlinkSync(fileURLToPath(new URL('../../../', import.meta.url)), path('node_modules/@cratis/arc'), 'dir');
+        },
     };
 }
 

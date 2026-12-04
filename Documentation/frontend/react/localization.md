@@ -99,6 +99,23 @@ Each localized Arc root has a child of the application's DI container. Queries f
 
 Pass a `catalogRegistry` from `@cratis/arc/localization/catalog` in the locale options. Read `useLocale()?.t?.('profile.greeting', { name })` in React to subscribe to translation changes, or inject `LocaleService` from `@cratis/arc/localization` in TypeScript to call `t` against the current snapshot. Use `setLanguage(tag)` to await a change. It publishes the selected language and its loaded messages together, returning `false` if the language is unsupported, its catalog fails to load, or a newer supported request supersedes it. The existing `setLocale(tag)` remains a fire-and-forget action.
 
+For IDs known when you write the code, [`cratis-l10n build`](../core/localization.md#call-messages-through-typed-accessors) generates typed accessors to use next to `t()`: `m.hours.registered({ count })` is the same text as `t('app.hours.registered', { count })`. Set `Globals.locale` to the same store you pass to `<Arc>` once at browser startup, and call `useLocale()` in the component so it renders again when the language changes:
+
+```tsx
+import { useLocale } from '@cratis/arc.react';
+import { m } from './generated/messages';
+
+export function HoursHeader({ count }: { count: number }) {
+    useLocale();
+    return (
+        <header>
+            <h1>{m.hours.title()}</h1>
+            <span>{m.hours.registered({ count })}</span>
+        </header>
+    );
+}
+```
+
 Set `initialLocale` for a choice supplied by your app or the user's profile. Otherwise the store checks the culture cookie (if enabled), the saved guest choice, and the serialized server locale, in that order. If none matches, it checks the browser language if detection is enabled, then uses the default. `onChange(tag)` receives the matched tag after a user-initiated change, so apps can save it to a profile.
 
 ## Change the regional format
