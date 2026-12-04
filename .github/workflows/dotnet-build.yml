@@ -49,6 +49,16 @@ on:
       - ".github/test-shards.json"
       - "scripts/ci-test-shards.py"
       - "scripts/viewer-bundle.test.mjs"
+      # ProxyGenerator.Specs builds the Arc JavaScript packages and runs generated proxies against them.
+      # Keep in sync with its _ArcJavaScriptInput items; scripts/dotnet-javascript-inputs.test.mjs checks this.
+      - "Source/JavaScript/Arc/**"
+      - "Source/JavaScript/Arc.React/**"
+      - "package.json"
+      - "yarn.lock"
+      - "tsconfig.json"
+      - "rollup.config.mjs"
+      - "global.d.ts"
+      - "test.d.ts"
   workflow_call:
 
 # PR builds run with a read-only token, and checkouts do not keep credentials.

@@ -85,6 +85,16 @@ jobs:
               - ".github/test-shards.json"
               - "scripts/ci-test-shards.py"
               - "scripts/viewer-bundle.test.mjs"
+              # ProxyGenerator.Specs builds the Arc JavaScript packages and runs generated proxies against them.
+              # Keep in sync with its _ArcJavaScriptInput items; scripts/dotnet-javascript-inputs.test.mjs checks this.
+              - "Source/JavaScript/Arc/**"
+              - "Source/JavaScript/Arc.React/**"
+              - "package.json"
+              - "yarn.lock"
+              - "tsconfig.json"
+              - "rollup.config.mjs"
+              - "global.d.ts"
+              - "test.d.ts"
             javascript:
               - "Source/JavaScript/**"
               - "run-task-on-workspaces.js"
@@ -143,6 +153,8 @@ jobs:
               - "scripts/raise-central-cratis-pins.mjs"
               - "scripts/raise-central-cratis-pins.test.mjs"
               - "scripts/pr-gate-*.mjs"
+              - "scripts/dotnet-javascript-inputs.test.mjs"
+              - "Source/DotNET/Tools/ProxyGenerator.Specs/ProxyGenerator.Specs.csproj"
 
   aot-ratchet:
     needs: changes
