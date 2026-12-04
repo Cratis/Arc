@@ -126,10 +126,14 @@ internal static class ManagedAssemblyDigest
         return signature.RemainingBytes == 0 ? size : 0;
     }
 
-    static int GetLocalTypeSize(MetadataReader reader, EntityHandle type) =>
-        type.Kind == HandleKind.TypeDefinition && !type.IsNil && MetadataTokens.GetRowNumber(type) <= reader.TypeDefinitions.Count
-            ? reader.GetTypeDefinition((TypeDefinitionHandle)type).GetLayout().Size
-            : 0;
+    static int GetLocalTypeSize(MetadataReader reader, EntityHandle type)
+    {
+        // ClassLayout.Size is only a minimum when the type declares fields, so only trust it for field-less blob types
+        // such as the compiler's __StaticArrayInitTypeSize=N; anything else falls back to the whole-file hash.
+        if (type.Kind != HandleKind.TypeDefinition || type.IsNil || MetadataTokens.GetRowNumber(type) > reader.TypeDefinitions.Count) return 0;
+        var definition = reader.GetTypeDefinition((TypeDefinitionHandle)type);
+        return definition.GetFields().Count == 0 ? definition.GetLayout().Size : 0;
+    }
 
     static int GetPrimitiveSize(SignatureTypeCode type) => type switch
     {
