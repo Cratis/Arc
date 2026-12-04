@@ -84,7 +84,7 @@ public class MongoDBClientFactory(
     /// </remarks>
     public IMongoClient Create(MongoClientSettings settings) =>
         _clients.GetOrAdd(
-            (string.Join(',', settings.Servers), settings.Credential),
+            (MongoServerKey.Format(settings.Servers), settings.Credential),
             static (_, state) => state.Factory.CreateImplementation(state.Settings),
             (Factory: this, Settings: settings));
 
