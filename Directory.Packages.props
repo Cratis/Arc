@@ -67,7 +67,6 @@
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
     <!-- Third Party -->
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
-    <!-- Held at 3.13.0: with 3.14.1 the MongoDBWatcher spec "should watch each deployment on a stream of its own" times out; 3.13.0 passes. -->
     <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
     <PackageVersion Include="Neo4j.Driver" Version="6.5.1" />
     <PackageVersion Include="OneOf" Version="3.0.271" />
