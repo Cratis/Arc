@@ -10,9 +10,9 @@ namespace Cratis.Arc.Chronicle.Commands.for_CommandScenario.when_appending_concu
 
 public class with_prior_legacy_seeds : given.a_concurrent_append_scenario
 {
-    void Establish()
+    async Task Establish()
     {
-        _scenario.EventScenario.Given.ForEventSource(_source).Events(new FactRecorded("seed"));
+        await _scenario.EventScenario.Given.ForEventSource(_source).Events(new FactRecorded("seed"));
         _scenario.AppendConcurrently(_source, new FactRecorded("competitor"));
     }
     async Task Because() => _result = await _scenario.Execute(new AppendWithExplicitScope(_source));

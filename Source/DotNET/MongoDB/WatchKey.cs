@@ -27,6 +27,6 @@ readonly record struct WatchKey(string Servers, MongoCredential? Credential, str
     public static WatchKey For(IMongoClient client, string database)
     {
         var settings = client.Settings;
-        return new(settings?.Servers is null ? string.Empty : string.Join(',', settings.Servers), settings?.Credential, database);
+        return new(settings?.Servers is null ? string.Empty : MongoServerKey.Format(settings.Servers), settings?.Credential, database);
     }
 }

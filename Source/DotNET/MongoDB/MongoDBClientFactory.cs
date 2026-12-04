@@ -84,8 +84,8 @@ public class MongoDBClientFactory(
     /// </remarks>
     public IMongoClient Create(MongoClientSettings settings) =>
         _clients.GetOrAdd(
-            (string.Join(',', settings.Servers), settings.Credential),
-            static (_, state) => state.Factory.CreateImplementation(state.Settings),
+            (MongoServerKey.Format(settings.Servers), settings.Credential),
+            static (key, state) => state.Factory.CreateImplementation(state.Settings, key.Servers),
             (Factory: this, Settings: settings));
 
     /// <inheritdoc/>
@@ -94,7 +94,7 @@ public class MongoDBClientFactory(
     /// <inheritdoc/>
     public IMongoClient Create(string connectionString) => Create(MongoClientSettings.FromConnectionString(connectionString));
 
-    IMongoClient CreateImplementation(MongoClientSettings settings)
+    IMongoClient CreateImplementation(MongoClientSettings settings, string serverKey)
     {
         if (options.Value.DirectConnection is true)
         {
@@ -104,10 +104,10 @@ public class MongoDBClientFactory(
         settings.ClusterConfigurator = builder =>
         {
             configureCluster?.Invoke(builder);
-            ClusterConfigurator(settings, builder);
+            ClusterConfigurator(serverKey, builder);
         };
 
-        logger.CreateClient(settings.Server.ToString());
+        logger.CreateClient(serverKey);
         var client = _createClient(settings);
         if (!options.Value.EnableResilience)
         {
@@ -125,9 +125,8 @@ public class MongoDBClientFactory(
         return proxyGenerator.CreateInterfaceProxyWithTarget<IMongoClient>(client, proxyGeneratorOptions);
     }
 
-    void ClusterConfigurator(MongoClientSettings settings, ClusterBuilder builder)
+    void ClusterConfigurator(string serverKey, ClusterBuilder builder)
     {
-        var serverKey = settings.Server.ToString();
         var scope = meter.BeginScope(serverKey);
         if (_alignedMeter is not null)
         {
