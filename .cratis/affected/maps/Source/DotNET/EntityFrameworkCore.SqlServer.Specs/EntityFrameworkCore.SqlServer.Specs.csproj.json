@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "fc8b8cb34946ae4cd0e34f097269cb7bb9729cd1",
+  "builtAt": "021784f46530b55d12f7b53de53f5f322b6f1710",
   "project": "Source/DotNET/EntityFrameworkCore.SqlServer.Specs/EntityFrameworkCore.SqlServer.Specs.csproj",
   "granularity": "class",
   "files": [
