@@ -78,3 +78,23 @@ describe('when a saved regional format meets server hydration', () => {
         expect(locale.getSnapshot().formatLocale).toBe('en-GB');
     });
 });
+
+describe('when the server and client snapshots are compared after hydration with a catalog', () => {
+    const catalogRegistry = { load: async () => ({ t: () => 'x' }) } as never;
+
+    it('shares one snapshot when language and format agree', async () => {
+        const locale = createLocale({ supported: ['en', 'nb'], catalogRegistry, hydration: { locale: 'en' } });
+        await locale.ready;
+
+        expect(locale.getSnapshot()).toBe(locale.getServerSnapshot());
+    });
+
+    it('uses separate snapshots when the saved format differs', async () => {
+        stubStorage('en-GB');
+        const locale = createLocale({ supported: ['en', 'nb'], formatStorageKey: 'format', catalogRegistry, hydration: { locale: 'en' } });
+        await locale.ready;
+
+        expect(locale.getSnapshot()).not.toBe(locale.getServerSnapshot());
+        expect(locale.getServerSnapshot().formatLocale).toBe('en');
+    });
+});

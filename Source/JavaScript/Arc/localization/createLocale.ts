@@ -147,8 +147,9 @@ export function createLocale(options: LocaleOptions = {}): FormattableLanguageSt
         }
     }
 
-    function adoptServerSnapshot(canonical: string, translator: CatalogTranslator | undefined, initial: boolean): void {
-        if (initial && serverSnapshot.locale === canonical) serverSnapshot = snapshotFor(canonical, translator, resolvedFormat);
+    function adoptServerSnapshot(next: LocaleSnapshot, translator: CatalogTranslator | undefined, initial: boolean): void {
+        if (!initial || serverSnapshot.locale !== next.locale) return;
+        serverSnapshot = formatOverride === resolvedFormat ? next : snapshotFor(next.locale, translator, resolvedFormat);
     }
 
     async function update(tag: string, persist: boolean, initial = false): Promise<boolean> {
@@ -158,8 +159,9 @@ export function createLocale(options: LocaleOptions = {}): FormattableLanguageSt
         if (isReady(canonical)) return true;
         const loaded = options.catalogRegistry ? await loadTranslator(canonical) : {};
         if (!loaded || id !== requestId) return false;
-        adoptServerSnapshot(canonical, loaded.translator, initial);
-        commit(snapshotFor(canonical, loaded.translator, formatOverride), persist);
+        const next = snapshotFor(canonical, loaded.translator, formatOverride);
+        adoptServerSnapshot(next, loaded.translator, initial);
+        commit(next, persist);
         return true;
     }
 
