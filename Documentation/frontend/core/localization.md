@@ -152,11 +152,13 @@ const people = m.hours.people({ count: 2, team: 'Arc' });   // 'app.hours.people
 const sameAsT = locale.t('app.hours.people', { count: 2, team: 'Arc' });
 ```
 
-A message without placeholders takes no argument. A message with placeholders takes one required object with the same types as `MessageParameters`: `number` for `plural`, `selectordinal`, `number`, `date` and `time` (pass dates as epoch milliseconds), `string` for `select`, and `string | number | boolean` for a plain placeholder. An unknown key, a missing value, an extra value and a value of the wrong type are compile errors.
+A message without placeholders takes no argument. A message with placeholders takes one required object with the same types as `MessageParameters`: `number` for `plural`, `selectordinal`, `number`, `date` and `time` (pass dates as epoch milliseconds), `string` for `select`, and `string | number | boolean` for a plain placeholder. An unknown key, a missing value, an extra value and a value of the wrong type are compile errors, whether you pass the values inline or through a variable.
 
 Each call formats through `Globals.locale`, the shared locale store for browser clients, so it uses the same catalogs and the same fallback chain as `t()` and returns the new language after `setLanguage()` resolves. The store's `catalogRegistry` must include the catalogs of the messages you call. An accessor returns the message ID if no store is set, the catalogs have not loaded yet, or no catalog can render the message. Because `Globals.locale` is shared by the whole process, don't use the accessors in a server that renders for several users; use the request's own store and its `t` there.
 
 The module depends only on `@cratis/arc`, not on React. To let a bundler drop unused messages, import the functions by name instead of `m`: `import { hours_title } from './generated/messages'`.
+
+`m` and its groups hold only the accessors. They have no prototype, so `m.hours.toString` is `undefined` and a compile error unless a message has that ID.
 
 | Message ID | Function | Through `m` |
 | --- | --- | --- |
@@ -167,10 +169,10 @@ The module depends only on `@cratis/arc`, not on React. To let a bundler drop un
 The names come from the ID in three steps:
 
 1. The leading `app` segment is dropped, and the remaining segments form the path in `m`.
-2. In each segment, every character that can't be part of a JavaScript identifier becomes `_`. If the result is empty or can't start an identifier, as with a leading digit, it gets a `_` prefix.
+2. In each segment, every character (Unicode code point) other than `A`–`Z`, `a`–`z`, `0`–`9`, `_` and `$` becomes `_`. If the result is empty or starts with a digit, it gets a `_` prefix. The alphabet is fixed to ASCII so that the generated names don't depend on the Node version that runs the build. Letters outside it, such as `å`, each become `_`: `app.hours.blåbær` is `m.hours.bl_b_r`.
 3. The function name is the mapped segments joined with `_`.
 
-The build fails with an error that names both IDs and their files when two IDs get the same function name (`app.hours.sign-in` and `app.hours.sign_in`, or `app.hours.list_empty` and `app.hours.list.empty`), or when one ID is a prefix of another so that a name would be both a message and a group (`app.hours.list` and `app.hours.list.empty`). Rename one of the IDs.
+The build fails with an error that names both IDs and their files when two IDs get the same function name (`app.hours.sign-in` and `app.hours.sign_in`, `app.hours.blå` and `app.hours.blø`, or `app.hours.list_empty` and `app.hours.list.empty`), or when one ID is a prefix of another so that a name would be both a message and a group (`app.hours.list` and `app.hours.list.empty`). Rename one of the IDs.
 
 ## Use the locale store and literal-tree translations
 
