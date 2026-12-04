@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Arc.Sinks;
 using Cratis.DependencyInjection;
+using Cratis.Metrics;
 using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -50,6 +51,7 @@ public class MongoDBWatcher(
     readonly List<Task> _workers = [];
     readonly IReadModelSinks? _readModelSinks;
     readonly IMongoDBSinks? _sinks;
+    readonly IMeter<MongoDBWatcher>? _meter;
     bool _disposed;
 
     /// <summary>
@@ -73,6 +75,29 @@ public class MongoDBWatcher(
     {
         _readModelSinks = readModelSinks;
         _sinks = sinks;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoDBWatcher"/> class that records shared change stream metrics.
+    /// </summary>
+    /// <param name="clientFactory">The <see cref="IMongoDBClientFactory"/> for the application's configured client.</param>
+    /// <param name="databaseNameResolver">The <see cref="IMongoDatabaseNameResolver"/> for the application's database name.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="connections">The <see cref="IMongoDBConnections"/>, so watches follow configured connection resolution.</param>
+    /// <param name="readModelSinks">The <see cref="IReadModelSinks"/> telling which named sink a document type is stored in.</param>
+    /// <param name="sinks">The <see cref="IMongoDBSinks"/> giving the clients of the named sinks.</param>
+    /// <param name="meter">The meter for shared watch changes.</param>
+    public MongoDBWatcher(
+        IMongoDBClientFactory? clientFactory,
+        IMongoDatabaseNameResolver? databaseNameResolver,
+        ILogger<MongoDBWatcher> logger,
+        IMongoDBConnections? connections,
+        IReadModelSinks? readModelSinks,
+        IMongoDBSinks? sinks,
+        IMeter<MongoDBWatcher> meter)
+        : this(clientFactory, databaseNameResolver, logger, connections, readModelSinks, sinks)
+    {
+        _meter = meter;
     }
 
     /// <summary>
@@ -173,7 +198,7 @@ public class MongoDBWatcher(
 
     MongoDBDatabaseWatch StartWatch(string databaseName, IMongoClient client)
     {
-        var watch = new MongoDBDatabaseWatch(client.GetDatabase(databaseName), logger, _cts.Token);
+        var watch = new MongoDBDatabaseWatch(client.GetDatabase(databaseName), logger, _cts.Token, _meter);
         _workers.Add(Task.Run(() => watch.Run(databaseName)));
         return watch;
     }

@@ -134,6 +134,12 @@ IObservable<ChangeStreamDocument<BsonDocument>> GetChanges(IMongoDatabase databa
 
 Both return a hot observable of every change in the database, across all its collections, and open the stream when it is not already open. Every subscription to one database shares a single change stream, so subscribing opens no extra connection, and a subscriber sees only changes that arrive after it subscribed. The `IMongoDatabase` overload opens the stream with that database's own client, so a database from another client is watched on the deployment it lives on.
 
+## Cost of watching the whole database
+
+The shared stream watches the whole database with `updateLookup`. MongoDB still delivers changes from unobserved collections and performs a document lookup for each update to those collections. Arc's observations discard unrelated changes in the application. Use the [`mongodb.watch.changes` counter](../observability.md#mongodb-client-metrics) to measure how much traffic is unobserved.
+
+Arc does not filter changes on the server: `GetChanges` promises every change, and the set of observed collections changes as subscriptions start and stop.
+
 ## Lifetime and disposal
 
 `IMongoDBWatcher` is a singleton. The host owns the singleton and disposes it at shutdown. A failed database watch reconnects with exponential backoff (one second up to 60 seconds), carrying its last resume token. An invalidation or an expired/invalid resume token discards that token, reopens the stream, and refreshes every joined observation. Tokens are held in memory, not as durable consumer checkpoints.

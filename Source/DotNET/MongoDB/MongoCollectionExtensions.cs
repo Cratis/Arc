@@ -352,6 +352,7 @@ public static class MongoCollectionExtensions
                     },
                     changes.Complete,
                     () => changes.Complete());
+                using var interest = MongoDBDatabaseWatch.TrackInterestIn(databaseChanges, [collectionNamespace]);
 
                 // Subscribing alone does not mean WatchAsync has returned a cursor. Writes before it opens
                 // must be included in the snapshot, since the stream cannot deliver them afterward.
