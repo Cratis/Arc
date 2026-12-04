@@ -88,6 +88,7 @@ public static class ServiceCollectionExtensions
 
         services.AddKeyedSingleton(WellKnownMongoDBDiagnostics.MeterName, (_, _) => new Meter(WellKnownMongoDBDiagnostics.MeterName));
         services.AddSingleton<IMeter<MongoDBClientFactory>>(sp => new Meter<MongoDBClientFactory>(sp.GetRequiredKeyedService<Meter>(WellKnownMongoDBDiagnostics.MeterName)));
+        services.TryAddSingleton<IMeter<MongoDBWatcher>>(sp => new Meter<MongoDBWatcher>(sp.GetRequiredKeyedService<Meter>(WellKnownMongoDBDiagnostics.MeterName)));
 
         services.AddKeyedSingleton<IMeter<IMongoClient>>(Internals.MeterName, (sp, key) =>
         {

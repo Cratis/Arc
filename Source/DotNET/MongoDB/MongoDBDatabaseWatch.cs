@@ -1,7 +1,10 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
+using System.Reactive.Disposables;
 using System.Reactive.Subjects;
+using Cratis.Metrics;
 using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -15,10 +18,16 @@ namespace Cratis.Arc.MongoDB;
 /// <param name="database">The database to watch.</param>
 /// <param name="logger">The shared watch logger.</param>
 /// <param name="token">The watcher lifetime.</param>
-internal sealed class MongoDBDatabaseWatch(IMongoDatabase database, ILogger<MongoDBWatcher> logger, CancellationToken token)
-    : IObservable<ChangeStreamDocument<BsonDocument>>
+/// <param name="meter">The optional meter for shared watch changes.</param>
+internal sealed class MongoDBDatabaseWatch(
+    IMongoDatabase database,
+    ILogger<MongoDBWatcher> logger,
+    CancellationToken token,
+    IMeter<MongoDBWatcher>? meter = null) : IObservable<ChangeStreamDocument<BsonDocument>>
 {
     readonly Lock _openGate = new();
+    readonly ConcurrentDictionary<CollectionNamespace, int> _observed = new();
+    readonly Lock _observedGate = new();
     TaskCompletionSource _opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
     TimeSpan _delay = TimeSpan.FromSeconds(1);
     BsonDocument? _resumeToken;
@@ -47,6 +56,36 @@ internal sealed class MongoDBDatabaseWatch(IMongoDatabase database, ILogger<Mong
         string.Equals(command.CodeName, "ChangeStreamHistoryLost", StringComparison.Ordinal) ||
         string.Equals(command.CodeName, "InvalidResumeToken", StringComparison.Ordinal) ||
         string.Equals(command.CodeName, "ChangeStreamFatalError", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Tracks the collections when the stream is a shared database watch.
+    /// </summary>
+    /// <param name="changes">The stream the observation subscribed to.</param>
+    /// <param name="collections">The observed collection namespaces.</param>
+    /// <returns>A registration that stops tracking the observation when disposed.</returns>
+    internal static IDisposable TrackInterestIn(
+        IObservable<ChangeStreamDocument<BsonDocument>> changes,
+        IEnumerable<CollectionNamespace> collections) =>
+        changes is MongoDBDatabaseWatch watch ? watch.TrackInterest(collections) : Disposable.Empty;
+
+    /// <summary>
+    /// Tracks the collections for the lifetime of an observation.
+    /// </summary>
+    /// <param name="collections">The observed collection namespaces.</param>
+    /// <returns>A registration that stops tracking the observation when disposed.</returns>
+    internal IDisposable TrackInterest(IEnumerable<CollectionNamespace> collections)
+    {
+        var namespaces = collections.ToArray();
+        lock (_observedGate)
+        {
+            foreach (var collection in namespaces)
+            {
+                _observed[collection] = _observed.GetValueOrDefault(collection) + 1;
+            }
+        }
+
+        return Disposable.Create(() => ReleaseInterest(namespaces));
+    }
 
     /// <summary>
     /// Waits for the current connection to open before an observation reads its snapshot.
@@ -145,12 +184,32 @@ internal sealed class MongoDBDatabaseWatch(IMongoDatabase database, ILogger<Mong
         }
     }
 
+    void ReleaseInterest(CollectionNamespace[] collections)
+    {
+        lock (_observedGate)
+        {
+            foreach (var collection in collections)
+            {
+                var remaining = _observed[collection] - 1;
+                if (remaining == 0)
+                {
+                    _observed.TryRemove(collection, out _);
+                }
+                else
+                {
+                    _observed[collection] = remaining;
+                }
+            }
+        }
+    }
+
     async Task ReadChanges(IChangeStreamCursor<ChangeStreamDocument<BsonDocument>> cursor)
     {
         while (await cursor.MoveNextAsync(token))
         {
             foreach (var change in cursor.Current)
             {
+                meter?.RecordChange(change, _observed);
                 if (change.OperationType == ChangeStreamOperationType.Invalidate)
                 {
                     _resumeToken = null;

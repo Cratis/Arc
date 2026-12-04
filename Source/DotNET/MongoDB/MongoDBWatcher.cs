@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Arc.Sinks;
 using Cratis.DependencyInjection;
+using Cratis.Metrics;
 using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -26,7 +27,9 @@ namespace Cratis.Arc.MongoDB;
 /// configured. Only <see cref="Observe{TDocument}"/> needs it.
 /// </param>
 /// <param name="logger">The logger.</param>
-/// <param name="connections">Optional <see cref="IMongoDBConnections"/>, so watches follow configured connection resolution.</param>
+/// <param name="connections">The <see cref="IMongoDBConnections"/>, so watches follow configured connection resolution.</param>
+/// <param name="readModelSinks">The <see cref="IReadModelSinks"/> telling which named sink a document type is stored in.</param>
+/// <param name="sinks">The <see cref="IMongoDBSinks"/> giving the clients of the named sinks.</param>
 /// <remarks>
 /// The watch is partitioned by the resolved database name so a multi-tenant application — where the name resolver
 /// appends the tenant to the database name — gets one change stream per tenant database rather than sharing the
@@ -42,19 +45,35 @@ public class MongoDBWatcher(
     IMongoDBClientFactory? clientFactory,
     IMongoDatabaseNameResolver? databaseNameResolver,
     ILogger<MongoDBWatcher> logger,
-    IMongoDBConnections? connections = null) : IMongoDBWatcher, IDisposable
+    IMongoDBConnections? connections,
+    IReadModelSinks? readModelSinks,
+    IMongoDBSinks? sinks) : IMongoDBWatcher, IDisposable
 {
     readonly ConcurrentDictionary<WatchKey, Lazy<MongoDBDatabaseWatch>> _watches = new();
     readonly CancellationTokenSource _cts = new();
     readonly Lock _lifetimeGate = new();
     readonly List<Task> _workers = [];
-    readonly IReadModelSinks? _readModelSinks;
-    readonly IMongoDBSinks? _sinks;
+    readonly IMeter<MongoDBWatcher>? _meter;
     bool _disposed;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="MongoDBWatcher"/> class that observes a document type stored in a
-    /// named sink on that sink's server.
+    /// Initializes a new instance of the <see cref="MongoDBWatcher"/> class.
+    /// </summary>
+    /// <param name="clientFactory">The <see cref="IMongoDBClientFactory"/> for the application's configured client.</param>
+    /// <param name="databaseNameResolver">The <see cref="IMongoDatabaseNameResolver"/> for the application's database name.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="connections">Optional <see cref="IMongoDBConnections"/>, so watches follow configured connection resolution.</param>
+    public MongoDBWatcher(
+        IMongoDBClientFactory? clientFactory,
+        IMongoDatabaseNameResolver? databaseNameResolver,
+        ILogger<MongoDBWatcher> logger,
+        IMongoDBConnections? connections = null)
+        : this(clientFactory, databaseNameResolver, logger, connections, readModelSinks: null, sinks: null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoDBWatcher"/> class that records shared change stream metrics.
     /// </summary>
     /// <param name="clientFactory">The <see cref="IMongoDBClientFactory"/> for the application's configured client.</param>
     /// <param name="databaseNameResolver">The <see cref="IMongoDatabaseNameResolver"/> for the application's database name.</param>
@@ -62,17 +81,18 @@ public class MongoDBWatcher(
     /// <param name="connections">The <see cref="IMongoDBConnections"/>, so watches follow configured connection resolution.</param>
     /// <param name="readModelSinks">The <see cref="IReadModelSinks"/> telling which named sink a document type is stored in.</param>
     /// <param name="sinks">The <see cref="IMongoDBSinks"/> giving the clients of the named sinks.</param>
+    /// <param name="meter">The meter for shared watch changes.</param>
     public MongoDBWatcher(
         IMongoDBClientFactory? clientFactory,
         IMongoDatabaseNameResolver? databaseNameResolver,
         ILogger<MongoDBWatcher> logger,
         IMongoDBConnections? connections,
         IReadModelSinks? readModelSinks,
-        IMongoDBSinks? sinks)
-        : this(clientFactory, databaseNameResolver, logger, connections)
+        IMongoDBSinks? sinks,
+        IMeter<MongoDBWatcher> meter)
+        : this(clientFactory, databaseNameResolver, logger, connections, readModelSinks, sinks)
     {
-        _readModelSinks = readModelSinks;
-        _sinks = sinks;
+        _meter = meter;
     }
 
     /// <summary>
@@ -137,9 +157,9 @@ public class MongoDBWatcher(
     {
         var connection = connections?.Resolve();
         var databaseName = connection?.DatabaseName ?? (databaseNameResolver ?? throw new MongoDBWatcherNotConfigured(nameof(IMongoDatabaseNameResolver))).Resolve();
-        var sinkName = _readModelSinks?.GetSinkNameFor(typeof(TDocument));
-        var client = sinkName is not null && _sinks is not null
-            ? _sinks.GetClientFor(sinkName)
+        var sinkName = readModelSinks?.GetSinkNameFor(typeof(TDocument));
+        var client = sinkName is not null && sinks is not null
+            ? sinks.GetClientFor(sinkName)
             : connection?.Client ?? DefaultClient();
         var watch = GetWatch(databaseName, client);
         var collection = watch.Database.GetCollection<TDocument>();
@@ -173,7 +193,7 @@ public class MongoDBWatcher(
 
     MongoDBDatabaseWatch StartWatch(string databaseName, IMongoClient client)
     {
-        var watch = new MongoDBDatabaseWatch(client.GetDatabase(databaseName), logger, _cts.Token);
+        var watch = new MongoDBDatabaseWatch(client.GetDatabase(databaseName), logger, _cts.Token, _meter);
         _workers.Add(Task.Run(() => watch.Run(databaseName)));
         return watch;
     }

@@ -62,6 +62,10 @@ internal static class MongoDBObservation
                 Cancel();
             });
 
+#pragma warning disable CA2000 // Run owns the registration and disposes it in its finally block.
+        var interest = MongoDBDatabaseWatch.TrackInterestIn(changes, collections);
+#pragma warning restore CA2000
+
         _ = Task.Run(Run);
         return subject;
 
@@ -135,6 +139,7 @@ internal static class MongoDBObservation
             finally
             {
                 subscription.Dispose();
+                interest.Dispose();
                 channel.Writer.TryComplete();
                 lock (cancellationGate)
                 {

@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
@@ -17,10 +18,14 @@ public class a_database_watch : Specification
     protected CancellationTokenSource _cts;
     protected Task _worker = Task.CompletedTask;
     protected TaskCompletionSource<bool> _nextMove;
-    protected TaskCompletionSource _delivered;
+    protected TaskCompletionSource<ChangeStreamDocument<BsonDocument>> _delivered;
     protected TaskCompletionSource _resynchronized;
     protected List<ChangeStreamOptions> _options;
     protected BsonDocument _resumeToken;
+    protected readonly List<(string Operation, bool Observed)> _changesCounted = [];
+    readonly Meter _meter = new(WellKnownMongoDBDiagnostics.MeterName);
+    readonly Lock _metricsGate = new();
+    MeterListener _listener;
     IDisposable _subscription;
 
     void Establish()
@@ -51,7 +56,8 @@ public class a_database_watch : Specification
             Arg.Any<PipelineDefinition<ChangeStreamDocument<BsonDocument>, ChangeStreamDocument<BsonDocument>>>(),
             Arg.Do<ChangeStreamOptions>(_options.Add),
             Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_options.Count == 1 ? _firstCursor : _secondCursor));
-        _watch = new(_database, NullLogger<MongoDBWatcher>.Instance, _cts.Token);
+        StartMeterListener();
+        _watch = new(_database, NullLogger<MongoDBWatcher>.Instance, _cts.Token, new Cratis.Metrics.Meter<MongoDBWatcher>(_meter));
         _subscription = _watch.Changes.Subscribe(change =>
         {
             if (change.OperationType == ChangeStreamOperationType.Invalidate)
@@ -60,9 +66,35 @@ public class a_database_watch : Specification
             }
             else
             {
-                _delivered.TrySetResult();
+                _delivered.TrySetResult(change);
             }
         });
+    }
+
+    void StartMeterListener()
+    {
+        _listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (ReferenceEquals(instrument.Meter, _meter) && instrument.Name == "mongodb.watch.changes")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            }
+        };
+        _listener.SetMeasurementEventCallback<int>((_, value, tags, _) =>
+        {
+            var attributes = tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value);
+            if (attributes.GetValueOrDefault("operation") is string operation && attributes.GetValueOrDefault("observed") is bool observed)
+            {
+                lock (_metricsGate)
+                {
+                    _changesCounted.AddRange(Enumerable.Repeat((operation, observed), value));
+                }
+            }
+        });
+        _listener.Start();
     }
 
     async Task Destroy()
@@ -70,6 +102,8 @@ public class a_database_watch : Specification
         await _cts.CancelAsync();
         await _worker.WaitAsync(TimeSpan.FromSeconds(5));
         _subscription.Dispose();
+        _listener.Dispose();
+        _meter.Dispose();
         _cts.Dispose();
     }
 }

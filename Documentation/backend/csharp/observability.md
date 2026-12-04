@@ -252,6 +252,10 @@ The MongoDB integration keeps its legacy hyphenated instruments on `Cratis.Arc`.
 
 The dotted checked-out and open-connection gauges have distinct names. The legacy duplicate is retained for compatibility; existing dashboards continue to receive the old instruments. Manual OpenTelemetry configuration must subscribe to both meters as shown above. The shared `Cratis.*` subscription already includes both. Both sets retain the existing `Server` attribute.
 
+The `Cratis.Arc.MongoDB` meter also emits the `mongodb.watch.changes` counter, which has no legacy equivalent. It tags each server change with `operation` (the MongoDB operation type) and `observed`. `observed` is `true` when an Arc collection observation or joined `Select` currently watches the affected collection, or when the operation is `invalidate` or `dropDatabase`. Raw `GetChanges` subscriptions do not count as observations.
+
+Use `operation=Update, observed=false` to count update lookups MongoDB performed for unobserved collections. The counter is recorded when you register the full MongoDB integration with `AddCratisMongoDB()`, not with `AddMongoDBWatcher()` alone.
+
 ## On the JVM
 
 The Kotlin and Java backend uses Micrometer rather than `ActivitySource`, with
