@@ -19,7 +19,8 @@ type DirectionalLocale = Intl.Locale & {
 export function localeDirection(tag: string): LocaleDirection {
     try {
         const locale = new Intl.Locale(tag) as DirectionalLocale;
-        const direction = (locale.getTextInfo?.() ?? locale.textInfo)?.direction;
+        const info = locale.getTextInfo?.() ?? locale.textInfo;
+        const direction = typeof info === 'object' && info !== null ? info.direction : undefined;
         if (direction === 'rtl' || direction === 'ltr') return direction;
         const script = locale.script ?? locale.maximize().script;
         return script && rightToLeftScripts.has(script) ? 'rtl' : 'ltr';

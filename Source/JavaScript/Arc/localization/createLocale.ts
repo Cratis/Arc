@@ -107,13 +107,13 @@ export function createLocale(options: LocaleOptions = {}): FormattableLanguageSt
     const resolvedFormat = resolveFormatLocale(options, preferences.hydrated);
     const formats = formatPreference(options);
     let formatOverride = (formats.saved ? canonicalLocale(formats.saved) : undefined) ?? resolvedFormat;
-    const snapshotFor = (locale: string, translator?: CatalogTranslator, format = formatOverride): LocaleSnapshot => Object.freeze({
+    const snapshotFor = (locale: string, translator: CatalogTranslator | undefined, format: string | undefined): LocaleSnapshot => Object.freeze({
         locale, supported, formatLocale: format ?? locale,
         ...(translator && { t: translator.t.bind(translator) }),
         ...(translator?.tWithLocale && { tWithLocale: translator.tWithLocale.bind(translator) }),
     });
     let serverSnapshot = snapshotFor(preferences.server, undefined, resolvedFormat);
-    let snapshot = preferences.initial === preferences.server && formatOverride === resolvedFormat ? serverSnapshot : snapshotFor(preferences.initial);
+    let snapshot = preferences.initial === preferences.server && formatOverride === resolvedFormat ? serverSnapshot : snapshotFor(preferences.initial, undefined, formatOverride);
     let requestId = 0;
     const listeners = new Set<() => void>();
 
@@ -139,12 +139,16 @@ export function createLocale(options: LocaleOptions = {}): FormattableLanguageSt
         return canonical === snapshot.locale && (!options.catalogRegistry || snapshot.t !== undefined);
     }
 
-    async function loadSnapshot(tag: string, format?: string): Promise<LocaleSnapshot | undefined> {
+    async function loadTranslator(tag: string): Promise<{ translator?: CatalogTranslator } | undefined> {
         try {
-            return snapshotFor(tag, await options.catalogRegistry?.load(tag), format);
+            return { translator: await options.catalogRegistry?.load(tag) };
         } catch {
             return undefined;
         }
+    }
+
+    function adoptServerSnapshot(canonical: string, translator: CatalogTranslator | undefined, initial: boolean): void {
+        if (initial && serverSnapshot.locale === canonical) serverSnapshot = snapshotFor(canonical, translator, resolvedFormat);
     }
 
     async function update(tag: string, persist: boolean, initial = false): Promise<boolean> {
@@ -152,20 +156,22 @@ export function createLocale(options: LocaleOptions = {}): FormattableLanguageSt
         if (!canonical) return false;
         const id = ++requestId;
         if (isReady(canonical)) return true;
-        const next = options.catalogRegistry ? await loadSnapshot(canonical) : snapshotFor(canonical);
-        if (!next || id !== requestId) return false;
-        if (initial && serverSnapshot.locale === canonical) {
-            serverSnapshot = formatOverride === resolvedFormat ? next : Object.freeze({ ...next, formatLocale: resolvedFormat ?? canonical });
-        }
-        commit(next, persist);
+        const loaded = options.catalogRegistry ? await loadTranslator(canonical) : {};
+        if (!loaded || id !== requestId) return false;
+        adoptServerSnapshot(canonical, loaded.translator, initial);
+        commit(snapshotFor(canonical, loaded.translator, formatOverride), persist);
         return true;
     }
 
+    function needsHydrationSnapshot(): boolean {
+        return !!options.catalogRegistry && !!preferences.hydrated && preferences.server !== preferences.initial;
+    }
+
     async function prepareHydration(): Promise<boolean> {
-        if (!options.catalogRegistry || !preferences.hydrated || preferences.server === preferences.initial) return true;
-        const hydrated = await loadSnapshot(preferences.server, resolvedFormat);
-        if (!hydrated) return false;
-        serverSnapshot = hydrated;
+        if (!needsHydrationSnapshot()) return true;
+        const loaded = await loadTranslator(preferences.server);
+        if (!loaded) return false;
+        serverSnapshot = snapshotFor(preferences.server, loaded.translator, resolvedFormat);
         return true;
     }
 

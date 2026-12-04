@@ -42,7 +42,7 @@ You can also set `Cratis:Arc:Localization` in [configuration](../configuration/k
 
 Use distinct, canonical .NET culture names, such as `nb-NO`, and include the default in the supported list. Invalid options stop startup. Formatting uses `CultureInfo.InvariantCulture` unless you set `FormattingCulture` to a canonical culture name. Even then, that culture is fixed for every request: a client's language never selects a formatting culture or a time zone. JSON formats still follow the serializer's contract.
 
-Use the same supported list in the client's `createLocale` call. Development builds of the Arc client warn when a response's `Content-Language` does not match the requested language or when `setLocale` receives an unsupported tag. See [localization in React](../../frontend/react/localization.md#set-up-localization-end-to-end) for the full setup.
+Use the same supported list in the client's `createLocale` call. Development builds of the Arc client warn when a response's `Content-Language` does not match the requested language or when `setLocale` receives an unsupported tag. See [localization in React](../../../frontend/react/localization.md#set-up-localization-end-to-end) for the full setup.
 
 ## How Arc picks a language
 

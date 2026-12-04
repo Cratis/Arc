@@ -53,3 +53,28 @@ describe('when restoring a regional format', () => {
         expect(locale.getSnapshot().formatLocale).toBe('en-GB');
     });
 });
+
+describe('when a saved regional format meets server hydration', () => {
+    it.each([
+        ['hydration without a format', { locale: 'nb' }, 'nb'],
+        ['hydration with the locale as format', { locale: 'nb', formatLocale: 'nb' }, 'nb'],
+        ['no hydration', undefined, 'en'],
+    ])('keeps the server snapshot following the language for %s', (_, hydration, expected) => {
+        stubStorage('en-GB');
+        const locale = createLocale({ supported: ['en', 'nb'], formatStorageKey: 'format', hydration });
+
+        expect(locale.getServerSnapshot().formatLocale).toBe(expected);
+    });
+
+    it('keeps the server snapshot following the language when a catalog loads for a differing server locale', async () => {
+        stubStorage('en-GB').set('lang', 'en');
+        const catalogRegistry = { load: async () => ({ t: () => 'x' }) } as never;
+        const locale = createLocale({
+            supported: ['en', 'nb'], storageKey: 'lang', formatStorageKey: 'format', catalogRegistry, hydration: { locale: 'nb' },
+        });
+        await locale.ready;
+
+        expect(locale.getServerSnapshot()).toMatchObject({ locale: 'nb', formatLocale: 'nb' });
+        expect(locale.getSnapshot().formatLocale).toBe('en-GB');
+    });
+});
