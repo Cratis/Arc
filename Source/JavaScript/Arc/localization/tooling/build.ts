@@ -3,6 +3,7 @@
 
 import { unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { generateAccessors, parameterShape } from './accessors.js';
 import { messageArguments } from './messageArguments.js';
 import { findBuildPacks, products, requireLocalizationNode, type Report } from './packs.js';
 import { entries, fileExists, localeChain, readEnglish, readProject, readText, writeText, type EnglishCatalogs, type LocalizationProject } from './project.js';
@@ -22,15 +23,17 @@ function dynamicJson(directory: string, file: string): string {
     return `import(${specifier(directory, file)}, { with: { type: 'json' } }).then(module => module.default)`;
 }
 
-function generateTypes(english: EnglishCatalogs): string {
-    const parameters = [...english.messages.keys()].sort().map(id => {
+type ParameterShapes = ReadonlyMap<string, string | undefined>;
+
+function parameterShapes(english: EnglishCatalogs): ParameterShapes {
+    return new Map([...english.messages.keys()].sort().map(id => {
         const { message, file } = english.messages.get(id)!;
-        const args = [...messageArguments(message, `${file}: ${id}`)];
-        const shape = args.length > 0
-            ? `{ ${args.map(([name, type]) => `readonly ${JSON.stringify(name)}: ${type}`).join('; ')} }`
-            : 'undefined';
-        return `    readonly ${JSON.stringify(id)}: ${shape};`;
-    });
+        return [id, parameterShape(messageArguments(message, `${file}: ${id}`))];
+    }));
+}
+
+function generateTypes(shapes: ParameterShapes): string {
+    const parameters = [...shapes].map(([id, shape]) => `    readonly ${JSON.stringify(id)}: ${shape ?? 'undefined'};`);
     return `${banner}\nexport interface MessageParameters {\n${parameters.join('\n')}\n}\n\nexport type MessageId = keyof MessageParameters;\n`;
 }
 
@@ -101,12 +104,16 @@ export interface LocalizationBuildResult {
     readonly changedFiles: readonly string[];
 }
 
-/** Generate TypeScript localization types and lazy loaders for an app root. Runs in Node only. */
+/** Generate TypeScript localization types, message accessors and lazy loaders for an app root. Runs in Node only. */
 export function buildLocalization(root: string, report: (message: string) => void = console.warn): LocalizationBuildResult {
     requireLocalizationNode();
     const project = readProject(root);
     const english = readEnglish(project);
-    const outputs = new Map([[join(project.generatedDir, 'localization-types.ts'), generateTypes(english)]]);
+    const shapes = parameterShapes(english);
+    const outputs = new Map([
+        [join(project.generatedDir, 'localization-types.ts'), generateTypes(shapes)],
+        [join(project.generatedDir, 'messages.ts'), generateAccessors(english, shapes, banner)],
+    ]);
     addLoaders(project, english, outputs, report);
 
     const ignore = join(project.generatedDir, '.gitignore');

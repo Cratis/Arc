@@ -12,7 +12,7 @@ import { addLanguage, exportTemplates } from './templates.js';
 const help = `Usage: cratis-l10n [--root <dir>] <command>
 
 Commands:
-  build       Generate typed message IDs and literal catalog loaders.
+  build       Generate typed message IDs, message accessors and literal catalog loaders.
   add <tag>   Add a language and seed its missing translations.
   export      Export English templates and their revision.
   check       Validate catalogs and translations.
