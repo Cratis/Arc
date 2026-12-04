@@ -49,19 +49,69 @@ it.each([
     expect(result.stderr).toContain('DefaultUICulture');
 });
 
+it.each([['en', 'EN'], ['nb-NO', 'nb-no']])('rejects server default %s with nonmatching casing %s', (tag, defaultLocale) => {
+    project.write('localization.json', { languages: [tag], default: tag });
+    writeServer([tag], defaultLocale);
+
+    const result = project.cli('check', '--server', file);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('DefaultUICulture');
+});
+
+it.each(['nb', 'nb-NO'])('allows a server-only alias when %s has no frontend match', tag => {
+    project.write('localization.json', { languages: ['en'], default: 'en' });
+    writeServer(['en', tag], 'en', { no: tag });
+
+    expect(project.cli('check', '--server', file).status).toBe(0);
+});
+
 const noAlias = { no: 'nb' };
 it.each([
-    { frontend: noAlias, server: {} },
-    { frontend: {}, server: noAlias },
-    { frontend: noAlias, server: { no: 'en' } },
-])('rejects different frontend ($frontend) and server ($server) alias policies', ({ frontend, server }) => {
+    { frontend: noAlias, server: {}, diagnostic: 'server settings' },
+    { frontend: {}, server: noAlias, diagnostic: 'localization.json' },
+    { frontend: noAlias, server: { no: 'en' }, diagnostic: 'does not match' },
+])('diagnoses alias differences ($diagnostic)', ({ frontend, server, diagnostic }) => {
     project.write('localization.json', { languages: ['en', 'nb'], default: 'en', aliases: frontend });
     writeServer(['en', 'nb'], 'en', server);
 
     const result = project.cli('check', '--server', file);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('alias no');
+    const aliasError = result.stderr.split('\n').find(line => line.includes('alias no'));
+    expect(aliasError).toContain(diagnostic);
+});
+
+it.each([
+    ['a flattened section', `
+        "Cratis:Arc:Localization": {
+            "SupportedUICultures": ["en", "nb-NO",],
+            "DefaultUICulture": "en",
+            "Aliases": { "no": "nb-NO", },
+        },
+    `],
+    ['flattened leaves with mixed casing', `
+        "cratis:ARC:localization:SupportedUICultures:0": "en",
+        "CRATIS:arc:Localization:SupportedUICultures:1": "nb-NO",
+        "Cratis:Arc:Localization:DefaultUICulture": "en",
+        "Cratis": { "Arc": { "Localization:Aliases:NO": "nb-NO" } },
+    `],
+])('reads JSONC appsettings containing %s', (_description, settings) => {
+    project.write('localization.json', { languages: ['en', 'nb'], default: 'en', aliases: noAlias });
+    project.write(file, `{
+        // Text that resembles a comment or a trailing comma is still a string.
+        "Unrelated": ${JSON.stringify('literal "//" /* text */, ]')},
+        /* Localization policy */
+        ${settings}
+    }`);
+
+    expect(project.cli('check', '--server', file).status).toBe(0);
+});
+
+it('rejects malformed appsettings even if the policy itself is readable', () => {
+    project.write(file, '{ "Cratis:Arc:Localization": { "SupportedUICultures": ["en", "fr"], "DefaultUICulture": "en" }, /*');
+
+    expect(project.cli('check', '--server', file).status).toBe(1);
 });
 
 it('does not inspect backend settings without --server', () => {

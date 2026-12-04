@@ -7,12 +7,14 @@ import { givenProject } from './given.js';
 const project = givenProject();
 
 it.each([
-    ['nb', undefined, true],
-    ['nb-NO', undefined, true],
-    ['nn', undefined, false],
-    ['nb', { NO: 'nb' }, false],
-])('checks %s with aliases %j and warns: %s', (tag, aliases, shouldWarn) => {
-    project.write('localization.json', { languages: ['en', tag], default: 'en', aliases });
+    { languages: ['en', 'nb'], shouldWarn: true },
+    { languages: ['en', 'nb-NO'], shouldWarn: true },
+    { languages: ['en', 'nn'], shouldWarn: false },
+    { languages: ['en', 'nb', 'no'], shouldWarn: false },
+    { languages: ['en', 'nb-NO', 'no'], shouldWarn: false },
+    { languages: ['en', 'nb'], aliases: { NO: 'nb' }, shouldWarn: false },
+])('checks $languages with aliases $aliases and warns: $shouldWarn', ({ languages, aliases, shouldWarn }) => {
+    project.write('localization.json', { languages, default: 'en', aliases });
 
     const result = project.cli('check');
 

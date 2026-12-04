@@ -3,35 +3,35 @@
 
 import { localeBase } from '../localeBase.js';
 import { createLocaleMatcher } from '../localeTag.js';
+import { appSettingsChildren, readAppSettingsSection } from './appSettings.js';
 import type { Report } from './packs.js';
-import { collectValidation, isRecord, readJson, readPolicyAliases, ValidationError, type LocalizationProject } from './project.js';
+import { collectValidation, readPolicyAliases, ValidationError, type LocalizationProject } from './project.js';
 
-function setting(section: unknown, key: string): unknown {
-    if (!isRecord(section)) return undefined;
-    return Object.entries(section).find(([name]) => name.toLowerCase() === key)?.[1];
-}
+const section = 'Cratis:Arc:Localization';
 
 function isBaseTag(value: unknown): value is string {
     return typeof value === 'string' && localeBase(value) === value;
 }
 
-function containsDistinctLanguages(value: unknown): value is string[] {
-    return Array.isArray(value) && value.length > 0 && value.every(isBaseTag) &&
-        new Set(value.map(tag => tag.toLowerCase())).size === value.length;
+function containsDistinctLanguages(value: unknown[]): value is string[] {
+    return value.length > 0 && value.every(isBaseTag) && new Set(value.map(tag => tag.toLowerCase())).size === value.length;
 }
 
 function readServerPolicy(file: string, label: string) {
-    const localization = setting(setting(setting(readJson(file), 'cratis'), 'arc'), 'localization');
-    const languages = setting(localization, 'supporteduicultures');
+    const settings = readAppSettingsSection(file, section);
+    const languages = appSettingsChildren(settings, 'supporteduicultures').map(([, value]) => value);
     if (!containsDistinctLanguages(languages)) throw new ValidationError(`${label}: SupportedUICultures must contain distinct base tags and cannot be empty.`);
-    const fallback = setting(localization, 'defaultuiculture');
-    const defaultLocale = typeof fallback === 'string' ? languages.find(tag => tag.toLowerCase() === fallback.toLowerCase()) : undefined;
-    if (defaultLocale === undefined) throw new ValidationError(`${label}: DefaultUICulture must be a member of SupportedUICultures.`);
-    return { languages, defaultLocale, aliases: readPolicyAliases(setting(localization, 'aliases'), label) };
+    const defaultLocale = settings.get('defaultuiculture');
+    if (typeof defaultLocale !== 'string' || !languages.includes(defaultLocale)) {
+        throw new ValidationError(`${label}: DefaultUICulture must be a member of SupportedUICultures.`);
+    }
+    const aliasEntries = appSettingsChildren(settings, 'aliases');
+    const aliases = aliasEntries.length ? Object.fromEntries(aliasEntries) : settings.get('aliases');
+    return { languages, defaultLocale, aliases: readPolicyAliases(aliases, label) };
 }
 
 export function checkServerPolicy(project: LocalizationProject, file: string, error: Report): void {
-    const label = `${file} (Cratis:Arc:Localization)`;
+    const label = `${file} (${section})`;
     const server = collectValidation(() => readServerPolicy(file, label), error);
     if (!server) return;
     const matchServer = createLocaleMatcher(server.languages, server.aliases);
@@ -43,22 +43,31 @@ export function checkServerPolicy(project: LocalizationProject, file: string, er
     if (matchServer(project.defaultLocale) !== server.defaultLocale || matchClient(server.defaultLocale) !== project.defaultLocale) {
         report(`frontend default ${project.defaultLocale} and DefaultUICulture ${server.defaultLocale} must resolve to each other.`);
     }
-    checkAliases(project.aliases, server.aliases, matchServer, report);
+    checkAliases({ aliases: project.aliases, match: matchClient }, { aliases: server.aliases, match: matchServer }, report);
 }
 
-type Aliases = Readonly<Record<string, string>>;
 type Match = ReturnType<typeof createLocaleMatcher>;
 
-function checkAliases(client: Aliases, server: Aliases, matchServer: Match, error: Report): void {
-    const remaining = new Map(Object.entries(server).map(([source, target]) => [source.toLowerCase(), target]));
-    for (const [source, target] of Object.entries(client)) {
+interface AliasPolicy {
+    readonly aliases: Readonly<Record<string, string>>;
+    readonly match: Match;
+}
+
+function checkAliases(client: AliasPolicy, server: AliasPolicy, error: Report): void {
+    const remaining = new Map(Object.entries(server.aliases).map(([source, target]) => [source.toLowerCase(), target]));
+    for (const [source, target] of Object.entries(client.aliases)) {
         const key = source.toLowerCase();
-        const serverTarget = remaining.get(key);
-        const serverMatch = serverTarget === undefined ? undefined : matchServer(serverTarget);
-        if (serverMatch === undefined || matchServer(target) !== serverMatch) {
-            error(`alias ${source} does not match the frontend alias.`);
-        }
+        const difference = compareAliasTargets(server.match, target, remaining.get(key));
+        if (difference) error(`alias ${source} ${difference}`);
         remaining.delete(key);
     }
-    for (const source of remaining.keys()) error(`alias ${source} is missing from localization.json.`);
+    for (const [source] of [...remaining].filter(([, target]) => client.match(target) !== undefined)) {
+        error(`alias ${source} is missing from localization.json.`);
+    }
+}
+
+function compareAliasTargets(match: Match, client: string, server: string | undefined): string | undefined {
+    if (server === undefined) return 'is missing from server settings.';
+    const serverMatch = match(server);
+    return serverMatch === undefined || match(client) !== serverMatch ? 'does not match the frontend alias.' : undefined;
 }

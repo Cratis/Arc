@@ -36,8 +36,8 @@ export function isBokmal(tag: string): boolean {
     return tag === 'nb' || tag === 'nb-NO';
 }
 
-export function hasNorwegianAlias(aliases: Readonly<Record<string, string>>): boolean {
-    return Object.keys(aliases).some(tag => tag.toLowerCase() === 'no');
+export function needsNorwegianAlias(project: LocalizationProject): boolean {
+    return !project.languages.includes('no') && !Object.keys(project.aliases).some(tag => tag.toLowerCase() === 'no');
 }
 
 export function addLanguage(project: LocalizationProject, english: EnglishCatalogs, input: string): string | undefined {
@@ -45,7 +45,7 @@ export function addLanguage(project: LocalizationProject, english: EnglishCatalo
     if (!tag) throw new ValidationError(`Invalid language tag ${input}.`);
     const policyFile = join(project.root, 'localization.json');
     const addedLanguage = !project.languages.includes(tag);
-    const addedAlias = isBokmal(tag) && !hasNorwegianAlias(project.aliases);
+    const addedAlias = isBokmal(tag) && needsNorwegianAlias(project);
     const aliases = addedAlias ? readPolicyAliases({ ...project.aliases, no: tag }, policyFile) : project.aliases;
     for (const [id, { message, file }] of english.messages) messageArguments(message, `${file}: ${id}`);
     if (tag !== 'en') fillMissingTranslations(join(project.root, 'locales', tag), english);

@@ -34,6 +34,13 @@ it.each(['nb', 'nb-NO'])('adds and announces an explicit Norwegian alias when ad
     });
 });
 
+it.each(['nb', 'nb-NO'])('adds %s without an alias when no is supported', tag => {
+    project.write('localization.json', { languages: ['en', 'no'], default: 'en' });
+
+    expect(project.cli('add', tag).status).toBe(0);
+    expect(JSON.parse(project.read('localization.json'))).toEqual({ languages: ['en', 'no', tag], default: 'en' });
+});
+
 it('preserves an existing Norwegian alias regardless of source casing', () => {
     project.write('localization.json', { languages: ['en', 'nb-NO'], default: 'en', aliases: { NO: 'nb-NO' } });
 

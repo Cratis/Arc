@@ -299,6 +299,7 @@ __metadata:
     "@rollup/plugin-json": "npm:^6.1.0"
     "@types/semver": "npm:^7.8.0"
     intl-messageformat: "npm:^10.7.18"
+    jsonc-parser: "npm:^3.3.1"
     rxjs: "npm:^7.8.2"
     semver: "npm:^7.7.3"
   bin:
