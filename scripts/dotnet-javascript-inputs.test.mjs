@@ -24,10 +24,10 @@ function normalize(path) {
     return parts.join('/');
 }
 
-function properties() {
+function properties(source = project) {
     const result = {};
     for (const name of ['ArcJavaScriptPath', 'ArcReactJavaScriptPath', 'ArcJavaScriptRoot']) {
-        const match = project.match(new RegExp(`<${name}>\\$\\(MSBuildThisFileDirectory\\)([^<]*)</${name}>`));
+        const match = source.match(new RegExp(`<${name}>\\$\\(MSBuildThisFileDirectory\\)([^<]*)</${name}>`));
         assert.ok(match, `${name} must be defined relative to the project directory`);
         result[name] = normalize(projectDirectory + match[1]);
     }
@@ -36,11 +36,17 @@ function properties() {
 
 // Every path filter entry the project's JavaScript inputs require: a package directory glob for files inside a
 // package, the exact file for inputs at the repository root.
-function requiredFilters() {
-    const values = properties();
+function requiredFilters(source = project) {
+    const values = properties(source);
     const packages = [values.ArcJavaScriptPath, values.ArcReactJavaScriptPath];
-    const includes = [...project.matchAll(/<_Arc(?:React)?JavaScriptInput Include="([^"]*)"/g)].map(match => match[1]);
-    assert.ok(includes.length > 0, 'the project must declare its JavaScript inputs');
+    // Read every input element whatever its attribute layout, and fail on one whose Include cannot be read.
+    const elements = [...source.matchAll(/<_Arc(?:React)?JavaScriptInput\b[^>]*>/g)].map(match => match[0]);
+    assert.ok(elements.length > 0, 'the project must declare its JavaScript inputs');
+    const includes = elements.map(element => {
+        const include = element.match(/\sInclude\s*=\s*"([^"]*)"/);
+        assert.ok(include, `cannot read the Include of ${element}`);
+        return include[1].replace(/\s+/g, '');
+    });
     const required = new Set();
     for (const include of includes) {
         for (const item of include.split(';')) {
@@ -93,14 +99,26 @@ test('the project still builds both Arc JavaScript packages and the root inputs'
     ]);
 });
 
+test('inputs declared across several lines are still required', () => {
+    const multiline = project.replace(
+        '</ItemGroup>\n    <Target Name="InitializeJavaScriptBuild">',
+        '    <_ArcJavaScriptInput\n            Include="$(ArcJavaScriptRoot)babel.config.json" />\n    </ItemGroup>\n    <Target Name="InitializeJavaScriptBuild">');
+    assert.notEqual(multiline, project, 'the fixture must add an input');
+    assert.ok(requiredFilters(multiline).includes('babel.config.json'));
+    assert.throws(() => requiredFilters(project.replace('<_ArcJavaScriptInput Include=', '<_ArcJavaScriptInput Remove=')), /cannot read the Include/);
+});
+
 test('pull requests that change a JavaScript input run the .NET build', () => {
     const filter = pullRequestFilter();
     for (const path of requiredFilters()) assert.ok(filter.includes(path), `the dotnet filter is missing ${path}`);
+    assert.ok(!filter.some(path => path.startsWith('!')), 'the dotnet filter must not exclude paths');
     assert.ok(!filter.includes('Source/JavaScript/**'), 'other JavaScript packages must not run the .NET build');
 });
 
 test('pushes to main that change a JavaScript input run the .NET build', () => {
     const paths = pushPaths();
     for (const path of requiredFilters()) assert.ok(paths.includes(path), `the push paths are missing ${path}`);
+    assert.ok(!paths.some(path => path.startsWith('!')), 'the push paths must not exclude paths');
+    assert.doesNotMatch(dotnetBuild, /\n {4}paths-ignore:/, 'the push trigger must not ignore paths');
     assert.ok(!paths.includes('Source/JavaScript/**'), 'other JavaScript packages must not run the .NET build');
 });
