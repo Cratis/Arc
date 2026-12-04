@@ -1,11 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createLocale } from '../createLocale.js';
-
-type LocaleCase = ConcreteTagCase | { readonly category: 'accept-language' | 'stream' | 'cookie' | 'response-headers'; };
+import { sharedCases } from '../for_sharedVectors/sharedVectors.js';
 
 interface ConcreteTagCase {
     readonly category: 'tag';
@@ -17,12 +15,7 @@ interface ConcreteTagCase {
     readonly aliases?: Readonly<Record<string, string>>;
 }
 
-const root = new URL('../../../../../Specifications/localization/v1/', import.meta.url);
-const cases = readdirSync(root).filter(file => file.endsWith('.json')).sort()
-    .flatMap(file => JSON.parse(readFileSync(new URL(file, root), 'utf8')) as LocaleCase[])
-    .filter((spec): spec is ConcreteTagCase => spec.category === 'tag');
-
-if (cases.length === 0) throw new Error('No concrete localization vectors found.');
+const cases = sharedCases<ConcreteTagCase>('tag');
 
 afterEach(() => vi.unstubAllGlobals());
 
