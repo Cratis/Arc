@@ -34,6 +34,7 @@ public class MongoDBConnections(
     IMongoDBClientFactory clientFactory) : IMongoDBConnections
 {
     readonly ConcurrentDictionary<string, MongoDBConnectionResolutionHooks> _hooks = new();
+    readonly ExistingDatabaseSpelling _spelling = new(TimeProvider.System);
 
     /// <inheritdoc/>
     public MongoDBConnection Resolve()
@@ -41,7 +42,8 @@ public class MongoDBConnections(
         var resolver = connectionResolvers.For(options.Value.ConnectionResolution);
         if (resolver is null)
         {
-            return new(clientFactory.Create(), databaseNameResolver.Resolve());
+            var client = clientFactory.Create();
+            return new(client, _spelling.For(client, databaseNameResolver.Resolve()));
         }
 
         var request = ConnectionRequest.ForTenant(WellKnownConnectionStorage.MongoDB, ConnectionPurpose.Runtime, tenantIdAccessor.Current);
@@ -54,6 +56,7 @@ public class MongoDBConnections(
         var settings = resolved.ToMongoClientSettings(serverResolver.Resolve(), hooks);
         settings.ClusterConfigurator = hooks.ConfigureCluster;
 
-        return new(clientFactory.Create(settings), resolved.Database ?? databaseNameResolver.Resolve());
+        var resolvedClient = clientFactory.Create(settings);
+        return new(resolvedClient, resolved.Database ?? _spelling.For(resolvedClient, databaseNameResolver.Resolve()));
     }
 }
