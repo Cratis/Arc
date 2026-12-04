@@ -17,13 +17,21 @@ function format(id: string, values?: Readonly<Record<string, string | number | b
     return Globals.locale?.getSnapshot().t?.(id, values) ?? id;
 }
 `;
-const exactHelper = `/** Rejects a property that the message has no placeholder for, also when the values come from a variable. */
-type Exact<Shape, T> = T & { readonly [K in keyof T]: K extends keyof Shape ? T[K] : never };
+const exactHelper = `type AllKeys<T> = T extends unknown ? keyof T : never;
+
+/** Rejects a property that the message has no placeholder for, also in one member of a union and when the values come from a variable. */
+type Exact<Shape, T> = T & { readonly [K in Exclude<AllKeys<T>, keyof Shape>]: never };
 `;
-const groupHelper = `type Inherited = 'constructor' | 'hasOwnProperty' | 'isPrototypeOf' | 'propertyIsEnumerable' | 'toLocaleString' | 'toString' | 'valueOf';
+
+// A private member is neither readable from outside nor part of keyof, so each class hides one name that
+// TypeScript would otherwise resolve on Object. A group that has a message with that name leaves the class out.
+const inherited = ['constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', 'toString', 'valueOf'];
+const hidden = (name: string) => `No${name[0].toUpperCase()}${name.slice(1)}`;
+const groupHelper = `${inherited.map(name => `declare class ${hidden(name)} { private ['${name}']: never; }`).join('\n')}
 
 /** A group of accessors: only its own members, none inherited from Object. */
-type Group<T> = Readonly<T> & { readonly [K in Exclude<Inherited, keyof T>]?: never };
+type Group<T> = Readonly<T>
+${inherited.map(name => `    & ('${name}' extends keyof T ? unknown : ${hidden(name)})`).join('\n')};
 
 function group<T extends object>(members: T): Group<T> {
     return Object.assign(Object.create(null), members);
