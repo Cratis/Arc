@@ -2,6 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Reactive;
+using System.Reactive.Concurrency;
+using System.Reactive.Linq;
 using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
@@ -13,14 +16,15 @@ using Cratis.Monads;
 namespace Cratis.Arc.Chronicle.Testing.Commands;
 
 /// <summary>
-/// Represents the <see cref="IEventLog"/> the command scenario harness registers: a pure pass-through to the
-/// in-memory event log, except <see cref="Transactional"/> is built over the harness's real
+/// Wraps the in-memory event log for command scenarios and their read model observations.
+/// <see cref="Transactional"/> is built over the harness's real
 /// <see cref="IUnitOfWorkManager"/> — the in-memory log itself carries a manager that does not support units of
 /// work, which would make the explicit transactional style throw in tests while it works in production.
 /// </summary>
 /// <param name="inner">The in-memory <see cref="IEventLog"/> to delegate to.</param>
 /// <param name="unitOfWorkManager">The harness's real <see cref="IUnitOfWorkManager"/>.</param>
-internal sealed class EventLogForScenario(IEventLog inner, IUnitOfWorkManager unitOfWorkManager) : IEventLog
+/// <param name="isolateAppendNotifications">Whether to deliver append notifications without the publisher's context.</param>
+internal sealed class EventLogForScenario(IEventLog inner, IUnitOfWorkManager unitOfWorkManager, bool isolateAppendNotifications = false) : IEventLog
 {
     /// <summary>
     /// Gets the successful completions recorded by this log.
@@ -36,7 +40,9 @@ internal sealed class EventLogForScenario(IEventLog inner, IUnitOfWorkManager un
     public EventSequenceId Id => inner.Id;
 
     /// <inheritdoc/>
-    public IObservable<IEnumerable<AppendedEventWithResult>> AppendOperations => inner.AppendOperations;
+    public IObservable<IEnumerable<AppendedEventWithResult>> AppendOperations => isolateAppendNotifications
+        ? OutsidePublisherContext(inner.AppendOperations)
+        : inner.AppendOperations;
 
     /// <inheritdoc/>
     public ITransactionalEventSequence Transactional => new TransactionalEventSequence(inner, unitOfWorkManager);
@@ -128,6 +134,14 @@ internal sealed class EventLogForScenario(IEventLog inner, IUnitOfWorkManager un
 
         return result;
     }
+
+    static IObservable<T> OutsidePublisherContext<T>(IObservable<T> appends) =>
+        Observable.Create<Notification<T>>(observer => appends.Materialize().Subscribe(notification =>
+        {
+            // ObserveOn schedules here while the publisher's read protection frame may still be active.
+            using var flow = ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow();
+            observer.OnNext(notification);
+        })).ObserveOn(TaskPoolScheduler.Default).Dematerialize();
 
     static bool IsCompleted(Result<EventSequenceNumber, CompleteStreamError> result) =>
         result.IsSuccess || (result.TryGetError(out var error) && error == CompleteStreamError.AlreadyCompleted);

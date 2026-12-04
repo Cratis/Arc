@@ -5,7 +5,9 @@ using System.Linq.Expressions;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text.Json;
+using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.ReadModels;
+using Cratis.Chronicle.Testing.ReadModels;
 using Cratis.Json;
 
 namespace Cratis.Arc.Chronicle.Testing.Commands;
@@ -18,7 +20,7 @@ internal sealed partial class CommandScenarioReadModels
     public ISubject<IEnumerable<TReadModel>> Observe<TReadModel>(Expression<Func<TReadModel, bool>>? filter = null)
     {
         // Chronicle validates passive and unknown read models before the forwarding layer merges pins.
-        var observation = _observationLog is null ? inner.Observe<TReadModel>() : _observationLog.Observe<TReadModel>();
+        var observation = _observationLog?.Observe<TReadModel>() ?? ReadModelsForObservation().Observe<TReadModel>();
         ValidateObservationPins(typeof(TReadModel));
         var predicate = filter?.Compile();
         var source = observation.CombineLatest(_pinsChanged, (set, _) =>
@@ -37,6 +39,10 @@ internal sealed partial class CommandScenarioReadModels
         _observationLog?.Dispose();
         _pinsChanged.Dispose();
     }
+
+    IReadModels ReadModelsForObservation() => eventLog is IEventLog log && foldStore is not null
+        ? new ReadModelsForTesting(inner, new EventLogForScenario(log, foldStore.UnitOfWorkManager, isolateAppendNotifications: true))
+        : inner;
 
     void ValidateObservationPins(Type readModelType)
     {
