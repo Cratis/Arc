@@ -10,8 +10,9 @@ namespace Cratis.Arc.MongoDB;
 /// </summary>
 /// <param name="inner">The inner <see cref="ISubject{T}"/> to delegate to.</param>
 /// <param name="onNoSubscribers">The callback to invoke when the last subscriber unsubscribes.</param>
+/// <param name="producerSignalsTermination">Whether the producer delivers a terminal notification after it is stopped.</param>
 /// <typeparam name="T">The type of elements in the subject.</typeparam>
-internal sealed class LifetimeAwareSubject<T>(ISubject<T> inner, Action onNoSubscribers) : ISubject<T>, IDisposable
+internal sealed class LifetimeAwareSubject<T>(ISubject<T> inner, Action onNoSubscribers, bool producerSignalsTermination = false) : ISubject<T>, IDisposable
 {
     int _subscriberCount;
     int _stopped;
@@ -22,16 +23,17 @@ internal sealed class LifetimeAwareSubject<T>(ISubject<T> inner, Action onNoSubs
     /// single latest value.
     /// </summary>
     /// <param name="onNoSubscribers">The callback to invoke when the last subscriber unsubscribes.</param>
+    /// <param name="producerSignalsTermination">Whether the producer delivers a terminal notification after it is stopped.</param>
     /// <returns>A new <see cref="LifetimeAwareSubject{T}"/> instance.</returns>
     /// <remarks>
     /// The producers behind this subject run their initial query asynchronously. Replaying the latest value means a
     /// subscriber arriving after that query completed still sees its result, without the subject carrying a value that
     /// predates the query.
     /// </remarks>
-    public static LifetimeAwareSubject<T> Create(Action onNoSubscribers)
+    public static LifetimeAwareSubject<T> Create(Action onNoSubscribers, bool producerSignalsTermination = false)
     {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-        return new LifetimeAwareSubject<T>(new ReplaySubject<T>(1), onNoSubscribers);
+        return new LifetimeAwareSubject<T>(new ReplaySubject<T>(1), onNoSubscribers, producerSignalsTermination);
 #pragma warning restore CA2000 // Dispose objects before losing scope
     }
 
@@ -79,8 +81,13 @@ internal sealed class LifetimeAwareSubject<T>(ISubject<T> inner, Action onNoSubs
     {
         Stop();
 
-        // A terminated subject keeps its terminal notification so a subscriber arriving later still receives it
-        // instead of an ObjectDisposedException. Stop() above has already released what the producer held.
+        // Cancellation lets the producer unwind and deliver its terminal notification after disposal.
+        if (producerSignalsTermination)
+        {
+            return;
+        }
+
+        // A terminated subject keeps its notification for late subscribers.
         if (Volatile.Read(ref _terminated) == 0 && inner is IDisposable disposable)
         {
             disposable.Dispose();

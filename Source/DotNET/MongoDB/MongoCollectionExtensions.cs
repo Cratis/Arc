@@ -316,9 +316,7 @@ public static class MongoCollectionExtensions
         // completes. A subject seeded up front hands every subscriber — including a one-shot waitForFirstResult read —
         // an empty emission that predates the query and is indistinguishable from a genuinely empty result. Replaying
         // the single latest emission keeps a late subscriber from missing the initial query result instead.
-        var subject = new LifetimeAwareSubject<TResult>(
-            new ReplaySubject<TResult>(1),
-            CancelWatch);
+        var subject = LifetimeAwareSubject<TResult>.Create(CancelWatch, producerSignalsTermination: true);
     #pragma warning restore CA2000 // Dispose objects before losing scope
         ISubject<TResult> observable = subject;
 
