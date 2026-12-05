@@ -26,6 +26,12 @@ export interface ArcCatalogPack {
     readonly messages: MessageCatalog;
 }
 
+/** The core a pack is checked against. */
+export interface CatalogCore {
+    readonly version: string;
+    readonly templateRevision: string;
+}
+
 /** Describes a refused pack or a compatible pack based on a different template revision. */
 export interface CatalogDiagnostic {
     readonly severity: 'error' | 'warning';
@@ -69,15 +75,24 @@ export function checkPack(
     locale: string,
     report: (diagnostic: CatalogDiagnostic) => void,
 ): boolean {
+    return checkPackForCore(manifest, { version: coreVersion, templateRevision: arcCatalogTemplateRevision }, locale, report);
+}
+
+export function checkPackForCore(
+    manifest: ArcCatalogPackManifest,
+    { version, templateRevision }: CatalogCore,
+    locale: string,
+    report: (diagnostic: CatalogDiagnostic) => void,
+): boolean {
     if (manifest.locale !== locale || canonicalLocale(locale) !== locale) {
         report({ severity: 'error', message: `Arc refused an invalid catalog pack manifest for ${locale}.` });
         return false;
     }
-    if (!matchesCoreRange(manifest.coreRange, coreVersion)) {
-        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${coreVersion} is outside its same-minor range ${manifest.coreRange}.` });
+    if (!matchesCoreRange(manifest.coreRange, version)) {
+        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${version} is outside its same-minor range ${manifest.coreRange}.` });
         return false;
     }
-    if (manifest.sourceTemplateRevision !== arcCatalogTemplateRevision) {
+    if (manifest.sourceTemplateRevision !== templateRevision) {
         report({ severity: 'warning', message: `The ${locale} Arc catalog pack uses a different English template revision.` });
     }
     return true;

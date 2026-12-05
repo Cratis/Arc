@@ -4,8 +4,8 @@
 import { expect, it } from 'vitest';
 import type { ValidationMessageArguments } from '../../validation/ValidationResult.js';
 import { arcCatalogTemplateRevision, createCatalogRegistry, type CatalogDiagnostic, type CatalogRegistration, type MessageCatalog } from '../catalog.js';
-import { checkPack, isCatalogPack } from '../catalogPack.js';
 import { arcCoreVersion } from '../coreVersion.js';
+import { createCatalogRegistryForCore } from '../createCatalogRegistry.js';
 import { sharedCases } from '../for_sharedVectors/sharedVectors.js';
 
 interface CatalogCase {
@@ -81,25 +81,16 @@ it.each(sharedCases<MessageCase>('message'))('should format the expected text fo
 
 it.each(sharedCases<PackManifestCase>('pack-manifest'))('should accept or refuse the pack for $id', async spec => {
     const diagnostics: CatalogDiagnostic['severity'][] = [];
-    const onDiagnostic = (diagnostic: CatalogDiagnostic) => diagnostics.push(diagnostic.severity);
-    const pack = withOwnTemplateRevision(spec);
+    const registry = createCatalogRegistryForCore({
+        default: 'en',
+        catalog: [{ [spec.locale]: () => spec.pack as unknown as MessageCatalog }],
+        onDiagnostic: diagnostic => diagnostics.push(diagnostic.severity),
+    }, spec.core);
 
-    // The registry reads the core version from its own package, so a well-formed pack meets the case's version directly.
-    const accepted = isCatalogPack(pack)
-        ? checkPack(pack.manifest, spec.core.version, spec.locale, onDiagnostic)
-        : await registryAccepts(pack, spec.locale, onDiagnostic);
+    const text = (await registry.load(spec.locale)).t(probe);
 
-    expect({ accepted, diagnostics }).toEqual({ accepted: spec.expect.accepted, diagnostics: spec.expect.diagnostic ? [spec.expect.diagnostic] : [] });
+    expect({ text, diagnostics }).toEqual({
+        text: spec.expect.accepted ? 'ok' : undefined,
+        diagnostics: spec.expect.diagnostic ? [spec.expect.diagnostic] : [],
+    });
 });
-
-async function registryAccepts(pack: unknown, locale: string, onDiagnostic: (diagnostic: CatalogDiagnostic) => void): Promise<boolean> {
-    const registry = createCatalogRegistry({ default: 'en', catalog: [{ [locale]: () => pack as MessageCatalog }], onDiagnostic });
-    return (await registry.load(locale)).t(probe) === 'ok';
-}
-
-/** The template revision is compiled into the package, so a case's current revision stands for it. */
-function withOwnTemplateRevision({ core: { templateRevision }, pack }: PackManifestCase): unknown {
-    const manifest = pack.manifest as Record<string, unknown> | undefined;
-    if (manifest?.sourceTemplateRevision !== templateRevision) return pack;
-    return { ...pack, manifest: { ...manifest, sourceTemplateRevision: arcCatalogTemplateRevision } };
-}
