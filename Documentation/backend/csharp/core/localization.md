@@ -1,6 +1,6 @@
 ---
 title: Localize request UI culture in Cratis Arc.Core
-description: Negotiate request languages in the Arc.Core HTTP listener while preserving invariant formatting by default.
+description: Negotiate the request language in the Arc.Core HTTP listener and pick a UI culture per request, while formatting stays on the invariant culture by default.
 ---
 
 `ArcApplication` can select a UI culture per HTTP request without changing its default formatting culture. The self-hosted listener applies the same [culture negotiation, provider order, and HTTP response headers](../asp-net-core/localization.md#how-arc-picks-a-language) as the ASP.NET Core host. No additional middleware call is needed.
