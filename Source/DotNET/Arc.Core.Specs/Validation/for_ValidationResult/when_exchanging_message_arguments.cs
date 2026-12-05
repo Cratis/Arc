@@ -26,6 +26,8 @@ public class when_exchanging_message_arguments : Specification
         var result = json.RootElement.Deserialize<ValidationResult>()!;
 
         json.RootElement.TryGetProperty("messageArguments", out _).ShouldBeFalse();
+        json.RootElement.TryGetProperty("messageId", out _).ShouldBeFalse();
+        result.MessageId.ShouldBeNull();
         result.MessageArguments.ShouldBeNull();
         result.Reason.ShouldEqual(ValidationResultReason.Rule);
         result.Message.ShouldEqual("fallback");
@@ -53,6 +55,61 @@ public class when_exchanging_message_arguments : Specification
         result.MessageArguments["field"].ShouldEqual("pageSize");
         result.MessageArguments["min"].ShouldEqual(0d);
         result.MessageArguments["exclusive"].ShouldEqual(true);
+    }
+
+    [Fact]
+    void should_round_trip_authored_feedback_with_arc_metadata_and_no_reflection()
+    {
+        var arguments = new Dictionary<string, object>
+        {
+            ["count"] = 3,
+            ["kind"] = "balcony",
+            ["available"] = true,
+            ["fraction"] = 1.5,
+            ["unsafe"] = 9_007_199_254_740_992L,
+            ["nan"] = double.NaN,
+            ["nested"] = new { Detail = "not a scalar" },
+            ["list"] = new[] { 1 },
+            ["null"] = null!
+        };
+        var original = ValidationResult.Error("Only three seats remain.", ["SeatCount"], reasonDetail: "SeatLimit") with
+        {
+            MessageId = "booking.seatsRemaining",
+            MessageArguments = arguments
+        };
+        arguments["count"] = 99;
+        var options = new JsonSerializerOptions().ConfigureArcDefaults();
+        options.TypeInfoResolverChain[0] = new ArcDefaultsJsonTypeInfoResolver(options, fallback: null);
+        var payload = JsonSerializer.Serialize(original, options);
+        using var json = JsonDocument.Parse(payload);
+        var result = JsonSerializer.Deserialize<ValidationResult>(payload, options)!;
+
+        json.RootElement.GetProperty("messageId").GetString().ShouldEqual("booking.seatsRemaining");
+        json.RootElement.GetProperty("messageArguments").GetProperty("count").GetInt32().ShouldEqual(3);
+        result.MessageId.ShouldEqual(original.MessageId);
+        result.Message.ShouldEqual(original.Message);
+        result.Members.Single().ShouldEqual("seatCount");
+        result.Reason.ShouldEqual(ValidationResultReason.Rule);
+        result.ReasonDetail.ShouldEqual("SeatLimit");
+        result.MessageArguments!.Keys.ShouldContainOnly("count", "kind", "available", "fraction");
+        result.MessageArguments["kind"].ShouldEqual("balcony");
+        result.MessageArguments["available"].ShouldEqual(true);
+        result.MessageArguments["fraction"].ShouldEqual(1.5);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(" booking.seatsRemaining")]
+    [InlineData("booking.seatsRemaining\t")]
+    void should_omit_an_invalid_id_without_losing_fallback(string? messageId)
+    {
+        var result = ValidationResult.Error("fallback") with { MessageId = messageId };
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(result));
+
+        json.RootElement.TryGetProperty("messageId", out _).ShouldBeFalse();
+        result.Message.ShouldEqual("fallback");
     }
 
     [Fact]

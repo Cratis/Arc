@@ -4,6 +4,7 @@
 import { Guid } from '@cratis/fundamentals';
 import { ICommandResult } from './ICommandResult.js';
 import { ValidationResult, type ValidationMessageArguments } from '../validation/ValidationResult.js';
+import { readMappedFailureFeedback, readMessageArguments, readMessageId, type PublicFailureFeedback } from '../resultFeedback.js';
 import { isNotAvailable } from '../availability/isNotAvailable.js';
 import { isSuspended } from '../availability/isSuspended.js';
 import { Constructor, JsonSerializer } from '@cratis/fundamentals';
@@ -38,6 +39,8 @@ type OnNotAvailable = () => void;
  */
 type OnValidationFailure = (validationResults: ValidationResult[]) => void;
 
+export type { PublicFailureFeedback } from '../resultFeedback.js';
+
 type ValidationResultData = {
     severity: number;
     message: string;
@@ -46,6 +49,7 @@ type ValidationResultData = {
     reason?: string;
     reasonDetail?: string;
     messageArguments?: ValidationMessageArguments;
+    messageId?: unknown;
 };
 
 type ServerCommandResult = {
@@ -60,6 +64,7 @@ type ServerCommandResult = {
     authorizationFailureReason: string;
     isRetryable?: boolean;
     errorCode?: string;
+    feedback?: unknown;
     isMissingHandler?: boolean;
 
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -145,6 +150,9 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
     /** @inheritdoc */
     readonly errorCode?: string;
 
+    /** @inheritdoc */
+    readonly feedback?: PublicFailureFeedback;
+
     /** Whether no server handler was registered, so execution or validation did not run. */
     readonly isMissingHandler: boolean;
 
@@ -164,16 +172,22 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
         this.isAuthorized = result.isAuthorized;
         this.isValid = result.isValid;
         this.hasExceptions = result.hasExceptions;
-        this.validationResults = result.validationResults.map(_ => new ValidationResult(
-            _.severity, _.message, _.members, _.state, _.reason, _.reasonDetail, _.messageArguments,
-            replyLanguage ?? (_ instanceof ValidationResult ? _.replyLanguage : undefined),
-        ));
+        this.validationResults = result.validationResults.map(failure => {
+            const messageId = readMessageId(failure.messageId);
+            return new ValidationResult(
+                failure.severity, failure.message, failure.members, failure.state, failure.reason, failure.reasonDetail,
+                messageId ? readMessageArguments(failure.messageArguments) : failure.messageArguments,
+                replyLanguage ?? (failure instanceof ValidationResult ? failure.replyLanguage : undefined),
+                messageId,
+            );
+        });
         this.exceptionMessages = result.exceptionMessages;
         this.exceptionStackTrace = result.exceptionStackTrace;
         this.authorizationFailureReason = result.authorizationFailureReason;
         // Older servers do not report retryable failures; none of their results are.
         this.isRetryable = result.isRetryable ?? false;
         this.errorCode = result.errorCode;
+        this.feedback = readMappedFailureFeedback(result);
 
         // Older servers do not identify missing handlers.
         this.isMissingHandler = result.isMissingHandler ?? false;

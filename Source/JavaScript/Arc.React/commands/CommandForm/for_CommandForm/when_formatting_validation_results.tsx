@@ -159,6 +159,33 @@ function RefusalDialog({ result }: { result?: ICommandResult<unknown> }) {
     </div>;
 }
 
+it.each(['localized', 'English fallback'] as const)('renders a retained authored refusal after switching: %s', async mode => {
+    const { reply, requests } = deferServerRefusal();
+    const registry = createCatalogRegistry({ default: 'en', catalog: [{
+        en: () => ({ 'booking.seatsRemaining': '{count, number} seats remain.' }),
+        ...(mode === 'localized' && { nb: () => ({ 'booking.seatsRemaining': '{count, number} seter igjen.' }) }),
+    }] });
+    const store = createLocale({ catalogue, catalogRegistry: registry });
+    await store.ready;
+    const formRef = React.createRef<CommandFormHandle>();
+    render(<Arc locale={store}>{form({ command: UpdateCode, formRef, initialValues: { code: 'abc' } })}</Arc>);
+
+    let execution!: Promise<ICommandResult<unknown>>;
+    act(() => { execution = formRef.current!.execute(); });
+    await act(async () => {
+        reply(codeRefusal({
+            message: 'Only three seats remain.', reason: 'rule', reasonDetail: 'SeatLimit', messageId: 'booking.seatsRemaining', messageArguments: { count: 3 },
+        }, 'en'));
+        await execution;
+    });
+    expect(screen.getByText('3 seats remain.')).toBeDefined();
+    await act(async () => { await store.setLanguage!('nb'); });
+
+    const feedback = screen.getByText(mode === 'localized' ? '3 seter igjen.' : '3 seats remain.');
+    expect(feedback.closest('[lang]')?.getAttribute('lang')).toBe(mode === 'localized' ? 'nb' : 'en');
+    expect(requests).toHaveBeenCalledTimes(1);
+});
+
 it.each(['before', 'after'] as const)('presents one refusal in the active language when switching %s the reply', async when => {
     const { reply, requests } = deferServerRefusal();
     const registry = createCatalogRegistry({ default: 'en', catalog: [{ nb: () => ({

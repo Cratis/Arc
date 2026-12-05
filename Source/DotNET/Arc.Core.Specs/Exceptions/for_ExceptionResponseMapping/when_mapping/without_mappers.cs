@@ -16,6 +16,20 @@ public class without_mappers : given.an_exception_response_mapping
     [Fact] void should_keep_the_query_status() => EndpointRouteHelper.GetStatusCode(_query).ShouldEqual(HttpStatusCode.InternalServerError);
     [Fact] void should_keep_command_disclosure_policy() => _command.ExceptionMessages.ShouldContainOnly("private command detail");
     [Fact] void should_keep_query_disclosure_policy() => _query.ExceptionMessages.ShouldContainOnly("private query detail");
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_never_derive_a_descriptor_from_an_unmapped_exception(bool exposeDetails)
+    {
+        _command.ExceptionResponseCandidate!.Exception.Data["messageId"] = "private.command";
+        _query.ExceptionResponseCandidate!.Exception.Data["messageArguments"] = new Dictionary<string, object> { ["request"] = "private" };
+        ExceptionDetailRedactor.Redact(_command, exposeDetails, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        ExceptionDetailRedactor.Redact(_query, exposeDetails, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        _command.Feedback.ShouldBeNull();
+        _query.Feedback.ShouldBeNull();
+    }
+
     [Fact] void should_not_add_a_command_code() => _command.ErrorCode.ShouldBeNull();
     [Fact] void should_not_add_a_query_code() => _query.ErrorCode.ShouldBeNull();
 }

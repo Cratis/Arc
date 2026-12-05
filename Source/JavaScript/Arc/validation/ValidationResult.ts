@@ -28,6 +28,7 @@ export class ValidationResult {
      * Branch on this rather than matching {@link message}, which is prose and free to change.
      * @param messageArguments Named values for the message descriptor, when available.
      * @param replyLanguage Language of server-authored text, when known.
+     * @param messageId Explicit catalog message ID, independent of the reason for the rejection.
      */
     constructor(
         readonly severity: ValidationResultSeverity,
@@ -37,6 +38,7 @@ export class ValidationResult {
         readonly reason: ValidationResultReason = ValidationResultReason.Rule,
         readonly reasonDetail?: string,
         readonly messageArguments?: ValidationMessageArguments,
-        readonly replyLanguage?: string) {
+        readonly replyLanguage?: string,
+        readonly messageId?: string) {
     }
 }

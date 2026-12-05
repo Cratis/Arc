@@ -3,10 +3,13 @@
 
 import { Constructor } from '@cratis/fundamentals';
 import { ValidationResult, type ValidationMessageArguments } from '../validation/ValidationResult.js';
+import { readMappedFailureFeedback, readMessageArguments, readMessageId, type PublicFailureFeedback } from '../resultFeedback.js';
 import { IQueryResult } from './IQueryResult.js';
 import { PagingInfo } from './PagingInfo.js';
 import { ChangeSet } from './ChangeSet.js';
 import { deserializeQueryModel, deserializeQueryModels } from './deserializeQueryModel.js';
+
+export type { PublicFailureFeedback } from '../resultFeedback.js';
 
 type ServerQueryResult = {
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,6 +26,7 @@ type ServerQueryResult = {
     authorizationFailureReason?: string;
     isRetryable?: boolean;
     errorCode?: string;
+    feedback?: unknown;
     paging: ServerPagingInfo;
     changeSet?: ServerChangeSet;
 };
@@ -44,6 +48,7 @@ type ServerValidationResult = {
     reason?: string;
     reasonDetail?: string;
     messageArguments?: ValidationMessageArguments;
+    messageId?: unknown;
 };
 
 type ServerPagingInfo = {
@@ -119,6 +124,7 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
                     reason: _.reason,
                     reasonDetail: _.reasonDetail,
                     messageArguments: _.messageArguments,
+                    messageId: _.messageId,
                 })),
                 exceptionMessages: [],
                 exceptionStackTrace: '',
@@ -208,20 +214,18 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
         this.authorizationFailureReason = result.authorizationFailureReason ?? '';
         this.isRetryable = result.isRetryable ?? false;
         this.errorCode = result.errorCode;
+        this.feedback = readMappedFailureFeedback(result);
         this.isValid = result.isValid;
         this.hasExceptions = result.hasExceptions;
-        this.validationResults = result.validationResults.map(
-            (_) =>
-                new ValidationResult(
-                    _.severity,
-                    _.message,
-                    _.members,
-                    _.state,
-                    _.reason,
-                    _.reasonDetail,
-                    _.messageArguments,
-                ),
-        );
+        this.validationResults = result.validationResults.map(failure => {
+            const messageId = readMessageId(failure.messageId);
+            return new ValidationResult(
+                failure.severity, failure.message, failure.members, failure.state, failure.reason, failure.reasonDetail,
+                messageId ? readMessageArguments(failure.messageArguments) : failure.messageArguments,
+                undefined,
+                messageId,
+            );
+        });
         this.exceptionMessages = result.exceptionMessages;
         this.exceptionStackTrace = result.exceptionStackTrace;
         this.paging = new PagingInfo();
@@ -278,6 +282,9 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
 
     /** @inheritdoc */
     readonly errorCode?: string;
+
+    /** @inheritdoc */
+    readonly feedback?: PublicFailureFeedback;
 
     /** @inheritdoc */
     readonly isValid: boolean;

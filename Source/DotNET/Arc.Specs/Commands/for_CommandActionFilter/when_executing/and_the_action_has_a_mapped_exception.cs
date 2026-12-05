@@ -16,7 +16,11 @@ public class and_the_action_has_a_mapped_exception : given.a_post_request_with_e
         var mapper = Substitute.For<IExceptionResponseMapper>();
         mapper.TryMap(Arg.Any<Exception>(), out Arg.Any<ExceptionResponse>()).Returns(call =>
         {
-            call[1] = new ExceptionResponse(status, code, delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null);
+            call[1] = new ExceptionResponse(
+                status,
+                code,
+                delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null,
+                new PublicFailureFeedback("storage.temporarilyUnavailable", new Dictionary<string, object> { ["attempts"] = 2 }));
             return true;
         });
         var original = _actionContext.HttpContext.RequestServices;
@@ -28,6 +32,8 @@ public class and_the_action_has_a_mapped_exception : given.a_post_request_with_e
         await _filter.OnActionExecutionAsync(_actionContext, () => Task.FromResult(_executedContext));
         _actionContext.HttpContext.Response.StatusCode.ShouldEqual((int)status);
         ResultingCommandResult.ErrorCode.ShouldEqual(code);
+        ResultingCommandResult.Feedback!.MessageId.ShouldEqual("storage.temporarilyUnavailable");
+        ResultingCommandResult.Feedback!.MessageArguments!["attempts"].ShouldEqual(2d);
         ResultingCommandResult.ExceptionMessages.ShouldContainOnly(ExceptionDetailRedactor.RedactedMessage);
         ResultingCommandResult.ExceptionStackTrace.ShouldBeEmpty();
         ResultingCommandResult.IsSuccess.ShouldBeFalse();

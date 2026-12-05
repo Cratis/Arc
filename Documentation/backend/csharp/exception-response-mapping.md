@@ -28,7 +28,10 @@ public sealed class NamespaceExceptionResponses : IExceptionResponseMapper
             NamespaceClosing => new ExceptionResponse(
                 HttpStatusCode.ServiceUnavailable,
                 "namespace_closing",
-                new Dictionary<string, string> { ["Retry-After"] = "5" }),
+                new Dictionary<string, string> { ["Retry-After"] = "5" },
+                new PublicFailureFeedback(
+                    "storage.temporarilyUnavailable",
+                    new Dictionary<string, object> { ["seconds"] = 5 })),
             NamespaceRecoveryRequired => new ExceptionResponse(
                 HttpStatusCode.Conflict,
                 "namespace_recovery_required"),
@@ -39,7 +42,9 @@ public sealed class NamespaceExceptionResponses : IExceptionResponseMapper
 }
 ```
 
-The code identifies a failure category, not an exception message. Choose constant public codes; never derive them from exception text, stack traces, tenant identifiers, credentials, or connection details. Clients can translate these codes into appropriate feedback.
+The code identifies a failure category, not an exception message. Choose constant public codes; never derive them from exception text, stack traces, tenant identifiers, credentials, or connection details. Use `errorCode` for programmatic decisions. Use `PublicFailureFeedback` only for a specifically recognized failure whose user-facing meaning has been deliberately made public. Its `messageId` is the full, case-sensitive application catalog ID, not an outcome or a substitute for `errorCode`. Choose a constant ID and arguments that are already safe for every caller who can receive the result. Never copy `Exception.Data`, rejected input, or diagnostic text into feedback.
+
+An accepted mapping can include `feedback: { messageId, messageArguments? }`. Arguments are named strings, booleans and finite numbers (integers must be JavaScript-safe); unsupported entries are ignored and the rest are copied. A blank or untrimmed ID omits the descriptor without invalidating the mapping. If a client cannot resolve the ID, it should keep its existing generic failure text. See [localizing retained failure results](../../frontend/react/localization.md#localize-authored-failures) for catalogs and client code.
 
 `ExceptionResponse` defensively copies its headers. Responses accept only failure statuses (400–599), a 1–128 character ASCII code containing letters, digits, `.`, `_`, or `-`, and the `Retry-After` header. Its value must be nonnegative integer seconds or an RFC 1123 HTTP date. CR/LF and other headers are rejected at the boundary. Do not use the response for cookies, redirects, authentication challenges, or arbitrary headers.
 
@@ -55,11 +60,11 @@ An accepted mapping adds optional `errorCode` to the command or query result. It
 
 | Transport | Accepted mapping |
 |---|---|
-| Native HTTP and ASP.NET Core command/query responses | Failure status, optional `errorCode`, and allowed `Retry-After` before the response starts |
+| Native HTTP and ASP.NET Core command/query responses | Failure status, optional `errorCode` and `feedback`, and allowed `Retry-After` before the response starts |
 | Observable HTTP snapshot | Same status and header behavior before committing the snapshot |
-| SSE, WebSocket, and multiplexed query emissions | Safe failure envelope with optional `errorCode`; cannot change an already-started HTTP status or headers |
-| MCP command/query tools | Existing tool error semantics with `outcome.errorCode` in text and structured content; no new HTTP status or header semantics |
+| SSE, WebSocket, and multiplexed query emissions | Safe failure envelope with optional `errorCode` and `feedback`; cannot change an already-started HTTP status or headers |
+| MCP command/query tools | Existing tool error semantics with `outcome.errorCode` in text and structured content; no catalog feedback or new HTTP status or header semantics |
 
-The TypeScript command and query results expose `errorCode?: string`. It is absent for older servers and unmapped failures. State conversion and query caching preserve it; a later result without a code clears it. Check the code only after checking the result's outcome, rather than inferring success from a missing code.
+The TypeScript command and query results expose `errorCode?: string`. It is absent for older servers and unmapped failures. State conversion and query caching preserve the code and optional descriptor; a later result without them clears them. Transport and network errors do not produce a descriptor. Check the code only after checking the result's outcome, rather than inferring success from a missing code.
 
 A 503 and `Retry-After` describe temporary unavailability; they do not enable automatic retries in Arc clients. A 409 such as `namespace_recovery_required` can require operator intervention instead. The application owns whether retrying is safe, especially for commands with side effects. Preserve the correlation ID for investigation and do not parse exception messages as a protocol.

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Guid } from '@cratis/fundamentals';
+import type { PublicFailureFeedback } from '../resultFeedback.js';
 import { ValidationResult } from '../validation/ValidationResult.js';
 
 /**
@@ -56,6 +57,9 @@ import { ValidationResult } from '../validation/ValidationResult.js';
 
      /** Gets the stable public failure code, if the server mapped the exception. */
      readonly errorCode?: string;
+
+     /** Gets the optional catalog feedback explicitly supplied for the mapped failure. */
+     readonly feedback?: PublicFailureFeedback;
 
     /** Gets whether the command has no registered server handler. Servers that do not report it are read as false. */
     readonly isMissingHandler?: boolean;

@@ -18,7 +18,11 @@ public class and_the_action_has_a_mapped_exception : given.a_controller_query_re
         var mapper = Substitute.For<IExceptionResponseMapper>();
         mapper.TryMap(Arg.Any<Exception>(), out Arg.Any<ExceptionResponse>()).Returns(call =>
         {
-            call[1] = new ExceptionResponse(status, code, delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null);
+            call[1] = new ExceptionResponse(
+                status,
+                code,
+                delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null,
+                new PublicFailureFeedback("storage.temporarilyUnavailable", new Dictionary<string, object> { ["attempts"] = 2 }));
             return true;
         });
         var original = _httpContext.RequestServices;
@@ -31,6 +35,8 @@ public class and_the_action_has_a_mapped_exception : given.a_controller_query_re
         var result = (QueryResult)((ObjectResult)(_actionContext.Result ?? _executed.Result)!).Value!;
         _httpContext.Response.StatusCode.ShouldEqual((int)status);
         result.ErrorCode.ShouldEqual(code);
+        result.Feedback!.MessageId.ShouldEqual("storage.temporarilyUnavailable");
+        result.Feedback!.MessageArguments!["attempts"].ShouldEqual(2d);
         result.ExceptionMessages.ShouldContainOnly(ExceptionDetailRedactor.RedactedMessage);
         result.ExceptionStackTrace.ShouldBeEmpty();
         result.IsSuccess.ShouldBeFalse();

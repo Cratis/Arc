@@ -4,6 +4,7 @@
 import { ValidationResult } from '../validation/ValidationResult.js';
 import { IQueryResult } from './IQueryResult.js';
 import { PagingInfo } from './PagingInfo.js';
+import type { PublicFailureFeedback } from '../resultFeedback.js';
 import { ChangeSet } from './ChangeSet.js';
 
 /**
@@ -71,6 +72,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
      * @param {boolean} isReady Whether the query has produced a result. Defaults to true so existing constructor calls
      * represent settled synthetic states; {@link initial} explicitly uses false because no server result exists yet.
      * @param {string | undefined} errorCode Optional stable public failure code.
+     * @param feedback Optional public catalog feedback for the mapped failure.
      */
     constructor(
         readonly data: TDataType,
@@ -88,6 +90,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
         readonly authorizationFailureReason: string = '',
         readonly isRetryable: boolean = false,
         readonly errorCode?: string,
+        readonly feedback?: PublicFailureFeedback,
     ) {}
 
     /** @inheritdoc */
@@ -124,6 +127,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
             queryResult.authorizationFailureReason ?? '',
             queryResult.isRetryable ?? false,
             queryResult.errorCode,
+            queryResult.feedback,
         );
     }
 }

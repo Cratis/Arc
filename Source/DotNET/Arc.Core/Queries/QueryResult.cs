@@ -76,6 +76,17 @@ public partial class QueryResult
     public string? ErrorCode { get; internal set; }
 
     /// <summary>
+    /// Gets explicitly authored catalog feedback for the mapped exception, when it determines the outcome.
+    /// </summary>
+    [JsonPropertyName("feedback")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PublicFailureFeedback? Feedback
+    {
+        get => field is not null && HasExceptions && IsAuthorized && IsValid && !IsRetryable && IsReady ? field : null;
+        internal set;
+    }
+
+    /// <summary>
     /// Gets whether the query is valid.
     /// </summary>
     public bool IsValid => !ValidationResults.Any();
@@ -239,6 +250,7 @@ public partial class QueryResult
             var firstFailure = queryResults.FirstOrDefault(result => result.HasExceptions);
             ExceptionResponseCandidate = firstFailure?.ExceptionResponseCandidate;
             ErrorCode = firstFailure?.ErrorCode;
+            Feedback = firstFailure?.Feedback;
         }
         ExceptionMessages = [.. ExceptionMessages, .. queryResults.SelectMany(r => r.ExceptionMessages)];
         ExceptionStackTrace = string.Join(Environment.NewLine, new[] { ExceptionStackTrace }.Concat(queryResults.Select(r => r.ExceptionStackTrace)));

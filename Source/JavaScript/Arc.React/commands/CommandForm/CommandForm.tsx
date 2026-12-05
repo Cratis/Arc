@@ -15,6 +15,7 @@ import type { Constructor } from '@cratis/fundamentals';
 import { useCommand, type SetCommandValues } from '../useCommand.js';
 import { CommandResult, type ICommandResult } from '@cratis/arc/commands';
 import type { Command } from '@cratis/arc/commands';
+import { formatMappedFailureFeedback } from '@cratis/arc/localization/catalog';
 import { ValidationResult, ValidationResultSeverity } from '@cratis/arc/validation';
 import type { IObservableQueryFor, IQueryFor } from '@cratis/arc/queries';
 import React, { useMemo, useState, useCallback, useImperativeHandle } from 'react';
@@ -589,9 +590,12 @@ const CommandFormComponent = <TCommand extends object = object, TResponse = obje
 
     const hasExceptions =
         commandResult?.hasExceptions || (commandResult?.exceptionMessages?.length ?? 0) > 0;
-    const exceptionMessage =
-        props.exceptionMessage ?? (locale ? formatter.refusalSummary : 'An unexpected error occurred. Please try again.');
-    const exceptionLanguage = props.exceptionMessage === undefined ? formatter.refusalSummaryLanguage : undefined;
+    const mappedException = props.exceptionMessage === undefined && commandResult && locale
+        ? formatMappedFailureFeedback(locale, commandResult) : undefined;
+    const exceptionMessage = props.exceptionMessage ?? mappedException?.text
+        ?? (locale ? formatter.refusalSummary : 'An unexpected error occurred. Please try again.');
+    const exceptionLanguage = props.exceptionMessage === undefined
+        ? (mappedException ? mappedException.lang : formatter.refusalSummaryLanguage) : undefined;
     const ExceptionDisplay = props.exceptionDisplayComponent;
 
     const contextValue: CommandFormContextValue<TCommand> = {

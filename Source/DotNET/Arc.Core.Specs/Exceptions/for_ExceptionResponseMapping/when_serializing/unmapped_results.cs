@@ -14,5 +14,6 @@ public class unmapped_results : given.an_exception_response_mapping
         JsonSerializer.Serialize(_query, ResultJsonContext.Default.QueryResult)];
 
     [Fact] void should_not_change_the_unmapped_wire_shape() => _json.Any(json => json.Contains("errorCode")).ShouldBeFalse();
+    [Fact] void should_omit_feedback() => _json.Any(json => json.Contains("\"feedback\"")).ShouldBeFalse();
     [Fact] void should_not_serialize_the_exception_identity() => _json.Any(json => json.Contains("exceptionResponseCandidate")).ShouldBeFalse();
 }

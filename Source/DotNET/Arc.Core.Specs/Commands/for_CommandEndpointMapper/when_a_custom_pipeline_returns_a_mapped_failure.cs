@@ -31,7 +31,11 @@ public class when_a_custom_pipeline_returns_a_mapped_failure : Specification
         var exceptionMapper = Substitute.For<IExceptionResponseMapper>();
         exceptionMapper.TryMap(Arg.Any<Exception>(), out Arg.Any<ExceptionResponse>()).Returns(call =>
         {
-            call[1] = new ExceptionResponse(status, code, delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null);
+            call[1] = new ExceptionResponse(
+                status,
+                code,
+                delay ? new Dictionary<string, string> { ["Retry-After"] = "5" } : null,
+                new PublicFailureFeedback("storage.temporarilyUnavailable", new Dictionary<string, object> { ["attempts"] = 2 }));
             return true;
         });
         var correlation = Substitute.For<ICorrelationIdAccessor>();
@@ -62,6 +66,8 @@ public class when_a_custom_pipeline_returns_a_mapped_failure : Specification
             await endpoint.Handler(context);
             context.Received(1).SetStatusCode((int)status);
             written.ErrorCode.ShouldEqual(code);
+            written.Feedback!.MessageId.ShouldEqual("storage.temporarilyUnavailable");
+            written.Feedback!.MessageArguments!["attempts"].ShouldEqual(2d);
             written.IsSuccess.ShouldBeFalse();
             written.ExceptionMessages.ShouldContainOnly(ExceptionDetailRedactor.RedactedMessage);
             written.ExceptionStackTrace.ShouldBeEmpty();

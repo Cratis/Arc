@@ -12,4 +12,6 @@ public class a_throwing_mapper : given.an_exception_response_mapping
     [Fact] void should_not_add_a_query_response() => ExceptionResponseMapping.ResponseFor(_query).ShouldBeNull();
     [Fact] void should_keep_the_original_command_failure() => _command.ExceptionMessages.ShouldContainOnly("private command detail");
     [Fact] void should_keep_the_original_query_failure() => _query.ExceptionMessages.ShouldContainOnly("private query detail");
+    [Fact] void should_not_add_command_feedback() => _command.Feedback.ShouldBeNull();
+    [Fact] void should_not_add_query_feedback() => _query.Feedback.ShouldBeNull();
 }

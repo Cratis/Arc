@@ -37,4 +37,6 @@ public class built_in_failures : given.an_exception_response_mapping
     [Fact] void should_not_offer_ineligible_failures_to_the_mapper() => _mapper.DidNotReceive().TryMap(Arg.Any<Exception>(), out Arg.Any<ExceptionResponse>());
     [Fact] void should_not_add_command_codes() => _commands.All(result => result.ErrorCode is null).ShouldBeTrue();
     [Fact] void should_not_add_query_codes() => _queries.All(result => result.ErrorCode is null).ShouldBeTrue();
+    [Fact] void should_not_add_feedback_to_built_in_failures() => _commands.All(result => result.Feedback is null).ShouldBeTrue();
+    [Fact] void should_not_add_feedback_to_built_in_query_failures() => _queries.All(result => result.Feedback is null).ShouldBeTrue();
 }
