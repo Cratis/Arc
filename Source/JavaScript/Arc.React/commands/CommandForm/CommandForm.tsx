@@ -15,7 +15,7 @@ import type { Constructor } from '@cratis/fundamentals';
 import { useCommand, type SetCommandValues } from '../useCommand.js';
 import { CommandResult, type ICommandResult } from '@cratis/arc/commands';
 import type { Command } from '@cratis/arc/commands';
-import { formatMappedFailureFeedback } from '@cratis/arc/localization/catalog';
+import { formatMappedFailureFeedback } from '@cratis/arc/localization';
 import { ValidationResult, ValidationResultSeverity } from '@cratis/arc/validation';
 import type { IObservableQueryFor, IQueryFor } from '@cratis/arc/queries';
 import React, { useMemo, useState, useCallback, useImperativeHandle } from 'react';
