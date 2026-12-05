@@ -5,7 +5,7 @@ import { IntlMessageFormat } from 'intl-messageformat';
 import commands from './locales/en/commands.json' with { type: 'json' };
 import validation from './locales/en/validation.json' with { type: 'json' };
 import type { ValidationMessageArguments } from '../validation/ValidationResult.js';
-import { checkPack, isCatalogPack, isCatalogPackCandidate, type ArcCatalogPack, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
+import { arcCatalogTemplateRevision, checkPackForCore, isCatalogPack, isCatalogPackCandidate, type ArcCatalogPack, type CatalogCore, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
 import { arcCoreVersion } from './coreVersion.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
 
@@ -48,6 +48,14 @@ type LoadLayer = () => Promise<CatalogLayer | undefined>;
  * At any one tag, app dictionaries win over packs and later registrations win within each group.
  */
 export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogRegistry {
+    return createCatalogRegistryForCore(options, { version: arcCoreVersion, templateRevision: arcCatalogTemplateRevision });
+}
+
+/**
+ * Creates a registry that checks packs against the given core instead of this package's own.
+ * Not part of the public catalog entry point; the shared conformance cases name their own core.
+ */
+export function createCatalogRegistryForCore(options: CatalogRegistryOptions, core: CatalogCore): CatalogRegistry {
     const registrations = new Map<string, LoadLayer[]>();
     const report = options.onDiagnostic ?? ((diagnostic: CatalogDiagnostic) => console.warn(diagnostic.message));
     const english = createLayer('en', { ...commands, ...validation }, true);
@@ -57,7 +65,7 @@ export function createCatalogRegistry(options: CatalogRegistryOptions): CatalogR
             report({ severity: 'error', message: `Arc refused a malformed catalog pack for ${locale}.` });
             return undefined;
         }
-        return checkPack(data.manifest, arcCoreVersion, locale, report) ? createLayer(locale, data.messages, true) : undefined;
+        return checkPackForCore(data.manifest, core, locale, report) ? createLayer(locale, data.messages, true) : undefined;
     }
 
     function register(tag: string, loader: CatalogLoader) {
