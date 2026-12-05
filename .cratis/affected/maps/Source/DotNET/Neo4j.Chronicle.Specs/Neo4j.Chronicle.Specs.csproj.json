@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "b3c79339e7557cc1305858931181112a1ae66c87",
+  "builtAt": "af2f2ef51f4a7323efa33e90e3e55978401979d7",
   "project": "Source/DotNET/Neo4j.Chronicle.Specs/Neo4j.Chronicle.Specs.csproj",
   "granularity": "class",
   "files": [
