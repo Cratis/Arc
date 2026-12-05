@@ -214,28 +214,7 @@ Built-in fields and summaries apply the `lang` attribute to foreign-language tex
 
 ## Localize authored failures
 
-Use a full application catalog ID when an authored validation refusal needs to be rendered in the current UI language. On the server, keep fallback prose in `Message`, and keep the rule's identity in `Reason` and `ReasonDetail`. For example, a command that returns a validation refusal can return:
-
-```csharp
-using Cratis.Arc.Validation;
-
-static ValidationResult SeatsUnavailable(int remaining) =>
-    ValidationResult.Error($"Seats remaining: {remaining}.", ["SeatCount"], reasonDetail: "SeatLimit") with
-    {
-        MessageId = "booking.seatsRemaining",
-        MessageArguments = new Dictionary<string, object> { ["count"] = remaining }
-    };
-```
-
-A custom FluentValidation rule can opt in with `.WithArcMessage(...)` from `Cratis.Arc.Validation`. Keep `.WithMessage(...)` for fallback prose and pass optional caller state to `WithArcMessage` rather than chaining a second `WithState`. For example, inside a validator whose model has a `SeatCount` property:
-
-```csharp
-const int remaining = 3;
-RuleFor(booking => booking.SeatCount)
-    .Must(count => count <= remaining)
-    .WithMessage($"Seats remaining: {remaining}.")
-    .WithArcMessage("booking.seatsRemaining", new Dictionary<string, object> { ["count"] = remaining });
-```
+Use a full application catalog ID when an authored validation refusal needs to be rendered in the current UI language. The server keeps fallback prose in `Message` and the rule's identity in `Reason` and `ReasonDetail`; see [Localize authored failures on the server](../../backend/csharp/asp-net-core/localization.md#localize-authored-failures) for the C# side.
 
 Register flat catalog entries with the same IDs on both sides of a language switch:
 

@@ -77,3 +77,28 @@ RuleFor(command => command.Name)
 ```
 
 Passing a lambda keeps a shared validator from resolving the message before the request culture is known. The request's UI and formatting cultures are restored when it ends. Arc does not change the host's default thread cultures. For the self-hosted HTTP listener, see [Request localization in Arc.Core](../core/localization.md).
+
+## Localize authored failures
+
+Give an authored validation refusal a full application catalog ID so the client can render it in the current UI language. On the server, keep fallback prose in `Message`, and keep the rule's identity in `Reason` and `ReasonDetail`. For example, a command that returns a validation refusal can return:
+
+```csharp
+using Cratis.Arc.Validation;
+
+static ValidationResult SeatsUnavailable(int remaining) =>
+    ValidationResult.Error($"Seats remaining: {remaining}.", ["SeatCount"], reasonDetail: "SeatLimit") with
+    {
+        MessageId = "booking.seatsRemaining",
+        MessageArguments = new Dictionary<string, object> { ["count"] = remaining }
+    };
+```
+
+A custom FluentValidation rule can opt in with `.WithArcMessage(...)` from `Cratis.Arc.Validation`. Keep `.WithMessage(...)` for fallback prose and pass optional caller state to `WithArcMessage` rather than chaining a second `WithState`. For example, inside a validator whose model has a `SeatCount` property:
+
+```csharp
+const int remaining = 3;
+RuleFor(booking => booking.SeatCount)
+    .Must(count => count <= remaining)
+    .WithMessage($"Seats remaining: {remaining}.")
+    .WithArcMessage("booking.seatsRemaining", new Dictionary<string, object> { ["count"] = remaining });
+```
