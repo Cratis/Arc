@@ -253,6 +253,7 @@ export class QueryInstanceCache {
             next.authorizationFailureReason,
             next.isRetryable,
             next.errorCode,
+            next.feedback,
         );
     }
 
@@ -264,6 +265,7 @@ export class QueryInstanceCache {
             && result.authorizationFailureReason === previous.authorizationFailureReason
             && result.isRetryable === previous.isRetryable
             && result.errorCode === previous.errorCode
+            && deepEqual(result.feedback, previous.feedback)
             && result.isValid === previous.isValid
             && result.hasExceptions === previous.hasExceptions
             && result.exceptionStackTrace === previous.exceptionStackTrace

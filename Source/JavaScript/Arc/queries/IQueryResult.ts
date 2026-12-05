@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type { PublicFailureFeedback } from '../resultFeedback.js';
 import { ValidationResult } from '../validation/ValidationResult.js';
 import { PagingInfo } from './PagingInfo.js';
 import { ChangeSet } from './ChangeSet.js';
@@ -53,6 +54,9 @@ export interface IQueryResult<TDataType> {
 
     /** Gets the stable public failure code, if the server mapped the exception. */
     readonly errorCode?: string;
+
+    /** Gets the optional catalog feedback explicitly supplied for the mapped failure. */
+    readonly feedback?: PublicFailureFeedback;
 
     /**
      * Gets whether or not the query is valid.

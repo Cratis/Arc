@@ -84,6 +84,17 @@ public class CommandResult
     public string? ErrorCode { get; internal set; }
 
     /// <summary>
+    /// Gets explicitly authored catalog feedback for the mapped exception, when it determines the outcome.
+    /// </summary>
+    [JsonPropertyName("feedback")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PublicFailureFeedback? Feedback
+    {
+        get => field is not null && HasExceptions && IsAuthorized && IsValid && !IsRetryable ? field : null;
+        internal set;
+    }
+
+    /// <summary>
     /// Gets the server-only recovery summary, when operation declarations participated. This is not an HTTP contract.
     /// </summary>
     [JsonIgnore]
@@ -223,6 +234,7 @@ public class CommandResult
             var firstFailure = commandResults.FirstOrDefault(result => result.HasExceptions);
             ExceptionResponseCandidate = firstFailure?.ExceptionResponseCandidate;
             ErrorCode = firstFailure?.ErrorCode;
+            Feedback = firstFailure?.Feedback;
         }
         ExceptionMessages = [.. ExceptionMessages, .. commandResults.SelectMany(r => r.ExceptionMessages)];
         ExceptionStackTrace = string.Join(Environment.NewLine, new[] { ExceptionStackTrace }.Concat(commandResults.Select(r => r.ExceptionStackTrace)));

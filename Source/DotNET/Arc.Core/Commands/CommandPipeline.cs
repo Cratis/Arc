@@ -147,6 +147,7 @@ public class CommandPipeline(
                 ExceptionStackTrace = result.ExceptionStackTrace,
                 ExceptionResponseCandidate = result.ExceptionResponseCandidate,
                 ErrorCode = result.ErrorCode,
+                Feedback = result.Feedback,
                 AuthorizationFailureReason = result.AuthorizationFailureReason,
                 AuthorizationConfigurationFailed = result.AuthorizationConfigurationFailed,
                 Recovery = result.Recovery,

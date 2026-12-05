@@ -51,6 +51,29 @@ public static class RuleBuilderOptionsExtensions
         });
 
     /// <summary>
+    /// Attaches a catalog message ID and public scalar arguments to an authored rule. Use FluentValidation's
+    /// <c>WithMessage</c> for fallback prose. Pass caller state here instead of chaining <c>WithState</c>.
+    /// </summary>
+    /// <param name="rule">The current rule.</param>
+    /// <param name="messageId">A nonblank, trimmed application catalog ID.</param>
+    /// <param name="messageArguments">Optional public named scalars. Do not include rejected input or diagnostic detail.</param>
+    /// <param name="state">Optional caller state associated with the validation result.</param>
+    /// <typeparam name="T">Type of object being validated.</typeparam>
+    /// <typeparam name="TProperty">Property type.</typeparam>
+    /// <returns>The rule with the authored message descriptor.</returns>
+    public static IRuleBuilderOptions<T, TProperty> WithArcMessage<T, TProperty>(
+        this IRuleBuilderOptions<T, TProperty> rule,
+        string messageId,
+        IReadOnlyDictionary<string, object>? messageArguments = null,
+        object? state = null)
+    {
+        var validId = MessageArgumentsJsonConverter.ValidMessageId(messageId);
+        var arguments = validId is null || messageArguments is null ? null : MessageArgumentsJsonConverter.CopyScalars(messageArguments);
+        var authoredMessage = new AuthoredMessage(validId, arguments, state);
+        return rule.WithState(_ => authoredMessage);
+    }
+
+    /// <summary>
     /// Sets custom state for the validation rule.
     /// </summary>
     /// <param name="rule">The current rule.</param>
@@ -60,4 +83,12 @@ public static class RuleBuilderOptionsExtensions
     /// <returns>An IRuleBuilder instance on which validators can be defined.</returns>
     public static IRuleBuilderOptions<T, TProperty> WithState<T, TProperty>(this IRuleBuilderOptions<T, TProperty> rule, object state) =>
         rule.WithState(_ => state);
+
+    /// <summary>
+    /// Carries only the metadata explicitly opted into by an Arc rule author.
+    /// </summary>
+    /// <param name="MessageId">The authored message ID.</param>
+    /// <param name="MessageArguments">The scalar snapshot.</param>
+    /// <param name="State">The original caller state.</param>
+    internal sealed record AuthoredMessage(string? MessageId, IReadOnlyDictionary<string, object>? MessageArguments, object? State);
 }

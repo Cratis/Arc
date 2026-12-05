@@ -50,7 +50,7 @@ export function summaryFeedback(
     const validationResults = results.map((result, index) => {
         const { text } = feedback[index];
         return text === result.message ? result : new ValidationResult(
-            result.severity, text, result.members, result.state, result.reason, result.reasonDetail, result.messageArguments, result.replyLanguage,
+            result.severity, text, result.members, result.state, result.reason, result.reasonDetail, result.messageArguments, result.replyLanguage, result.messageId,
         );
     });
     return { feedback, validationResults };

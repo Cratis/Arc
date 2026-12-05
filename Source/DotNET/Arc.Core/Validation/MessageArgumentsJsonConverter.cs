@@ -84,6 +84,14 @@ internal sealed class MessageArgumentsJsonConverter : JsonConverter<IReadOnlyDic
         return new ScalarSnapshot(arguments);
     }
 
+    /// <summary>
+    /// Accepts a nonblank, already trimmed catalog ID without changing its spelling.
+    /// </summary>
+    /// <param name="value">The supplied ID.</param>
+    /// <returns>The ID, or <see langword="null"/> if absent or invalid.</returns>
+    internal static string? ValidMessageId(string? value) =>
+        string.IsNullOrEmpty(value) || char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]) || value[0] == '\uFEFF' || value[^1] == '\uFEFF' ? null : value;
+
     static object? ReadScalar(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => value.GetString(),

@@ -51,8 +51,18 @@ public class ValidatorInvoker(ILogger<ValidatorInvoker> logger) : IValidatorInvo
             }
 
             var isConcept = instance.GetType().IsConcept();
-            return validationResult.Errors.Select(_ =>
-                new ValidationResult(ToSeverity(_.Severity), _.ErrorMessage, [MemberFor(path, _.PropertyName, isConcept)], _.CustomState ?? null!)).ToArray();
+            return validationResult.Errors.Select(failure =>
+            {
+                var members = new[] { MemberFor(path, failure.PropertyName, isConcept) };
+                var severity = ToSeverity(failure.Severity);
+                return failure.CustomState is RuleBuilderOptionsExtensions.AuthoredMessage authored
+                    ? new ValidationResult(severity, failure.ErrorMessage, members, authored.State!)
+                    {
+                        MessageId = authored.MessageId,
+                        MessageArguments = authored.MessageArguments
+                    }
+                    : new ValidationResult(severity, failure.ErrorMessage, members, failure.CustomState ?? null!);
+            }).ToArray();
         }
         catch (Exception ex) when (CanReportValidatorFailure(ex))
         {

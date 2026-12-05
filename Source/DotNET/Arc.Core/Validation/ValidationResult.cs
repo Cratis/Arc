@@ -50,6 +50,17 @@ public record ValidationResult(ValidationResultSeverity Severity, string Message
     public string? ReasonDetail { get; init; }
 
     /// <summary>
+    /// Gets an optional, explicitly authored catalog message ID, separate from the identity of the rejection.
+    /// </summary>
+    [JsonPropertyName("messageId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MessageId
+    {
+        get;
+        init => field = MessageArgumentsJsonConverter.ValidMessageId(value);
+    }
+
+    /// <summary>
     /// Gets optional named values for the message descriptor. Only strings, booleans and finite numbers
     /// (with JavaScript-safe integers) are retained. Do not supply rejected input or diagnostic data.
     /// </summary>

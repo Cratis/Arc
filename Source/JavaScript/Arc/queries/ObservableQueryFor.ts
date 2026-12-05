@@ -13,6 +13,7 @@ import { PollingOptions } from './PollingOptions.js';
 import { createObservableQueryConnection, connectsToQueryRoute } from './ObservableQueryConnectionFactory.js';
 import type { Constructor } from '@cratis/fundamentals';
 import { deserializeQueryModel, deserializeQueryModels } from './deserializeQueryModel.js';
+import { readMappedFailureFeedback, readMessageArguments, readMessageId } from '../resultFeedback.js';
 import { QueryResult } from './QueryResult.js';
 import { Sorting } from './Sorting.js';
 import { Paging } from './Paging.js';
@@ -169,6 +170,14 @@ export abstract class ObservableQueryFor<
                 // those results are complete by definition and must be normalized before subscribers
                 // observe them. Preserve an explicit false transient state from newer servers.
                 result.isReady ??= true;
+                if (result.feedback !== undefined) result.feedback = readMappedFailureFeedback(result);
+                if (Array.isArray(result.validationResults) && result.validationResults.some(failure => failure?.messageId !== undefined)) {
+                    result.validationResults = result.validationResults.map(failure => {
+                        if (failure?.messageId === undefined) return failure;
+                        const messageId = readMessageId(failure.messageId);
+                        return { ...failure, messageId, messageArguments: messageId ? readMessageArguments(failure.messageArguments) : failure.messageArguments };
+                    });
+                }
                 this.deserializeResult(result);
                 callback(result);
             } catch (ex) {

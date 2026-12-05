@@ -210,3 +210,69 @@ Fetch paths automatically use the active language unless a callback overrides it
 For dialogs and toasts, keep the command result in React or MVVM state and render `CommandFeedback` from `@cratis/arc.react/commands` inside the localized root. Pass the same descriptor mappings and supply the same field titles via `fieldContext` if the feedback should match the form's field wording. The component announces a localized summary separately from any preserved foreign-language detail. For custom rendering, use `useCommandFeedbackFormatter(descriptors)`, not `result.message`; it subscribes to the locale and returns the display text and optional language tag.
 
 Built-in fields and summaries apply the `lang` attribute to foreign-language text. Custom `fieldContainerComponent` or `errorDisplayComponent` implementations receive `errorLanguage`; apply it to the error text, not the surrounding form controls. A custom `validationSummaryComponent` can use `feedback` and `refusalSummary` when supplied to separate the localized introduction from language-tagged details.
+
+
+## Localize authored failures
+
+Use a full application catalog ID when an authored validation refusal needs to be rendered in the current UI language. On the server, keep fallback prose in `Message`, and keep the rule's identity in `Reason` and `ReasonDetail`. For example, a command that returns a validation refusal can return:
+
+```csharp
+using Cratis.Arc.Validation;
+
+static ValidationResult SeatsUnavailable(int remaining) =>
+    ValidationResult.Error($"Seats remaining: {remaining}.", ["SeatCount"], reasonDetail: "SeatLimit") with
+    {
+        MessageId = "booking.seatsRemaining",
+        MessageArguments = new Dictionary<string, object> { ["count"] = remaining }
+    };
+```
+
+A custom FluentValidation rule can opt in with `.WithArcMessage(...)` from `Cratis.Arc.Validation`. Keep `.WithMessage(...)` for fallback prose and pass optional caller state to `WithArcMessage` rather than chaining a second `WithState`. For example, inside a validator whose model has a `SeatCount` property:
+
+```csharp
+const int remaining = 3;
+RuleFor(booking => booking.SeatCount)
+    .Must(count => count <= remaining)
+    .WithMessage($"Seats remaining: {remaining}.")
+    .WithArcMessage("booking.seatsRemaining", new Dictionary<string, object> { ["count"] = remaining });
+```
+
+Register flat catalog entries with the same IDs on both sides of a language switch:
+
+```typescript
+import { createCatalogRegistry } from '@cratis/arc/localization/catalog';
+
+export const feedbackCatalog = createCatalogRegistry({
+    default: 'en',
+    catalog: [{
+        en: () => ({
+            'booking.seatsRemaining': '{count, number} seats remain.',
+            'storage.temporarilyUnavailable': 'Storage is busy. Try again in {seconds, number} seconds.',
+        }),
+        nb: () => ({
+            'booking.seatsRemaining': '{count, number} seter igjen.',
+            'storage.temporarilyUnavailable': 'Lagringen er opptatt. Prøv igjen om {seconds, number} sekunder.',
+        }),
+    }],
+});
+```
+
+Pass the registry as `catalogRegistry` to `createLocale`. `CommandForm`, `CommandFeedback`, and `useCommandFeedbackFormatter` can render an authored rule ID with its supplied arguments. If it cannot be resolved, the formatter uses the existing `validationDescriptors`, built-in copy, or original prose with its language attribution, as applicable. Built-in validation and diagnostic reasons keep their existing behavior. The ID is for display; do not branch on it. Authors own ID stability, public-safe arguments, and fallback prose. Older clients continue to display the fallback without using the ID.
+
+A [public exception response mapper](../../backend/csharp/exception-response-mapping.md) can supply a separate descriptor for a recognized exception. Command feedback uses it only when the catalog can format it; otherwise it shows the existing generic failure text. An explicit `CommandForm` `exceptionMessage` still overrides both. The ID doesn't change the status, validation rules, or `errorCode`.
+
+For a retained query result, use the same selector without displaying exception messages. Call it inside a component that subscribes to the current locale and pass the surface's existing safe fallback for a query failure:
+
+```tsx
+import { formatMappedFailureFeedback } from '@cratis/arc/localization/catalog';
+import type { IQueryResult } from '@cratis/arc/queries';
+import { useLocale } from '@cratis/arc.react';
+
+export function QueryError({ result, fallback }: { result: IQueryResult<unknown>; fallback: string }) {
+    const locale = useLocale();
+    const feedback = formatMappedFailureFeedback(locale, result);
+    return <p role="alert" lang={feedback?.lang}>{feedback?.text ?? fallback}</p>;
+}
+```
+
+Render this for the ordinary query failure state; keep authorization, retryable, and not-ready states on their existing paths. The selector works with ordinary HTTP query results and structured observable failure envelopes. Unhandled exceptions and unstructured transport failures do not carry a descriptor. MCP and React Suspense do not expose the descriptor through their existing error surfaces.

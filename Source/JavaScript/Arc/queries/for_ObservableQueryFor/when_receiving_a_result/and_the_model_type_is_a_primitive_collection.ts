@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import * as sinon from 'sinon';
+import { expect } from 'chai';
+import { ValidationResultSeverity } from '../../../validation/ValidationResultSeverity.js';
 import { an_observable_query_for } from '../given/an_observable_query_for.js';
 import { given } from '../../../given.js';
 import { Globals } from '../../../Globals.js';
@@ -63,6 +65,27 @@ describe('and the model type is a primitive collection', given(an_observable_que
         Globals.queryTransportMethod = originalTransportMethod;
         Globals.eventSourceFactory = originalFactory;
         sinon.restore();
+    });
+
+    it('should retain only admissible metadata on structured failure envelopes', () => {
+        const emit = (outcome: object) => fakeEventSource.onmessage!({ data: JSON.stringify({
+            data: [], isSuccess: false, isAuthorized: true, isValid: true, hasExceptions: true,
+            validationResults: [], exceptionMessages: [], exceptionStackTrace: '', errorCode: 'namespace_closing',
+            paging: { page: 0, size: 0, totalItems: 0, totalPages: 0 }, ...outcome,
+        }) } as MessageEvent);
+
+        const messageArguments = { count: 3, nested: ['private'], unsafe: 2 ** 53 };
+        emit({ feedback: { messageId: 'storage.temporarilyUnavailable', messageArguments } });
+        emit({ isAuthorized: false, feedback: { messageId: 'storage.temporarilyUnavailable' } });
+        emit({ isValid: false, hasExceptions: false, validationResults: [{
+            severity: ValidationResultSeverity.Error, message: 'Rejected', members: [], messageId: 'search.incomplete', messageArguments,
+        }] });
+
+        expect(received[1].feedback).to.deep.equal({ messageId: 'storage.temporarilyUnavailable', messageArguments: { count: 3 } });
+        expect(received[2].feedback).to.be.undefined;
+        expect(received[2].isAuthorized).to.equal(false);
+        expect(received[3].validationResults[0]).to.include({ message: 'Rejected', messageId: 'search.incomplete' });
+        expect(received[3].validationResults[0].messageArguments).to.deep.equal({ count: 3 });
     });
 
     it('should deliver the result to the subscriber', () => received.length.should.equal(1));

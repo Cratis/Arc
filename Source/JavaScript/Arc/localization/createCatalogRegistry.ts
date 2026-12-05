@@ -4,6 +4,7 @@
 import { IntlMessageFormat } from 'intl-messageformat';
 import commands from './locales/en/commands.json' with { type: 'json' };
 import validation from './locales/en/validation.json' with { type: 'json' };
+import { isMessageScalar } from '../resultFeedback.js';
 import type { ValidationMessageArguments } from '../validation/ValidationResult.js';
 import { arcCatalogTemplateRevision, checkPackForCore, isCatalogPack, isCatalogPackCandidate, type ArcCatalogPack, type CatalogCore, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
 import { arcCoreVersion } from './coreVersion.js';
@@ -167,19 +168,7 @@ function createLayer(locale: string, messages: MessageCatalog, pack: boolean): C
 function scalarArguments(values?: ValidationMessageArguments): ValidationMessageArguments {
     const scalars: Record<string, string | number | boolean> = Object.create(null);
     for (const [name, value] of Object.entries(values ?? {})) {
-        switch (typeof value) {
-            case 'number':
-                if (Number.isSafeInteger(value) || isFiniteFraction(value)) scalars[name] = value;
-                break;
-            case 'string':
-            case 'boolean':
-                scalars[name] = value;
-                break;
-        }
+        if (isMessageScalar(value)) scalars[name] = value;
     }
     return scalars;
-}
-
-function isFiniteFraction(value: number): boolean {
-    return Number.isFinite(value) && !Number.isInteger(value);
 }

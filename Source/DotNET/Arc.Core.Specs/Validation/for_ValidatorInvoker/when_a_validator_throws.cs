@@ -21,6 +21,7 @@ public class when_a_validator_throws : given.a_validator_invoker
 
     [Fact] void should_fail_closed_with_a_single_result() => _results.Count().ShouldEqual(1);
     [Fact] void should_keep_saying_nothing_about_what_went_wrong() => _results.Single().Message.ShouldEqual(ValidatorInvoker.CouldNotValidateMessage);
+    [Fact] void should_not_turn_a_validator_exception_into_authored_feedback() => _results.Single().MessageId.ShouldBeNull();
     [Fact] void should_say_a_validator_failed() => _results.Single().Reason.ShouldEqual(ValidationResultReason.ValidatorFailed);
 
     /// <summary>

@@ -22,6 +22,7 @@ internal static class ExceptionResponseMapping
     {
         var response = Resolve(result.ExceptionResponseCandidate, result.HasExceptions && result.IsAuthorized && result.IsValid && !result.IsRetryable, services, logger);
         result.ErrorCode = response?.ErrorCode;
+        result.Feedback = response?.Feedback;
         if (response is not null) ExceptionDetailRedactor.Redact(result, false, logger);
     }
 
@@ -33,6 +34,7 @@ internal static class ExceptionResponseMapping
     {
         var response = Resolve(result.ExceptionResponseCandidate, result.HasExceptions && result.IsAuthorized && result.IsValid && !result.IsRetryable && result.IsReady, services, logger);
         result.ErrorCode = response?.ErrorCode;
+        result.Feedback = response?.Feedback;
         if (response is not null) ExceptionDetailRedactor.Redact(result, false, logger);
     }
 

@@ -20,7 +20,11 @@ public class when_mapping_a_subscription_failure : given.an_observable_query_dem
         var mapper = Substitute.For<IExceptionResponseMapper>();
         mapper.TryMap(Arg.Any<Exception>(), out Arg.Any<ExceptionResponse>()).Returns(call =>
         {
-            call[1] = new ExceptionResponse(status, code, new Dictionary<string, string> { ["Retry-After"] = "5" });
+            call[1] = new ExceptionResponse(
+                status,
+                code,
+                new Dictionary<string, string> { ["Retry-After"] = "5" },
+                new PublicFailureFeedback("storage.temporarilyUnavailable", new Dictionary<string, object> { ["attempts"] = 2 }));
             return true;
         });
         await using var services = new ServiceCollection()
@@ -60,6 +64,8 @@ public class when_mapping_a_subscription_failure : given.an_observable_query_dem
         var failure = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         failure.ErrorCode.ShouldEqual(code);
+        failure.Feedback!.MessageId.ShouldEqual("storage.temporarilyUnavailable");
+        failure.Feedback!.MessageArguments!["attempts"].ShouldEqual(2d);
         failure.IsSuccess.ShouldBeFalse();
         failure.ExceptionMessages.ShouldContainOnly(ExceptionDetailRedactor.RedactedMessage);
         failure.ExceptionStackTrace.ShouldBeEmpty();
