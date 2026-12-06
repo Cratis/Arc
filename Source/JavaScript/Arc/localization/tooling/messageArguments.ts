@@ -13,7 +13,7 @@ export const scalarArgumentType = 'string | number | boolean';
 type ArgumentType = 'number' | 'string' | typeof scalarArgumentType;
 export type MessageArguments = ReadonlyMap<string, ArgumentType>;
 
-function parseMessage(message: string, label: string): Ast {
+export function parseMessage(message: string, label: string): Ast {
     try {
         return new IntlMessageFormat(message, 'en', undefined, { ignoreTag: true, requiresOtherClause: true }).getAst();
     } catch (error) {

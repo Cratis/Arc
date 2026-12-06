@@ -1,0 +1,4108 @@
+{
+  "unicodeNotice": "UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2015-2024 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.\n\nSPDX-License-Identifier: Unicode-3.0\n\nUNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2004-2025 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.\n\nSPDX-License-Identifier: Unicode-3.0\n",
+  "parity": [
+    {
+      "locale": "en",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "nb",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "fr",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "hi",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "ar-EG",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "fa",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "pt-PT",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "pl",
+      "source": "app",
+      "messages": {
+        "parity": [
+          [
+            "number",
+            "n"
+          ],
+          [
+            "text",
+            "/"
+          ],
+          [
+            "plural",
+            "n",
+            {
+              "few": [
+                [
+                  "text",
+                  "few"
+                ]
+              ],
+              "one": [
+                [
+                  "text",
+                  "one"
+                ]
+              ],
+              "other": [
+                [
+                  "text",
+                  "other"
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "profiles": {
+    "fr-CA": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": " ",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "fr": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": " ",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "zh": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {}
+    },
+    "zh-Hant": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {}
+    },
+    "fr-FR": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": " ",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "en": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "es-MX": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "es": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 2,
+      "decimal": ",",
+      "group": ".",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "de": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": ".",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "pl": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 2,
+      "decimal": ",",
+      "group": " ",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ],
+        "few": [
+          [
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              10,
+              false,
+              [
+                [
+                  2,
+                  4
+                ]
+              ]
+            ],
+            [
+              "i",
+              100,
+              true,
+              [
+                [
+                  12,
+                  14
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "i",
+              10,
+              false,
+              [
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              10,
+              false,
+              [
+                [
+                  5,
+                  9
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              100,
+              false,
+              [
+                [
+                  12,
+                  14
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "nb": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": " ",
+      "minus": "−",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "hi": {
+      "primary": 3,
+      "secondary": 2,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "ar-EG": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": "٫",
+      "group": "٬",
+      "minus": "؜-",
+      "digits": [
+        "٠",
+        "١",
+        "٢",
+        "٣",
+        "٤",
+        "٥",
+        "٦",
+        "٧",
+        "٨",
+        "٩"
+      ],
+      "rules": {
+        "zero": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ],
+        "one": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "two": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  2,
+                  2
+                ]
+              ]
+            ]
+          ]
+        ],
+        "few": [
+          [
+            [
+              "n",
+              100,
+              false,
+              [
+                [
+                  3,
+                  10
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "n",
+              100,
+              false,
+              [
+                [
+                  11,
+                  99
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "fa": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": "٫",
+      "group": "٬",
+      "minus": "‎−",
+      "digits": [
+        "۰",
+        "۱",
+        "۲",
+        "۳",
+        "۴",
+        "۵",
+        "۶",
+        "۷",
+        "۸",
+        "۹"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "pt-PT": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 2,
+      "decimal": ",",
+      "group": " ",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ],
+        "many": [
+          [
+            [
+              "e",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              0,
+              true,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "i",
+              1000000,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "e",
+              0,
+              true,
+              [
+                [
+                  0,
+                  5
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  "builtin": {
+    "locale": "en",
+    "source": "builtin",
+    "messages": {
+      "arc.validation.required": [
+        [
+          "text",
+          "A value is required."
+        ]
+      ],
+      "arc.validation.requiredField": [
+        [
+          "arg",
+          "field"
+        ],
+        [
+          "text",
+          " is required."
+        ]
+      ],
+      "arc.validation.validatorFailed": [
+        [
+          "text",
+          "Validation could not be completed. Please try again."
+        ]
+      ],
+      "arc.validation.dependencyUnavailable": [
+        [
+          "text",
+          "Information needed for validation is unavailable. Please try again."
+        ]
+      ],
+      "arc.validation.targetMissing": [
+        [
+          "text",
+          "The item needed to complete the request no longer exists."
+        ]
+      ],
+      "arc.validation.targetKeyMissing": [
+        [
+          "text",
+          "The item needed to complete the request could not be identified."
+        ]
+      ],
+      "arc.validation.malformedRequest": [
+        [
+          "text",
+          "The request could not be read. Check your input and try again."
+        ]
+      ],
+      "arc.validation.argumentType": [
+        [
+          "arg",
+          "field"
+        ],
+        [
+          "text",
+          " has an invalid value."
+        ]
+      ],
+      "arc.validation.collectionArgument": [
+        [
+          "text",
+          "The list of values could not be read. Check your input and try again."
+        ]
+      ],
+      "arc.validation.explicitOffset": [
+        [
+          "text",
+          "Enter a date and time with a UTC offset."
+        ]
+      ],
+      "arc.validation.sortDirection": [
+        [
+          "text",
+          "Choose ascending or descending sort order."
+        ]
+      ],
+      "arc.validation.pageMin": [
+        [
+          "text",
+          "The page number must be at least "
+        ],
+        [
+          "number",
+          "min"
+        ],
+        [
+          "text",
+          "."
+        ]
+      ],
+      "arc.validation.pageSizeMin": [
+        [
+          "text",
+          "The page size must be greater than "
+        ],
+        [
+          "number",
+          "min"
+        ],
+        [
+          "text",
+          "."
+        ]
+      ],
+      "arc.validation.readChanged": [
+        [
+          "text",
+          "The information has changed. Refresh and try again."
+        ]
+      ],
+      "arc.validation.readIncomplete": [
+        [
+          "text",
+          "The information is not ready yet. Try again."
+        ]
+      ],
+      "arc.validation.protectedReadMissing": [
+        [
+          "text",
+          "The requested item could not be found."
+        ]
+      ],
+      "arc.validation.identifierCollision": [
+        [
+          "text",
+          "The generated identifier is already in use. Please try again."
+        ]
+      ],
+      "arc.validation.defaultStreamCompletion": [
+        [
+          "text",
+          "The default stream cannot be completed."
+        ]
+      ],
+      "arc.validation.frameworkFailure": [
+        [
+          "text",
+          "The request could not be completed. Please try again."
+        ]
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "catalog-exact-tag",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Allô"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-parent",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-tag-before-parent",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Allô"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-resolves-each-message-separately",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.farewell": [
+              [
+                "text",
+                "Bye"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-script-and-region-parents",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "zh",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "你好"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-nearest-parent",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "zh",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "你好"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "zh-Hant",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "您好"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-no-sibling-region",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-FR",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-no-child-of-tag",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Allô"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-app-over-pack",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Champ requis."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Une valeur est requise."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-app-over-later-pack",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Une valeur est requise."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Champ requis."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Valeur obligatoire."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pack-supplies-what-app-omits",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Une valeur est requise."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pack-at-tag-before-app-at-parent",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Champ requis."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr-CA",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Valeur requise."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-later-app-registration-wins",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Salut"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-later-pack-registration-wins",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Une valeur est requise."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Valeur obligatoire."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-app-default-after-parents",
+      "defaultLocale": "es-MX",
+      "layers": [
+        {
+          "locale": "es-MX",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hola"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-app-default-parent",
+      "defaultLocale": "es-MX",
+      "layers": [
+        {
+          "locale": "es",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hola"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-parent-before-app-default",
+      "defaultLocale": "es-MX",
+      "layers": [
+        {
+          "locale": "es-MX",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hola"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pack-at-parent-before-app-at-default",
+      "defaultLocale": "es",
+      "layers": [
+        {
+          "locale": "es",
+          "source": "app",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Campo obligatorio."
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "fr",
+          "source": "pack",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Une valeur est requise."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-english-after-app-default",
+      "defaultLocale": "es-MX",
+      "layers": [
+        {
+          "locale": "es-MX",
+          "source": "app",
+          "messages": {
+            "app.farewell": [
+              [
+                "text",
+                "Adiós"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-app-english-over-built-in-english",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "arc.validation.required": [
+              [
+                "text",
+                "Please fill this in."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-built-in-english-last",
+      "defaultLocale": "es",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-unknown-message",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-strips-extensions-from-tag",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Allô"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-canonicalizes-tag-casing",
+      "defaultLocale": "ES-mx",
+      "layers": [
+        {
+          "locale": "fr-CA",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Allô"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "es-MX",
+          "source": "app",
+          "messages": {
+            "app.farewell": [
+              [
+                "text",
+                "Adiós"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-canonicalizes-default-casing",
+      "defaultLocale": "ES-mx",
+      "layers": [
+        {
+          "locale": "es-MX",
+          "source": "app",
+          "messages": {
+            "app.farewell": [
+              [
+                "text",
+                "Adiós"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-malformed-tag-uses-app-default",
+      "defaultLocale": "es",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "es",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hola"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-missing-argument-continues",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour "
+              ],
+              [
+                "arg",
+                "name"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-supplied-argument-stays-at-tag",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Bonjour "
+              ],
+              [
+                "arg",
+                "name"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-invalid-template-continues",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "fr",
+          "source": "app",
+          "messages": {}
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.greeting": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-formats-in-supplying-language",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "app.farewell": [
+              [
+                "text",
+                "Tschüss"
+              ]
+            ]
+          }
+        },
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "app.total": [
+              [
+                "text",
+                "Total: "
+              ],
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-formats-in-parent-language",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "app.total": [
+              [
+                "text",
+                "Summe: "
+              ],
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-literal",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Saved."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-literal-ignores-arguments",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Saved."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-empty",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-string-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-empty-string-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-repeated-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                ", "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-several-arguments",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "field"
+              ],
+              [
+                "text",
+                " must be at most "
+              ],
+              [
+                "arg",
+                "max"
+              ],
+              [
+                "text",
+                " characters."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-extra-argument-ignored",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-argument-text-is-not-a-template",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-number-argument-is-not-localized",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Wert: "
+              ],
+              [
+                "arg",
+                "value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-negative-fraction-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-smallest-fraction-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-largest-integer-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-smallest-integer-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plain-zero-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "value"
+              ],
+              [
+                "text",
+                " left"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-number-english",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Total: "
+              ],
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-number-german",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Summe: "
+              ],
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-number-negative",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-number-small-integer",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-one",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-zero-uses-language-rule",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-exact-match-wins",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "=0": [
+                    [
+                      "text",
+                      "No items"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-exact-match-over-category",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "=1": [
+                    [
+                      "text",
+                      "Just one"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-number-sign-is-localized",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " Datei"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " Dateien"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-polish-one",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "pl",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "few": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliki"
+                    ]
+                  ],
+                  "many": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plików"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plik"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliku"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-polish-few",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "pl",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "few": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliki"
+                    ]
+                  ],
+                  "many": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plików"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plik"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliku"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-polish-many",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "pl",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "few": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliki"
+                    ]
+                  ],
+                  "many": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plików"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plik"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliku"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-polish-few-again",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "pl",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "few": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliki"
+                    ]
+                  ],
+                  "many": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plików"
+                    ]
+                  ],
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plik"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliku"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-missing-category-uses-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "pl",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " plik"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " pliku"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-plural-with-nested-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "text",
+                      "One person on "
+                    ],
+                    [
+                      "arg",
+                      "team"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " people on "
+                    ],
+                    [
+                      "arg",
+                      "team"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-select-match",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator"
+                    ]
+                  ],
+                  "member": [
+                    [
+                      "text",
+                      "Member"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-select-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator"
+                    ]
+                  ],
+                  "member": [
+                    [
+                      "text",
+                      "Member"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-select-is-case-sensitive",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-select-with-nested-plural",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "kind",
+                {
+                  "file": [
+                    [
+                      "plural",
+                      "count",
+                      {
+                        "one": [
+                          [
+                            "pound"
+                          ],
+                          [
+                            "text",
+                            " file"
+                          ]
+                        ],
+                        "other": [
+                          [
+                            "pound"
+                          ],
+                          [
+                            "text",
+                            " files"
+                          ]
+                        ]
+                      }
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "plural",
+                      "count",
+                      {
+                        "one": [
+                          [
+                            "pound"
+                          ],
+                          [
+                            "text",
+                            " entry"
+                          ]
+                        ],
+                        "other": [
+                          [
+                            "pound"
+                          ],
+                          [
+                            "text",
+                            " entries"
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-apostrophe-is-literal",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "It's "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "'s turn"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-doubled-apostrophe",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "It's "
+              ],
+              [
+                "arg",
+                "name"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-quoted-braces",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Write {name} to insert a name"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-quoted-single-braces",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "{ "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                " }"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-apostrophe-inside-quoted-text",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "{name}'s value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-quoted-number-sign-in-plural",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "text",
+                      "# is "
+                    ],
+                    [
+                      "pound"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "# is "
+                    ],
+                    [
+                      "pound"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-number-sign-outside-plural-is-literal",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Issue #"
+              ],
+              [
+                "arg",
+                "number"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-markup-is-literal",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "<b>"
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "</b> & co"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-one-of-several-arguments",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "field"
+              ],
+              [
+                "text",
+                " must be at most "
+              ],
+              [
+                "arg",
+                "max"
+              ],
+              [
+                "text",
+                " characters."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-null-argument-is-missing",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-structured-argument-is-missing",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Hello "
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "!"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-number-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Total: "
+              ],
+              [
+                "number",
+                "amount"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-plural-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "one": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " item"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      " items"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-select-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-argument-in-unselected-branch",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator "
+                    ],
+                    [
+                      "arg",
+                      "name"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-missing-argument-in-selected-branch",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "role",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator "
+                    ],
+                    [
+                      "arg",
+                      "name"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-unclosed-argument",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {}
+        }
+      ]
+    },
+    {
+      "id": "message-plural-without-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {}
+        }
+      ]
+    },
+    {
+      "id": "message-select-without-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {}
+        }
+      ]
+    }
+  ]
+}

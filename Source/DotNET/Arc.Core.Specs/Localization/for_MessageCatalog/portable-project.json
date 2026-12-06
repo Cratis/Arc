@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "unicodeNotice": "UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2015-2024 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.\n\nSPDX-License-Identifier: Unicode-3.0\n\nUNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2004-2025 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.\n\nSPDX-License-Identifier: Unicode-3.0\n",
+  "defaultLocale": "en",
+  "profiles": {
+    "en": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ".",
+      "group": ",",
+      "minus": "-",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "i",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ],
+            [
+              "v",
+              0,
+              false,
+              [
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "nb": {
+      "primary": 3,
+      "secondary": 3,
+      "minimum": 1,
+      "decimal": ",",
+      "group": " ",
+      "minus": "−",
+      "digits": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "rules": {
+        "one": [
+          [
+            [
+              "n",
+              0,
+              false,
+              [
+                [
+                  1,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "locale": "en",
+      "source": "builtin",
+      "messages": {
+        "arc.commands.failed": [
+          [
+            "text",
+            "The request could not be completed. Please try again."
+          ]
+        ],
+        "arc.commands.unauthorized": [
+          [
+            "text",
+            "You are not allowed to complete this request."
+          ]
+        ],
+        "arc.validation.argumentType": [
+          [
+            "arg",
+            "field"
+          ],
+          [
+            "text",
+            " has an invalid value."
+          ]
+        ],
+        "arc.validation.collectionArgument": [
+          [
+            "text",
+            "The list of values could not be read. Check your input and try again."
+          ]
+        ],
+        "arc.validation.defaultStreamCompletion": [
+          [
+            "text",
+            "The default stream cannot be completed."
+          ]
+        ],
+        "arc.validation.dependencyUnavailable": [
+          [
+            "text",
+            "Information needed for validation is unavailable. Please try again."
+          ]
+        ],
+        "arc.validation.explicitOffset": [
+          [
+            "text",
+            "Enter a date and time with a UTC offset."
+          ]
+        ],
+        "arc.validation.frameworkFailure": [
+          [
+            "text",
+            "The request could not be completed. Please try again."
+          ]
+        ],
+        "arc.validation.identifierCollision": [
+          [
+            "text",
+            "The generated identifier is already in use. Please try again."
+          ]
+        ],
+        "arc.validation.malformedRequest": [
+          [
+            "text",
+            "The request could not be read. Check your input and try again."
+          ]
+        ],
+        "arc.validation.pageMin": [
+          [
+            "text",
+            "The page number must be at least "
+          ],
+          [
+            "number",
+            "min"
+          ],
+          [
+            "text",
+            "."
+          ]
+        ],
+        "arc.validation.pageSizeMin": [
+          [
+            "text",
+            "The page size must be greater than "
+          ],
+          [
+            "number",
+            "min"
+          ],
+          [
+            "text",
+            "."
+          ]
+        ],
+        "arc.validation.protectedReadMissing": [
+          [
+            "text",
+            "The requested item could not be found."
+          ]
+        ],
+        "arc.validation.readChanged": [
+          [
+            "text",
+            "The information has changed. Refresh and try again."
+          ]
+        ],
+        "arc.validation.readIncomplete": [
+          [
+            "text",
+            "The information is not ready yet. Try again."
+          ]
+        ],
+        "arc.validation.required": [
+          [
+            "text",
+            "A value is required."
+          ]
+        ],
+        "arc.validation.requiredField": [
+          [
+            "arg",
+            "field"
+          ],
+          [
+            "text",
+            " is required."
+          ]
+        ],
+        "arc.validation.sortDirection": [
+          [
+            "text",
+            "Choose ascending or descending sort order."
+          ]
+        ],
+        "arc.validation.targetKeyMissing": [
+          [
+            "text",
+            "The item needed to complete the request could not be identified."
+          ]
+        ],
+        "arc.validation.targetMissing": [
+          [
+            "text",
+            "The item needed to complete the request no longer exists."
+          ]
+        ],
+        "arc.validation.validatorFailed": [
+          [
+            "text",
+            "Validation could not be completed. Please try again."
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "en",
+      "source": "app",
+      "messages": {
+        "app.hours.people": [
+          [
+            "plural",
+            "count",
+            {
+              "one": [
+                [
+                  "text",
+                  "One person"
+                ]
+              ],
+              "other": [
+                [
+                  "pound"
+                ],
+                [
+                  "text",
+                  " people with "
+                ],
+                [
+                  "arg",
+                  "team"
+                ]
+              ]
+            }
+          ]
+        ],
+        "app.hours.title": [
+          [
+            "text",
+            "Hours"
+          ]
+        ]
+      }
+    },
+    {
+      "locale": "nb",
+      "source": "app",
+      "messages": {
+        "app.hours.title": [
+          [
+            "text",
+            "Timer"
+          ]
+        ]
+      }
+    }
+  ]
+}
