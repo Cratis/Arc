@@ -10,7 +10,8 @@ type Instruction = ['text' | 'arg' | 'number', string] | ['pound'] | ['select' |
 /** Compile only the portable MF1 subset; the ordinary browser build accepts richer messages. */
 export function portableMessage(message: string, label: string): Program {
     const unsupported = () => new ValidationError(`${label}: unsupported portable message syntax.`);
-    function compile(nodes: ReturnType<typeof parseMessage>): Program {
+    function compile(nodes: ReturnType<typeof parseMessage>, depth: number): Program {
+        if (depth > 24) throw new ValidationError(`${label}: portable messages allow at most 24 nested branches.`);
         return nodes.map(node => {
             switch (node.type) {
                 case 0: return ['text', node.value];
@@ -20,12 +21,18 @@ export function portableMessage(message: string, label: string): Program {
                 case 5:
                 case 6: {
                     if (node.type === 6 && (node.offset !== 0 || node.pluralType !== 'cardinal')) break;
-                    const branches = Object.keys(node.options).sort().map(key => [key, compile(node.options[key].value)]);
+                    const branches = Object.keys(node.options).sort().map(key => {
+                        if (node.type === 6 && key.startsWith('=')) {
+                            const number = Number(key.slice(1));
+                            if (!Number.isSafeInteger(number) || key !== `=${number}`) throw new ValidationError(`${label}: noncanonical exact selector ${key}.`);
+                        }
+                        return [key, compile(node.options[key].value, depth + 1)];
+                    });
                     return [node.type === 5 ? 'select' : 'plural', node.value, Object.fromEntries(branches)];
                 }
             }
             throw unsupported();
         });
     }
-    return compile(parseMessage(message, label));
+    return compile(parseMessage(message, label), 0);
 }

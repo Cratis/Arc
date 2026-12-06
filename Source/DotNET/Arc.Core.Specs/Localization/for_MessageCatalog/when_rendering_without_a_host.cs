@@ -55,12 +55,68 @@ public class when_rendering_without_a_host
         Assert.Equal(["en", "nb"], await Task.WhenAll(tasks));
     }
 
+    [Theory]
+    [InlineData(24)]
+    [InlineData(25)]
+    public void should_bound_nested_branches(int depth)
+    {
+        MessageCatalog ReadNested() => Load(root =>
+        {
+            JsonNode program = new JsonArray(new JsonArray("text", "ok"));
+            for (var i = 0; i < depth; i++) program = new JsonArray(new JsonArray("select", "n", new JsonObject { ["other"] = program }));
+            root["layers"]![1]!["messages"]![Title] = program;
+        });
+        if (depth > 24) Assert.ThrowsAny<JsonException>(ReadNested);
+        else Assert.Equal("ok", ReadNested().Render(Title, new Dictionary<string, object?> { ["n"] = "x" }, CultureInfo.InvariantCulture)?.Text);
+    }
+
+    [Theory]
+    [InlineData(1048576)]
+    [InlineData(1048592)]
+    public void should_read_at_most_one_byte_beyond_the_limit(int length)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "portable", "portable-project.json");
+        var bytes = File.ReadAllBytes(path);
+        using var input = new MemoryStream(length);
+        input.Write(bytes);
+        while (input.Length < length) input.WriteByte(32);
+        input.Position = 0;
+        if (length > 1048576) Assert.Throws<JsonException>(() => MessageCatalog.Load(input));
+        else Assert.NotNull(MessageCatalog.Load(input));
+        Assert.Equal(Math.Min(length, 1048577), input.Position);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[[]]")]
+    [InlineData("[[[\"i\",0,false,[]]]]")]
+    public void should_reject_incomplete_cardinal_rules(string rule) => Assert.Throws<JsonException>(() => Load(root =>
+        root["profiles"]!["en"]!["rules"]!["one"] = JsonNode.Parse(rule)));
+
+    [Theory]
+    [InlineData("=01")]
+    [InlineData("=+1")]
+    [InlineData("=-0")]
+    [InlineData("=1.0")]
+    [InlineData("=9007199254740992")]
+    [InlineData("=1")]
+    public void should_refuse_noncanonical_or_duplicate_exact_selectors(string extra)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "portable", "portable-project.json");
+        var artifact = JsonNode.Parse(File.ReadAllText(path))!;
+        artifact["layers"]![1]!["messages"]![Title] = "PLACEHOLDER";
+        var program = "[[\"plural\",\"n\",{\"=1\":[],\"" + extra + "\":[],\"other\":[]}]]";
+        var json = artifact.ToJsonString().Replace("\"PLACEHOLDER\"", program, StringComparison.Ordinal);
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        Assert.Throws<JsonException>(() => MessageCatalog.Load(input));
+    }
+
     static MessageCatalog Load(Action<JsonNode>? change = null)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "portable", "portable-project.json");
         var artifact = JsonNode.Parse(File.ReadAllText(path))!;
         change?.Invoke(artifact);
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(artifact.ToJsonString()));
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(artifact.ToJsonString(new JsonSerializerOptions { MaxDepth = 128 })));
         return MessageCatalog.Load(input);
     }
 }

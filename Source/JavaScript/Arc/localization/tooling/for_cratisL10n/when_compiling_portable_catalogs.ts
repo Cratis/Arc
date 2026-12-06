@@ -42,3 +42,38 @@ it.each([
 it.each(['{x, date}', '{x, time}', '{x, number, percent}', '{x, selectordinal, other {#}}', '{x, plural, offset:1 other {#}}'])(
     'declines unsupported portable syntax: %s', message => expect(() => portableMessage(message, 'file: key')).toThrow(),
 );
+
+it('accepts 24 nested branches and rejects the 25th with its source location', () => {
+    const write = (depth: number) => project.write('Features/Hours/messages.en.json', { [title]: '{n, select, other {'.repeat(depth) + 'ok' + '}}'.repeat(depth) });
+    write(24);
+    expect(project.cli('build', '--catalog-output', 'portable.json').status).toBe(0);
+    write(25);
+    const result = project.cli('build', '--catalog-output', 'portable.json');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`Features/Hours/messages.en.json: ${title}`);
+});
+
+it('measures the emitted UTF-8 bytes before replacing an existing catalog', () => {
+    const write = (text: string) => project.write('Features/Hours/messages.en.json', { [title]: text });
+    const build = () => project.cli('build', '--catalog-output', 'portable.json');
+    write('x');
+    expect(build().status).toBe(0);
+    const remaining = 1048576 - Buffer.byteLength(project.read('portable.json'));
+    const exact = 'x' + 'é'.repeat(Math.floor(remaining / 2)) + 'x'.repeat(remaining % 2);
+    write(exact);
+    expect(build().status).toBe(0);
+    const accepted = project.read('portable.json');
+    expect(Buffer.byteLength(accepted)).toBe(1048576);
+    write(exact + 'x');
+    const rejected = build();
+    expect(rejected.status).toBe(1);
+    expect(rejected.stderr).toContain(`Features/Hours/messages.en.json: ${title}`);
+    expect(project.read('portable.json')).toBe(accepted);
+});
+
+it.each(['=01', '=+1', '=-0', '=1.0', '=9007199254740992', '=1'])('rejects noncanonical or duplicate exact selector %s', key => {
+    project.write('Features/Hours/messages.en.json', { [title]: `{n, plural, =1 {first} ${key} {second} other {ok}}` });
+    const result = project.cli('build', '--catalog-output', 'portable.json');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`Features/Hours/messages.en.json: ${title}`);
+});

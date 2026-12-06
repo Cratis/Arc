@@ -13,12 +13,19 @@ internal sealed class CardinalRule(CardinalRule.Relation[][] alternatives)
     /// <summary>Reads the compiled alternatives.</summary>
     /// <param name="node">Node input.</param>
     /// <returns>The decoded or evaluated result.</returns>
-    internal static CardinalRule Read(JsonElement node) => new(node.Items().Select(group => group.Items().Select(Relation.Read).ToArray()).ToArray());
+    internal static CardinalRule Read(JsonElement node) => new(NonEmpty(node).Select(group => NonEmpty(group).Select(Relation.Read).ToArray()).ToArray());
 
     /// <summary>Tests a rounded absolute number against the alternatives.</summary>
     /// <param name="rounded">Rounded input.</param>
     /// <returns>The decoded or evaluated result.</returns>
     internal bool Matches(decimal rounded) => alternatives.Any(group => group.All(term => term.Matches(rounded)));
+
+    static JsonElement[] NonEmpty(JsonElement array)
+    {
+        var items = array.Items();
+        CatalogJson.Require(items.Length > 0);
+        return items;
+    }
 
     /// <summary>An integer membership test on a CLDR operand.</summary>
     /// <param name="Operand">Operand input.</param>
@@ -36,7 +43,7 @@ internal sealed class CardinalRule(CardinalRule.Relation[][] alternatives)
             var operand = fields[0].Text();
             CatalogJson.Require(operand.Length == 1 && "nivwfte".Contains(operand[0], StringComparison.Ordinal));
             CatalogJson.Require(fields[2].ValueKind is JsonValueKind.True or JsonValueKind.False);
-            var ranges = fields[3].Items().Select(item =>
+            var ranges = NonEmpty(fields[3]).Select(item =>
             {
                 var pair = item.Items(2);
                 var low = pair[0].Integer(0, int.MaxValue);

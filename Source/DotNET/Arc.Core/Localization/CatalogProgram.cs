@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -20,11 +21,16 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
     /// <summary>Validates and binds a root message program.</summary>
     /// <param name="node">The compiled JSON node.</param>
     /// <returns>The decoded or evaluated result.</returns>
-    internal Render Read(JsonElement node) => Read(node, false);
+    internal Render Read(JsonElement node) => Read(node, false, 0);
 
-    Render Read(JsonElement program, bool inPlural)
+    static bool IsCanonicalExact(string key) =>
+        long.TryParse(key.AsSpan(1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) &&
+        value is >= -9007199254740991 and <= 9007199254740991 && key.AsSpan(1).SequenceEqual(value.ToString(CultureInfo.InvariantCulture));
+
+    Render Read(JsonElement program, bool inPlural, int depth)
     {
-        var steps = program.Items().Select(node => Instruction(node, inPlural)).ToArray();
+        CatalogJson.Require(depth <= MessageCatalog.MaxBranchDepth);
+        var steps = program.Items().Select(node => Instruction(node, inPlural, depth)).ToArray();
         return (args, pound) =>
         {
             var result = new StringBuilder();
@@ -37,7 +43,7 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         };
     }
 
-    Render Instruction(JsonElement node, bool inPlural)
+    Render Instruction(JsonElement node, bool inPlural, int depth)
     {
         var parts = node.Items();
         CatalogJson.Require(parts.Length > 0);
@@ -50,7 +56,7 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         var branches = opcode == "select" || opcode == "plural";
         CatalogJson.Require(parts.Length == (branches ? 3 : 2));
         var name = parts[1].Text();
-        if (branches) return Branch(opcode, name, parts[2], inPlural);
+        if (branches) return Branch(opcode, name, parts[2], inPlural, depth);
         return opcode switch
         {
             "text" => (_, _) => name,
@@ -60,11 +66,12 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         };
     }
 
-    Render Branch(string opcode, string name, JsonElement options, bool inPlural)
+    Render Branch(string opcode, string name, JsonElement options, bool inPlural, int depth)
     {
         var plural = opcode == "plural";
-        var cases = options.Map(value => Read(value, plural || inPlural));
+        var cases = options.Map(value => Read(value, plural || inPlural, depth + 1));
         CatalogJson.Require(cases.TryGetValue("other", out var other));
+        if (plural) CatalogJson.Require(cases.Keys.Where(key => key.StartsWith('=')).All(IsCanonicalExact));
         if (!plural) return (args, pound) => args.GetValueOrDefault(name) is string key ? cases.GetValueOrDefault(key, other!)(args, pound) : null;
         return (args, _) =>
         {

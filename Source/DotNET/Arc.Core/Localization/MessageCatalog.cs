@@ -9,6 +9,10 @@ namespace Cratis.Arc.Localization;
 /// <summary>Renders compiled catalog messages for an explicit culture, independently of the HTTP host.</summary>
 public sealed class MessageCatalog
 {
+    /// <summary>Maximum select/plural branches along one program path.</summary>
+    internal const int MaxBranchDepth = 24;
+
+    const int MaxBytes = 1024 * 1024;
     readonly CatalogRegistry _registry;
 
     MessageCatalog(CatalogRegistry registry) => _registry = registry;
@@ -19,7 +23,18 @@ public sealed class MessageCatalog
     /// <exception cref="JsonException">The artifact is malformed or its version is unsupported.</exception>
     public static MessageCatalog Load(Stream input)
     {
-        using var document = JsonDocument.Parse(input);
+        using var buffer = new MemoryStream();
+        Span<byte> block = stackalloc byte[4096];
+        while (true)
+        {
+            var count = input.Read(block[..Math.Min(block.Length, MaxBytes + 1 - (int)buffer.Length)]);
+            if (count == 0) break;
+            CatalogJson.Require(buffer.Length + count <= MaxBytes);
+            buffer.Write(block[..count]);
+        }
+
+        // Four artifact containers, a program and instruction, plus three containers per branch.
+        using var document = JsonDocument.Parse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), new JsonDocumentOptions { MaxDepth = 6 + (3 * MaxBranchDepth) });
         return new(new CatalogRegistry(document.RootElement));
     }
 
