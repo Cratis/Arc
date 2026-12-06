@@ -9,22 +9,12 @@ namespace Cratis.Arc.Localization.for_RequestLocalization;
 
 public class when_running_the_shared_vectors
 {
-    /// <summary>
-    /// Categories of the shared specification that this runner executes.
-    /// </summary>
-    static readonly string[] _executedCategories = ["tag", "accept-language", "stream", "cookie", "response-headers"];
-
-    /// <summary>
-    /// Categories this runner deliberately does not execute: .NET has no reader for the frontend's <c>localization.json</c>,
-    /// no message catalog runtime and no catalog packs. Remove an entry in the same change that adds its implementation.
-    /// </summary>
-    static readonly string[] _skippedCategories = ["policy", "catalog", "message", "pack-manifest"];
-
-    static readonly Dictionary<string, LocalizationCase> _cases = LoadCases();
+    static readonly Dictionary<string, LocalizationCase> _cases = LocalizationVectors.Load("tag", "accept-language", "stream", "cookie", "response-headers")
+        .ToDictionary(pair => pair.Key, pair => pair.Value.Deserialize<LocalizationCase>(JsonSerializerOptions.Web)!);
 
     public static TheoryData<string> Cases() => new(_cases.Keys);
 
-    public static TheoryData<string> SkippedCategories() => new(_skippedCategories);
+    public static TheoryData<string> SkippedCategories() => new(LocalizationVectors.SkippedCategories);
 
     [Theory]
     [MemberData(nameof(SkippedCategories))]
@@ -55,41 +45,6 @@ public class when_running_the_shared_vectors
         {
             request.GetResponseHeader(name).ShouldEqual(expected);
         }
-    }
-
-    static Dictionary<string, LocalizationCase> LoadCases()
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var cases = new Dictionary<string, LocalizationCase>(StringComparer.Ordinal);
-        var counts = _executedCategories.Concat(_skippedCategories).ToDictionary(category => category, _ => 0, StringComparer.Ordinal);
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        var directory = Path.Combine(AppContext.BaseDirectory, "localization");
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json").Order(StringComparer.Ordinal))
-        {
-            foreach (var element in JsonSerializer.Deserialize<JsonElement[]>(File.ReadAllText(file), options)!)
-            {
-                var id = element.GetProperty("id").GetString()!;
-                var category = element.GetProperty("category").GetString()!;
-                if (!counts.TryGetValue(category, out var count))
-                {
-                    throw new InvalidDataException($"{file}: case {id} has category {category}, which is neither executed nor skipped.");
-                }
-
-                if (!ids.Add(id))
-                {
-                    throw new InvalidDataException($"{file}: duplicate case ID {id}.");
-                }
-
-                counts[category] = count + 1;
-                if (_executedCategories.Contains(category))
-                {
-                    cases.Add(id, element.Deserialize<LocalizationCase>(options)!);
-                }
-            }
-        }
-
-        var empty = counts.Where(category => category.Value == 0).Select(category => category.Key).ToArray();
-        return empty.Length == 0 ? cases : throw new InvalidDataException($"No localization vectors found for: {string.Join(", ", empty)}.");
     }
 
     static ConformanceRequest CreateRequest(LocalizationCase spec)
