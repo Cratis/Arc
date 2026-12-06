@@ -20,6 +20,7 @@ Commands:
 
 Options:
   --root <dir>                 App directory (defaults to the current directory).
+  --catalog-output <file>       With build, emit a portable .NET catalog instead of browser loaders.
   --server <appsettings.json>   With check, compare against the backend localization policy.
   --help                       Show this help.
 `;
@@ -27,7 +28,7 @@ Options:
 async function run(): Promise<number> {
     try {
         const { values, positionals } = parseArgs({
-            options: { root: { type: 'string' }, server: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
+            options: { 'catalog-output': { type: 'string' }, root: { type: 'string' }, server: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
         });
         if (values.help) {
             process.stdout.write(help);
@@ -37,11 +38,14 @@ async function run(): Promise<number> {
         if (!['build', 'add', 'export', 'check'].includes(command) || positionals.length !== (command === 'add' ? 2 : 1)) {
             throw new Error('Expected build, add <tag>, export, or check. Run cratis-l10n --help for usage.');
         }
+        const output = values['catalog-output'];
+        if (output !== undefined && command !== 'build') throw new Error('--catalog-output is only supported with build.');
         if (values.server !== undefined && command !== 'check') throw new Error('--server is only supported with check.');
         const root = values.root ?? process.cwd();
         const warn = (message: string) => console.warn(`Warning: ${message}`);
         if (command === 'build') {
-            buildLocalization(root, warn);
+            if (output !== undefined) (await import('./portableCatalog.js')).buildPortableCatalog(root, output);
+            else buildLocalization(root, warn);
             return 0;
         }
         requireLocalizationNode();

@@ -43,7 +43,7 @@ function compareMessage([id, translated]: [string, string], source: CatalogSourc
     }
 }
 
-function compatibleArguments(actual: MessageArguments, expected: MessageArguments): boolean {
+export function compatibleArguments(actual: MessageArguments, expected: MessageArguments): boolean {
     if (actual.size !== expected.size) return false;
     // Plain placeholders can render any scalar, including the number used by an English plural.
     return [...expected].every(([name, type]) => {

@@ -8,6 +8,7 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Remove="Fixtures/**/*.cs" />
+        <Content Include="Localization/for_MessageCatalog/*.json" Link="portable/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Content Include="../../../Specifications/localization/v1/*.json" Link="localization/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <EmbeddedResource Include="../../../Documentation/backend/csharp/asp-net-core/forwarded-identity-v2/forwarded-identity-v2-vectors.json" LogicalName="ForwardedIdentityV2Vectors.json" />
         <EmbeddedResource Include="../Arc.Mcp.Specs/Vectors/identity-contract-vectors.pin.json" LogicalName="IdentityVectorPin.json" />
