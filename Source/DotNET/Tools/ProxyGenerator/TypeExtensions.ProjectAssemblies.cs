@@ -41,7 +41,10 @@ public static partial class TypeExtensions
 
         if (dependencyContext is null)
         {
-            errorMessage($"Could not load dependency context for assembly '{assemblyFile}'");
+            var depsFile = Path.ChangeExtension(assemblyFile, ".deps.json");
+            errorMessage(File.Exists(depsFile)
+                ? $"Could not load dependency context for assembly '{assemblyFile}'"
+                : $"Could not load dependency context for assembly '{assemblyFile}': '{depsFile}' is missing. Build the project again to recreate it.");
             return false;
         }
 
