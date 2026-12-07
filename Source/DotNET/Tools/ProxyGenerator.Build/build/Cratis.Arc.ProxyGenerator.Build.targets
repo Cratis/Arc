@@ -26,15 +26,25 @@
         </ItemGroup>
     </Target>
 
+    <!-- When a project directory is reached through another path spelling than the real path (a symbolic link, or /tmp
+         versus /private/tmp on macOS), the SDK names some outputs, such as the .deps.json and .runtimeconfig.json, with
+         the given spelling, while IncrementalClean compares file writes by their real path. A previous build's record of
+         the same file then looks stale and IncrementalClean deletes it, leaving the generator nothing to read. Recording
+         each such file write relative to the project as well gives IncrementalClean the spelling it compares with. -->
+    <Target Name="CratisProxyGeneratorTrackFileWritesByRealPath" BeforeTargets="_CleanGetCurrentAndPriorFileWrites" DependsOnTargets="CratisProxyGeneratorStateFile">
+        <ItemGroup>
+            <_CratisProjectFileWrites Include="@(FileWrites)" Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(MSBuildProjectDirectory)$([System.IO.Path]::DirectorySeparatorChar)'))" />
+            <FileWrites Include="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)$([System.IO.Path]::DirectorySeparatorChar)', '%(_CratisProjectFileWrites.FullPath)'))" Condition="'@(_CratisProjectFileWrites)' != ''" />
+            <_CratisProjectFileWrites Remove="@(_CratisProjectFileWrites)" />
+        </ItemGroup>
+    </Target>
+
     <Target Name="CratisProxyGeneratorOutputPathNotSet" AfterTargets="AfterBuild" Condition="'$(CratisProxiesOutputPath)' == '' and '$(CratisProxiesSuppressOutputPathMessage)' != 'true'">
         <!-- A message, not a warning, so consumers building with TreatWarningsAsErrors are not broken. -->
         <Message Importance="high" Text="Cratis Arc proxy generation is off: CratisProxiesOutputPath is not set, so no TypeScript proxies are generated. Set it in the project, for example &lt;CratisProxiesOutputPath&gt;%24(MSBuildThisFileDirectory)src&lt;/CratisProxiesOutputPath&gt;. Backend-only projects can silence this message with &lt;CratisProxiesSuppressOutputPathMessage&gt;true&lt;/CratisProxiesSuppressOutputPathMessage&gt;." />
     </Target>
 
-    <!-- Runs inside CoreBuild, after the outputs are copied and before IncrementalClean. When the same directory is built
-         through another path spelling (a symlink, or /tmp versus /private/tmp on macOS), IncrementalClean deletes the
-         build's own .deps.json as stale; running before it means the generator always reads this build's outputs. -->
-    <Target Name="CratisProxyGenerator" BeforeTargets="IncrementalClean" Condition="'$(CratisProxiesOutputPath)' != '' and '$(CratisProxiesSkip)' != 'true' and '$(DisableProxyGenerator)' != 'true'">
+    <Target Name="CratisProxyGenerator" AfterTargets="AfterBuild" Condition="'$(CratisProxiesOutputPath)' != '' and '$(CratisProxiesSkip)' != 'true' and '$(DisableProxyGenerator)' != 'true'">
         <PropertyGroup>
             <CratisProxiesOutputPath>$([System.String]::Copy('$(CratisProxiesOutputPath)').TrimEnd('\'))</CratisProxiesOutputPath>
             <!-- In-repo projects import these targets without the package .props. -->

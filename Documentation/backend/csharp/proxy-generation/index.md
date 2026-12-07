@@ -10,7 +10,7 @@ Proxy generation works without Chronicle or event sourcing. Commands can call ap
 
 ## How it works
 
-The `CratisProxyGenerator` MSBuild target runs during the build, after the compiled output is copied to the output directory and before `IncrementalClean`, when `CratisProxiesOutputPath` is nonempty. To run your own target on the generated proxies, use `AfterTargets="CratisProxyGenerator"`. It launches a .NET executable over your compiled assembly, rather than a Roslyn source generator inside the C# compilation.
+The `CratisProxyGenerator` MSBuild target runs after `AfterBuild` when `CratisProxiesOutputPath` is nonempty. It launches a .NET executable over your compiled assembly, rather than a Roslyn source generator inside the C# compilation.
 
 ```mermaid
 flowchart LR

@@ -10,7 +10,7 @@ namespace Cratis.Arc.ProxyGenerator.for_BuildTargets;
 /// <summary>
 /// The SDK's IncrementalClean records file writes by path spelling. Building the same directory through a symbolic link
 /// after building it through its real path makes IncrementalClean delete the build's own .deps.json as stale.
-/// The generator must have read the build's outputs before that happens. The first build uses the fully resolved
+/// The build must keep those files, both for the generator and for running the application. The first build uses the fully resolved
 /// path, because on macOS the temp directory itself sits behind a symbolic link.
 /// </summary>
 public class when_building_again_through_a_symbolic_link : Specification
@@ -98,11 +98,24 @@ public class when_building_again_through_a_symbolic_link : Specification
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await process.WaitForExitAsync(deadline.Token);
+        try
+        {
+            await process.WaitForExitAsync(deadline.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
         return (process.ExitCode, await output + await errors);
     }
 
     [Fact] void should_build_through_the_real_path() => _throughRealPath.ExitCode.ShouldEqual(0);
     [Fact] void should_build_through_the_symbolic_link() => _throughLink.ExitCode.ShouldEqual(0);
     [Fact] void should_generate_proxies_on_the_build_through_the_symbolic_link() => _throughLink.Output.ShouldContain("ProxiesOutputPath :");
+    [Fact] void should_keep_the_dependency_manifest() => File.Exists(OutputFile("Fixture.deps.json")).ShouldBeTrue();
+    [Fact] void should_keep_the_runtime_configuration() => File.Exists(OutputFile("Fixture.runtimeconfig.json")).ShouldBeTrue();
+
+    string OutputFile(string name) => Directory.GetFiles(Path.Combine(_real, "bin", "Debug"), name, SearchOption.AllDirectories).FirstOrDefault() ?? Path.Combine(_real, "bin", "Debug", name);
 }
