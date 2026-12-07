@@ -44,10 +44,13 @@ public class CratisProxyGeneratorRealPathFileWrites : Task
         {
             // Relative file writes are resolved from the working directory, which is already the real path.
             var path = fileWrite.ItemSpec;
-            if (!Path.IsPathRooted(path))
+            if (!Path.IsPathRooted(path) || !IsSafe(path))
             {
                 continue;
             }
+
+            // MSBuild collapses '.' and '..' textually before it compares or deletes file writes, so resolve that same path.
+            path = Path.GetFullPath(path);
 
             var directory = Path.GetDirectoryName(path);
             var name = Path.GetFileName(path);
@@ -68,7 +71,7 @@ public class CratisProxyGeneratorRealPathFileWrites : Task
             }
 
             var realPath = Path.Combine(realDirectory, name);
-            if (!string.Equals(realPath, path, StringComparison.Ordinal))
+            if (IsSafe(realPath) && !string.Equals(realPath, path, StringComparison.Ordinal))
             {
                 realPaths.Add(new TaskItem(Escape(realPath)));
             }
@@ -124,6 +127,23 @@ public class CratisProxyGeneratorRealPathFileWrites : Task
         }
 
         return current;
+    }
+
+    /// <summary>
+    /// A link target may hold characters that MSBuild does not carry through unchanged: it turns a backslash into a
+    /// directory separator, and the file write list is stored one path per line. Such a path is never recorded.
+    /// </summary>
+    static bool IsSafe(string path)
+    {
+        foreach (var character in path)
+        {
+            if (character == '\\' || char.IsControl(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static string Escape(string value)
