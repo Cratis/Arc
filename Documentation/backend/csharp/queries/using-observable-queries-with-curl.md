@@ -40,7 +40,7 @@ Use the HTTP status and result together to decide what happened:
 | Response | Meaning |
 | --- | --- |
 | 200 | An allowed result is ready, including a legitimately empty collection. |
-| 202 on a no-wait request | No readable current value is available, or a guard suppressed it. |
+| 202 on a no-wait request | No readable current value is available, or a guard suppressed it. The body has `isReady: false` and a `notReadyHint` naming `waitForFirstResult=true`. |
 | 403 from an emission guard | Delivery was denied, including when the guard failed; no data is returned. |
 | 408 | The server's wait expired without an allowed result. |
 | 500 | The source failed or completed before an allowed result, or result processing failed. |

@@ -36,6 +36,12 @@ export interface IQueryResult<TDataType> {
     readonly isReady?: boolean;
 
     /**
+     * Gets a hint for a plain HTTP caller when the observable query is not ready, naming the query-string
+     * key that waits for the first result. Only present on a not-ready response.
+     */
+    readonly notReadyHint?: string;
+
+    /**
      * Gets whether or not the query was authorized to execute.
      */
     readonly isAuthorized: boolean;

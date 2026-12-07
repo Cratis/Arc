@@ -15,7 +15,7 @@ public class when_checking_command_bodies
     [Fact]
     public Task should_report_a_raw_read_under_on() => Verify(
         "[Command, ReadProtection(ReadProtectionMode.On)] public record Change(OwnerId Owner) { public async Task<Changed> Handle(IReadModels models) { _ = await models.GetInstanceById<State>(new ReadModelKey(\"a\")); return new(); } }",
-        Warning("ARCCHR0028").WithArguments("Change", "GetInstanceById", "not proven"));
+        Warning("ARCCHR0028").WithArguments("Change", "GetInstanceById", "not proven", "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")]."));
 
     [Theory]
     [InlineData("")]
@@ -32,7 +32,12 @@ public class when_checking_command_bodies
     [Fact]
     public Task should_report_a_validator_raw_read() => Verify(
         "[Command, ReadProtection(ReadProtectionMode.On)] public record Change(OwnerId Owner) { public Changed Handle() => new(); } public class Validator : CommandValidator<Change> { public Validator(IReadModels models) { _ = models.GetInstanceById<State>(new ReadModelKey(\"a\")); } }",
-        Warning("ARCCHR0028"));
+        Warning("ARCCHR0028").WithArguments("Change", "GetInstanceById", "validator constructor parameter", "'public Validator(MyReadModel model)'"));
+
+    [Fact]
+    public Task should_give_validator_guidance_for_a_raw_read_in_a_validator_callback() => Verify(
+        "[Command, ReadProtection(ReadProtectionMode.On)] public record Change(OwnerId Owner) { public Changed Handle() => new(); } public class Validator : CommandValidator<Change> { public Validator(IReadModels models) { Func<Task> rule = async () => _ = await models.GetInstanceById<State>(new ReadModelKey(\"a\")); _ = rule; } }",
+        Warning("ARCCHR0028").WithArguments("validator constructor parameter"));
 
     [Fact]
     public Task should_allow_a_method_advisory_body() => Verify(

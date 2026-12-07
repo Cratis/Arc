@@ -19,4 +19,5 @@ public class and_the_guard_suppresses : given.a_request
     [Fact] void should_return_accepted() => _response.StatusCode.ShouldEqual(HttpStatusCode.Accepted);
     [Fact] void should_not_include_data() => _response.Result.Data.ShouldBeNull();
     [Fact] void should_report_not_ready() => _response.Result.IsReady.ShouldBeFalse();
+    [Fact] void should_name_the_query_string_key_that_waits_for_the_first_result() => _response.Result.NotReadyHint.ShouldContain($"{ObservableQueryHttp.WaitForFirstResultQueryStringKey}=true");
 }

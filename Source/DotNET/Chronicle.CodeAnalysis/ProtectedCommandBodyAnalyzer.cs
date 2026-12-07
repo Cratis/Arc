@@ -16,6 +16,8 @@ namespace Cratis.Arc.Chronicle.CodeAnalysis;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ProtectedCommandBodyAnalyzer : DiagnosticAnalyzer
 {
+    const string HandlerAdvice = "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")]";
+
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
     [DiagnosticDescriptors.ARCCHR0028_RawReadUnderOn, DiagnosticDescriptors.ARCCHR0035_EarlyProtectedCommit];
@@ -45,6 +47,19 @@ public sealed class ProtectedCommandBodyAnalyzer : DiagnosticAnalyzer
         });
     }
 
+    static string RawReadAdvice(ISymbol? enclosing)
+    {
+        while (enclosing is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction })
+        {
+            enclosing = enclosing.ContainingSymbol;
+        }
+
+        // Mirrors ReadProtectionSymbols.CommandFor: Handle/Provide on a command is the handler scope; anything else it accepts is a validator.
+        return enclosing is IMethodSymbol method && (string.Equals(method.Name, "Handle", StringComparison.Ordinal) || string.Equals(method.Name, "Provide", StringComparison.Ordinal)) && ReadProtectionSymbols.IsCommand(method.ContainingType)
+            ? HandlerAdvice
+            : $"In a validator, take the read model as a validator constructor parameter instead, for example 'public {enclosing!.ContainingType.Name}(MyReadModel model)'; Arc reads and guards it for the command. If the read is only a hint, mark that parameter [Unprotected(\"why\")]";
+    }
+
     static void Analyze(
         SyntaxNodeAnalysisContext context,
         ConcurrentDictionary<INamedTypeSymbol, byte> nested,
@@ -69,7 +84,7 @@ public sealed class ProtectedCommandBodyAnalyzer : DiagnosticAnalyzer
         if (ReadProtectionSymbols.IsRawRead(called) &&
             (!ReadProtectionSymbols.AdvisoryBody(enclosing) || called.Name == "AllowReads"))
         {
-            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.ARCCHR0028_RawReadUnderOn, invocation.GetLocation(), command.Name, called.Name));
+            context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.ARCCHR0028_RawReadUnderOn, invocation.GetLocation(), command.Name, called.Name, RawReadAdvice(enclosing)));
         }
         if (called.Name != "Commit" || !ReadProtectionSymbols.Is(called.ContainingType, "Cratis.Arc.Chronicle.Aggregates.AggregateRoot", context.Compilation))
         {

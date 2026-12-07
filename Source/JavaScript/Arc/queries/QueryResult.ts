@@ -17,6 +17,7 @@ type ServerQueryResult = {
     /* eslint-enable @typescript-eslint/no-explicit-any */
     isSuccess: boolean;
     isReady?: boolean;
+    notReadyHint?: string;
     isAuthorized: boolean;
     isValid: boolean;
     hasExceptions: boolean;
@@ -210,6 +211,7 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
         // Older servers and hand-built envelopes do not carry readiness. Those results predate
         // the transient not-ready state and are therefore complete from the client's perspective.
         this.isReady = result.isReady ?? true;
+        this.notReadyHint = result.notReadyHint;
         this.isAuthorized = result.isAuthorized;
         this.authorizationFailureReason = result.authorizationFailureReason ?? '';
         this.isRetryable = result.isRetryable ?? false;
@@ -270,6 +272,9 @@ export class QueryResult<TDataType = object> implements IQueryResult<TDataType> 
 
     /** @inheritdoc */
     readonly isReady: boolean;
+
+    /** @inheritdoc */
+    readonly notReadyHint?: string;
 
     /** @inheritdoc */
     readonly isAuthorized: boolean;
