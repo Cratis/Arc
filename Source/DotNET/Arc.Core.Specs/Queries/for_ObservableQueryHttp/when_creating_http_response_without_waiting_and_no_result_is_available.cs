@@ -24,6 +24,7 @@ public class when_creating_http_response_without_waiting_and_no_result_is_availa
     [Fact] void should_be_not_ready() => _response.Result.IsReady.ShouldBeFalse();
     [Fact] void should_not_carry_any_exception() => _response.Result.HasExceptions.ShouldBeFalse();
     [Fact] void should_not_be_successful() => _response.Result.IsSuccess.ShouldBeFalse();
+    [Fact] void should_name_the_query_string_key_that_waits_for_the_first_result() => _response.Result.NotReadyHint.ShouldContain($"{ObservableQueryHttp.WaitForFirstResultQueryStringKey}=true");
 
     record TestData(string Value);
 }

@@ -426,7 +426,7 @@ static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ARCCHR0028_RawReadUnderOn = new(
         id: "ARCCHR0028",
         title: "Chronicle read is not proven protected",
-        messageFormat: "Command '{0}' calls '{1}' while read protection is On; this read is not proven protected. Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")].",
+        messageFormat: "Command '{0}' calls '{1}' while read protection is On; this read is not proven protected. {2}.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

@@ -47,6 +47,16 @@ public partial class QueryResult
     public bool IsReady { get; set; } = true;
 
     /// <summary>
+    /// Gets a hint telling an HTTP caller how to obtain the first result when <see cref="IsReady"/> is false.
+    /// </summary>
+    /// <remarks>
+    /// Set only on the <c>202 Accepted</c> not-ready response of an observable query requested over plain HTTP. It names
+    /// the query-string key that makes the request wait for the first result. Omitted from the JSON when not set.
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NotReadyHint { get; internal set; }
+
+    /// <summary>
     /// Gets whether the query was authorized to execute.
     /// </summary>
     public bool IsAuthorized { get; set; } = true;

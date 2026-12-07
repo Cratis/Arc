@@ -12,7 +12,10 @@ through Arc's command-aware reader.
 ## Resolve the diagnostic
 
 Take a read model as a Handle/Provide parameter or validator constructor
-parameter. For a computed key no parameter can express, take `IDecisionReads`
+parameter. In a validator, the diagnostic names that fix and an example, such as
+`public ChangeValidator(MyReadModel model)`; Arc reads the model for the command
+and guards it. Mark that parameter `[Unprotected("why")]` when the read is only a hint.
+In `Handle()` or `Provide()`, for a computed key no parameter can express, take `IDecisionReads`
 directly in `Handle()` and suppress ARCCHR0040 with a reason and a link to the tracking feature.
 For intentional advisory context, mark the method `[Unprotected("why")]`.
 An explicit `AllowReads` remains reported as a reviewable bypass.

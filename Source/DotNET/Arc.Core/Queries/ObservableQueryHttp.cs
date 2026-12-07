@@ -42,6 +42,13 @@ public static class ObservableQueryHttp
     internal const string TransportCultureQueryStringKey = "_cratisUiCulture";
 
     /// <summary>
+    /// The hint returned with a not-ready response, naming the query-string key that waits for the first result.
+    /// </summary>
+    internal static readonly string NotReadyHint = string.Create(
+        CultureInfo.InvariantCulture,
+        $"No result is available for this request yet. Repeat the request with the query-string parameter '{WaitForFirstResultQueryStringKey}=true' to wait for the first available result ('{WaitForFirstResultTimeoutQueryStringKey}=<seconds>' overrides the {DefaultWaitForFirstResultTimeout.TotalSeconds}-second default).");
+
+    /// <summary>
     /// Gets the observable query HTTP options from the provided query string values.
     /// </summary>
     /// <param name="query">The query string values.</param>
@@ -149,7 +156,7 @@ public static class ObservableQueryHttp
             // past the end of the data, or a subscription that has not emitted yet), not a failure. Return a not-ready
             // result (no exception) with 202 Accepted so a caller does not read a pending query as a crash; the caller
             // can add the wait-for-first-result query string key to wait for the first result instead.
-            return new(QueryResult.NotReady(queryContext.CorrelationId), HttpStatusCode.Accepted);
+            return NotReadyResponse(queryContext);
         }
 
         try
@@ -252,7 +259,7 @@ public static class ObservableQueryHttp
         {
             return TryGetCurrentValue(streamingData, out var currentValue)
                 ? await ProcessEmission<T>(processing, currentValue)
-                : new(QueryResult.NotReady(queryContext.CorrelationId), HttpStatusCode.Accepted);
+                : NotReadyResponse(queryContext);
         }
 
         var emissions = Channel.CreateUnbounded<T>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
@@ -306,11 +313,18 @@ public static class ObservableQueryHttp
 
         return verdict switch
         {
-            ObservableQueryEmissionVerdict.Suppress => new(QueryResult.NotReady(queryContext.CorrelationId), HttpStatusCode.Accepted),
+            ObservableQueryEmissionVerdict.Suppress => NotReadyResponse(queryContext),
             ObservableQueryEmissionVerdict.DenyAndTerminate => new(QueryResult.Unauthorized(queryContext.CorrelationId), HttpStatusCode.Forbidden),
             ObservableQueryEmissionVerdict.Unavailable => UnavailableResponse(processing.Http),
             _ => new(CreateSuccessResult(queryContext, data), HttpStatusCode.OK)
         };
+    }
+
+    static ObservableQueryHttpResponse NotReadyResponse(QueryContext queryContext)
+    {
+        var result = QueryResult.NotReady(queryContext.CorrelationId);
+        result.NotReadyHint = NotReadyHint;
+        return new(result, HttpStatusCode.Accepted);
     }
 
     static ObservableQueryHttpResponse UnavailableResponse(ObservableQueryHttpContext context)

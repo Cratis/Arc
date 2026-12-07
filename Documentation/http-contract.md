@@ -291,6 +291,7 @@ unchanged by redaction.
 | `correlationId` | UUID | Always present. |
 | `data` | Any | The query data; omitted when null. |
 | `isReady` | Boolean | False for an observable query that has not produced its first result. |
+| `notReadyHint` | String | C#: present only on a plain-HTTP observable `202` response; names the `waitForFirstResult=true` query-string key. Omitted otherwise. |
 | `isAuthorized` | Boolean | Authorization outcome. |
 | `validationResults` | Array | Always present, including when empty. |
 | `exceptionMessages` | Array | Always present; production redaction replaces detail. |
