@@ -26,6 +26,33 @@
         </ItemGroup>
     </Target>
 
+    <!-- When a project directory is reached through another path spelling than the real path (a symbolic link, or /tmp
+         versus /private/tmp on macOS), the SDK names some outputs, such as the .deps.json and .runtimeconfig.json, with
+         the given spelling, while IncrementalClean resolves file writes from the working directory, which is the real
+         path. A previous build's record of the same file then looks stale and IncrementalClean deletes it, leaving the
+         generator nothing to read and the application unable to start. Recording each file write by its real path as
+         well gives IncrementalClean the spelling it compares with. The real path is resolved through the file system,
+         so it always names the same file, and only when the project is reached through another spelling: on Windows,
+         and whenever the given spelling is the real path, the task is never loaded. -->
+    <UsingTask TaskName="CratisProxyGeneratorRealPathFileWrites" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <FileWrites ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+            <RealPathFileWrites ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+        </ParameterGroup>
+        <Task>
+            <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)CratisProxyGeneratorRealPathFileWrites.cs" />
+        </Task>
+    </UsingTask>
+
+    <Target Name="CratisProxyGeneratorTrackFileWritesByRealPath" BeforeTargets="_CleanGetCurrentAndPriorFileWrites" DependsOnTargets="CratisProxyGeneratorStateFile" Condition="$([MSBuild]::IsOSUnixLike())">
+        <PropertyGroup>
+            <_CratisRealProjectDirectory>$([System.IO.Path]::GetFullPath('.'))</_CratisRealProjectDirectory>
+        </PropertyGroup>
+        <CratisProxyGeneratorRealPathFileWrites FileWrites="@(FileWrites)" Condition="'$(_CratisRealProjectDirectory)' != '$(MSBuildProjectDirectory)' and '@(FileWrites)' != ''">
+            <Output TaskParameter="RealPathFileWrites" ItemName="FileWrites" />
+        </CratisProxyGeneratorRealPathFileWrites>
+    </Target>
+
     <Target Name="CratisProxyGeneratorOutputPathNotSet" AfterTargets="AfterBuild" Condition="'$(CratisProxiesOutputPath)' == '' and '$(CratisProxiesSuppressOutputPathMessage)' != 'true'">
         <!-- A message, not a warning, so consumers building with TreatWarningsAsErrors are not broken. -->
         <Message Importance="high" Text="Cratis Arc proxy generation is off: CratisProxiesOutputPath is not set, so no TypeScript proxies are generated. Set it in the project, for example &lt;CratisProxiesOutputPath&gt;%24(MSBuildThisFileDirectory)src&lt;/CratisProxiesOutputPath&gt;. Backend-only projects can silence this message with &lt;CratisProxiesSuppressOutputPathMessage&gt;true&lt;/CratisProxiesSuppressOutputPathMessage&gt;." />
