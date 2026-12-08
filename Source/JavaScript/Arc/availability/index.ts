@@ -10,3 +10,6 @@ export * from './ObserveAvailableParts.js';
 export * from './PartAvailability.js';
 export * from './Availability.js';
 export * from './askAvailability.js';
+export * from './AvailabilityNode.js';
+export * from './AvailabilityShape.js';
+export * from './buildAvailabilityTree.js';

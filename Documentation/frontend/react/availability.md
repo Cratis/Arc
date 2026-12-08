@@ -9,22 +9,47 @@ The server enforces availability regardless. These components only stop the clie
 
 ## Provide availability
 
-Wrap the application below the `Arc` provider. A host that does not use availability does not mount the provider, and then everything is available.
+Turn it on where you mount `Arc`. A host that does not use availability leaves it off, and then everything is available and the server is not asked.
 
 ```tsx
 import { Arc } from '@cratis/arc.react';
-import { AvailabilityProvider } from '@cratis/arc.react/availability';
 
 export const App = () => (
-    <Arc microservice="fleet">
-        <AvailabilityProvider>
-            <Routes />
-        </AvailabilityProvider>
+    <Arc microservice="fleet" availability>
+        <Routes />
     </Arc>
 );
 ```
 
+`AvailabilityProvider` from `@cratis/arc.react/availability` still works and does the same thing; `<Arc availability>` is the same provider without a second wrapper.
+
 Until the first decision arrives nothing is reported as available, so a part is never shown before the client has been told it may be. If a later update fails, the last decision stays in force: a failure to decide is not a denial.
+
+## Navigate the tree
+
+The proxy generator describes the application as a tree of modules, features, sub-features and slices, with the commands and read models as its leaves. Pass it to `useAvailability` and read the value you need. There is nothing to call, and the component renders again when availability changes.
+
+```tsx
+import { useAvailability } from '@cratis/arc.react/availability';
+import { availability as shape } from './generated/availability';
+
+export const Packages = () => {
+    const availability = useAvailability(shape);
+
+    return (
+        <>
+            {availability.Fleet.isAvailable && <NavSection />}
+            {availability.Fleet.Commercial.Packages.Registering.isAvailable && <RegisterButton />}
+            <Button disabled={!availability.Fleet.Commercial.Packages.Registering.RegisterPackage.isAvailable} />
+            {!availability.Fleet.Commercial.isAvailable && <p>{availability.Fleet.Commercial.reason}</p>}
+        </>
+    );
+};
+```
+
+Every node has `isAvailable`, and `reason` (`NotAvailable` or `Suspended`) when it is not. A command or read model answers for itself. A module, feature, sub-feature or slice is available when at least one part below it is, so a level that is gated or suspended on the server reads as unavailable because nothing below it can be used. The server does not list levels: the client reads them from the parts it lists.
+
+`isAvailable` and `reason` are reserved names; a level or part cannot be called that. The tree is built again only when availability changes, so it is safe to pass to `useMemo` and `React.memo`.
 
 ## Hide a screen or a part
 
