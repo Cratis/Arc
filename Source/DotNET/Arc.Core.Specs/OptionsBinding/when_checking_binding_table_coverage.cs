@@ -26,6 +26,8 @@ public class when_checking_binding_table_coverage : Specification
         [typeof(HttpConnectionResolverAuthenticationOptions)] = HttpConnectionResolverAuthenticationOptionsBinding.Bound,
         [typeof(ApiEndpointOptions)] = ApiEndpointOptionsBinding.Bound,
         [typeof(Introspection.IntrospectionOptions)] = IntrospectionOptionsBinding.Bound,
+        [typeof(Introspection.DevelopmentContextOptions)] = DevelopmentContextOptionsBinding.Bound,
+        [typeof(Introspection.DevelopmentHeader)] = DevelopmentHeaderBinding.Bound,
         [typeof(OnBehalfOfOptions)] = OnBehalfOfOptionsBinding.Bound,
         [typeof(OnBehalfOfSigningKey)] = OnBehalfOfSigningKeyBinding.Bound,
         [typeof(ForwardedIdentityOptions)] = ForwardedIdentityOptionsBinding.Bound,

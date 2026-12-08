@@ -24,6 +24,7 @@ internal static class ArcOptionsBinding
         Member.Of<ArcOptions, Type?>("IdentityDetailsProvider", new AbstractType(typeof(Type)), static _ => _.IdentityDetailsProvider, static (o, v) => o.IdentityDetailsProvider = v),
         Member.Of<ArcOptions, ApiEndpointOptions>("GeneratedApis", ApiEndpointOptionsBinding.Bound, static _ => _.GeneratedApis, static (o, v) => o.GeneratedApis = v),
         Member.Of<ArcOptions, Introspection.IntrospectionOptions>("Introspection", IntrospectionOptionsBinding.Bound, static _ => _.Introspection, static (o, v) => o.Introspection = v),
+        Member.Of<ArcOptions, Introspection.DevelopmentContextOptions>("DevelopmentContext", DevelopmentContextOptionsBinding.Bound, static _ => _.DevelopmentContext, static (o, v) => o.DevelopmentContext = v),
         Member.Of<ArcOptions, bool>("TrustForwardedIdentityHeaders", Leaves.Bool, static _ => _.TrustForwardedIdentityHeaders, static (o, v) => o.TrustForwardedIdentityHeaders = v),
         Member.Of<ArcOptions, Identity.OnBehalfOfOptions>("OnBehalfOf", OnBehalfOfOptionsBinding.Bound, static _ => _.OnBehalfOf, static (o, v) => o.OnBehalfOf = v),
         Member.Of<ArcOptions, Identity.ForwardedIdentityOptions>("ForwardedIdentity", ForwardedIdentityOptionsBinding.Bound, static _ => _.ForwardedIdentity, static (o, v) => o.ForwardedIdentity = v),

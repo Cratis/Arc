@@ -10,6 +10,6 @@ public class when_a_public_production_listener_has_authentication : given.a_publ
     void Establish() => Configure("Production", "Development", hasHandlers: true);
     async Task Because() => await StartAndRequestDiscovery();
 
-    [Fact] void should_require_authentication_on_every_discovery_route() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.Unauthorized, 5).ToArray());
+    [Fact] void should_require_authentication_on_every_discovery_route() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.Unauthorized, 6).ToArray());
     [Fact] void should_not_leave_anonymous_discovery_metadata() => _mapper.Routes.All(route => route.Metadata?.RequireAuthentication == true && !route.Metadata.AllowAnonymous).ShouldBeTrue();
 }

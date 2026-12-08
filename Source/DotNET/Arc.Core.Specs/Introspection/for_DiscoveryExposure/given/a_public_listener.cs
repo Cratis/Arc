@@ -63,7 +63,7 @@ public class a_public_listener : Specification
         _mapper.Start(_services);
         using var client = new HttpClient { BaseAddress = new Uri(_address), Timeout = TimeSpan.FromSeconds(10) };
         var statuses = new List<HttpStatusCode>();
-        foreach (var path in new[] { "/.cratis/commands", "/.cratis/queries", "/.cratis/users", "/.cratis/tenants", "/.cratis/identity-details/schema" })
+        foreach (var path in new[] { "/.cratis/commands", "/.cratis/queries", "/.cratis/users", "/.cratis/tenants", "/.cratis/context", "/.cratis/identity-details/schema" })
         {
             using var response = await client.GetAsync(path);
             statuses.Add(response.StatusCode);
