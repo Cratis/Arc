@@ -15,7 +15,7 @@ public class when_checking_command_bodies
     [Fact]
     public Task should_report_a_raw_read_under_on() => Verify(
         "[Command, ReadProtection(ReadProtectionMode.On)] public record Change(OwnerId Owner) { public async Task<Changed> Handle(IReadModels models) { _ = await models.GetInstanceById<State>(new ReadModelKey(\"a\")); return new(); } }",
-        Warning("ARCCHR0028").WithArguments("Change", "GetInstanceById", "not proven", "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")]."));
+        Warning("ARCCHR0028").WithArguments("Change", "GetInstanceById", "not proven", "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels."));
 
     [Theory]
     [InlineData("")]
