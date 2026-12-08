@@ -20,7 +20,7 @@ public sealed class CommandDecisionReadAnalyzer : DiagnosticAnalyzer
     const string ChronicleReadModels = "Cratis.Chronicle.ReadModels.IReadModels";
     const string DecisionReads = "Cratis.Chronicle.ReadModels.IDecisionReads";
     const string EventLog = "Cratis.Chronicle.EventSequences.IEventLog";
-    const string HandlerAdvice = "Enable ReadProtection(On) and take the read model as a parameter, or mark the intentional advisory read [Unprotected(\"why\")]";
+    const string HandlerAdvice = "Enable ReadProtection(On) and take the read model as a parameter, or mark the intentional advisory read [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels";
     const string ValidatorAdvice = "Enable ReadProtection(On) and take the read model in the CommandValidator constructor for state-dependent rules; under Off this read is only a hint";
 
     /// <inheritdoc/>

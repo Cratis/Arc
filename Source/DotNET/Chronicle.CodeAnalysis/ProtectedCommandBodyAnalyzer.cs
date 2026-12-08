@@ -16,7 +16,7 @@ namespace Cratis.Arc.Chronicle.CodeAnalysis;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ProtectedCommandBodyAnalyzer : DiagnosticAnalyzer
 {
-    const string HandlerAdvice = "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")]";
+    const string HandlerAdvice = "Take a read model as a parameter, use IDecisionReads.Get directly in Handle() with a reasoned ARCCHR0040 suppression, or mark the method [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels";
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -57,7 +57,7 @@ public sealed class ProtectedCommandBodyAnalyzer : DiagnosticAnalyzer
         // Mirrors ReadProtectionSymbols.CommandFor: Handle/Provide on a command is the handler scope; anything else it accepts is a validator.
         return enclosing is IMethodSymbol method && (string.Equals(method.Name, "Handle", StringComparison.Ordinal) || string.Equals(method.Name, "Provide", StringComparison.Ordinal)) && ReadProtectionSymbols.IsCommand(method.ContainingType)
             ? HandlerAdvice
-            : $"In a validator, take the read model as a validator constructor parameter instead, for example 'public {enclosing!.ContainingType.Name}(MyReadModel model)'; Arc reads and guards it for the command. If the read is only a hint, mark that parameter [Unprotected(\"why\")]";
+            : $"In a validator, take the read model as a validator constructor parameter instead, for example 'public {enclosing!.ContainingType.Name}(MyReadModel model)'; Arc reads and guards it for the command. If the read is only a hint, mark that parameter [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels";
     }
 
     static void Analyze(

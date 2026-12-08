@@ -413,7 +413,7 @@ static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ARCCHR0024_ReadCannotBeProtected = new(
         id: "ARCCHR0024",
         title: "Read-model shape cannot be protected",
-        messageFormat: "Command '{0}' reads '{1}' ({2}) {3}, so protection is not proven. {4}. If it is only context, mark the parameter [Unprotected(\"why\")].",
+        messageFormat: "Command '{0}' reads '{1}' ({2}) {3}, so protection is not proven. {4}. If it is only context, mark the parameter [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -452,7 +452,7 @@ static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ARCCHR0034_UnprotectedBodyHasReadParameters = new(
         id: "ARCCHR0034",
         title: "Unprotected method does not opt out read-model parameters",
-        messageFormat: "Method '{0}' is Unprotected, but read-model parameter '{1}' is resolved before its body. Mark the parameter or model [Unprotected(\"why\")] if that read is advisory.",
+        messageFormat: "Method '{0}' is Unprotected, but read-model parameter '{1}' is resolved before its body. Mark the parameter or model [Unprotected(\"why\")] from Cratis.Arc.Chronicle.ReadModels if that read is advisory.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Info,
         isEnabledByDefault: true,
