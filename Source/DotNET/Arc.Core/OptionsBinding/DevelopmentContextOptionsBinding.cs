@@ -5,6 +5,9 @@ using Cratis.Arc.Introspection;
 
 namespace Cratis.Arc.OptionsBinding;
 
+/// <summary>
+/// Binds <see cref="DevelopmentContextOptions"/> from configuration.
+/// </summary>
 internal static class DevelopmentContextOptionsBinding
 {
     /// <summary>
