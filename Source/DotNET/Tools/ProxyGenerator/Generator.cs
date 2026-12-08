@@ -80,7 +80,8 @@ public static partial class Generator
         IGeneratedOutput? output = null,
         IReadOnlyCollection<string>? previousFiles = null,
         string? availabilityManifestPath = null,
-        bool emitMirroredValidation = true) =>
+        bool emitMirroredValidation = true,
+        string? availabilityTreePath = null) =>
         new GenerationRun(new GenerationSettings(
             fileHeaderTemplate,
             outputPath,
@@ -107,5 +108,6 @@ public static partial class Generator
             output ?? new FileSystemGeneratedOutput(),
             previousFiles ?? [],
             availabilityManifestPath,
-            emitMirroredValidation)).Execute(assemblyFile);
+            emitMirroredValidation,
+            availabilityTreePath)).Execute(assemblyFile);
 }

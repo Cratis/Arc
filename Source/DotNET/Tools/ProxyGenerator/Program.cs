@@ -47,6 +47,7 @@ var useSourceFileAsOutputFile = args.Any(_ => _ == "--use-source-file-as-output-
 var emitInterfaces = args.Any(_ => _ == "--emit-interfaces");
 var useProxyFileSuffix = args.Any(_ => _ == "--use-proxy-file-suffix");
 var availabilityManifestPath = args.FirstOrDefault(_ => _.StartsWith("--availability-manifest=", StringComparison.Ordinal))?["--availability-manifest=".Length..];
+var availabilityTreePath = args.FirstOrDefault(_ => _.StartsWith("--availability-tree=", StringComparison.Ordinal))?["--availability-tree=".Length..];
 var projectDirectory = args.FirstOrDefault(arg => arg.StartsWith("--project-directory=", StringComparison.Ordinal))?["--project-directory=".Length..];
 var encodedHeader = args.FirstOrDefault(arg => arg.StartsWith("--file-header-base64=", StringComparison.Ordinal))?["--file-header-base64=".Length..];
 var configuredHeader = encodedHeader is null ? null : Encoding.UTF8.GetString(Convert.FromBase64String(encodedHeader));
@@ -221,7 +222,8 @@ try
         checkingOutput,
         previousFiles,
         availabilityManifestPath,
-        emitMirroredValidation);
+        emitMirroredValidation,
+        availabilityTreePath);
     if (mode.Check || mode.ReportsValidation)
     {
         return result && !hadErrors ? await mode.Complete(checkingOutput, projectionReport) : ProxyGeneratorExitCodes.Error;

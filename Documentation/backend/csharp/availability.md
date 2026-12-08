@@ -142,6 +142,33 @@ static readonly part: PartIdentity = new PartIdentity('Fleet.Vessels.Dock.DockVe
 
 The name is the full name the availability engine knows the part by. The proxy never carries the gate: gates stay on the server, and a client asks. Generate the proxies again after updating, since a proxy generated before this carries no `part` and cannot be asked about.
 
+## The availability tree
+
+Clients ask about a module, a feature, a sub-feature or a slice as well as about a command or read model. The server does not list levels: it lists the parts that are not available, and a gate or suspension on a level closes every part below it. A client derives a level from its parts: it is available when at least one part below it is. For that it needs to know which parts sit below which level, so the proxy generator can write the structure of the application.
+
+Set `CratisAvailabilityTree` in the project to a file path and the proxy generator writes the tree there each time it runs, next to `CratisAvailabilityManifest`:
+
+```xml
+<PropertyGroup>
+  <CratisAvailabilityTree>$(MSBuildProjectDirectory)/../Web/src/generated/availability.ts</CratisAvailabilityTree>
+</PropertyGroup>
+```
+
+```typescript
+export const availability = {
+    Fleet: {
+        Commercial: {
+            Packages: {
+                Registering: { RegisterPackage: 'Fleet.Commercial.Packages.Registering.RegisterPackage' },
+                Listing: { Package: 'Fleet.Commercial.Packages.Listing.Package' }
+            }
+        }
+    }
+} as const;
+```
+
+The levels are the slice location the proxies carry: a feature with sub-features, written `Commercial.Packages` on the server, is one level for each name. The leaves are the commands and read models the engine can gate, named by their full names. `isAvailable` and `reason` are members of every node on the client, so a module, feature, slice or part cannot be named like that; the generator stops and says which. [React clients](../../frontend/react/availability.md#navigate-the-tree) pass the tree to `useAvailability`.
+
 ## The manifest file
 
 The manifest file describes the audiences, blocks, conditions, gates, context values, parts and suspendable parts in one format that every Arc implementation reads and writes, with test vectors any engine can run. See [The availability manifest file](availability-engine/manifest-file.md).

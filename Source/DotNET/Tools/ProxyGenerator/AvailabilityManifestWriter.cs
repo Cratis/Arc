@@ -203,7 +203,7 @@ static class AvailabilityManifestWriter
             ? values.Select(_ => _.Value).OfType<string>()
             : [];
 
-    static bool HasAttribute(Type type, string attributeName) =>
+    internal static bool HasAttribute(Type type, string attributeName) =>
         type.GetCustomAttributesData().Any(_ => _.AttributeType.Name == attributeName);
 
     static IEnumerable<ManifestNamedCondition> NamedConditions(ManifestExpression expression) => expression switch

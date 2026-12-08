@@ -43,6 +43,7 @@ public static partial class Generator
 
             await WriteArtifacts(artifacts);
             await WriteAvailabilityManifest(artifacts);
+            if (!await WriteAvailabilityTree(artifacts)) return false;
             await WriteTypesAndEnums(artifacts.IdentityDetailsTypes);
 
             await FlushPendingContent();
@@ -194,6 +195,27 @@ public static partial class Generator
             var document = AvailabilityManifestWriter.Build(artifacts.Commands, artifacts.Queries, Path.GetFileName(settings.AvailabilityManifestPath));
             await File.WriteAllTextAsync(manifestPath, document.ToJson() + Environment.NewLine);
             settings.Message($"  Availability manifest: {manifestPath}");
+        }
+
+        async Task<bool> WriteAvailabilityTree(DiscoveredArtifacts artifacts)
+        {
+            if (string.IsNullOrEmpty(settings.AvailabilityTreePath) || settings.Output.ComparesBytes)
+            {
+                return true;
+            }
+
+            var treePath = Path.GetFullPath(settings.AvailabilityTreePath);
+            var tree = AvailabilityTreeWriter.Build(artifacts.Commands, artifacts.Queries);
+            if (tree.Errors.Count > 0)
+            {
+                foreach (var error in tree.Errors) settings.ErrorMessage($"ERROR: {error}");
+                return false;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(treePath)!);
+            await File.WriteAllTextAsync(treePath, FileHeader.Format(settings.FileHeaderTemplate, treePath) + tree.Content);
+            settings.Message($"  Availability tree: {treePath}");
+            return true;
         }
 
         bool ShouldDeleteOutput(string path) => !settings.Output.ComparesBytes && Directory.Exists(path) && !settings.SkipOutputDeletion;
