@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "dfe241797e451a48b582a887614c18e3914edbac",
+  "builtAt": "5989a260e8340334c8d9ccaf4a9b0599cf7315d1",
   "project": "Source/DotNET/Connections.Azure.Specs/Connections.Azure.Specs.csproj",
   "granularity": "class",
   "files": [
