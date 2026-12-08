@@ -12,16 +12,9 @@ namespace Cratis.Arc.ProxyGenerator;
 /// each command and read model as the full name the server knows it by. A client derives what is available at every level from
 /// the parts the server reports, so it needs this structure to know which parts sit below which level.
 /// </summary>
-static partial class AvailabilityTreeWriter
+internal static partial class AvailabilityTreeWriter
 {
     static readonly string[] _reservedNames = ["isAvailable", "reason"];
-
-    /// <summary>
-    /// The result of building the tree.
-    /// </summary>
-    /// <param name="Content">The TypeScript module; empty when there are errors.</param>
-    /// <param name="Errors">What prevents a tree from being written, such as a name a node uses itself.</param>
-    internal record Result(string Content, IReadOnlyList<string> Errors);
 
     /// <summary>
     /// Builds the tree from the commands and read models the generator found.
@@ -50,13 +43,13 @@ static partial class AvailabilityTreeWriter
             return new(string.Empty, errors);
         }
 
-        var content = new StringBuilder();
-        content.AppendLine("/**");
-        content.AppendLine(" * The structure of the application for availability: modules, features, sub-features and slices, with the");
-        content.AppendLine(" * commands and read models as the full names the server knows them by.");
-        content.AppendLine(" * Pass it to `useAvailability` to navigate what is available.");
-        content.AppendLine(" */");
-        content.Append("export const availability = ");
+        var content = new StringBuilder()
+            .AppendLine("/**")
+            .AppendLine(" * The structure of the application for availability: modules, features, sub-features and slices, with the")
+            .AppendLine(" * commands and read models as the full names the server knows them by.")
+            .AppendLine(" * Pass it to `useAvailability` to navigate what is available.")
+            .AppendLine(" */")
+            .Append("export const availability = ");
         Write(content, root, 0);
         content.AppendLine(" as const;");
         return new(content.ToString(), errors);
@@ -133,11 +126,18 @@ static partial class AvailabilityTreeWriter
             content.AppendLine(index < entries.Count - 1 ? "," : string.Empty);
         }
 
-        content.Append(new string(' ', depth * 4)).Append('}');
+        content.Append(' ', depth * 4).Append('}');
     }
 
     static string Key(string name) => Identifier().IsMatch(name) ? name : $"'{name.Replace("\\", "\\\\").Replace("'", "\\'")}'";
 
-    [GeneratedRegex("^[A-Za-z_$][A-Za-z0-9_$]*$")]
+    [GeneratedRegex("^[A-Za-z_$][A-Za-z0-9_$]*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Identifier();
+
+    /// <summary>
+    /// The result of building the tree.
+    /// </summary>
+    /// <param name="Content">The TypeScript module; empty when there are errors.</param>
+    /// <param name="Errors">What prevents a tree from being written, such as a name a node uses itself.</param>
+    internal sealed record Result(string Content, IReadOnlyList<string> Errors);
 }

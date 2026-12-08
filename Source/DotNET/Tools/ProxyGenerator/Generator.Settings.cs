@@ -32,9 +32,9 @@ public static partial class Generator
     /// <param name="Framework">The framework to generate for.</param>
     /// <param name="Output">The artifact output boundary.</param>
     /// <param name="PreviousFiles">The outputs owned by the previous successful generation.</param>
-    /// <param name="AvailabilityTreePath">Optional path the availability tree, the structure a client navigates for what is available, is written to.</param>
     /// <param name="AvailabilityManifestPath">Optional path the availability manifest the build can see is written to.</param>
     /// <param name="EmitMirroredValidation">Whether to emit mirrored validators in proxies.</param>
+    /// <param name="AvailabilityTreePath">Optional path the availability tree, the structure a client navigates for what is available, is written to.</param>
     sealed record GenerationSettings(
         string FileHeaderTemplate,
         string OutputPath,

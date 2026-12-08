@@ -77,6 +77,15 @@ static class AvailabilityManifestWriter
             [.. Suspendable(found.Values)]);
     }
 
+    /// <summary>
+    /// Gets whether a type carries an attribute, by the name of the attribute type.
+    /// </summary>
+    /// <param name="type">The type to look at.</param>
+    /// <param name="attributeName">The name of the attribute type, such as <c>CommandAttribute</c>.</param>
+    /// <returns>True when the type has the attribute.</returns>
+    internal static bool HasAttribute(Type type, string attributeName) =>
+        type.GetCustomAttributesData().Any(_ => _.AttributeType.Name == attributeName);
+
     static IEnumerable<ManifestSuspendable> Suspendable(IEnumerable<(Type Type, string Kind, SliceLocationDescriptor Location)> parts)
     {
         var entries = new Dictionary<string, ManifestSuspendable>();
@@ -202,9 +211,6 @@ static class AvailabilityManifestWriter
         attribute.ConstructorArguments.Count == 1 && attribute.ConstructorArguments[0].Value is IEnumerable<CustomAttributeTypedArgument> values
             ? values.Select(_ => _.Value).OfType<string>()
             : [];
-
-    internal static bool HasAttribute(Type type, string attributeName) =>
-        type.GetCustomAttributesData().Any(_ => _.AttributeType.Name == attributeName);
 
     static IEnumerable<ManifestNamedCondition> NamedConditions(ManifestExpression expression) => expression switch
     {
