@@ -3,6 +3,7 @@
 
 import { CommandScope } from './commands/index.js';
 import { IdentityProvider } from './identity/index.js';
+import { AvailabilityProvider } from './availability/AvailabilityProvider.js';
 import { Bindings } from './Bindings.js';
 import { ArcConfiguration, ArcContext } from './ArcContext.js';
 import { Constructor } from '@cratis/fundamentals';
@@ -104,6 +105,13 @@ export interface ArcProps {
      * to it. Created by `<Arc>` when not given.
      */
     applicationContext?: ApplicationContext;
+    /**
+     * Opt in to availability: Arc observes what the server reports as not available and keeps it current, so
+     * `useAvailability`, `useIsAvailable`, `RequireAvailable` and `useAvailableItems` work without a separate provider.
+     * Leave it off for a host that does not use availability; then everything is available and the server is not asked.
+     * Defaults to false.
+     */
+    availability?: boolean;
 }
 
 /**
@@ -193,7 +201,7 @@ export const Arc = (props: ArcProps) => {
                         >
                             <CommandScope>
                                 <SliceScopeContext.Provider value={sliceScope}>
-                                    {props.children}
+                                    {props.availability ? <AvailabilityProvider>{props.children}</AvailabilityProvider> : props.children}
                                 </SliceScopeContext.Provider>
                             </CommandScope>
                         </IdentityProvider>
