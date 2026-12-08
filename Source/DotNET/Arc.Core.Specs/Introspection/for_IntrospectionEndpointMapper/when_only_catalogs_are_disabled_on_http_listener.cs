@@ -8,5 +8,5 @@ public class when_only_catalogs_are_disabled_on_http_listener : given.a_listener
     void Establish() => _options.Introspection.Enabled = false;
     void Because() => MapDiscovery();
 
-    [Fact] void should_keep_identity_discovery() => _routes.ShouldContainOnly("/.cratis/me", "/.cratis/users", "/.cratis/tenants", "/.cratis/identity-details/schema");
+    [Fact] void should_keep_identity_discovery() => _routes.ShouldContainOnly("/.cratis/me", "/.cratis/users", "/.cratis/tenants", "/.cratis/context", "/.cratis/identity-details/schema");
 }

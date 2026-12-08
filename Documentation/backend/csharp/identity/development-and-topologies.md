@@ -17,6 +17,7 @@ Normal Arc activation maps these endpoints unless `Cratis:Arc:Introspection:Iden
 
 - `/.cratis/users` — Returns all available development users
 - `/.cratis/tenants` — Returns all available development tenants
+- `/.cratis/context` — Tells a development tool which header selects the tenant and which additional headers to send (see [Development context](#development-context))
 
 Setting `IdentityDiscovery` to `false` also removes the identity-details schema, without changing catalogs or `/.cratis/me`. To remove all discovery endpoints, [turn off both discovery switches](../introspection/index.md#turn-off-all-discovery-in-deployed-environments).
 
@@ -97,6 +98,38 @@ With the application running, open [Lens](/tools/lens/) and check that its user 
 Selecting a user or tenant makes Lens attach the corresponding identity and tenant headers to matching requests within its configured scope. The backend must still be configured to accept that development identity through its [authentication setup](../core/authentication.md). Returning a user from `ICanProvideUsers` does not establish a trusted principal by itself.
 
 After switching context, inspect a response that uses [tenant resolution](../tenancy/resolvers.md) or refresh the frontend identity through the [provider flow](./provider-flow.md). This checks the selected context through the backend, rather than only confirming the selection in the popup.
+
+### Development Context
+
+`GET /.cratis/context` tells a development tool such as Lens how to present the selected tenant and user, so the tool needs
+no knowledge of your setup:
+
+```json
+{
+  "tenantHeader": "x-cratis-tenant-id",
+  "replaceIdentityHeaders": false,
+  "headers": [ { "name": "x-client-id", "value": "{user.id}", "description": "The subject the gateway authenticated" } ]
+}
+```
+
+- `tenantHeader` is `Tenancy.HttpHeader` when the resolver is the header resolver, and `null` for every other resolver
+  (query, claim, subdomain, fixed, development or your own), where a tool cannot select a tenant by a header.
+- `headers` is `DevelopmentContext.Headers`. A value may use variables the tool fills from the selected user and tenant
+  (`{user.id}`, `{user.name}`, `{user.roles}`, `{user.claims.<type>}`, `{tenant.id}`, and more; a header it cannot fill is
+  left out), and the developer can override each value in the tool.
+- `replaceIdentityHeaders` is `DevelopmentContext.ReplaceIdentityHeaders`. Set it when `headers` carry the identity, because
+  your authentication reads other headers than `x-ms-client-principal*`: the tool then does not send the Microsoft ones.
+
+```csharp
+builder.AddCratisArc(options =>
+{
+    options.DevelopmentContext.Headers.Add(new DevelopmentHeader { Name = "x-client-id", Value = "{user.id}", Description = "The subject the gateway authenticated" });
+    options.DevelopmentContext.Headers.Add(new DevelopmentHeader { Name = "x-org-id", Value = "{user.claims.org_id}" });
+});
+```
+
+The route follows the same [discovery access settings](../introspection/index.md#production-access) as the user and tenant
+routes. The same contract is served by every Arc implementation.
 
 ### Multiple Providers
 

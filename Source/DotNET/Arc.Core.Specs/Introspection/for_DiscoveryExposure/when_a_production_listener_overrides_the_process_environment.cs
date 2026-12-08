@@ -22,5 +22,5 @@ public class when_a_production_listener_overrides_the_process_environment : give
         }
     }
 
-    [Fact] void should_not_expose_any_discovery_route_anonymously() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.NotFound, 5).ToArray());
+    [Fact] void should_not_expose_any_discovery_route_anonymously() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.NotFound, 6).ToArray());
 }

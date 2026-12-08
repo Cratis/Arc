@@ -25,6 +25,6 @@ public class when_dotnet_environment_selects_development : given.a_listener_host
         }
     }
 
-    [Fact] void should_allow_anonymous_discovery_in_the_host_development_environment() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.OK, 5).ToArray());
+    [Fact] void should_allow_anonymous_discovery_in_the_host_development_environment() => _statuses.ShouldContainOnly(Enumerable.Repeat(HttpStatusCode.OK, 6).ToArray());
     [Fact] void should_not_warn_that_discovery_is_unavailable() => _warnings.Any(message => message.Contains("are not mapped", StringComparison.Ordinal)).ShouldBeFalse();
 }

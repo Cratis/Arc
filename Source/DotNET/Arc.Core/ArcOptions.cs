@@ -73,6 +73,12 @@ public class ArcOptions
     public IntrospectionOptions Introspection { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets what <c>GET /.cratis/context</c> tells a development tool such as Lens: the headers to send with the
+    /// selected user and tenant. The tenant header follows <see cref="Tenancy"/>.
+    /// </summary>
+    public DevelopmentContextOptions DevelopmentContext { get; set; } = new();
+
+    /// <summary>
     /// Gets or sets a value indicating whether the host trusts the Microsoft Identity Platform identity headers
     /// (<c>x-ms-client-principal</c>, <c>x-ms-client-principal-id</c> and <c>x-ms-client-principal-name</c>) that a
     /// trusted ingress forwards. Defaults to <see langword="false"/>.
