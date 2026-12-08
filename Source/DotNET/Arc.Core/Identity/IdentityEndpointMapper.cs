@@ -23,6 +23,7 @@ public static class IdentityEndpointMapper
     const string GetIdentityDetailsEndpointName = "GetIdentityDetails";
     const string GetUsersEndpointName = "GetUsers";
     const string GetTenantsEndpointName = "GetTenants";
+    const string GetDevelopmentContextEndpointName = "GetDevelopmentContext";
 
     /// <summary>
     /// Maps the identity provider endpoint.
@@ -139,6 +140,35 @@ public static class IdentityEndpointMapper
 
         MapUsersEndpoint(mapper, access, discovery);
         MapTenantsEndpoint(mapper, access, discovery);
+        MapDevelopmentContextEndpoint(mapper, access, discovery);
+    }
+
+    static void MapDevelopmentContextEndpoint(IEndpointMapper mapper, DiscoveryAccess access, IntrospectionOptions discovery)
+    {
+        if (access == DiscoveryAccess.Unavailable || mapper.EndpointExists(GetDevelopmentContextEndpointName))
+        {
+            return;
+        }
+
+        var metadata = DiscoveryExposure.MetadataFor(access, discovery, GetDevelopmentContextEndpointName, "Get the development context", "Cratis Development", typeof(DevelopmentContext));
+
+        mapper.MapGet(
+            "/.cratis/context",
+            async context =>
+            {
+                context.SetNoStoreResponseHeaders();
+                var options = context.RequestServices.GetService<IOptions<ArcOptions>>()?.Value ?? new ArcOptions();
+                var tenancy = options.Tenancy;
+                var tenantHeader = tenancy.ResolverType == TenantResolverType.Header && !string.IsNullOrWhiteSpace(tenancy.HttpHeader) ? tenancy.HttpHeader : null;
+                var development = options.DevelopmentContext;
+                var response = new DevelopmentContext(
+                    tenantHeader,
+                    development.ReplaceIdentityHeaders,
+                    development.Headers.Where(_ => !string.IsNullOrWhiteSpace(_.Name)).ToArray());
+
+                await context.WriteResponseAsJson(response, typeof(DevelopmentContext), context.RequestAborted);
+            },
+            metadata);
     }
 
     static void MapUsersEndpoint(IEndpointMapper mapper, DiscoveryAccess access, IntrospectionOptions discovery)
