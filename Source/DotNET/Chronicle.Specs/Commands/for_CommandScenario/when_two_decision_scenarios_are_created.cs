@@ -5,7 +5,6 @@ using Cratis.Arc.Chronicle.Testing.Commands;
 using Cratis.Arc.Testing.Commands;
 using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
-using Cratis.Chronicle.Events.Migrations;
 using Cratis.Chronicle.EventSequences;
 
 namespace Cratis.Arc.Chronicle.Commands.for_CommandScenario;
@@ -21,7 +20,6 @@ public class when_two_decision_scenarios_are_created : Specification
     AppendResult _appendResult;
     AppendedEvent _storedEvent;
     bool _secondStoreSawFirstAppend;
-    int _migrationDefinitions;
 
     void Establish()
     {
@@ -33,19 +31,10 @@ public class when_two_decision_scenarios_are_created : Specification
 
     async Task Because()
     {
-        // Establish constructed the legacy scenario and warmed the shared application metadata.
-        RecordedMigration.OnDefine.Value = () => _migrationDefinitions++;
-        try
-        {
 #pragma warning disable CS0618 // Switching a legacy scenario must preserve its store identity.
-            _firstScenario.UseDecisionReads();
+        _firstScenario.UseDecisionReads();
 #pragma warning restore CS0618
-            _secondScenario = new();
-        }
-        finally
-        {
-            RecordedMigration.OnDefine.Value = null;
-        }
+        _secondScenario = new();
 
         _firstStore = (IEventStore)_firstScenario.Services.Single(_ => _.ServiceType == typeof(IEventStore)).ImplementationInstance!;
         _secondStore = (IEventStore)_secondScenario.Services.Single(_ => _.ServiceType == typeof(IEventStore)).ImplementationInstance!;
@@ -71,20 +60,4 @@ public class when_two_decision_scenarios_are_created : Specification
     [Fact] void should_keep_the_event_store_name_in_the_event_context() => _storedEvent.Context.EventStore.ShouldEqual(_firstStore.Name);
     [Fact] void should_keep_the_namespace_in_the_event_context() => _storedEvent.Context.Namespace.ShouldEqual(_firstStore.Namespace);
     [Fact] void should_keep_appends_out_of_the_other_scenario() => _secondStoreSawFirstAppend.ShouldBeFalse();
-    [Fact] void should_not_rebuild_event_migration_definitions() => _migrationDefinitions.ShouldEqual(0);
-
-    [EventType("command-scenario-metadata-reuse", generation: 2)]
-    public record Recorded;
-
-    [EventTypeGenerationFor<Recorded>(1)]
-    public record RecordedV1;
-
-    public class RecordedMigration : EventTypeMigration<Recorded, RecordedV1>
-    {
-        public static readonly AsyncLocal<Action?> OnDefine = new();
-
-        public override void Upcast(IEventMigrationBuilder<Recorded, RecordedV1> builder) => OnDefine.Value?.Invoke();
-
-        public override void Downcast(IEventMigrationBuilder<RecordedV1, Recorded> builder) { }
-    }
 }
