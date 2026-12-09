@@ -120,6 +120,7 @@ public static class FileMetadataScanner
 
         if (HasTypeScriptFiles(directory) || Directory.GetDirectories(directory).Length != 0) return;
         if (!RemoveOwnedIndex(directory, scope)) return;
+        if (Directory.EnumerateFileSystemEntries(directory).Any()) return;
 
         // Remove the empty directory
         scope.Output.DeleteDirectoryIfEmpty(directory);
