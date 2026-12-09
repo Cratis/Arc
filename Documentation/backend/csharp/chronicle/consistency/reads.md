@@ -37,13 +37,13 @@ A read is protected only when Chronicle can guard the facts it supplies to the c
 | Existing advanced `DecisionRead<T>` with `[ProtectedDecision]` | Still supported. Prefer a plain parameter under `On` |
 | `IDecisionReads.GetDetached<T>` | **Refused** unless inside an advisory method |
 | `IReadModels`, raw `IEventStore`, `IEventLog` or `IEventSequence` reads, including inside a command filter | **Refused** at the call |
-| A read model injected into the constructor of a command filter or a service | **Refused** with `ReadModelInjectedOutsideDecision`, unless the read-model type is `[Unprotected("why")]`. Move the rule into `Handle()` or a validator. A model declared for one event stream is bound to the command's route, as for a parameter |
+| A read model injected into the constructor of a command filter or a service | **Refused** with `ReadModelInjectedOutsideDecision`, unless the read-model type is `[Unprotected("why")]`. Move the rule into `Handle()` or `Provide()`. A model declared for one event stream is bound to the command's route, as for a parameter |
 | `IMongoCollection<T>` of a Chronicle-backed model | **Refused** when the parameter is resolved, unless the parameter or read-model type is `[Unprotected("why")]` |
 | `IEventLog.Append` (an immediate append), anywhere in the invocation | **Refused**. `IEventLog.Transactional.Append` stages the event and is allowed |
 | An aggregate and a plain read of the same source | **Refused**. A plain read of a different source is fine |
 | A service, another database, HTTP | **Unknown** |
 
-Validator constructor parameters follow the same read rules. Use a [validator](./validators.md) when the model supplies a state-dependent rule that must pass before `Handle()` runs.
+On execute, validator constructor parameters follow the same read rules. Use `Handle()` or `Provide()` for [state-dependent rules](./validators.md); reserve validator reads for opt-in early feedback.
 
 If a read is refused, find its message and fix in [Refusals](./refusals.md). For the event boundary each guard covers, read [How it works](./how-it-works.md).
 
@@ -83,6 +83,7 @@ For `IMongoCollection<T>` of a Chronicle-backed model under `On`, put `[Unprotec
 ```csharp
 using Cratis.Arc.Chronicle.ReadModels;
 using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.Projections.ModelBound;
 
@@ -126,10 +127,11 @@ Under effective `On`, `[LookUpBy(nameof(source), nameof(SourceModel.Relationship
 ```csharp
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.Projections.ModelBound;
-using FluentValidation;
+using Cratis.Monads;
 
 public record AccountId(string Value) : EventSourceId(Value);
 
@@ -146,29 +148,30 @@ public record AccountBalance(
 [Command]
 public record Transfer(AccountId From, AccountId To, decimal Amount)
 {
-    public IEnumerable<EventForEventSourceId> Handle() =>
-    [
-        new(From, new Withdrawn(Amount)),
-        new(To, new Deposited(Amount))
-    ];
-}
-
-public class TransferValidator : CommandValidator<Transfer>
-{
-    public TransferValidator(
+    public Result<IEnumerable<EventForEventSourceId>, ValidationResult> Handle(
         [LookUpBy(nameof(Transfer.From))] AccountBalance? source,
         [LookUpBy(nameof(Transfer.To))] AccountBalance? target)
     {
-        RuleFor(command => command.Amount)
-            .Must(amount => source is not null && source.Balance >= amount)
-            .WithMessage("The source account has insufficient funds.")
-            .Must(amount => target is null || target.Balance + amount <= 1_000_000m)
-            .WithMessage("The target account cannot hold that much.");
+        if (source is null || source.Balance < Amount)
+        {
+            return ValidationResult.Error("The source account has insufficient funds.", [nameof(Amount)]);
+        }
+
+        if (target is not null && target.Balance + Amount > 1_000_000m)
+        {
+            return ValidationResult.Error("The target account cannot hold that much.", [nameof(Amount)]);
+        }
+
+        return Result<IEnumerable<EventForEventSourceId>, ValidationResult>.Success(
+        [
+            new(From, new Withdrawn(Amount)),
+            new(To, new Deposited(Amount))
+        ]);
     }
 }
 ```
 
-Under `On`, the validator guards both accounts: `source` reads `From`, and `target` reads `To`. This lets it check the withdrawal and deposit against the state of the account each event will change. Without the attributes, `Transfer` has two properties of the model's `Id` type, so Arc refuses the ambiguous lookup with `AmbiguousReadModelLookup` ([ARCCHR0023](../code-analysis/ARCCHR0023.md) reports it at build time).
+Under `On`, read protection guards both accounts: `source` reads `From`, and `target` reads `To`. This lets it check the withdrawal and deposit against the state of the account each event will change. Without the attributes, `Transfer` has two properties of the model's `Id` type, so Arc refuses the ambiguous lookup with `AmbiguousReadModelLookup` ([ARCCHR0023](../code-analysis/ARCCHR0023.md) reports it at build time).
 
 `[LookUpBy]` names a public property of the command, including on a validator constructor parameter. Arc converts the value to the wire key; the property's CLR type need not equal the model's `Id` type. Concepts are unwrapped, `Guid` values are formatted as identifiers, and `EventSourceId`-derived values use their underlying key. For example, a `ConceptAs<Guid>` property can select a model with a `Guid Id`, and the reverse works too. Other values use the runtime's string conversion. Protected reads validate raw keys before conversion as described in [Missing models and invalid keys](#missing-models-and-invalid-keys).
 

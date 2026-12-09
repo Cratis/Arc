@@ -36,7 +36,7 @@ TypeScript returns `rejected(validation(message, members))` for a typed failure,
 
 The insert is the persistent effect; the `AuthorId` is response data. The pre-check gives a friendly failure but is **not atomic**. Keep the database unique index from [validation](/arc/tutorial/validation/) and explicitly translate its duplicate-write failure if you need friendly errors under races. Other storage exceptions remain exception results; do not disguise them as ordinary validation.
 
-For rules that can reject before work begins, prefer a backend command validator; use a typed handler failure when the write/decision itself discovers the failure. `Provide()` can also [short-circuit with typed validation](./provide-data-to-a-command.mdx).
+Use a dependency-free command validator for input rules. Use a typed handler failure when stored state does not allow the command to proceed. `Provide()` can also [short-circuit with typed validation](./provide-data-to-a-command.mdx).
 
 :::note[Separate an already-decided write from its response]
 When the work and caller response are already decided, the C# backend can return a [command operation](../backend/csharp/commands/operations/index.md) alongside the ordinary response. Direct service calls remain supported when their result is needed to choose the response or typed rejection. Operation `Execute()` methods cannot return receipts or validation alternatives; moving a write into an operation does not automatically preserve write-dependent error handling.

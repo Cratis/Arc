@@ -55,36 +55,13 @@ public class AllocateLabeledIdentifierValidator : CommandValidator<AllocateLabel
 }
 ```
 
-If you choose FluentValidation for these rules, remove the matching annotations so the caller does not receive duplicate feedback. The [proxy generator](../proxy-generation/validation.md) extracts supported rules for early client feedback. Keep the server validator: a client-side field check does not replace service dependencies or custom server logic.
+If you choose FluentValidation for these rules, remove the matching annotations so the caller does not receive duplicate feedback. Prefer built-in rules such as `NotNull`, `NotEmpty`, `Length`, and `Matches`. The [proxy generator](../proxy-generation/validation.md) can project these rules to the client. `Must` and `MustAsync` stay on the server. Keep the server validator even when the client can check the same input.
 
-## Validator dependencies
+## Rules that depend on stored state
 
-When a rule needs application policy, accept a registered service in the validator's constructor. Arc resolves it from the same command scope used for `Provide()` and `Handle()` dependencies. This alternative validator takes a length-limit policy; it does not read storage:
+Keep `CommandValidator<T>` for input rules without dependencies. When state determines whether a command may proceed, take the read model as a parameter in `Handle()` and return a refusal if the state disallows it. Use `Provide()` when you first need to fetch or combine data from read models or services. `Provide()` can return a refusal too.
 
-```csharp
-using Cratis.Arc.Commands;
-using FluentValidation;
-
-public record LabelPolicy(int MaximumLength);
-
-public class LabelPolicyValidator : CommandValidator<AllocateLabeledIdentifier>
-{
-    public LabelPolicyValidator(LabelPolicy policy)
-    {
-        RuleFor(command => command.Label).MaximumLength(policy.MaximumLength);
-    }
-}
-```
-
-Register the policy in the host so Arc can construct the validator. The following registration fragment assumes `Microsoft.Extensions.DependencyInjection` is imported:
-
-```csharp
-builder.Services.AddSingleton(new LabelPolicy(80));
-```
-
-If Arc cannot resolve a non-nullable dependency, the command returns an exception outcome instead of field feedback. Check the host registration when construction fails. A nullable parameter may receive null when no value can be resolved; use it only when the rule deliberately handles absence, not to hide a missing required service.
-
-If the rule needs stored state, supply a service that performs the lookup or configure a read-model provider. Arc.Core does not assume projected event state or provide persistence for arbitrary dependency types. Follow [use current state in a command](../../../scenarios/use-current-state-in-a-command.mdx) for provider-specific resolution. [Chronicle read-model injection](../chronicle/read-models/injecting-into-commands.md) requires the optional integration; it is not the default dependency model.
+Arc.Core does not assume projected event state or provide persistence for arbitrary dependency types. See [Use current state in a command](../../../scenarios/use-current-state-in-a-command.mdx) for provider-specific resolution. With the optional Chronicle integration, a read-model validator is supported for [opt-in early state feedback](../chronicle/consistency/validators.md#the-validate-endpoint), not as a substitute for the execution decision.
 
 ## Reading the tenant and caller
 

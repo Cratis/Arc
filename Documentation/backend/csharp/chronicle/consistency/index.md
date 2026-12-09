@@ -11,7 +11,7 @@ When two requests read the same state, both decide it is fine, and both write, a
 
 | You want | Do this |
 | --- | --- |
-| A rule over stored state to hold | Set `<CratisReadProtection>On</CratisReadProtection>`, take the read model as a parameter, put the rule in a `CommandValidator<T>`. See [Getting started](./getting-started.md) |
+| A rule over stored state to hold | Set `<CratisReadProtection>On</CratisReadProtection>`, take the read model as a `Handle()` parameter, and refuse if the rule fails. See [Getting started](./getting-started.md) |
 | To try it on an existing application first | `Measure`, then `On`. See [Adopting read protection](./adopting.md) |
 | A value to be unique, or something to happen once | A Chronicle constraint |
 | A rule over one routed stream of raw events | A stream decision |
@@ -45,11 +45,11 @@ Read protection has two layers, and the names are close. **Read protection in Ch
 | --- | --- | --- | --- | --- |
 | Unique value (email, user name) | Constraint: `[Unique]` on an event property | The value as the event source id, with an expected-empty scope (Chronicle used directly) | A validator that checks "does it exist" first | Read protection only for uniqueness |
 | Created once (one library card per member) | `[Unique]` on the event class | An aggregate: a new aggregate expects an empty history | An `Exists` check in a validator | A read over the whole history |
-| Rule over one key's history, stock or count on one key | A read model parameter under `On`, the rule in a validator | An aggregate | A validator over a plain read under `Off` | A constraint: it cannot count |
+| Rule over one key's history, stock or count on one key | A protected read-model parameter in `Handle()` under `On` | An aggregate | A decision from a plain read under `Off` | A constraint: it cannot count |
 | Rule spanning two keys (course capacity and student limit) | Two read-model parameters, one event per key in one batch | Explicit scopes in the same batch (Chronicle used directly) | Two aggregates, each guarding only its own source | One model that folds both keys: it is refused |
 | Editing conflict | Explicit scope carrying the revision the client saw | A read model parameter when the edit does not depend on what the client saw | `concurrency: true` alone: it reads the tail after `Handle()` | A read model, which folds state to detect what a revision number already tells you |
 | One stream, for example approvals per period | Per-stream read model or a stream decision | A read-model parameter over the whole source | Reading the stream with an injected read model under `Off` | A whole-source read when only one period matters |
-| Rich behaviour (many invariants) | Aggregate root | Several validators over one model | Ignoring the result of `Commit()` | A read model for each invariant |
+| Rich behaviour (many invariants) | Aggregate root | Several rules in a handler over one model | Ignoring the result of `Commit()` | A read model for each invariant |
 | A rare violation is acceptable | Default append and a reactor that repairs | `concurrency: true` to narrow the default check | Assuming the repair runs before harm is done | Any guard |
 | UX hint ("no copies left") | A query, or `[Unprotected("why")]` on the read | None needed | Treating the hint as the rule | A guarded read |
 | External data (a price, a tax rate) | `Provide()` fetches it. The read guards your own state | None | Assuming the external value is guarded | Guarding state you do not decide from |
@@ -84,7 +84,7 @@ flowchart TD
     E -->|yes| AGG[Aggregate root]
     E -->|no| F{Do the facts live in one routed stream?}
     F -->|yes| STR[Per-stream read model or stream decision]
-    F -->|no| PD[Read-model parameter under On, rule in a validator]
+    F -->|no| PD[Read-model parameter in Handle under On]
 ```
 
 ## What each mechanism guards
@@ -172,7 +172,7 @@ No benchmark for read protection is published yet, so this page gives the shape 
 - [Getting started](./getting-started.md): turn `On` and write your first protected command.
 - [Adopting read protection](./adopting.md): `Off`, `Measure`, `On`.
 - [Reads](./reads.md): which reads are protected, advisory or refused.
-- [Validators](./validators.md): the place for "may this command proceed" rules.
+- [Command rules and protected reads](./validators.md): choose between input validation, execution decisions, and early feedback.
 - [Refusals](./refusals.md): every error with its fix.
 - [How it works](./how-it-works.md): how guards are derived and merged.
 - [Scenarios](./scenarios/index.md): the same rule shapes written step by step.

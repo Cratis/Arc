@@ -13,7 +13,7 @@ For a new command, start with the rule closest to yours. Most examples let Arc p
 
 | Rule | Mechanism | Page |
 | --- | --- | --- |
-| A book cannot be borrowed when no copy is left | A read model parameter and a validator | [One entity](./single-entity.md) |
+| A book cannot be borrowed when no copy is left | A protected read-model parameter in `Handle()` | [One entity](./single-entity.md) |
 | One library card per member. A username is unique | `[Unique]` on an event or a property | [Unique and once](./unique-and-once.md) |
 | A member may hold three loans, and the last copy of a book | Two read models, one batch | [Two entities](./two-entities.md) |
 | A course has capacity and a student has a limit | Two read models, two events, atomic | [Two entities](./two-entities.md#a-course-and-a-student) |
@@ -57,5 +57,5 @@ If existing code injects Chronicle services or runs outside Arc commands, check 
 
 - The command's subject id is a type derived from `EventSourceId`, for example `public record Isbn(string Value) : EventSourceId(Value);`. Arc uses it as the event source id, so no `[Key]` is needed.
 - References to other entities are `ConceptAs<T>`, unless the command appends to that entity too.
-- A state rule goes in a `CommandValidator<T>` with the read model as a constructor parameter. `Handle()` returns the events.
+- A state rule goes in `Handle()` with the read model as a parameter. Return the events or a refusal. Use `Provide()` when you first need to acquire or combine data.
 - Examples on one page share one namespace, so the types declared in an earlier example are visible to later ones.

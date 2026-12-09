@@ -17,7 +17,7 @@ A constraint. The kernel enforces it for every writer. See [Unique and once](./s
 
 ### How do I enforce a count, a stock level or a capacity?
 
-A read-model parameter under `On`, with the rule in a `CommandValidator<T>`. See [One entity](./scenarios/single-entity.md).
+A read-model parameter in `Handle()` under `On`. Return a refusal if the rule fails. See [One entity](./scenarios/single-entity.md).
 
 ### How do I enforce a rule that spans two keys?
 
@@ -29,7 +29,7 @@ An explicit scope carrying the revision the client saw. See [Editing conflict](.
 
 ### Should I use an aggregate or a read model parameter?
 
-An aggregate fits one entity with many rules and transitions. A read model with a validator fits a rule over state that is cheap to project, and a rule over several keys. An aggregate and a plain read of the same source in one command are refused. See [Rich aggregate](./scenarios/aggregate.md).
+An aggregate fits one entity with many rules and transitions. A read-model parameter in `Handle()` fits a rule over state that is cheap to project, and a rule over several keys. An aggregate and a plain read of the same source in one command are refused. See [Rich aggregate](./scenarios/aggregate.md).
 
 ### When is a rare violation acceptable?
 
@@ -120,11 +120,11 @@ The key is the event source a read is guarded on, and the stream the events are 
 
 ### Can I use a `CommandValidator<T>` for a state rule?
 
-Yes, and it is the recommended place. Under `On` its read-model constructor parameters are guarded. Under `Off` it is a hint. See [Validators](./validators.md).
+Use `Handle()` or `Provide()` for the decision. A validator read is an opt-in hint before submit. On execute, read protection `On` guards read-model parameters in all three positions. See [Command rules and protected reads](./validators.md).
 
 ### Can I check the rule on the validate endpoint?
 
-Yes. `{url}/validate` runs the validators with fresh reads. Nothing is guarded or written there, and a success does not promise that the command will succeed.
+For opt-in early feedback only. `{url}/validate` does not run `Handle()` or `Provide()`. A validator read on this endpoint is fresh but detached and unguarded. Under `On` it replays the key’s events, with no snapshot. A success does not promise that the command will succeed.
 
 ### Why is my validator refused under On?
 

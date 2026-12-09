@@ -5,13 +5,13 @@ description: Check book stock and a member's loan limit in Cratis Arc, then appe
 
 Protect both read-model parameters in Cratis Arc when a command depends on two entities. Borrowing a book must leave both the book's stock and the member's loan count valid. Read both before deciding, then append an event to each entity in one atomic batch.
 
-Enable [read protection at assembly level](../getting-started.md#1-turn-read-protection-on) before using these examples. Both commands assume `On`; their validators alone do not protect the decision from concurrent changes.
+Enable [read protection at assembly level](../getting-started.md#1-turn-read-protection-on) before using these examples. Both commands assume `On`; without `On`, neither read guards the decision against concurrent changes.
 
 | | |
 | --- | --- |
 | Rule | A member may hold three loans, and a book cannot be borrowed when no copy is left |
-| Mechanism | Two validator constructor parameters, each with `[LookUpBy]`, and one event for each entity in one atomic batch |
-| Alternatives | Plain `Handle` parameters, then `[LookUpBy]` for command keys, then per-stream models for the command route. Only keys no parameter can express use `IDecisionReads` directly in `Handle()`, with a reasoned ARCCHR0040 suppression linked to the tracking feature. `Handle()` can return a `Result` for a rule computed there |
+| Mechanism | Two read-model parameters in `Handle()`, each with `[LookUpBy]`, and one event for each entity in one atomic batch |
+| Alternatives | Use `Provide()` when the decision first needs to acquire or combine data. For keys no parameter can express, use `IDecisionReads` directly in `Handle()` with a reasoned ARCCHR0040 suppression linked to the tracking feature |
 | Not | Two aggregates, each guarding only its own source. One model that folds both entities: it is refused |
 
 ## A member and a book
@@ -19,10 +19,11 @@ Enable [read protection at assembly level](../getting-started.md#1-turn-read-pro
 ```csharp
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.Projections.ModelBound;
-using FluentValidation;
+using Cratis.Monads;
 
 public record Isbn(string Value) : EventSourceId(Value);
 
@@ -51,25 +52,25 @@ public record MemberLoans(
 [Command]
 public record BorrowBook(Isbn Isbn, MemberId Member)
 {
-    public IEnumerable<EventForEventSourceId> Handle() =>
-    [
-        new(Isbn, new BookBorrowed(Member)),
-        new(Member, new LoanTaken(Isbn))
-    ];
-}
-
-public class BorrowBookValidator : CommandValidator<BorrowBook>
-{
-    public BorrowBookValidator(
+    public Result<IEnumerable<EventForEventSourceId>, ValidationResult> Handle(
         [LookUpBy(nameof(BorrowBook.Isbn))] BookStock? stock,
         [LookUpBy(nameof(BorrowBook.Member))] MemberLoans? loans)
     {
-        RuleFor(command => command.Isbn)
-            .Must(_ => stock is { Available: > 0 })
-            .WithMessage("No copies left.");
-        RuleFor(command => command.Member)
-            .Must(_ => loans is null || loans.Active < 3)
-            .WithMessage("The member has reached the loan limit.");
+        if (stock is not { Available: > 0 })
+        {
+            return ValidationResult.Error("No copies left.", [nameof(Isbn)]);
+        }
+
+        if (loans is { Active: >= 3 })
+        {
+            return ValidationResult.Error("The member has reached the loan limit.", [nameof(Member)]);
+        }
+
+        return Result<IEnumerable<EventForEventSourceId>, ValidationResult>.Success(
+        [
+            new(Isbn, new BookBorrowed(Member)),
+            new(Member, new LoanTaken(Isbn))
+        ]);
     }
 }
 ```
@@ -79,7 +80,7 @@ guard isbn:   types=[BookAdded, BookBorrowed], after <tail before the BookStock 
 guard member: types=[LoanTaken, LoanReturned], after <tail before the MemberLoans read>
 ```
 
-`[LookUpBy]` selects the book and member from the command's properties. The validator checks the stock and loan count before `Handle()` returns the two events. A member with no loan history has a count of zero for this rule; a book with no stock history is unavailable.
+`[LookUpBy]` selects the book and member from the command's properties. `Handle()` checks the stock and loan count before returning the two events. A member with no loan history has a count of zero for this rule; a book with no stock history is unavailable.
 
 With a copy available and fewer than three active loans, the command appends `BookBorrowed` to the book and `LoanTaken` to the member. If either rule fails, it appends neither. If a matching event changes either entity after its read, the atomic append rejects both events and the concurrency message names the model that changed.
 
@@ -107,10 +108,11 @@ Use the same pattern when a course has limited seats and each student may join a
 ```csharp
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.Projections.ModelBound;
-using FluentValidation;
+using Cratis.Monads;
 
 public record CourseId(string Value) : EventSourceId(Value);
 
@@ -138,27 +140,30 @@ public record StudentCourses(
 [Command]
 public record SubscribeToCourse(CourseId Course, StudentId Student)
 {
-    public IEnumerable<EventForEventSourceId> Handle() =>
-    [
-        new(Course, new SeatTaken(Student)),
-        new(Student, new CourseJoined(Course))
-    ];
-}
-
-public class SubscribeToCourseValidator : CommandValidator<SubscribeToCourse>
-{
-    public SubscribeToCourseValidator(
+    public Result<IEnumerable<EventForEventSourceId>, ValidationResult> Handle(
         [LookUpBy(nameof(SubscribeToCourse.Course))] CourseSeats? course,
         [LookUpBy(nameof(SubscribeToCourse.Student))] StudentCourses? student)
     {
-        RuleFor(command => command.Course)
-            .Must(_ => course is not null)
-            .WithMessage("The course does not exist.")
-            .Must(_ => course is null || course.Taken < course.Capacity)
-            .WithMessage("The course is full.");
-        RuleFor(command => command.Student)
-            .Must(_ => student is null || student.Count < 3)
-            .WithMessage("The student is already in three courses.");
+        if (course is null)
+        {
+            return ValidationResult.Error("The course does not exist.", [nameof(Course)]);
+        }
+
+        if (course.Taken >= course.Capacity)
+        {
+            return ValidationResult.Error("The course is full.", [nameof(Course)]);
+        }
+
+        if (student is { Count: >= 3 })
+        {
+            return ValidationResult.Error("The student is already in three courses.", [nameof(Student)]);
+        }
+
+        return Result<IEnumerable<EventForEventSourceId>, ValidationResult>.Success(
+        [
+            new(Course, new SeatTaken(Student)),
+            new(Student, new CourseJoined(Course))
+        ]);
     }
 }
 ```

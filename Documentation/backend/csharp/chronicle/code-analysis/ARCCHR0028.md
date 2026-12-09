@@ -11,10 +11,10 @@ through Arc's command-aware reader.
 
 ## Resolve the diagnostic
 
-Take a read model as a Handle/Provide parameter or validator constructor
-parameter. In a validator, the diagnostic names that fix and an example, such as
-`public ChangeValidator(MyReadModel model)`; Arc reads the model for the command
-and guards it. Mark that parameter `[Unprotected("why")]` when the read is only a hint.
+Take a read model as a `Handle()` or `Provide()` parameter. The diagnostic can
+also show a validator-constructor example. Use that form only for [opt-in early
+feedback](../consistency/validators.md#the-validate-endpoint), not for the execution
+rule. Mark an intentionally unguarded parameter `[Unprotected("why")]`.
 In `Handle()` or `Provide()`, for a computed key no parameter can express, take `IDecisionReads`
 directly in `Handle()` and suppress ARCCHR0040 with a reason and a link to the tracking feature.
 For intentional advisory context, mark the method `[Unprotected("why")]`.

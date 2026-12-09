@@ -1,22 +1,21 @@
 ---
 title: Inject read models into Cratis Arc commands
-description: Inject Chronicle state into a Cratis Arc validator, Provide, or Handle method. Choose lookup keys, handle missing models, and apply read protection.
+description: Inject Chronicle state into a Cratis Arc Handle or Provide method. Choose lookup keys, handle missing models, and apply read protection.
 ---
 
-Inject a Chronicle read model when a Cratis Arc command needs state to reject a request, prepare its inputs, or decide which event to produce. Declare the model in a validator constructor, `Provide()`, or `Handle()`; Arc loads the instance for the selected key before your code uses it.
+Inject a Chronicle read model when a Cratis Arc command needs state to reject a request, prepare its inputs, or decide which event to produce. Declare the model in `Handle()` or `Provide()`; Arc loads the instance for the selected key before your code uses it.
 
-The ordinary command-key dependency is shared across those three positions in the same command scope. Explicit lookups can select other instances. Start with a plain model parameter rather than `IDecisionReads` or `DecisionRead<T>`; [Command state inputs](command-state-inputs.md) explains the bindings and the acquisition gaps that justify an advanced reader.
+The ordinary command-key dependency is shared across `Handle()`, `Provide()`, and validator constructors within the same execution. Explicit lookups can select other instances. Start with a plain model parameter rather than `IDecisionReads` or `DecisionRead<T>`; [Command state inputs](command-state-inputs.md) explains the bindings and the acquisition gaps that justify an advanced reader.
 
 :::caution[A plain read guards nothing under Off]
 Under read protection `Off`, a plain model parameter supplies a snapshot but captures no boundary to guard a later append. This applies in a validator, `Provide()`, and `Handle()`. Under `On`, Arc reads supported models fresh and guards the append; unsupported models are refused. `On` is the default from Arc 23; see [The default changed in Arc 23](../consistency/index.md#the-default-changed-in-arc-23). For uniqueness, use an append-time constraint. [Choosing how a command's rule holds](../consistency/index.md) explains the choice; [Getting started with read protection](../consistency/getting-started.md) shows the setup.
 :::
 
-Choose the position by what you need the state to do. The examples below are dependency fragments using application read models, events, and commands. Declarations without `Handle()` show the validator's input shape, not a complete runnable command.
+Choose the position by what you need the state to do. The examples below are dependency fragments using application read models, events, and commands.
 
 | Position | Use it when | The state is… |
 | --- | --- | --- |
-| `CommandValidator<TCommand>` | The command should be rejected with a message | a gate |
-| `Handle()` | The event you produce is computed from the state | an input |
+| `Handle()` | Stored state determines whether the command may proceed or which event it produces | a decision input |
 | `Provide()` | The state has to be combined with fetched data before the decision | an input to acquisition |
 
 ## Choose how a command reads state
@@ -35,13 +34,22 @@ Use `[ReadProtection(ReadProtectionMode.On)]` when a supported state read must g
 
 ## In a validator
 
-Validators run before the handler, so a validator can reject early with a message. The read model is an ordinary constructor dependency. Under `Off` the rejection is advisory: two concurrent commands can both pass it. Under `On` the parameter is guarded, so a command that passed on stale state is not committed. See [validators and read protection](../consistency/validators.md):
+Keep `CommandValidator<T>` for input rules. Add a read-model constructor dependency only for [opt-in early state feedback](../consistency/validators.md#the-validate-endpoint). The `/validate` request reads the model afresh without a guard; put the decision in `Handle()` or `Provide()` even if you supply that hint. On execute, read protection `On` guards the read regardless of where the parameter is declared. This optional validator checks the same condition as the handler:
 
 ```csharp
+using Cratis.Arc.Commands;
+using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
+using Cratis.Monads;
+using FluentValidation;
+
 [Command]
 public record SettleLedger(EventSourceId LedgerId)
 {
-    public LedgerSettled Handle(LedgerBalance balance) => new(balance.Balance);
+    public Result<LedgerSettled, ValidationResult> Handle(LedgerBalance balance) =>
+        balance.Balance > 0
+            ? new LedgerSettled(balance.Balance)
+            : ValidationResult.Error("Ledger has no funds to settle.", [nameof(LedgerId)]);
 }
 
 public class SettleLedgerValidator : CommandValidator<SettleLedger>
@@ -151,7 +159,7 @@ public record ProvideReadModelDependencyCommand(EventSourceId AccountId)
 }
 ```
 
-Use this shape when the projected state has to be combined with something fetched — a rate, a policy, an external lookup — before `Handle()` can decide. For plain validation, prefer a validator; `Provide()` exists to keep IO out of the decision, not to host rules. See [Provide data to a command handler](../../../../scenarios/provide-data-to-a-command.mdx).
+Use this shape when the projected state has to be combined with something fetched — a rate, a policy, an external lookup — before `Handle()` can decide. If that acquisition cannot supply valid inputs, `Provide()` can return a refusal. For decisions that only need the read model, take it directly in `Handle()`. See [Provide data to a command handler](../../../../scenarios/provide-data-to-a-command.mdx).
 
 ## Nullable means you handle absence
 
@@ -163,41 +171,16 @@ Declare the parameter nullable when "does not exist" is a state your rule is wri
 
 ```csharp
 [Command]
-public record RegisterCustomer([Key] Guid CustomerId, string Name);
-
-public class RegisterCustomerValidator : CommandValidator<RegisterCustomer>
+public record RegisterCustomer([Key] Guid CustomerId, string Name)
 {
-    public RegisterCustomerValidator(Customer? customer) =>
-        RuleFor(_ => customer)
-            .Null()
-            .WithMessage("Customer is already registered");
+    public Result<CustomerRegistered, ValidationResult> Handle(Customer? customer) =>
+        customer is null
+            ? new CustomerRegistered(Name)
+            : ValidationResult.Error("Customer is already registered", [nameof(CustomerId)]);
 }
 ```
 
-The mirror image — reject when the entity is *missing* — is the same shape with the rule inverted, and `When` guards the rules that dereference it:
-
-```csharp
-public class AssignPersonToRoleValidator : CommandValidator<AssignPersonToRole>
-{
-    public AssignPersonToRoleValidator(RoleReadModel? role)
-    {
-        RuleFor(_ => role)
-            .NotNull()
-            .WithMessage("Role does not exist");
-
-        When(_ => role is not null, () =>
-        {
-            RuleFor(command => command.PersonId)
-                .Must(personId => !role!.AssignedPersonIds.Contains(personId))
-                .WithMessage("Person is already assigned to this role");
-
-            RuleFor(command => command)
-                .Must(_ => role!.Status == RoleStatus.Active)
-                .WithMessage("Cannot assign people to inactive roles");
-        });
-    }
-}
-```
+Use a database or Chronicle constraint if uniqueness must hold for all writers.
 
 ### Non-nullable — the projection is required
 
@@ -205,24 +188,23 @@ Keep the parameter non-nullable when the command genuinely requires the projecti
 
 ```csharp
 [Command]
-public record SubmitOrder([Key] Guid OrderId);
-
-public class SubmitOrderValidator : CommandValidator<SubmitOrder>
+public record SubmitOrder([Key] Guid OrderId)
 {
-    public SubmitOrderValidator(OrderReadModel order)
+    public Result<OrderSubmitted, ValidationResult> Handle(OrderReadModel order)
     {
-        RuleFor(_ => order.Status)
-            .Equal(OrderStatus.ReadyForSubmission)
-            .WithMessage("Only orders that are ready for submission can be submitted");
+        if (order.Status != OrderStatus.ReadyForSubmission)
+        {
+            return ValidationResult.Error("Only orders that are ready for submission can be submitted");
+        }
 
-        RuleFor(_ => order.Lines)
-            .NotEmpty()
-            .WithMessage("Order must have at least one line");
+        return order.Lines.Any()
+            ? new OrderSubmitted()
+            : ValidationResult.Error("Order must have at least one line");
     }
 }
 ```
 
-A missing `OrderReadModel` here is a dependency-unavailable validation failure, not a domain-rule rejection: the validator declared the projection required, so its rules could not be evaluated.
+A missing `OrderReadModel` here is a dependency-unavailable validation failure, not a domain-rule rejection: the handler requires the model to evaluate its rules.
 
 ### The analyzer makes the choice explicit
 
@@ -314,7 +296,7 @@ Arc claims ownership of the command's Chronicle unit of work and commits or roll
 
 ### Read models scoped to one event stream
 
-Declare `[EventStream<TSource>(stream)]` from `Cratis.Chronicle.ReadModels` on a source-keyed model when it always represents one stream. Take it as a plain parameter in `Handle()`, `Provide()` or a `CommandValidator<T>` constructor. Arc derives the source id, source type, stream type and stream id from the command's route, including `[EventStreamId("{Month}")]` templates. The [monthly-limit example](../consistency/scenarios/per-stream.md#a-monthly-limit) includes the declaration, validator and a `ForMonth` query.
+Declare `[EventStream<TSource>(stream)]` from `Cratis.Chronicle.ReadModels` on a source-keyed model when it always represents one stream. Take it as a plain parameter in `Handle()` or `Provide()` to make the decision. Arc derives the source id, source type, stream type and stream id from the command's route, including `[EventStreamId("{Month}")]` templates. The [monthly-limit example](../consistency/scenarios/per-stream.md#a-monthly-limit) includes the declaration, validator and a `ForMonth` query.
 
 | Mode | Per-stream parameter |
 | --- | --- |

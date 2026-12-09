@@ -3,13 +3,13 @@ title: Arc aggregate roots for lifecycle rules
 description: An Arc aggregate root keeps lifecycle rules together and guards its event source. Return Commit() so callers see validation and concurrency failures.
 ---
 
-An aggregate root keeps an entity's state transitions and rules together as methods. Choose it in Cratis Arc when those rules are easier to express on the entity than as separate validators over a read model. Here, a book copy can be lent to only one member at a time.
+An aggregate root keeps an entity's state transitions and rules together as methods. Choose it in Cratis Arc when those rules are easier to express on the entity than as a command handler over a read model. Here, a book copy can be lent to only one member at a time.
 
 | | |
 | --- | --- |
 | Rule | A copy of a book is lent to one member at a time, and more rules about the copy will follow |
 | Mechanism | An aggregate root. Return the result of `Commit()` |
-| Alternatives | A flat read model with a validator. Several validators over one model |
+| Alternatives | A flat read model supplied to `Handle()` |
 | Not | Ignoring the result of `Commit()`. A plain read of the same source in the same command |
 
 ```csharp

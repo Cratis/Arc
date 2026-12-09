@@ -23,7 +23,6 @@ flowchart TB
     ID --> Provider[owning read-model resolver]
     Provider -->|found| RM[shared command-scoped instance]
     Provider -->|valid key, absent record| Missing[null or required-state failure]
-    RM --> V[validator]
     RM --> P[Provide]
     RM --> H[Handle]
 ```
@@ -52,23 +51,23 @@ Arc loads the author for the command key and supplies it alongside the collectio
 
 | Need                                       | Position                                       |
 | ------------------------------------------ | ---------------------------------------------- |
-| Reject with a friendly message before work | `CommandValidator<TCommand>`                   |
+| Refuse because stored state disallows it   | `Handle()` / `handle`                          |
 | Acquire data using current state           | `Provide()` / `provide`                        |
 | Compute and perform the write or response  | `Handle()` / `handle`                          |
 
-C# can supply the same provider-owned instance to all three positions. On the JVM, automatic model resolution applies to `provide` and `handle`; the validator fragment below injects a repository and does its own lookup.
+Take the resolved state in `Handle()` when it is all you need to decide. Return a [typed refusal](./return-a-result-or-error.mdx) when the state does not allow the command.
 
-TypeScript binds `commandReadModel(Type)` to a `provide()` or `handle()` parameter. Its validator fragment also uses an application-owned repository, not a read-model constructor parameter. For resolution inside an async validation rule, use `readModelForValidation` instead.
+On the JVM, automatic model resolution applies to `provide` and `handle`. TypeScript binds `commandReadModel(Type)` to a `provide()` or `handle()` parameter.
 
 :::tip[Use current state to decide the write]
 Keep state acquisition in the provider or `Provide()`. On the C# backend, for immediate inline writes, prefer returning a [command operation](../backend/csharp/commands/operations/index.md) from `Handle()` describing the chosen replacement; Arc executes it afterward. The direct replacement above remains supported. Moving execution does not make the acquired state fresh or remove the need for database constraints and atomic conditional writes.
 :::
 
-Add a validator beside the command to reject a missing author or a rename to the current name:
+Keep input rules in a dependency-free validator. If the form also needs to warn about a missing author or unchanged name before submit, you can opt in to a validator read for early feedback only:
 
 <ArcBackendTabs snippet="scenarios/use-current-state-in-a-command/rename-author-validator" />
 
-The C# validator takes a nullable author so it can turn absence into a business message before the required handler parameter is resolved. The JVM and TypeScript validators look up the author through their repositories. These lookups are not automatically shared with the handler's provider-owned instance.
+The C# validator takes a nullable author so it can give early feedback on absence. That read costs a lookup and does not protect the write. The JVM and TypeScript validators look up the author through their repositories. These lookups are not automatically shared with the handler's provider-owned instance.
 
 For TypeScript, apply the validator to `RenameKnownAuthor` from the handler fragment: use that type in `@validator(...)` and `CommandValidator<...>` instead of the validator fragment's `RenameAuthor`.
 
@@ -76,9 +75,9 @@ To use the resolved state when fetching another decision input, continue with [P
 
 ## Check the rename
 
-Execute the command with an existing author key and a different name. Expect success and confirm that the stored author's name changed while its identifier stayed the same. Next, submit the current name: expect validation feedback and no write.
+Execute the command with an existing author key and a different name. Expect success and confirm that the stored author's name changed while its identifier stayed the same. Use a valid key for an author that does not exist and confirm that the command refuses without creating an author. If Arc cannot resolve the dependency at all, check the key and provider configuration before changing the handler.
 
-Finally, use a valid key for an author that does not exist. With the validator shown, expect its missing-author message rather than a newly created author. If Arc cannot resolve the dependency at all, check the key and provider configuration before changing the handler.
+If you added the early-feedback validator, also check that it reports an unchanged name or a missing author before submit.
 
 ## Say what absence means
 
@@ -86,7 +85,7 @@ Finally, use a valid key for an author that does not exist. With the validator s
 - **Non-nullable:** the instance is required. Missing state produces `ReadModelDoesNotExistForCommand` as a validation failure (HTTP 400) in C#, one `dependencyUnavailable` validation result and HTTP 400 on the JVM, and a validation failure in TypeScript — rather than invoking your code with a fabricated model.
 - **No usable key:** even a nullable parameter cannot mean “not found” when Arc cannot identify what to fetch. Key-resolution failure is separate from absence.
 
-For registration, absence can be the **desired** state. This alternative domain fragment assumes a keyed `RegisterCustomer` and a provider-owned `Customer`:
+For registration, absence can be the **desired** state. Check that condition on execute and protect uniqueness in storage. If the form needs an early hint as well, this fragment assumes a keyed `RegisterCustomer` and a provider-owned `Customer`:
 
 <ArcBackendTabs snippet="scenarios/use-current-state-in-a-command/register-customer-validator" />
 
@@ -94,7 +93,7 @@ For an operation requiring an existing order, a non-nullable dependency can inst
 
 <ArcBackendTabs snippet="scenarios/use-current-state-in-a-command/required-order-state" />
 
-The tabs put the same statement in the position each backend supports. C# declares the requirement on the validator's non-nullable constructor parameter; the JVM and TypeScript declare it on the handler's read-model parameter, because their validators do not take read models as constructor parameters. Either way, a missing record rejects the command before your code decides anything.
+Declare required state on the handler parameter. The C# fragment shows the equivalent required binding for an opt-in validator. Either way, a missing record rejects the command before code using the model runs.
 
 [ARC0006](../backend/csharp/code-analysis/ARC0006.md) warns on non-nullable read-model dependencies in C# so the choice is explicit.
 
@@ -112,7 +111,7 @@ In C#, the nullable parameter satisfies [ARC0006](../backend/csharp/code-analysi
 
 The event-source identity is stated differently. TypeScript's Chronicle integration uses the resolved command key as its default event-source ID; declare `@key()` or supply a resolver rather than relying on a property name. C# also accepts an `EventSourceId<T>`-derived property as the identity candidate, so `SettleLedger` needs no attribute; Arc.Kotlin reads `CommandContext.commandKey`, so the identifying property carries `@CommandKey` and a command returning events without a resolvable key is rejected rather than appended to the wrong stream.
 
-A `SettleLedgerValidator` can reject a nonpositive balance; an order validator can similarly gate on `ReadyForSubmission`. Those are state checks, not concurrency guarantees.
+A settlement handler can refuse a nonpositive balance. An order handler can similarly refuse a status other than `ReadyForSubmission`. To make such a rule hold under concurrent appends on C#, see [Command rules and protected reads](../backend/csharp/chronicle/consistency/validators.md).
 
 A Chronicle command scenario can pin the read model the command reads. This **setup fragment** supplies that state directly:
 
