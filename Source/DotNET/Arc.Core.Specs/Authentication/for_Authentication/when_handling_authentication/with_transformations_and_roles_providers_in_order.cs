@@ -26,13 +26,13 @@ public class with_transformations_and_roles_providers_in_order : given.an_enrich
         var first = Substitute.For<IProvideRoles>();
         first.GetRoles(Arg.Any<ClaimsPrincipal>(), Arg.Any<IHttpRequestContext>()).Returns(call =>
         {
-            _rolesSeenByProviders.Add(string.Join(",", call.Arg<ClaimsPrincipal>().FindAll(ClaimTypes.Role).Select(_ => _.Value)));
+            _rolesSeenByProviders.Add(string.Join(',', call.Arg<ClaimsPrincipal>().FindAll(ClaimTypes.Role).Select(_ => _.Value)));
             return RolesResult.Provided(["Editor"]);
         });
         var second = Substitute.For<IProvideRoles>();
         second.GetRoles(Arg.Any<ClaimsPrincipal>(), Arg.Any<IHttpRequestContext>()).Returns(call =>
         {
-            _rolesSeenByProviders.Add(string.Join(",", call.Arg<ClaimsPrincipal>().FindAll(ClaimTypes.Role).Select(_ => _.Value)));
+            _rolesSeenByProviders.Add(string.Join(',', call.Arg<ClaimsPrincipal>().FindAll(ClaimTypes.Role).Select(_ => _.Value)));
             return RolesResult.Provided(["Admin"]);
         });
         With(_rolesProviders, first, second);
