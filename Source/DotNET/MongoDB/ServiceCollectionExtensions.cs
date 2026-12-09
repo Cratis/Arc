@@ -103,7 +103,9 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(typeof(IMongoServerResolver), mongoDBBuilder.ServerResolverType);
         services.AddSingleton(typeof(IMongoDatabaseNameResolver), mongoDBBuilder.DatabaseNameResolverType);
-        services.AddSingleton<IMongoDBClientFactory, MongoDBClientFactory>();
+        services.TryAddSingleton<MongoDBClientFactory>();
+        services.AddSingleton<IMongoDBClientFactory>(sp => sp.GetRequiredService<MongoDBClientFactory>());
+        services.TryAddSingleton<IMongoDBOwnedClientFactory>(sp => sp.GetRequiredService<MongoDBClientFactory>());
         services.AddMongoDBWatcher();
         services.AddConnectionResolution();
         services.AddSingleton<IMongoDBConnections, MongoDBConnections>();

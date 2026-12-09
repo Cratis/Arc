@@ -108,6 +108,12 @@ builder.AddCratisArc(configureBuilder: arc => arc.WithMongoDB(
 
 With resilience disabled, you receive native exceptions and cancellation, the driver owns retries, and Arc adds no concurrency limit. Database and collection objects come directly from the driver. In either mode, disposing the root client does not dispose the process-shared client; disposing a request scope cannot invalidate later scopes. Derived clients returned by `WithReadConcern`, `WithReadPreference` or `WithWriteConcern` retain native driver behavior and ownership.
 
+## Caller-owned clients
+
+Use `IMongoDBOwnedClientFactory` when you manage a MongoDB connection with a shorter lifetime than the application. Inject it after configuring MongoDB in Arc, then call `CreateOwned(MongoClientSettings)` and dispose the returned `IMongoClient` when you no longer need it.
+
+Each call creates a separate client and connection pool. The client uses Arc's configured resilience, metrics, and command logging. Disposing it closes its pool without affecting other clients. For application-wide connections, keep using `IMongoDBClientFactory.Create` to reuse the shared client.
+
 ## Command logging
 
 When Trace logging is enabled for `MongoDBClientFactory` at startup, Arc logs command start and completion metadata: request id, command name, database, collection, duration, and, for failures, the exception type and server error code. It does not log document, update or filter values, nor the driver's failure message, because duplicate-key messages echo the key values.
