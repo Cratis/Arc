@@ -33,6 +33,8 @@ public class and_enum_members_are_declared_out_of_numeric_order : Specification
 
     long ValueOf(string name) => Convert.ToInt64(_result.Values.Single(_ => _.Name == name).Value);
 
+    // The members are deliberately not in numeric order: that is what the spec is about.
+#pragma warning disable RCS1154 // Sort enum members
     public enum OutOfOrderEnum
     {
         A = 108,
@@ -40,4 +42,5 @@ public class and_enum_members_are_declared_out_of_numeric_order : Specification
         E = 104,
         F = 105
     }
+#pragma warning restore RCS1154 // Sort enum members
 }
