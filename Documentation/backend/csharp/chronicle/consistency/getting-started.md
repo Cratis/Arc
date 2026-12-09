@@ -1,6 +1,6 @@
 ---
 title: Getting started with read protection
-description: Turn read protection On, write a first protected command with a validator over a read model, and see what happens when two requests race.
+description: Turn read protection On, write a first protected command with a read-model parameter in Handle, and see what happens when two requests race.
 ---
 
 Use this page when you want one command whose rule holds under concurrent requests. It takes about ten minutes. You need an Arc application with Chronicle (see [Add event sourcing to an Arc slice](../add-event-sourcing.mdx)) and a Chronicle version that includes read protection (19.68.0 or later).
@@ -21,16 +21,17 @@ To turn it on for one command instead, put `[ReadProtection(ReadProtectionMode.O
 
 ## 2. Write a protected command
 
-The rule: a book cannot be borrowed when no copy is left. The rule goes in a `CommandValidator<T>` that takes the read model as a constructor parameter. `Handle()` says what happens. The command-level declaration keeps this example protected when copied into a project that has not enabled `On` assembly-wide.
+The rule: a book cannot be borrowed when no copy is left. `Handle()` takes the stock read model and returns either the event or a validation error. The command-level declaration keeps this example protected when copied into a project that has not enabled `On` assembly-wide.
 
 ```csharp
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Queries.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.Projections.ModelBound;
 using Cratis.Concepts;
-using FluentValidation;
+using Cratis.Monads;
 
 public record Isbn(string Value) : EventSourceId(Value);
 
@@ -53,15 +54,10 @@ public record BookStock(
 [Command, ReadProtection(ReadProtectionMode.On)]
 public record BorrowBook(Isbn Isbn, MemberId Member)
 {
-    public BookBorrowed Handle() => new(Member);
-}
-
-public class BorrowBookValidator : CommandValidator<BorrowBook>
-{
-    public BorrowBookValidator(BookStock? stock) =>
-        RuleFor(command => command.Isbn)
-            .Must(_ => stock is { Available: > 0 })
-            .WithMessage("No copies of this book are available.");
+    public Result<BookBorrowed, ValidationResult> Handle(BookStock? stock) =>
+        stock is { Available: > 0 }
+            ? new BookBorrowed(Member)
+            : ValidationResult.Error("No copies of this book are available.", [nameof(Isbn)]);
 }
 ```
 
@@ -71,13 +67,13 @@ What makes this work:
 - `MemberId` is a `ConceptAs<Guid>`, not an `EventSourceId`: it refers to another entity and this command does not append to it. A command with two `EventSourceId` properties is ambiguous unless `Handle()` returns `EventForEventSourceId` or the command implements `ICanProvideEventSourceId`; see [ARCCHR0002](../code-analysis/ARCCHR0002.md).
 - `BookStock` is a model-bound projection of the book's own events. It has an `Id` property of a string-like or `Guid` type. The key is matched to it.
 - `BookStock?` is nullable because a book with no events has no read model yet. A non-nullable parameter fails the command with `ReadModelDoesNotExistForCommand` instead.
-- The rule is in the validator because that is where a "may this command proceed" rule belongs. Under `On` the validator's read-model parameter is guarded. See [Validators](./validators.md).
+- Under `On`, the read-model parameter is guarded when the command executes. See [Command rules and protected reads](./validators.md).
 
 ## 3. What happens when two requests race
 
 1. Arc starts the command's unit of work and turns on read protection for the whole invocation.
-2. Before the validator runs, Chronicle captures the position of the event log, then folds `BookStock` from the book's own events.
-3. The validator decides from that instance. `Handle()` returns `BookBorrowed`.
+2. Before `Handle()` runs, Chronicle captures the position of the event log, then folds `BookStock` from the book's own events.
+3. `Handle()` checks the stock and returns `BookBorrowed` if a copy is available.
 4. Arc commits. Chronicle appends the event and rejects the append if a `CopyAdded`, `BookBorrowed` or `BookReturned` for that book arrived after the position it captured.
 5. On a conflict nothing is written. The caller receives a `400` with this message:
 

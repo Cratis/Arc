@@ -11,9 +11,11 @@ declaration. Plain reads under Off do not enroll a guard.
 
 ## Resolve the diagnostic
 
-Enable `ReadProtection(On)` and take the model as a parameter. Prefer a
-`CommandValidator<T>` constructor for state-dependent rules: under On its read
-shares the command's protected unit. Under Off the same validator read is only a hint.
+Enable `ReadProtection(On)` and take the model as a `Handle()` or `Provide()`
+parameter for a state-dependent rule. Reserve `Provide()` for decisions that
+first need to acquire or combine data. Under On, either parameter is read in the
+command's protected unit of work. Keep a validator read only for
+[opt-in early feedback](../consistency/validators.md#the-validate-endpoint).
 For intentional advisory context use `[Unprotected("why")]`.
 
 ## Boundaries

@@ -19,9 +19,10 @@ public class when_read_protection_is_declared
         $"[Command, ReadProtection(ReadProtectionMode.{mode})] public record Change(OwnerId Owner) {{ public Changed Handle(State state) => new(); }}");
 
     [Fact]
-    public Task should_recommend_on_and_validator_constructor_in_off() => Verify(
+    public Task should_recommend_on_and_handle_or_provide_parameter_in_off() => Verify(
         "[Command, ReadProtection(ReadProtectionMode.Off)] public record Change(OwnerId Owner) { public Changed Handle() => new(); } public class Validator(State state) : CommandValidator<Change>;",
-        AnalyzerVerifier<CommandDecisionReadAnalyzer>.Diagnostic("ARCCHR0011").WithSeverity(DiagnosticSeverity.Info).WithArguments("CommandValidator constructor", "only a hint"));
+        AnalyzerVerifier<CommandDecisionReadAnalyzer>.Diagnostic("ARCCHR0011").WithSeverity(DiagnosticSeverity.Info)
+            .WithArguments("ReadProtection(On)", "Handle or Provide parameter", "opt-in early feedback"));
 
     [Fact]
     public Task should_warn_about_immediate_appends_under_on_even_without_a_decision_parameter() => Verify(

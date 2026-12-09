@@ -3,7 +3,7 @@ title: Validate commands in Cratis Arc
 description: Reject blank values and duplicate names in Cratis Arc, keep state checks on the server, and show validation messages in a React command form.
 ---
 
-Cratis Arc command validation rejects invalid input before the command handler runs and returns a reason the frontend can display. Use a value rule for a blank author name, a command rule for duplicate detection, and the generated proxy to carry the rejection back to the form. None of this requires event sourcing.
+Cratis Arc command validation rejects invalid input before the command handler runs and returns a reason the frontend can display. Use dependency-free rules for command input and the generated proxy to carry rejections back to the form. Decide from stored state on execute and use a database constraint for uniqueness. None of this requires event sourcing.
 
 ## Validation runs before the handler
 
@@ -27,15 +27,15 @@ Browser validation depends on what the generator can extract. The imperative JVM
 
 ### Validate a particular command
 
-Use a `CommandValidator<TCommand>` when the rule belongs to one operation rather than to every use of a value type. This example requires a name and limits it to 200 characters:
+Use a dependency-free `CommandValidator<TCommand>` when an input rule belongs to one operation rather than to every use of a value type. This example requires a name and limits it to 200 characters:
 
 <ArcBackendTabs snippet="scenarios/validate-a-command/command-rule" />
 
 C# uses FluentValidation; data annotations such as `[Required]` on a command record also work for lightweight cases. The JVM example returns `ValidationResult`s from imperative checks, while TypeScript uses Arc's fluent rules. Each backend returns server validation failures in the `CommandResult` envelope.
 
-### Reject a duplicate name
+### Offer early feedback about a duplicate name
 
-A name can be well formed and still be taken. Ask an application service whether it is already registered:
+A name can be well formed and still be taken. If the form needs early feedback, an opt-in validator can ask an application service whether it is already registered:
 
 <ArcBackendTabs snippet="scenarios/validate-a-command/service-rule" />
 
@@ -49,17 +49,17 @@ The pre-check gives the user a useful rejection, but two requests can both find 
 
 ### Check whether the current state allows the command
 
-For an operation such as submitting an order, validate both that the order exists and that its status allows submission. In C#, a validator can take a read model, a view of stored state, as a constructor dependency. Configure [provider ownership and an explicit command key](./use-current-state-in-a-command.mdx) so Arc knows where and how to load it.
+For an operation such as submitting an order, take the read model in `Handle()` and refuse if the order is missing or cannot be submitted. Use `Provide()` when you first need to fetch or combine data. Configure [provider ownership and an explicit command key](./use-current-state-in-a-command.mdx) so Arc knows where and how to load the model.
 
-This domain fragment assumes a keyed `SubmitOrder`, a provider-owned `OrderReadModel`, and an application `OrderStatus` enum:
+The opt-in early-feedback fragments below assume a keyed `SubmitOrder`, a provider-owned `OrderReadModel`, and an application `OrderStatus` enum:
 
 <ArcBackendTabs snippet="scenarios/validate-a-command/state-rule" />
 
 The nullable `OrderReadModel` lets the C# validator reject a missing order rather than fail during construction. The JVM and TypeScript examples query an application repository instead. On the JVM, provider-owned read models are resolved for `provide` and `handle`, not injected into validator constructors. TypeScript can also use `readModelForValidation` inside an asynchronous rule to resolve a command-keyed model.
 
-A state check gives early feedback, not a commit-time guarantee. Another command can change the order after validation. If the condition must still hold when the write commits, enforce it through an atomic conditional write, transaction, or appropriate constraint; moving the pre-check into `Handle()` does not make it atomic.
+A validator read costs a fresh lookup on each `/validate` call and guards nothing. It gives early feedback, not a commit-time guarantee. Another command can change the order after validation. If the condition must still hold when the write commits, enforce it through an atomic conditional write, transaction, or appropriate constraint; moving the pre-check into `Handle()` does not make it atomic.
 
-With optional Chronicle integration, registered event returns can be appended and a Chronicle [constraint](/chronicle/constraints/) can enforce its supported invariant at append time. Check that constraint's scope and guarantees. Neither behavior belongs to standalone Arc.Core.
+With optional Chronicle integration on C#, [read protection `On`](../backend/csharp/chronicle/consistency/validators.md) guards a supported decision read until append. A Chronicle [constraint](/chronicle/constraints/) can enforce its supported invariant at append time. Check that constraint's scope and guarantees. Neither behavior belongs to standalone Arc.Core.
 
 ## Show the rejection in React
 

@@ -21,7 +21,7 @@ C# discovers the validator by convention; you do not register it manually. Sprin
 
 ## Reject the duplicate against existing state
 
-A nonblank name can still duplicate an existing author. Use a `CommandValidator` for this rule: it validates the registration request and can use a database dependency to check existing state.
+A nonblank name can still duplicate an existing author. Enforce uniqueness in the database. This example opts in to a validator lookup only to offer friendlier feedback. For other decisions based on stored state, take the state in `Handle()` or acquire it in `Provide()` on execute.
 
 The validator asks the database whether an author already carries this name and rejects the command if one exists:
 

@@ -23,7 +23,7 @@ Start with an [Arc application connected to Chronicle](../../add-event-sourcing.
 | | |
 | --- | --- |
 | Rule | At most 5000 may be withdrawn per account per month |
-| Mechanism | A per-stream model and a `CommandValidator<T>` under `On` |
+| Mechanism | A per-stream parameter in `Handle()` under `On` |
 | Alternatives | A stream decision for short raw-event checks; a whole-source model when every month must count |
 | Not | A key-only read of a per-stream model: Chronicle refuses it |
 
@@ -32,11 +32,12 @@ using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Queries.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSources;
 using Cratis.Chronicle.Projections.ModelBound;
 using Cratis.Chronicle.ReadModels;
-using FluentValidation;
+using Cratis.Monads;
 
 [EventSource("BankAccount")]
 [EventStream("Transactions")]
@@ -64,21 +65,16 @@ public record MonthlyWithdrawals(
 [EventStreamId("{Month}")]
 public record Withdraw(AccountId Account, string Month, decimal Amount)
 {
-    public MoneyWithdrawn Handle() => new(Amount);
-}
-
-public class WithdrawValidator : CommandValidator<Withdraw>
-{
-    public WithdrawValidator(MonthlyWithdrawals? month) =>
-        RuleFor(command => command.Amount)
-            .Must(amount => (month?.Total ?? 0m) + amount <= 5000m)
-            .WithMessage("Monthly limit reached");
+    public Result<MoneyWithdrawn, ValidationResult> Handle(MonthlyWithdrawals? month) =>
+        (month?.Total ?? 0m) + Amount <= 5000m
+            ? new MoneyWithdrawn(Amount)
+            : ValidationResult.Error("Monthly limit reached", [nameof(Amount)]);
 }
 ```
 
 `MonthlyWithdrawals` adds the month's `MoneyWithdrawn` amounts into `Total`. It keeps the account as its `Id`; the month selects which events to fold, not a new model key. Chronicle makes the model passive, meaning it is folded for the selected stream instead of maintained as a stored whole-account instance.
 
-Arc resolves `{Month}` before constructing the validator. A missing or blank `Month` returns `400` naming that property, without reading. With a monthly total of `4900`, an amount of `100` passes and appends one `MoneyWithdrawn` to that month. An amount of `101` returns `Monthly limit reached` and appends nothing. A month without history reaches the nullable parameter as `null`, which this rule treats as zero.
+Arc resolves `{Month}` before resolving `Handle()` parameters. A missing or blank `Month` returns `400` naming that property, without reading. With a monthly total of `4900`, an amount of `100` passes and appends one `MoneyWithdrawn` to that month. An amount of `101` returns `Monthly limit reached` and appends nothing. A month without history reaches the nullable parameter as `null`, which this rule treats as zero.
 
 Read protection guards the event types and route used by that fold:
 
@@ -88,7 +84,7 @@ guard account: types=[MoneyWithdrawn], sourceType=BankAccount, streamType=Transa
 
 If two commands read `4900` for October and each tries to withdraw `100`, a successful append by one invalidates the other's guard. The losing commit returns `400`, `concurrencyViolation`, `ReadChanged`, and writes nothing. November activity does not conflict.
 
-If both the validator and `Handle()` take the same model, they share one enrolled fold and released instance. A cached read is still checked when it is enrolled again.
+If `Provide()` and `Handle()` take the same model for the same key, they share one fold and released instance within the command. A shared read is still checked when it is enrolled again.
 
 Under `Off` and `Measure`, the same parameter folds only that month but supplies no guard. Measure reports the stream dimensions and `coarsened` when another read drops them. Existing models without the stream declaration keep their existing behavior.
 
@@ -143,7 +139,7 @@ For owner `owner-1` and month `2026-10`, the decision reads `Approval/owner-1:20
 
 If approval is already present, `decision.Append([])` returns no events and no guard: the retry records nothing and performs no further concurrency check. The whole stream crosses the wire for the read, so keep this history short.
 
-Choose a stream decision or a per-stream validator, not both. The validator reads before `Provide()`; a later stream-decision boundary may not cover it and is refused with `ExplicitScopeDoesNotCoverReads`. [ARCCHR0036](../../code-analysis/ARCCHR0036.md) warns about that combination. An aggregate plus a per-stream read of the same source is refused too.
+Choose a stream decision or a per-stream model, not both. If the model is read first, a later stream-decision boundary may not cover it and is refused with `ExplicitScopeDoesNotCoverReads`. [ARCCHR0036](../../code-analysis/ARCCHR0036.md) warns about that combination. An aggregate plus a per-stream read of the same source is refused too.
 
 To specify the monthly limit or approval behavior, seed events on the command's route and check the resulting event or rejection. [Specify a state-dependent rule](./testing.md) explains the scenario setup without simulating concurrent writers.
 

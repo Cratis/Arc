@@ -77,7 +77,7 @@ Check both paths through the pipeline: a bureau score should reach the handler, 
 
 A provided value that no handler parameter consumes is almost always a mistake. C#'s ARC0005 analyzer flags it; TypeScript's [`arc-core/arc0005`](/arc/backend/typescript/code-analysis/arc0005/) ESLint rule flags a direct `provide()` return when `handle()` takes no parameters.
 
-For ordinary command validation, including read-model existence checks, prefer a `CommandValidator<>`. Use `Provide()` when `Handle()` needs acquired data as an input to the decision.
+Keep `CommandValidator<T>` for input rules without dependencies. If the decision only needs stored state that Arc can supply, take the read model directly in `Handle()` and return a refusal when needed. Use `Provide()` when you first need to acquire or combine data, and refuse there if that acquisition cannot supply valid inputs.
 
 ## Provider-owned state can already be available
 

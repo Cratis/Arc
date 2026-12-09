@@ -21,7 +21,7 @@ public class when_finding_decision_scopes : Specification
             """,
             AnalyzerVerifier<CommandDecisionReadAnalyzer>.Diagnostic("ARCCHR0011")
                 .WithSeverity(DiagnosticSeverity.Info)
-                .WithArguments("Change", "State", "CommandValidator constructor"));
+                .WithArguments("Change", "State", "opt-in early feedback"));
 
     [Theory]
     [InlineData("public record Change { public Changed Handle(State state) => new(); }")]

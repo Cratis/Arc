@@ -61,28 +61,26 @@ Return the event instead: `public ReadingImported Handle() => new(Value);`. If y
 ```csharp
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
-using FluentValidation;
+using Cratis.Monads;
 
 [Command]
 public record BorrowBook(BookId Book, MemberId Member) : ICanProvideEventSourceId
 {
     public EventSourceId GetEventSourceId() => Book;
 
-    public async Task<BookBorrowed> Handle(IEventLog eventLog)
+    public async Task<Result<BookBorrowed, ValidationResult>> Handle(BookStock? stock, IEventLog eventLog)
     {
+        if (stock is not { Available: > 0 })
+        {
+            return ValidationResult.Error("No copies of this book are available.", [nameof(Book)]);
+        }
+
         await eventLog.Transactional.Append(Member, new MemberBorrowedBook(Book));
         return new BookBorrowed(Member);
     }
-}
-
-public class BorrowBookValidator : CommandValidator<BorrowBook>
-{
-    public BorrowBookValidator(BookStock? stock) =>
-        RuleFor(command => command.Book)
-            .Must(_ => stock is { Available: > 0 })
-            .WithMessage("No copies of this book are available.");
 }
 ```
 
@@ -120,7 +118,7 @@ public record LendBook(BookId Book, MemberId Member) : ICanProvideEventSourceId
 | `Measure` | Reported as `refused_read` |
 | `On` | Refused with `ReadRefusedWhileReadsAreProtected`. [ARCCHR0028](../../code-analysis/ARCCHR0028.md) reports it |
 
-Take the model as a parameter instead: a validator with `BookStock?`, as in [one entity](./single-entity.md). If the read is deliberately a hint, mark the method `[Unprotected("why")]` and enforce the rule elsewhere.
+Take `BookStock?` as a `Handle()` parameter instead, as in [one entity](./single-entity.md). If the read is deliberately a hint, mark the method `[Unprotected("why")]` and enforce the rule elsewhere.
 
 ## Reading decision state in Handle()
 
@@ -173,7 +171,7 @@ Arc decides who issues a `DecisionRead<T>` token once for each root provider, on
 
 Which registrations that first decision reads depends on the provider. A root built by `ProtectedDecisionServiceProviderFactory` or `BuildProtectedDecisionServiceProvider()`, and first bound through a child scope (the normal command pipeline), uses the registrations frozen when it was built. Any other provider, including a plain `BuildServiceProvider()`, reads the live service collection at first use, so a registration added or removed between build and first use changes the answer, and the built provider may still resolve a different registration than the one that was judged. A root built by Arc's factory but first bound directly through the root, rather than a child scope, also reads the live collection, and its child scopes then share that answer. Do not add or remove `DecisionRead<T>` registrations after building a provider. The generic host and `WebApplicationBuilder` lock the collection once built; a plain `BuildServiceProvider()` does not. See [certified validators](../certified-validators.md) for the factory.
 
-For new commands, put the state rule in a validator and take a plain read-model parameter under `On`. When migrating the example above, enable `On` before adding validator constructor dependencies: a `[ProtectedDecision]` command outside `On` refuses them. See [Validators](../validators.md#commands-marked-protecteddecision).
+For new commands, put the state rule in `Handle()` and take a plain read-model parameter under `On`. To migrate the example above, enable `On` and change `DecisionRead<BookStock>` to `BookStock?`. See [Command rules and protected reads](../validators.md).
 
 ## Several event sources
 
