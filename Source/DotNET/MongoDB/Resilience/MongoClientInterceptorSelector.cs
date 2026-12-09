@@ -11,29 +11,31 @@ namespace Cratis.Arc.MongoDB.Resilience;
 /// <summary>
 /// Represents a selector for <see cref="MongoClientInterceptor"/>.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="MongoClientInterceptorSelector"/> class.
-/// </remarks>
-/// <param name="proxyGenerator"><see cref="ProxyGenerator"/> for creating further proxies.</param>
-/// <param name="resiliencePipeline">The <see cref="ResiliencePipeline"/> to use.</param>
-/// <param name="mongoClient"><see cref="IMongoClient"/> to intercept.</param>
-public class MongoClientInterceptorSelector(
-    ProxyGenerator proxyGenerator,
-    ResiliencePipeline resiliencePipeline,
-    IMongoClient mongoClient) : IInterceptorSelector
+public class MongoClientInterceptorSelector : IInterceptorSelector
 {
-    /// <inheritdoc/>
-    public IInterceptor[] SelectInterceptors(Type type, MethodInfo method, IInterceptor[] interceptors)
-    {
-        if (method.Name == nameof(IDisposable.Dispose))
-        {
-            return [new MongoClientDisposeInterceptor()];
-        }
+    readonly Func<MongoClientInterceptor>? _createClientInterceptor;
 
-        if (method.Name == nameof(IMongoClient.GetDatabase))
-        {
-            return [new MongoClientInterceptor(proxyGenerator, resiliencePipeline, mongoClient)];
-        }
-        return [];
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoClientInterceptorSelector"/> class that supplies the interceptors.
+    /// </summary>
+    /// <param name="proxyGenerator">The proxy generator.</param>
+    /// <param name="resiliencePipeline">The resilience pipeline.</param>
+    /// <param name="mongoClient">The client to intercept.</param>
+    public MongoClientInterceptorSelector(ProxyGenerator proxyGenerator, ResiliencePipeline resiliencePipeline, IMongoClient mongoClient) =>
+        _createClientInterceptor = () => new(proxyGenerator, resiliencePipeline, mongoClient);
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoClientInterceptorSelector"/> class that selects per-proxy interceptors.
+    /// </summary>
+    internal MongoClientInterceptorSelector()
+    {
     }
+
+    /// <inheritdoc/>
+    public IInterceptor[] SelectInterceptors(Type type, MethodInfo method, IInterceptor[] interceptors) => method.Name switch
+    {
+        nameof(IDisposable.Dispose) => _createClientInterceptor is null ? [.. interceptors.OfType<MongoClientDisposeInterceptor>()] : [new MongoClientDisposeInterceptor()],
+        nameof(IMongoClient.GetDatabase) => _createClientInterceptor is null ? [.. interceptors.OfType<MongoClientInterceptor>()] : [_createClientInterceptor()],
+        _ => []
+    };
 }
