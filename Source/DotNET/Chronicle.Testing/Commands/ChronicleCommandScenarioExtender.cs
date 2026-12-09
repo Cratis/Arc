@@ -249,6 +249,8 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
     static DecisionStore CreateDecisionStore(EventStoreName eventStoreName, EventStoreNamespaceName namespaceName)
     {
         // Defaults exposes the serializer paired with its testing store; the store's serializer is internal.
+        // Pass the same discovered artifacts and let Chronicle choose its default activator so it can reuse
+        // application metadata without sharing the stores or their state.
         var decisionDefaults = new Defaults(
             Defaults.Instance.ClientArtifactsProvider,
             serviceProvider: null,
