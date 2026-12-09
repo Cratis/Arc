@@ -171,13 +171,12 @@ public static partial class TypeExtensions
     /// <returns>Converted <see cref="EnumDescriptor"/>.</returns>
     public static EnumDescriptor ToEnumDescriptor(this Type type)
     {
-        // Keep the underlying values boxed as-is. GetValuesAsUnderlyingType returns the enum's actual underlying
-        // type (byte, long, ...), and Cast<int> unbox-casts each element to int, which throws for any enum not
-        // backed by int — e.g. `enum X : byte` or `[Flags] enum X : long`. EnumMemberDescriptor.Value is object
-        // and the flags math uses Convert.ToInt64, so the boxed underlying value flows through unchanged.
-        var values = Enum.GetValuesAsUnderlyingType(type).Cast<object>();
-        var names = Enum.GetNames(type);
-        var members = values.Select((value, index) => new EnumMemberDescriptor(names[index], value)).ToArray();
+        // Read each name and value from the same field. Enum.GetNames and Enum.GetValuesAsUnderlyingType order
+        // differently over a MetadataLoadContext, so pairing them by index assigns values to the wrong names.
+        // GetRawConstantValue keeps the underlying type (byte, long, ...) boxed, which is what Value expects.
+        var members = type.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(field => new EnumMemberDescriptor(field.Name, field.GetRawConstantValue()!))
+            .ToArray();
         var isFlags = type.IsFlagsEnum();
         var documentation = type.GetDocumentation();
         return new EnumDescriptor(type, type.Name, members, [], isFlags, documentation);
