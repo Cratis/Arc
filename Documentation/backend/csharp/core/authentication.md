@@ -70,6 +70,47 @@ public class BearerTokenAuthenticationHandler(ITokenValidator validator) : IAuth
 
 Missing bearer credentials let another mechanism try. Empty, invalid, or unverifiable bearer credentials never become a successful principal. Log operational failures server-side without recording tokens or disclosing validation internals to clients. API keys and passwords likewise need a real credential store and validator; never compare against sample hardcoded secrets or put credentials into claims.
 
+## Add what the application knows
+
+Handlers do not combine: the first one that recognizes the request decides who the caller is. The roles your application grants usually come from its own store, not from the credential, so they are added afterwards, whichever handler authenticated the caller. Both steps run once per request after authentication, and never for an anonymous caller.
+
+An `IProvideRoles` returns role names. Arc adds them to the roles the principal already has, without duplicates, so nothing the credential carried is removed.
+
+```csharp
+public class RolesFromMembership(IMemberships memberships) : IProvideRoles
+{
+    public async Task<RolesResult> GetRoles(ClaimsPrincipal principal, IHttpRequestContext context)
+    {
+        var roles = await memberships.RolesOf(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return roles is null
+            ? RolesResult.Failed("Membership store unavailable")
+            : RolesResult.Provided(roles);
+    }
+}
+```
+
+An `ITransformClaims` returns the whole principal, for anything that is more than roles. It is the Arc.Core counterpart of ASP.NET Core's `IClaimsTransformation`.
+
+```csharp
+public class WithDepartment(IDirectory directory) : ITransformClaims
+{
+    public async Task<ClaimsTransformationResult> Transform(ClaimsPrincipal principal, IHttpRequestContext context)
+    {
+        var enriched = new ClaimsPrincipal(principal);
+        enriched.AddIdentity(new ClaimsIdentity([new Claim("department", await directory.DepartmentOf(principal))]));
+        return ClaimsTransformationResult.Succeeded(enriched);
+    }
+}
+```
+
+Arc discovers both, like handlers. Transformations run first, in discovery order, each receiving what the one before returned. Providers run after them, each seeing the roles the ones before added. The identity endpoint, role requirements and policies all read the result.
+
+Return `ClaimsTransformationResult.Failed(reason)` or `RolesResult.Failed(reason)` when a step cannot complete the principal. The request is refused as not authenticated and the reason is logged, never sent to the caller, so a caller never continues with fewer roles than they have. A principal that is not authenticated is refused the same way. An exception is a server failure. Arc caches nothing a step returns; read from a source that is cheap to ask and let it decide how fresh its answer is.
+
+### With ASP.NET Core authentication
+
+When ASP.NET Core authenticates the caller, the same two interfaces run through `ArcClaimsTransformation`, an `IClaimsTransformation` that Arc registers unless your application registers its own. ASP.NET Core may transform a principal more than once per request; Arc remembers the result so each step runs once. A step that refuses the request makes the caller anonymous, so a protected endpoint answers 401. If your application has its own `IClaimsTransformation`, as Ada does, call `ArcClaimsTransformation` from it to get Arc's steps as well.
+
 ## Microsoft Identity Platform (Azure)
 
 Core includes `Cratis.Arc.Identity.MicrosoftIdentityPlatformAuthenticationHandler`, discovered alongside other authentication handlers. It can read the Azure-style forwarded identity headers below, so you do not need to write another parser for them:
