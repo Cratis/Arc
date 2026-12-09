@@ -65,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDiscoverableValidators>(discoverableValidators);
         services.AddTransient<IStartupFilter, ArcStartupFilter>();
         services.AddTransient<HttpRequestContextMiddleware>();
+        services.TryAddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, Cratis.Arc.AspNetCore.Authentication.ArcClaimsTransformation>();
         services.AddCorrelationId();
 
         // Endpoint groups are selected by the local port before an endpoint is chosen, and refuse a setup where a

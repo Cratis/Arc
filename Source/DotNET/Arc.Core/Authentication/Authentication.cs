@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Http;
 using Cratis.Types;
+using Microsoft.Extensions.Logging;
 
 namespace Cratis.Arc.Authentication;
 
@@ -12,6 +13,29 @@ namespace Cratis.Arc.Authentication;
 /// <param name="handlers">The authentication handlers.</param>
 public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAuthentication
 {
+    readonly IEnumerable<ITransformClaims> _transformations = [];
+    readonly IEnumerable<IProvideRoles> _rolesProviders = [];
+    readonly ILogger? _logger;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Authentication"/> class that also applies claims transformations and roles providers.
+    /// </summary>
+    /// <param name="handlers">The authentication handlers.</param>
+    /// <param name="transformations">The claims transformations, run in order on the principal a handler authenticated.</param>
+    /// <param name="rolesProviders">The roles providers, run after the transformations.</param>
+    /// <param name="logger">The logger, told why a step refused the request.</param>
+    public Authentication(
+        IInstancesOf<IAuthenticationHandler> handlers,
+        IInstancesOf<ITransformClaims> transformations,
+        IInstancesOf<IProvideRoles> rolesProviders,
+        ILogger<Authentication>? logger = default)
+        : this(handlers)
+    {
+        _transformations = transformations;
+        _rolesProviders = rolesProviders;
+        _logger = logger;
+    }
+
     /// <inheritdoc/>
     public bool HasHandlers => handlers.Any();
 
@@ -27,12 +51,36 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
             }
 
             var result = await handler.HandleAuthentication(context);
-            if (result.IsAuthenticated || result.Failure is not null)
+            if (result.IsAuthenticated)
+            {
+                return await Enrich(result, context);
+            }
+
+            if (result.Failure is not null)
             {
                 return result;
             }
         }
 
         return AuthenticationResult.Anonymous;
+    }
+
+    async Task<AuthenticationResult> Enrich(AuthenticationResult result, IHttpRequestContext context)
+    {
+        var transformations = _transformations.ToArray();
+        var rolesProviders = _rolesProviders.ToArray();
+        if (transformations.Length == 0 && rolesProviders.Length == 0)
+        {
+            return result;
+        }
+
+        var enriched = await PrincipalEnrichment.Apply(result.Principal!, context, transformations, rolesProviders);
+        return enriched.Failure is not null ? Refused(enriched.Failure) : AuthenticationResult.Succeeded(enriched.Principal!);
+    }
+
+    AuthenticationResult Refused(AuthenticationFailure failure)
+    {
+        _logger?.PrincipalNotCompleted(failure.Reason.Value);
+        return AuthenticationResult.Failed(failure.Reason);
     }
 }
