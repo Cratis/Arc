@@ -10,7 +10,7 @@
   href: ARCCHR0004.md
 - name: ARCCHR0005 - Chronicle is used but not wired up
   href: ARCCHR0005.md
-- name: ARCCHR0006 - Reactor handler invoking ICommandPipeline.Execute does not say what replay should do
+- name: ARCCHR0006 - Reactor handler executing a command through the pipeline does not say what replay should do
   href: ARCCHR0006.md
 - name: ARCCHR0007 - Command handler injects IEventLog
   href: ARCCHR0007.md

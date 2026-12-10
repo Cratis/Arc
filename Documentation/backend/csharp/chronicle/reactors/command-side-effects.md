@@ -82,13 +82,15 @@ To run returned commands as an authenticated system actor, apply `Cratis.Arc.Chr
 
 The attribute applies to returned command side effects, including service-scope creation and pipeline resolution. Arc keeps the system actor for that asynchronous execution and restores the caller's context afterward, including when setup or command execution fails.
 
-A manual `ICommandPipeline.Execute` call inside the handler is outside this attribute's scope and needs its own execution context. Compliance subjects and event causation describe who data concerns and what caused an event; they are not authorization credentials.
+Manual calls to `ICommandPipeline.Execute` or `ICommandPipeline.ExecuteReceivedAt` inside the handler are outside this attribute's scope and need their own execution context. Compliance subjects and event causation describe who data concerns and what caused an event; they are not authorization credentials.
 
 ## Receipt time
 
 By default, a returned command uses the clock when it starts, even if the reactor is catching up on older events. Apply `[ExecuteCommandsAtEventTime]` from `Cratis.Arc.Chronicle.Reactors` to the reactor class to use the triggering event's `EventContext.Occurred` as the [command receipt instant](../../commands/command-context.md). The attribute applies to all commands the reactor returns. If `Occurred` is `default`, the commands use the clock. It does not affect manual pipeline calls.
 
 Opt in when the command's time-dependent decisions belong to the event, not to its delivery. This matches Screenplay reaction semantics: on replay, the same recorded event supplies the same `now` and, in the same calendar zone, the same `today`. Keep the default when a rule such as “must be in the future” should compare against actual processing time. A late or catch-up delivery can otherwise accept a date that was in the future at the event's occurrence but has since passed.
+
+Event-time receipts fix the clock input; they do not prevent commands or their side effects from running again on replay. Decide separately what replay should do, whether the reactor returns commands or runs them manually. See [ARCCHR0006](../code-analysis/ARCCHR0006.md) for guidance.
 
 A custom `ICommandSideEffectExecutor` must implement the overload that takes `ReactorContext` and `IEventStore` to honor this opt-in.
 
