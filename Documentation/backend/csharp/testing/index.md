@@ -34,6 +34,8 @@ For pipeline specs, start with `Cratis.Arc.Testing`. It has no Cratis Chronicle 
 
 Generated values are another explicit choice: command scenarios fail an unpinned generated parameter by default. [Pin generated values](./generated-values.md) when the exact value matters, or call `AllowGeneration()` before execution to exercise the factory. A fixed clock controls time, not the random part of an identifier.
 
+[Test localized behavior](./localization.md) by choosing a culture for in-process code or a language preference for an HTTP request.
+
 ## Packages
 
 | Package                        | Purpose                                                                            |
