@@ -2705,6 +2705,32 @@
       ]
     },
     {
+      "id": "message-plain-boolean-arguments-are-not-localized",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "de",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "arg",
+                "enabled"
+              ],
+              [
+                "text",
+                "; on: "
+              ],
+              [
+                "arg",
+                "disabled"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "message-plain-negative-fraction-argument",
       "defaultLocale": "en",
       "layers": [
@@ -3532,6 +3558,38 @@
       ]
     },
     {
+      "id": "message-select-matches-boolean",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "flag",
+                {
+                  "other": [
+                    [
+                      "text",
+                      "Off"
+                    ]
+                  ],
+                  "true": [
+                    [
+                      "text",
+                      "On"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "message-select-with-nested-plural",
       "defaultLocale": "en",
       "layers": [
@@ -3707,6 +3765,65 @@
               [
                 "text",
                 "{name}'s value"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-apostrophe-before-angle-brackets-is-literal",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "text",
+                "Angles: '<' and '>'; '#; '<b>"
+              ],
+              [
+                "arg",
+                "name"
+              ],
+              [
+                "text",
+                "</b>"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "message-apostrophe-before-angle-brackets-in-plural",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "plural",
+                "count",
+                {
+                  "other": [
+                    [
+                      "text",
+                      "#< and '<b>"
+                    ],
+                    [
+                      "pound"
+                    ],
+                    [
+                      "text",
+                      "</b>"
+                    ]
+                  ]
+                }
               ]
             ]
           }

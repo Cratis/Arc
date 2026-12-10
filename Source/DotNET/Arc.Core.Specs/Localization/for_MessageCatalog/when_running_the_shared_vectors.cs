@@ -63,6 +63,7 @@ public class when_running_the_shared_vectors
     {
         JsonValueKind.Number => value.GetDouble(),
         JsonValueKind.String => value.GetString(),
+        JsonValueKind.True or JsonValueKind.False => value.GetBoolean(),
         JsonValueKind.Null => null,
         _ => value
     };

@@ -72,12 +72,12 @@ static class DiagnosticDescriptors
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     /// <summary>
-    /// ARCCHR0006: Reactor handler invoking ICommandPipeline.Execute does not say what replay should do.
+    /// ARCCHR0006: Reactor handler executing a command through the pipeline does not say what replay should do.
     /// </summary>
     public static readonly DiagnosticDescriptor ARCCHR0006_ReactorCommandPipelineExecuteNeedsReplayDecision = new(
         id: "ARCCHR0006",
-        title: "Reactor handler invoking ICommandPipeline.Execute does not say what replay should do",
-        messageFormat: "Reactor handler {0} invokes ICommandPipeline.Execute, and replay will execute the command again. Mark the handler [OnceOnly] to skip it on replay — that fires once per event source, not once per event, so a handler for an event that recurs on the same source would then run only for the first one — or declare a [Replay] handler for the same event type to take over during a replay.",
+        title: "Reactor handler executing a command through the pipeline does not say what replay should do",
+        messageFormat: "Reactor handler {0} invokes the command pipeline, and replay will execute the command again. Mark the handler [OnceOnly] to skip it on replay — that fires once per event source, not once per event, so a handler for an event that recurs on the same source would then run only for the first one — or declare a [Replay] handler for the same event type to take over during a replay.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

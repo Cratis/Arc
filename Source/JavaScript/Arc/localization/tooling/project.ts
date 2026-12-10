@@ -158,16 +158,22 @@ function requireSupportedAliasTargets(aliases: Readonly<Record<string, string>>,
 
 function readLanguages(config: Record<string, unknown>, file: string): Pick<LocalizationProject, 'languages' | 'defaultLocale'> {
     if (!Array.isArray(config.languages)) throw new ValidationError(`${file}: expected a languages array.`);
-    const known = new Set<string>();
+    const tagsByBase = new Map<string, string>();
     for (const tag of config.languages) {
         const canonical = typeof tag === 'string' ? canonicalLocale(tag) : undefined;
         if (!canonical) throw new ValidationError(`${file}: invalid language tag ${String(tag)}.`);
-        if (known.has(canonical)) throw new ValidationError(`${file}: languages must be distinct.`);
-        known.add(canonical);
+        const base = new Intl.Locale(canonical).baseName;
+        const existing = tagsByBase.get(base);
+        if (existing === canonical) throw new ValidationError(`${file}: languages must be distinct.`);
+        if (existing !== undefined) {
+            throw new ValidationError(`${file}: languages ${existing} and ${canonical} both resolve to ${base} after removing extensions and private-use subtags.`);
+        }
+        tagsByBase.set(base, canonical);
     }
+    const languages = [...tagsByBase.values()];
     const fallback = typeof config.default === 'string' ? canonicalLocale(config.default) : undefined;
-    if (!fallback || !known.has(fallback)) throw new ValidationError(`${file}: languages must include the default language.`);
-    return { languages: [...known], defaultLocale: fallback };
+    if (!fallback || !languages.includes(fallback)) throw new ValidationError(`${file}: languages must include the default language.`);
+    return { languages, defaultLocale: fallback };
 }
 
 function generatedDirectory(root: string, configured: unknown, file: string): string {

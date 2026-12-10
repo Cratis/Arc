@@ -9,6 +9,7 @@ import type { ValidationMessageArguments } from '../validation/ValidationResult.
 import { arcCatalogTemplateRevision, checkPackForCore, isCatalogPack, isCatalogPackCandidate, type CatalogCore, type CatalogDiagnostic, type CatalogPack, type MessageCatalog } from './catalogPack.js';
 import { arcCoreVersion } from './coreVersion.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
+import { normalizeIcuApostrophes } from './normalizeIcuApostrophes.js';
 
 type CatalogData = MessageCatalog | CatalogPack;
 type CatalogLoader = () => CatalogData | { readonly default: CatalogData } | Promise<CatalogData | { readonly default: CatalogData }>;
@@ -158,7 +159,7 @@ function createLayer(locale: string, messages: MessageCatalog, pack: boolean): C
             try {
                 const template = templates.get(id);
                 if (typeof template !== 'string') return undefined;
-                const formatter = compiled.get(id) ?? (compiled.has(id) ? undefined : new IntlMessageFormat(template, locale, undefined, { ignoreTag: true }));
+                const formatter = compiled.get(id) ?? (compiled.has(id) ? undefined : new IntlMessageFormat(normalizeIcuApostrophes(template), locale, undefined, { ignoreTag: true }));
                 compiled.set(id, formatter);
                 const rendered = formatter?.format(values);
                 return typeof rendered === 'string' ? rendered : undefined;
@@ -172,9 +173,9 @@ function createLayer(locale: string, messages: MessageCatalog, pack: boolean): C
 }
 
 function scalarArguments(values?: ValidationMessageArguments): ValidationMessageArguments {
-    const scalars: Record<string, string | number | boolean> = Object.create(null);
+    const scalars: Record<string, string | number> = Object.create(null);
     for (const [name, value] of Object.entries(values ?? {})) {
-        if (isMessageScalar(value)) scalars[name] = value;
+        if (isMessageScalar(value)) scalars[name] = typeof value === 'boolean' ? String(value) : value;
     }
     return scalars;
 }
