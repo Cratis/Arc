@@ -79,9 +79,9 @@ function loadComponentsPack(pack: InstalledPack): Record<string, unknown> {
 }
 
 function componentsCoreRange(manifest: unknown, pack: InstalledPack): string | undefined {
-    if (!isRecord(manifest) || !matchesPackIdentity(manifest, pack)) return undefined;
+    if (!isPackManifest(manifest, pack)) return undefined;
     const range = manifest.coreRange;
-    return typeof range === 'string' && range.trim() && semver.validRange(range) ? range : undefined;
+    return range.trim() && semver.validRange(range) ? range : undefined;
 }
 
 function findPack(product: Product, tag: string, dependencies: object, app: URL): InstalledPack | undefined {
@@ -135,10 +135,15 @@ export async function readPack(pack: InstalledPack) {
     };
 }
 
-function isPackManifest(manifest: unknown, pack: InstalledPack): manifest is { sourceTemplateRevision: string; coverage: string } {
-    if (!isRecord(manifest)) return false;
-    const hasMetadata = ['coreRange', 'sourceTemplateRevision'].every(key => typeof manifest[key] === 'string');
-    return matchesPackIdentity(manifest, pack) && hasMetadata;
+interface PackManifest {
+    coreRange: string;
+    coverage: 'complete' | 'partial';
+    sourceTemplateRevision?: unknown;
+}
+
+function isPackManifest(manifest: unknown, pack: InstalledPack): manifest is PackManifest {
+    return isRecord(manifest) && matchesPackIdentity(manifest, pack) && typeof manifest.coreRange === 'string'
+        && (pack.product !== 'arc' || typeof manifest.sourceTemplateRevision === 'string');
 }
 
 function matchesPackIdentity(manifest: Record<string, unknown>, pack: InstalledPack): boolean {
@@ -159,7 +164,7 @@ export function platformTemplates(project: LocalizationProject, product: Product
     if (!manifest) return undefined;
     for (const name of ['localization', 'Localization']) {
         const templates = readTemplates(join(dirname(manifest), name, 'locales', 'en'), error);
-        if (templates) return { ...templates, revision: templates.revision ?? (product === 'arc' ? arcCatalogTemplateRevision : undefined) };
+        if (templates) return { ...templates, revision: product === 'arc' ? templates.revision ?? arcCatalogTemplateRevision : undefined };
     }
     return undefined;
 }
