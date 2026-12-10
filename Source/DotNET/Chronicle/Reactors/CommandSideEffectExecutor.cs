@@ -23,15 +23,20 @@ public class CommandSideEffectExecutor(IServiceScopeFactory serviceScopeFactory,
 {
     /// <inheritdoc/>
     public Task<Result<ReactorSideEffectFailure>> Execute(IEnumerable<object> commands) =>
-        ExecuteWithinScope(commands, null, null);
+        ExecuteWithinScope(commands, null, null, null);
 
     /// <inheritdoc/>
     public Task<Result<ReactorSideEffectFailure>> Execute(IEnumerable<object> commands, Type reactorType) =>
-        ExecuteWithinScope(commands, reactorType, null);
+        ExecuteWithinScope(commands, reactorType, null, null);
 
     /// <inheritdoc/>
-    public Task<Result<ReactorSideEffectFailure>> Execute(IEnumerable<object> commands, ReactorContext reactorContext, IEventStore eventStore) =>
-        ExecuteWithinScope(commands, reactorContext.Reactor.GetType(), (value, commandIndex) => RefusalEvents.Append(reactorContext, eventStore, value, commandIndex));
+    public Task<Result<ReactorSideEffectFailure>> Execute(IEnumerable<object> commands, ReactorContext reactorContext, IEventStore eventStore)
+    {
+        var reactorType = reactorContext.Reactor.GetType();
+        var occurred = reactorContext.EventContext?.Occurred;
+        DateTimeOffset? receivedAt = occurred is { } at && at != default && ExecuteCommandsAtEventTimeAttribute.IsAppliedTo(reactorType) ? at : null;
+        return ExecuteWithinScope(commands, reactorType, receivedAt, (value, commandIndex) => RefusalEvents.Append(reactorContext, eventStore, value, commandIndex));
+    }
 
     static ReactorSideEffectFailure CreateFailure(object command, CommandResult result) =>
         new([new AppendFailure([], false, DescribeFailure(command.GetType(), result), [])]);
@@ -78,11 +83,16 @@ public class CommandSideEffectExecutor(IServiceScopeFactory serviceScopeFactory,
         return append is not null ? await append(events) : Result.Failed(CreateFailure(command, result));
     }
 
-    async Task<Result<ReactorSideEffectFailure>> ExecuteWithinScope(IEnumerable<object> commands, Type? reactorType, Func<object, int, Task<Result<ReactorSideEffectFailure>>>? append)
+    async Task<Result<ReactorSideEffectFailure>> ExecuteWithinScope(
+        IEnumerable<object> commands,
+        Type? reactorType,
+        DateTimeOffset? receivedAt,
+        Func<object, int, Task<Result<ReactorSideEffectFailure>>>? append)
     {
         using var systemExecutionScope = reactorType is not null ? EstablishSystemExecution(reactorType) : null;
         using var scope = serviceScopeFactory.CreateScope();
         var commandPipeline = scope.ServiceProvider.GetRequiredService<ICommandPipeline>();
+        using var receipt = receivedAt is { } at ? OperationContextScope.BeginReceivedAt(at) : null;
 
         foreach (var (item, commandIndex) in commands.Select((item, index) => (item, index)))
         {

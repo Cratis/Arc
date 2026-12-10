@@ -21,8 +21,11 @@ public class CommandsResultHandler(ICommandSideEffectExecutor executor) : IReact
         value is IEnumerable<object> commands && commands.Any() && commands.All(command => command is CommandInvocation || command?.GetType().IsCommand() == true);
 
     /// <inheritdoc/>
-    public Task<Result<ReactorSideEffectFailure>> Handle(ReactorContext reactorContext, IEventStore eventStore, object value) =>
-        ((IEnumerable<object>)value).Any(command => command is CommandInvocation)
-            ? executor.Execute((IEnumerable<object>)value, reactorContext, eventStore)
-            : executor.Execute((IEnumerable<object>)value, reactorContext.Reactor.GetType());
+    public Task<Result<ReactorSideEffectFailure>> Handle(ReactorContext reactorContext, IEventStore eventStore, object value)
+    {
+        var commands = (IEnumerable<object>)value;
+        return commands.Any(command => command is CommandInvocation) || ExecuteCommandsAtEventTimeAttribute.IsAppliedTo(reactorContext.Reactor.GetType())
+            ? executor.Execute(commands, reactorContext, eventStore)
+            : executor.Execute(commands, reactorContext.Reactor.GetType());
+    }
 }

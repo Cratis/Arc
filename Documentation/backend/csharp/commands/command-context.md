@@ -30,6 +30,8 @@ The captured time stays fixed through authorization, validation, handler executi
 
 Receipt sharing ends with the dispatch. Work that starts a pipeline after dispatch finishes gets a fresh receipt, even if it captured its execution context during that dispatch.
 
+Use `ICommandPipeline.ExecuteReceivedAt` in server code when a command must run at a known receipt instant from trusted server state, such as a recorded event's `Occurred` timestamp. Sibling pipeline entries in that dispatch share the supplied instant; a call nested inside an entry still captures a fresh receipt. HTTP, MCP, and hub callers cannot set this instant through a header or request field. Never pass request input to the extension.
+
 Context values are application/extension data, not automatically trusted identity claims. Use `ICurrentPrincipalAccessor` for the [authorization principal](./model-bound/authorization.md).
 
 ## Command context values
