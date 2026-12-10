@@ -136,7 +136,27 @@
                 "default": "./dist/cjs/stories/index.js"
             }
         },
-        "./stories/styles.css": "./dist/esm/stories/stories.css"
+        "./stories/styles.css": "./dist/esm/stories/stories.css",
+        "./testing": {
+            "import": {
+                "types": "./dist/esm/testing/index.d.ts",
+                "default": "./dist/esm/testing/index.js"
+            },
+            "require": {
+                "types": "./dist/cjs/testing/index.d.ts",
+                "default": "./dist/cjs/testing/index.js"
+            }
+        },
+        "./testing/playwright": {
+            "import": {
+                "types": "./dist/esm/testing/playwright.d.ts",
+                "default": "./dist/esm/testing/playwright.js"
+            },
+            "require": {
+                "types": "./dist/cjs/testing/playwright.d.ts",
+                "default": "./dist/cjs/testing/playwright.js"
+            }
+        }
     },
     "scripts": {
         "prepare": "yarn g:build",
@@ -167,6 +187,12 @@
         "vite": "^8.3.8"
     },
     "peerDependencies": {
+        "@testing-library/react": "^16.3.3",
         "react": "^18.0.0 || ^19.0.0"
+    },
+    "peerDependenciesMeta": {
+        "@testing-library/react": {
+            "optional": true
+        }
     }
 }
