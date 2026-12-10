@@ -139,6 +139,66 @@ Set `initialLocale` for a choice supplied by your app or the user's profile. Oth
 
 The regional format controls dates and numbers independently of the UI language. Call `useLocale()?.setFormatLocale?.('nb-NO')` to change it, or `setFormatLocale(undefined)` to follow the UI language again. An invalid tag is ignored. Pass `formatStorageKey` to `createLocale` to remember the choice in local storage. The format is not synchronized across tabs and is never written to the culture cookie, so the server's formatting is unaffected. Components follows the format through `ArcComponentsProvider`. Changing it refreshes locale-scoped queries like a language change does.
 
+## Test localized rendering
+
+### Render a component with Vitest
+
+Use `renderWithLocale` in a Vitest spec with `jsdom` and React Testing Library (`@testing-library/react` and `@testing-library/dom`). Each call creates its own Arc locale store. Await the render before asserting text: the helper loads the inline ICU `catalog` for the chosen UI language before mounting. Omit `formatLocale` if regional formatting should follow the UI language.
+
+```tsx
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useLocale } from '@cratis/arc.react';
+import { renderWithLocale } from '@cratis/arc.react/testing';
+
+function CheckoutTotal() {
+    const preferences = useLocale();
+    const amount = new Intl.NumberFormat(preferences?.formatLocale).format(1.5);
+    return <p>{preferences?.t?.('checkout.total')}: {amount}</p>;
+}
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
+
+it('shows Norwegian text with US number formatting', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({}))); // Arc's identity request
+    const { getByText } = await renderWithLocale(<CheckoutTotal />, {
+        locale: 'nb',
+        formatLocale: 'en-US',
+        catalog: { 'checkout.total': 'Totalt' },
+    });
+
+    expect(getByText('Totalt: 1.5').textContent).toBe('Totalt: 1.5');
+});
+```
+
+When comparing multiple renders in one test, scope each query to its render container with React Testing Library's `within(container)`. Arc also sets the document's `lang` and `dir`; test those attributes with one Arc root per document.
+
+### Set the browser locale with Playwright
+
+Pass `playwrightLocaleFixture` to `test.use` at file or `test.describe` scope. Playwright applies the locale to the browser context before creating the page. By default, Playwright also derives `Accept-Language` from the browser locale. Pass a second argument to send a different value without changing `navigator.language`.
+
+For this example, set Playwright's `baseURL` to your running app and use a checkout page that renders `Betaling` as its heading when it selects Norwegian.
+
+```typescript
+import { expect, test } from '@playwright/test';
+import { playwrightLocaleFixture } from '@cratis/arc.react/testing/playwright';
+
+test.use(playwrightLocaleFixture('nb-NO', 'nb'));
+
+test('shows the Norwegian checkout', async ({ page }) => {
+    const response = await page.goto('/checkout');
+
+    expect(await page.evaluate(() => navigator.language)).toBe('nb-NO');
+    expect(await response?.request().headerValue('accept-language')).toBe('nb');
+    await expect(page.getByRole('heading', { name: 'Betaling' })).toBeVisible();
+});
+```
+
 ## Keep client and server languages aligned
 
 In development, Arc logs a warning in two cases:

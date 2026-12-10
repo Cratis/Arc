@@ -132,6 +132,8 @@ const config = rollup(cjsPath, esmPath, tsconfigPath, pkg);
 
 export default {
     ...config,
+    // Test-only peers must not be loaded through the main React entry point.
+    input: ['index.ts', 'testing/index.ts', 'testing/playwright.ts'],
 
     // First, so its `resolveId` guard sees a stylesheet specifier before any plugin can externalize it
     // or hand Rollup the file to parse as JavaScript.
