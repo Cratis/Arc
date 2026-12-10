@@ -124,6 +124,26 @@ public class MongoDBClientFactory(
         }
     }
 
+    /// <summary>
+    /// Tell every scope sharing a client that one of its connections failed to open.
+    /// </summary>
+    /// <param name="identity">The <see cref="MongoClientIdentity"/> of the shared client.</param>
+    /// <param name="event">The <see cref="ConnectionOpeningFailedEvent"/>.</param>
+    internal void NotifyFailure(MongoClientIdentity identity, ConnectionOpeningFailedEvent @event)
+    {
+        foreach (var listener in _failureListeners.For(identity))
+        {
+            try
+            {
+                listener.OnConnectionOpeningFailed(@event);
+            }
+            catch (Exception ex)
+            {
+                logger.AuthenticationFailureListenerFailed(ex);
+            }
+        }
+    }
+
     static IMongoClient WrapWithResilience(IMongoClient client, bool leaveOpen)
     {
         // No retry strategy: the collection interceptors complete the caller's task inside the callback for every
@@ -189,26 +209,6 @@ public class MongoDBClientFactory(
 
         logger.CreateClient(serverKey);
         return _createClient(configuredSettings);
-    }
-
-    /// <summary>
-    /// Tell every scope sharing a client that one of its connections failed to open.
-    /// </summary>
-    /// <param name="identity">The <see cref="MongoClientIdentity"/> of the shared client.</param>
-    /// <param name="event">The <see cref="ConnectionOpeningFailedEvent"/>.</param>
-    internal void NotifyFailure(MongoClientIdentity identity, ConnectionOpeningFailedEvent @event)
-    {
-        foreach (var listener in _failureListeners.For(identity))
-        {
-            try
-            {
-                listener.OnConnectionOpeningFailed(@event);
-            }
-            catch (Exception ex)
-            {
-                logger.AuthenticationFailureListenerFailed(ex);
-            }
-        }
     }
 
     void ClusterConfigurator(string serverKey, ClusterBuilder builder)
