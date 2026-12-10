@@ -37,7 +37,7 @@ public class EventsAndCommandsResultHandler(ICommandSideEffectExecutor executor)
             return result;
         }
 
-        return effects.Commands.Any(command => command is CommandInvocation)
+        return effects.Commands.Any(command => command is CommandInvocation) || ExecuteCommandsAtEventTimeAttribute.IsAppliedTo(reactorContext.Reactor.GetType())
             ? await executor.Execute(effects.Commands, reactorContext, eventStore)
             : await executor.Execute(effects.Commands, reactorContext.Reactor.GetType());
     }

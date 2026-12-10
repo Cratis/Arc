@@ -27,6 +27,22 @@ public static class OperationContextScope
         return BeginAt((services?.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System).GetUtcNow());
     }
 
+    /// <summary>Starts a dispatch at a trusted receipt instant and offers it to sibling pipeline entries.</summary>
+    /// <param name="receivedAt">The receipt instant.</param>
+    /// <returns>A lease restoring the previous dispatch and pipeline entry.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The receipt instant is the default value.</exception>
+    internal static IDisposable BeginReceivedAt(DateTimeOffset receivedAt)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(receivedAt, default);
+
+        var offer = new ForwardingState();
+        var restore = new RestoreReceipt(_operation.Value, _insidePipelineEntry.Value, _forwardTransportReceipt.Value, offer);
+        _operation.Value = new(receivedAt.ToUniversalTime());
+        _insidePipelineEntry.Value = false;
+        _forwardTransportReceipt.Value = offer;
+        return restore;
+    }
+
     /// <summary>Preserves a receipt already captured by the transport, or starts a direct operation.</summary>
     /// <param name="services">The provider containing the operation's clock.</param>
     /// <returns>A lease if this entry captured a receipt, otherwise null.</returns>
@@ -78,6 +94,17 @@ public static class OperationContextScope
         {
             offer.End();
             _forwardTransportReceipt.Value = previous;
+        }
+    }
+
+    sealed class RestoreReceipt(Operation? previous, bool wasInsidePipelineEntry, ForwardingState? previousOffer, ForwardingState offer) : IDisposable
+    {
+        public void Dispose()
+        {
+            offer.End();
+            _forwardTransportReceipt.Value = previousOffer;
+            _insidePipelineEntry.Value = wasInsidePipelineEntry;
+            _operation.Value = previous;
         }
     }
 

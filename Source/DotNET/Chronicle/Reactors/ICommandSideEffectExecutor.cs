@@ -48,12 +48,14 @@ public interface ICommandSideEffectExecutor
     /// Executes commands and invocation branches using the reactor's event routing for branch productions.
     /// </summary>
     /// <param name="commands">The ordered commands or invocations.</param>
-    /// <param name="reactorContext">The reactor context supplying identity and event routing.</param>
+    /// <param name="reactorContext">The reactor context supplying identity, event routing and occurrence time.</param>
     /// <param name="eventStore">The event store to which branch events are appended.</param>
     /// <returns>The first failure, or success after all commands or a handled refusal.</returns>
     /// <remarks>
-    /// A handled refusal stops the remaining invocations. Custom executors retain their existing execution path
-    /// unless they implement this overload to support refusal branches.
+    /// A handled refusal stops the remaining invocations. Arc's executor uses the event's occurrence time for
+    /// reactors marked with <see cref="ExecuteCommandsAtEventTimeAttribute"/> when the time is set, and the clock otherwise.
+    /// Custom executors must implement this overload to support refusal branches or event-time receipts;
+    /// the default delegates to <see cref="Execute(IEnumerable{object}, Type)"/>.
     /// </remarks>
     Task<Result<ReactorSideEffectFailure>> Execute(IEnumerable<object> commands, ReactorContext reactorContext, IEventStore eventStore) =>
         Execute(commands, reactorContext.Reactor.GetType());
