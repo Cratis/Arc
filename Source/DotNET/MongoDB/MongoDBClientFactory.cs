@@ -37,7 +37,7 @@ public class MongoDBClientFactory(
 #pragma warning disable CA2000 // Dispose objects before losing scope - we're returning the client
     readonly Func<MongoClientSettings, IMongoClient> _createClient = settings => new MongoClient(settings);
 #pragma warning restore CA2000 // Dispose objects before losing scope
-    readonly ConcurrentDictionary<(string Servers, MongoCredential? Credential), IMongoClient> _clients = new();
+    readonly ConcurrentDictionary<MongoClientIdentity, IMongoClient> _clients = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
 
@@ -76,13 +76,16 @@ public class MongoDBClientFactory(
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Clients are shared per set of servers and credential, so settings that only differ in who they authenticate as
-    /// never share a client.
+    /// Clients are shared only when everything that decides how they connect is equal: the servers (in any order), the
+    /// authentication, TLS, replica set, direct or load-balanced connection, server API, read preference and read and
+    /// write concerns (see <see cref="MongoClientIdentity"/>). Settings that differ in any of these get their own client
+    /// instead of silently receiving the first caller's. The cluster configurator delegate is not compared: resolved
+    /// scopes create a new one each time, which would otherwise create a connection pool per scope.
     /// </remarks>
     public IMongoClient Create(MongoClientSettings settings) =>
         _clients.GetOrAdd(
-            (MongoServerKey.Format(settings.Servers), settings.Credential),
-            static (key, state) => state.Factory.CreateImplementation(state.Settings, key.Servers),
+            MongoClientIdentity.From(settings),
+            static (identity, state) => state.Factory.CreateImplementation(state.Settings, identity.Servers),
             (Factory: this, Settings: settings));
 
     /// <inheritdoc/>
