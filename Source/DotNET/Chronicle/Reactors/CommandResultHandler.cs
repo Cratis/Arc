@@ -21,6 +21,11 @@ public class CommandResultHandler(ICommandSideEffectExecutor executor) : IReacto
         value?.GetType().IsCommand() == true;
 
     /// <inheritdoc/>
-    public Task<Result<ReactorSideEffectFailure>> Handle(ReactorContext reactorContext, IEventStore eventStore, object value) =>
-        executor.Execute([value], reactorContext.Reactor.GetType());
+    public Task<Result<ReactorSideEffectFailure>> Handle(ReactorContext reactorContext, IEventStore eventStore, object value)
+    {
+        var reactorType = reactorContext.Reactor.GetType();
+        return ExecuteCommandsAtEventTimeAttribute.IsAppliedTo(reactorType)
+            ? executor.Execute([value], reactorContext, eventStore)
+            : executor.Execute([value], reactorType);
+    }
 }

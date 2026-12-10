@@ -54,15 +54,20 @@ export function givenProject() {
     };
 }
 
-export function writePack(project: ReturnType<typeof givenProject>, tag: string, coverage = 'partial', messages = { 'arc.commands.failed': 'Translated' }) {
-    const name = `@cratis/arc.locale.${tag.toLowerCase()}`;
+export function writePack(
+    project: ReturnType<typeof givenProject>,
+    tag: string,
+    coverage = 'partial',
+    { product = 'arc', sourceTemplateRevision }: { product?: 'arc' | 'components'; sourceTemplateRevision?: string } = { sourceTemplateRevision: '0' },
+) {
+    const name = `@cratis/${product}.locale.${tag.toLowerCase()}`;
     project.write(`node_modules/${name}/package.json`, { name, type: 'module', exports: { import: './index.js' } });
     project.write(`node_modules/${name}/index.js`, `
 export const manifest = ${JSON.stringify({
-    product: '@cratis/arc', locale: tag, catalogFormat: 'icu-mf1', coreRange: '>=1.0.0 <1.1.0',
-    sourceTemplateRevision: '0', coverage,
+    product: `@cratis/${product}`, locale: tag, catalogFormat: 'icu-mf1', coreRange: '>=1.0.0 <1.1.0',
+    sourceTemplateRevision, coverage,
 })};
-export default ${JSON.stringify(messages)};
+export default ${JSON.stringify({ [`${product}.commands.failed`]: 'Translated' })};
 `);
     return name;
 }

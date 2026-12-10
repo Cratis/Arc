@@ -34,7 +34,7 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
     public ITaskItem[] Sources { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the assemblies being referenced.
+    /// Gets or sets the assemblies being referenced, including their <c>Aliases</c> metadata.
     /// </summary>
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "MSBuild requires item-list task parameters to use ITaskItem arrays.")]
     public ITaskItem[] References { get; set; } = [];
@@ -180,8 +180,9 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
     /// <summary>
     /// Gets the fingerprint of everything the documents are generated from.
     /// </summary>
+    /// <param name="references">The reference paths and their aliases.</param>
     /// <returns>The <see cref="GenerationFingerprint"/>.</returns>
-    GenerationFingerprint Fingerprint() =>
+    GenerationFingerprint Fingerprint(IEnumerable<(string Path, string Aliases)> references) =>
         new GenerationFingerprint()
             .WithGeneratorAt(typeof(GenerateEmbeddedScreenplayDocuments).Assembly.Location)
             .WithCompiler(typeof(Microsoft.CodeAnalysis.Compilation).Assembly.GetName())
@@ -196,10 +197,22 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             .WithSetting(nameof(AuthoringOnlyConstructs), AuthoringOnlyConstructs.ToString())
             .WithSetting(nameof(MaximumExecutableModelVersion), MaximumExecutableModelVersion)
             .WithFiles(nameof(Sources), Sources.Select(_ => _.GetMetadata("FullPath")))
-            .WithFiles(nameof(References), References.Select(_ => _.GetMetadata("FullPath")))
+            .WithFiles(nameof(References), references.Select(_ => _.Path))
+            .WithReferenceAliases(references)
             .WithFiles(nameof(Analyzers), Analyzers.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AdditionalFiles), AdditionalFiles.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AnalyzerConfigFiles), AnalyzerConfigFiles.Select(_ => _.GetMetadata("FullPath")));
+
+    Microsoft.CodeAnalysis.Compilation CreateCompilation(IEnumerable<(string Path, string Aliases)> references) =>
+        SourceCompilation.CreateWithReferenceAliases(AssemblyName, Sources.Select(_ => _.GetMetadata("FullPath")), references, new()
+        {
+            DefineConstants = DefineConstants,
+            LanguageVersion = LanguageVersion,
+            OutputType = OutputType,
+            Features = Features,
+            InterceptorsNamespaces = InterceptorsNamespaces,
+            InterceptorsPreviewNamespaces = InterceptorsPreviewNamespaces
+        });
 
     /// <summary>
     /// Generates the documents and writes them.
@@ -220,7 +233,8 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             maximumVersion = parsed;
         }
 
-        var fingerprint = Fingerprint().ToString();
+        var references = References.Select(_ => (Path: _.GetMetadata("FullPath"), Aliases: _.GetMetadata("Aliases"))).ToArray();
+        var fingerprint = Fingerprint(references).ToString();
         if (ReusableGeneration.TryReuse(OutputPath, fingerprint, out var reused))
         {
             Documents = [.. reused.Select(ToItem)];
@@ -236,16 +250,7 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
 
         ReusableGeneration.Forget(OutputPath);
 
-        var compilation = SourceCompilation.Create(
-            AssemblyName,
-            Sources.Select(_ => _.GetMetadata("FullPath")),
-            References.Select(_ => _.GetMetadata("FullPath")),
-            DefineConstants,
-            LanguageVersion,
-            OutputType,
-            Features,
-            InterceptorsNamespaces,
-            InterceptorsPreviewNamespaces);
+        var compilation = CreateCompilation(references);
 
         var generated = CompilationGenerators.Run(
             compilation,
