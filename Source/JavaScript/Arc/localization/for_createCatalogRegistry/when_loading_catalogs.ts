@@ -136,3 +136,14 @@ it('can retry loading a catalog without invalidating an earlier snapshot', async
     expect((await registry.load('fr')).t(required)).toBe('Un champ est requis.');
     expect(english.t(required)).toBe('A value is required.');
 });
+
+it('warns when a pack for another product supplies arc.* keys', async () => {
+    const onDiagnostic = vi.fn();
+    const productPack: CatalogPack = {
+        manifest: { ...pack.manifest, product: '@cratis/event-models', coreRange: '>=1.2.0 <1.3.0' },
+        messages: { [required]: 'Valeur requise.', 'event-models.saved': 'Enregistré' },
+    };
+    const registry = createCatalogRegistry({ default: 'en', products: { '@cratis/event-models': '1.2.3' }, catalog: [productPack], onDiagnostic });
+    await registry.load('fr');
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warning', message: expect.stringContaining('arc.* keys') }));
+});

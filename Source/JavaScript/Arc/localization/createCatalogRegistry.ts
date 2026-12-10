@@ -70,6 +70,9 @@ export function createCatalogRegistryForCore(options: CatalogRegistryOptions, co
             report({ severity: 'error', message: `Arc refused a malformed catalog pack for ${locale}.` });
             return undefined;
         }
+        if (data.manifest.product !== '@cratis/arc' && Object.keys(data.messages).some(id => id.startsWith('arc.'))) {
+            report({ severity: 'warning', message: `The ${locale} ${data.manifest.product} catalog pack supplies arc.* keys, which Arc does not version-check for that product and which can shadow an Arc pack.` });
+        }
         return checkPackForCore(data.manifest, host, locale, report) ? createLayer(locale, data.messages, true) : undefined;
     }
 

@@ -39,6 +39,7 @@ interface PackManifestCase {
 }
 
 const probe = 'arc.conformance.probe';
+const otherProductProbe = 'event-models.conformance.probe';
 const messageId = 'app.conformance.message';
 
 const [major, minor] = arcCoreVersion.split('.').map(Number);
@@ -89,7 +90,7 @@ it.each(sharedCases<PackManifestCase>('pack-manifest'))('should accept or refuse
         onDiagnostic: diagnostic => diagnostics.push(diagnostic.severity),
     }, spec.core);
 
-    const text = (await registry.load(spec.locale)).t(probe);
+    const text = (await registry.load(spec.locale)).t(Object.hasOwn(spec.pack.messages ?? {}, otherProductProbe) ? otherProductProbe : probe);
 
     expect({ text, diagnostics }).toEqual({
         text: spec.expect.accepted ? 'ok' : undefined,
