@@ -34,6 +34,8 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         _ => null
     };
 
+    static string? PlainArgument(object? value) => ArgumentText(value) ?? CatalogNumber.From(value)?.Plain;
+
     Render Read(JsonElement program, bool inPlural, int depth)
     {
         CatalogJson.Require(depth <= MessageCatalog.MaxBranchDepth);
@@ -72,8 +74,6 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
             _ => throw new JsonException()
         };
     }
-
-    static string? PlainArgument(object? value) => ArgumentText(value) ?? CatalogNumber.From(value)?.Plain;
 
     Render Branch(string opcode, string name, JsonElement options, bool inPlural, int depth)
     {
