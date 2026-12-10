@@ -39,7 +39,7 @@ public class MongoDBClientFactory(
     readonly Func<MongoClientSettings, IMongoClient> _createClient = settings => new MongoClient(settings);
 #pragma warning restore CA2000 // Dispose objects before losing scope
     readonly ConcurrentDictionary<MongoClientIdentity, IMongoClient> _clients = new();
-    readonly ConcurrentDictionary<MongoClientIdentity, ConcurrentDictionary<MongoDBConnectionResolutionHooks, byte>> _failureListeners = new();
+    readonly AuthenticationFailureListeners _failureListeners = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
 
@@ -93,7 +93,7 @@ public class MongoDBClientFactory(
         // Every scope sharing the client must hear about a failed authentication, not just the one that created it.
         if (settings.ClusterConfigurator?.Target is MongoDBConnectionResolutionHooks hooks)
         {
-            _failureListeners.GetOrAdd(identity, static _ => new())[hooks] = 0;
+            _failureListeners.Register(identity, hooks);
         }
 
         return _clients.GetOrAdd(
@@ -174,7 +174,12 @@ public class MongoDBClientFactory(
         var configureCluster = configuredSettings.ClusterConfigurator;
         configuredSettings.ClusterConfigurator = builder =>
         {
-            configureCluster?.Invoke(builder);
+            // The hooks of resolved scopes are notified through the shared dispatch below, once each.
+            if (configureCluster is not null && !(sharedIdentity is not null && configureCluster.Target is MongoDBConnectionResolutionHooks))
+            {
+                configureCluster(builder);
+            }
+
             ClusterConfigurator(serverKey, builder);
             if (sharedIdentity is not null)
             {
@@ -193,14 +198,16 @@ public class MongoDBClientFactory(
     /// <param name="event">The <see cref="ConnectionOpeningFailedEvent"/>.</param>
     internal void NotifyFailure(MongoClientIdentity identity, ConnectionOpeningFailedEvent @event)
     {
-        if (!_failureListeners.TryGetValue(identity, out var listeners))
+        foreach (var listener in _failureListeners.For(identity))
         {
-            return;
-        }
-
-        foreach (var listener in listeners.Keys)
-        {
-            listener.OnConnectionOpeningFailed(@event);
+            try
+            {
+                listener.OnConnectionOpeningFailed(@event);
+            }
+            catch (Exception ex)
+            {
+                logger.AuthenticationFailureListenerFailed(ex);
+            }
         }
     }
 

@@ -39,8 +39,8 @@ public class for_scopes_sharing_a_client : given.a_factory_over_a_native_client
         _factory.NotifyFailure(MongoClientIdentity.From(_first), new ConnectionOpeningFailedEvent(connectionId, new ConnectionSettings(), failure, null));
     }
 
-    [Fact] void should_drop_the_resolution_of_the_scope_that_created_the_client() => _firstResolver.Received().Invalidate(_firstRequest);
-    [Fact] void should_drop_the_resolution_of_the_scope_that_shares_the_client() => _secondResolver.Received().Invalidate(_secondRequest);
+    [Fact] void should_drop_the_resolution_of_the_scope_that_created_the_client() => _firstResolver.Received(1).Invalidate(_firstRequest);
+    [Fact] void should_drop_the_resolution_of_the_scope_that_shares_the_client() => _secondResolver.Received(1).Invalidate(_secondRequest);
 
     static MongoClientSettings SettingsFor(MongoDBConnectionResolutionHooks hooks)
     {
