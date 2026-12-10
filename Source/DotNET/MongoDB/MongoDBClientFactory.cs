@@ -37,7 +37,7 @@ public class MongoDBClientFactory(
 #pragma warning disable CA2000 // Dispose objects before losing scope - we're returning the client
     readonly Func<MongoClientSettings, IMongoClient> _createClient = settings => new MongoClient(settings);
 #pragma warning restore CA2000 // Dispose objects before losing scope
-    readonly ConcurrentDictionary<(string Servers, MongoCredential? Credential), IMongoClient> _clients = new();
+    readonly ConcurrentDictionary<ClientKey, IMongoClient> _clients = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
 
@@ -76,12 +76,14 @@ public class MongoDBClientFactory(
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Clients are shared per set of servers and credential, so settings that only differ in who they authenticate as
-    /// never share a client.
+    /// Clients are shared only when everything that decides how they connect is equal: the servers (in any order), the
+    /// authentication, TLS, replica set, direct or load-balanced connection, server API, read preference, read and write
+    /// concerns and the <see cref="MongoClientSettings.ClusterConfigurator"/> instance. Settings that differ in any of
+    /// these get their own client instead of silently receiving the first caller's.
     /// </remarks>
     public IMongoClient Create(MongoClientSettings settings) =>
         _clients.GetOrAdd(
-            (MongoServerKey.Format(settings.Servers), settings.Credential),
+            ClientKey.From(settings),
             static (key, state) => state.Factory.CreateImplementation(state.Settings, key.Servers),
             (Factory: this, Settings: settings));
 
@@ -172,6 +174,17 @@ public class MongoDBClientFactory(
         var instrumentation = _instrumentation.GetOrAdd(serverKey, static (key, factory) => new(() => factory.CreateInstrumentation(key)), this);
         instrumentation.Value.Subscribe(builder);
         new MongoDBCommandLogging(logger, options.Value.LogCommandBodies).Subscribe(builder);
+    }
+
+    readonly record struct ClientKey(string Servers, MongoClientSettings Settings)
+    {
+        public static ClientKey From(MongoClientSettings settings)
+        {
+            // A frozen copy: callers may keep changing their own settings, which must not change the key.
+            var snapshot = settings.Clone();
+            snapshot.Servers = snapshot.Servers.OrderBy(static server => server.ToString(), StringComparer.Ordinal).ToArray();
+            return new(MongoServerKey.Format(settings.Servers), snapshot.Freeze());
+        }
     }
 
     MongoDBClientInstrumentation CreateInstrumentation(string serverKey) => new(
