@@ -27,6 +27,15 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         long.TryParse(key.AsSpan(1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) &&
         value is >= -9007199254740991 and <= 9007199254740991 && key.AsSpan(1).SequenceEqual(value.ToString(CultureInfo.InvariantCulture));
 
+    static string? ArgumentText(object? value) => value switch
+    {
+        string text => text,
+        bool flag => flag ? "true" : "false",
+        _ => null
+    };
+
+    static string? PlainArgument(object? value) => ArgumentText(value) ?? CatalogNumber.From(value)?.Plain;
+
     Render Read(JsonElement program, bool inPlural, int depth)
     {
         CatalogJson.Require(depth <= MessageCatalog.MaxBranchDepth);
@@ -60,7 +69,7 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         return opcode switch
         {
             "text" => (_, _) => name,
-            "arg" => (args, _) => args.GetValueOrDefault(name) is string text ? text : CatalogNumber.From(args.GetValueOrDefault(name))?.Plain,
+            "arg" => (args, _) => PlainArgument(args.GetValueOrDefault(name)),
             "number" => (args, _) => CatalogNumber.From(args.GetValueOrDefault(name)) is { } number ? grouped(number) : null,
             _ => throw new JsonException()
         };
@@ -72,7 +81,7 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         var cases = options.Map(value => Read(value, plural || inPlural, depth + 1));
         CatalogJson.Require(cases.TryGetValue("other", out var other));
         if (plural) CatalogJson.Require(cases.Keys.Where(key => key.StartsWith('=')).All(IsCanonicalExact));
-        if (!plural) return (args, pound) => args.GetValueOrDefault(name) is string key ? cases.GetValueOrDefault(key, other!)(args, pound) : null;
+        if (!plural) return (args, pound) => ArgumentText(args.GetValueOrDefault(name)) is { } key ? cases.GetValueOrDefault(key, other!)(args, pound) : null;
         return (args, _) =>
         {
             if (CatalogNumber.From(args.GetValueOrDefault(name)) is not { } number) return null;
