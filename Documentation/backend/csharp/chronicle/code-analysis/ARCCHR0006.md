@@ -1,13 +1,15 @@
 ---
-title: "ARCCHR0006: Reactor handler invoking ICommandPipeline.Execute does not say what replay should do"
-description: A reactor handler calls ICommandPipeline.Execute without declaring what should happen to that call when the observer replays.
+title: "ARCCHR0006: Reactor handler executing a command through the pipeline does not say what replay should do"
+description: A reactor handler calls Execute or ExecuteReceivedAt on the command pipeline without declaring what should happen on replay.
 ---
 
 ## Rule
 
-A reactor handler that calls `ICommandPipeline.Execute` produces a side effect — running a command, which can itself append events, call external systems, or both. When the observer replays (redaction, revision, an observer rewind), the same handler runs again for the same event unless something says otherwise, so `Execute` runs again and the side effect repeats.
+A reactor handler that calls `ICommandPipeline.Execute` or `ICommandPipeline.ExecuteReceivedAt` produces a side effect — running a command, which can itself append events, call external systems, or both. When the observer replays (redaction, revision, an observer rewind), the same handler runs again for the same event unless something says otherwise, so the command runs again and the side effect repeats.
 
-This rule fires whenever a handler Chronicle would actually dispatch to reaches `ICommandPipeline.Execute` — directly, or through any number of private helpers on the same reactor — without a decision for what replay should do: neither `[OnceOnly]` nor a `[Replay]` handler for the same event type. A public or protected `[Replay]` handler inherited from a base reactor (including a constructed generic base) counts as that decision; a private base method does not, because Chronicle cannot dispatch to it on the derived reactor.
+This rule fires whenever a handler Chronicle would actually dispatch to reaches either pipeline call — directly, or through any number of private helpers on the same reactor — without a decision for what replay should do: neither `[OnceOnly]` nor a `[Replay]` handler for the same event type. A public or protected `[Replay]` handler inherited from a base reactor (including a constructed generic base) counts as that decision; a private base method does not, because Chronicle cannot dispatch to it on the derived reactor.
+
+Passing the triggering event's `EventContext.Occurred` to `ExecuteReceivedAt` fixes the command's clock input, not whether the command runs on replay. The [`[ExecuteCommandsAtEventTime]` attribute](../reactors/command-side-effects.md#receipt-time) sets the receipt time for returned commands only. It neither changes manual calls nor declares a replay decision. Apply the same replay guidance to returned commands even though the analyzer only checks manual pipeline calls.
 
 ## Severity
 
@@ -78,25 +80,25 @@ The rule only considers the handlers Chronicle's dispatch would actually select 
 | The handler, or the whole reactor class, carries `[OnceOnly]` | The replay decision has already been made |
 | A sibling handler for the same event type carries `[Replay]` | The decision has been made, even if the live handler is unmarked |
 | A private method shares an event type with a public handler | Chronicle would only ever dispatch to the public one; the private method's call is unreachable in practice |
-| `Execute` is called on something other than `ICommandPipeline` | Not the call this rule is about |
+| An unrelated method named `Execute` or `ExecuteReceivedAt` | Not a call to the command pipeline APIs this rule checks |
 | The type does not implement `IReactor` | Not a reactor |
 
 ## What The Rule Cannot See
 
-The rule reads calls within one reactor's own declared members. A few shapes reach `Execute` in ways it cannot follow:
+The rule reads calls within one reactor's own declared members. It does not cover these shapes:
 
 | Shape | Why it is missed |
 |---|---|
-| `Execute` called through a helper on a different type the reactor delegates to | The call graph this rule walks is limited to methods declared on the reactor itself |
-| `Execute` called inside a handler inherited from a base type | The rule records calls in the reactor's own method bodies; inherited `[Replay]` handlers are recognized as replay decisions for those calls, but an inherited call to `Execute` is not traced back to the derived reactor |
+| A pipeline call reached through a helper on a different type the reactor delegates to | The call graph this rule walks is limited to methods declared on the reactor itself |
+| A pipeline call inside a handler inherited from a base type | The rule records calls in the reactor's own method bodies; inherited `[Replay]` handlers are recognized as replay decisions for those calls, but an inherited pipeline call is not traced back to the derived reactor |
 | An event type recognized only through a base type or interface, rather than as the parameter's exact declared type | Dispatch-candidate detection looks for `[EventType]` on the parameter's own type |
-| A reactor that returns a command for `ICommandPipeline` to execute, rather than calling `Execute` itself | There is no `Execute` invocation for the rule to find — nothing here indicates a side effect needing a replay decision |
+| A reactor that returns a command, with or without `[ExecuteCommandsAtEventTime]` | The framework dispatches the command; there is no manual pipeline call for the rule to find |
 
 None of this is a suppression mechanism to reach for. The call graph is confined to the reactor's own methods: it catches the call you write directly or through a private helper, not one reached through an inherited body or another type entirely.
 
 ## When The Rule Is Wrong
 
-A handler can call `Execute` in a shape neither attribute fits cleanly — the command is itself idempotent by construction, for instance, so re-running it during replay is safe by design rather than by a `[OnceOnly]`/`[Replay]` decision. **Suppress the diagnostic — do not mark the handler `[OnceOnly]` just to silence the warning:**
+A handler can call `Execute` or `ExecuteReceivedAt` in a shape neither attribute fits cleanly — the command is itself idempotent by construction, for instance, so re-running it during replay is safe by design rather than by a `[OnceOnly]`/`[Replay]` decision. **Suppress the diagnostic — do not mark the handler `[OnceOnly]` just to silence the warning:**
 
 ```csharp
 [SuppressMessage("Arc.Chronicle", "ARCCHR0006", Justification = "ChargeCard is idempotent per order and safe to re-execute on replay")]

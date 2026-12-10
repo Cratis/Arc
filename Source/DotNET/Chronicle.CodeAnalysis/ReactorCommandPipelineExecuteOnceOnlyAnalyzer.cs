@@ -10,21 +10,23 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Cratis.Arc.Chronicle.CodeAnalysis;
 
 /// <summary>
-/// Analyzer that warns when a reactor handler invoking <c>ICommandPipeline.Execute</c> does not say what should
-/// happen to that call during a replay — neither <c>[OnceOnly]</c> nor a <c>[Replay]</c> handler for the same
-/// event type.
+/// Analyzer that warns when a reactor handler invokes <c>ICommandPipeline.Execute</c> or
+/// <c>ICommandPipeline.ExecuteReceivedAt</c> without a replay decision — neither <c>[OnceOnly]</c> nor a
+/// <c>[Replay]</c> handler for the same event type.
 /// </summary>
 /// <remarks>
 /// Chronicle dispatches to a handler whose first parameter is an event type using
 /// <c>BindingFlags.Instance | Public | NonPublic</c> — a private method is a real dispatch target whenever no
 /// public method claims the same event type. This analyzer follows a call from any such candidate handler,
-/// through private helpers on the same reactor, to the <c>Execute</c> call it reaches, rather than looking only
+/// through private helpers on the same reactor, to the pipeline call it reaches, rather than looking only
 /// at the immediate method containing the call.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public class ReactorCommandPipelineExecuteOnceOnlyAnalyzer : DiagnosticAnalyzer
 {
     const string ExecuteMethodName = "Execute";
+    const string ExecuteReceivedAtMethodName = "ExecuteReceivedAt";
+    const string CommandPipelineReceiptExtensionsName = "CommandPipelineReceiptExtensions";
     const string ReactorInterfaceName = "IReactor";
     const string ReactorsNamespace = "Cratis.Chronicle.Reactors";
     const string OnceOnlyAttributeName = "OnceOnlyAttribute";
@@ -71,7 +73,7 @@ public class ReactorCommandPipelineExecuteOnceOnlyAnalyzer : DiagnosticAnalyzer
         var invocation = (IInvocationOperation)context.Operation;
         var target = invocation.TargetMethod;
 
-        if (target.Name == ExecuteMethodName && IsCommandPipeline(target.ContainingType))
+        if ((target.Name == ExecuteMethodName && IsCommandPipeline(target.ContainingType)) || IsExecuteReceivedAt(target))
         {
             state.Executions.GetOrAdd(enclosingMethod, _ => invocation.Syntax.GetLocation());
         }
@@ -245,6 +247,15 @@ public class ReactorCommandPipelineExecuteOnceOnlyAnalyzer : DiagnosticAnalyzer
             @interface.Name == ReactorInterfaceName &&
             @interface.ContainingNamespace?.ToDisplayString() == ReactorsNamespace);
 
+    static bool IsExecuteReceivedAt(IMethodSymbol target)
+    {
+        var method = target.ReducedFrom ?? target;
+        return method.Name == ExecuteReceivedAtMethodName &&
+            method.IsExtensionMethod &&
+            method.ContainingType.Name == CommandPipelineReceiptExtensionsName &&
+            method.ContainingNamespace.ToDisplayString() == CommandsNamespace;
+    }
+
     static bool IsCommandPipeline(ITypeSymbol? typeSymbol)
     {
         if (typeSymbol is null)
@@ -286,7 +297,7 @@ public class ReactorCommandPipelineExecuteOnceOnlyAnalyzer : DiagnosticAnalyzer
     sealed class ReactorState
     {
         /// <summary>
-        /// Gets the first <c>ICommandPipeline.Execute</c> call site seen per enclosing method.
+        /// Gets the first command pipeline execution call site seen per enclosing method.
         /// </summary>
         public ConcurrentDictionary<IMethodSymbol, Location> Executions { get; } = new(SymbolEqualityComparer.Default);
 
