@@ -19,9 +19,9 @@ These sections cover the frontend policy file and the message catalog runtime. A
 
 ### Policy file
 
-The `localization.json` policy is a JSON object. `languages` is an array of BCP 47 tags and `default` is one tag; all are strings. Give each tag canonical casing (`fr-ca` becomes `fr-CA`) and keep the order of `languages`. The canonical tags must be distinct, and the canonical default must be one of them: a parent or a descendant of a supported tag is not enough, so an empty list is invalid. `$schema`, when present, is a string and has no other effect. `aliases`, when present, is an object from requested tags to language tags. Each key and each target is a base tag without extension or private-use subtags, keys are distinct ignoring case, the aliases are cycle-free as in rule 2, and each target equals a supported language ignoring case. `generatedDir`, when present, is a relative path that stays inside the project and is neither the project root nor at or below its top-level `locales` or `node_modules` directory.
+The `localization.json` policy is a JSON object. `languages` is an array of BCP 47 tags and `default` is one tag; all are strings. Give each tag canonical casing (`fr-ca` becomes `fr-CA`) and keep the order of `languages`. The canonical tags must remain distinct after removing extensions and private-use subtags. Tags with those subtags are otherwise allowed and kept in the policy. The canonical default must be one of the full canonical language tags: a parent or a descendant of a supported tag is not enough, so an empty list is invalid. `$schema`, when present, is a string and has no other effect. `aliases`, when present, is an object from requested tags to language tags. Each key and each target is a base tag without extension or private-use subtags, keys are distinct ignoring case, the aliases are cycle-free as in rule 2, and each target equals a supported language ignoring case. `generatedDir`, when present, is a relative path that stays inside the project and is neither the project root nor at or below its top-level `locales` or `node_modules` directory.
 
-Two inputs are outside v1, and this section neither allows nor forbids them: a tag in `languages` or `default` that carries extension or private-use subtags, and a tag whose canonical form replaces a subtag, such as a deprecated language code. Cratis/Arc issue 4111 tracks settling the first.
+Tags whose canonical form replaces a subtag, such as a deprecated language code, are outside v1; this section neither allows nor forbids them.
 
 ### Catalog resolution
 
@@ -29,24 +29,22 @@ A catalog is a flat map of full message IDs to templates. It is registered for o
 
 ### Message formatting
 
-Templates use this subset of ICU MessageFormat 1: literal text, `{name}`, `{name, number}`, `{name, plural, …}` with CLDR plural categories, `=n` exact selectors and `#`, `{name, select, …}`, and nesting of these inside `plural` and `select` branches. Arguments are strings and numbers passed by name; arguments a template does not use are ignored. A number is an integer from -9007199254740991 to 9007199254740991, or a non-integer with a magnitude of at least 0.000001. Format with the language of the catalog that supplied the template, not the requested language: a German template falling back to English text uses English plural rules and English number formatting.
+Templates use this subset of ICU MessageFormat 1: literal text, `{name}`, `{name, number}`, `{name, plural, …}` with CLDR plural categories, `=n` exact selectors and `#`, `{name, select, …}`, and nesting of these inside `plural` and `select` branches. Arguments are strings, numbers, and booleans passed by name; arguments a template does not use are ignored. A number is an integer from -9007199254740991 to 9007199254740991, or a non-integer with a magnitude of at least 0.000001. Format with the language of the catalog that supplied the template, not the requested language: a German template falling back to English text uses English plural rules and English number formatting.
 
-- `{name}` inserts a string as is. It inserts a number as the shortest decimal digits that read back as the same double-precision value, with `.` as the decimal separator and no grouping or exponent (`1234.5`), whatever the catalog's language. An argument's text is never parsed as a template.
+- `{name}` inserts a string as is. It inserts a number as the shortest decimal digits that read back as the same double-precision value, with `.` as the decimal separator and no grouping or exponent (`1234.5`), whatever the catalog's language. It inserts a boolean as lowercase `true` or `false`. An argument's text is never parsed as a template.
 - `{name, number}` and `#` format the number for the catalog's language, with grouping (`1,234.5` in `en`, `1.234,5` in `de`). The rule covers numbers with at most three fraction digits.
-- `plural` selects an `=n` branch that equals the number before the plural category of the catalog's language. A category without a branch uses `other`. `select` compares the argument with the branch names exactly and case-sensitively and otherwise uses `other`. Both require an `other` branch.
-- An apostrophe directly before `{` or `}`, or before `#` inside a `plural` branch, starts quoted literal text that ends at the next single apostrophe. Two apostrophes are one literal apostrophe, inside and outside quoted text. An apostrophe directly before any other character except `<` and `>` is literal, and so is an apostrophe at the end of the template. `#` outside `plural` is literal.
+- `plural` selects an `=n` branch that equals the number before the plural category of the catalog's language. A category without a branch uses `other`. `select` compares the argument with the branch names exactly and case-sensitively and otherwise uses `other`. A boolean selects by its lowercase spelling, `true` or `false`. Both require an `other` branch.
+- An apostrophe directly before `{` or `}`, or before `#` inside a `plural` branch, starts quoted literal text that ends at the next single apostrophe. Two apostrophes are one literal apostrophe, inside and outside quoted text. Outside quoted text, an apostrophe directly before any other character, including `<` or `>`, is literal, and so is an apostrophe at the end of the template. `#` outside `plural` is literal.
 - Markup-like text such as `<b>` is literal.
 
 The following are outside v1. These rules neither allow nor forbid them, and a conforming stack may behave differently from the TypeScript client:
 
-- An apostrophe directly before `<` or `>`.
-- A boolean argument, in a plain placeholder or anywhere else.
 - An integer outside the range above, a non-integer with a magnitude below 0.000001, and a value that is not a finite number.
 - A `{name, number}` or `#` value with more than three fraction digits.
-- A string passed to `number` or `plural`.
+- A non-number passed to `number` or `plural`.
 - `selectordinal`, `date`, `time`, number styles and skeletons, and `offset:`.
 
-Cratis/Arc issue 4111 tracks settling the first two. Number cases use only `en` and `de`, whose separators are stable across CLDR versions.
+Number cases use only `en` and `de`, whose separators are stable across CLDR versions.
 
 **Missing arguments.** A template cannot be rendered when its syntax is invalid, or when formatting needs an argument that is absent, `null`, or a structured value such as an array or an object. An argument used only in a branch that isn't selected is not needed. A template that cannot be rendered is treated as if its catalog didn't contain the message: resolution continues down the chain described under [Catalog resolution](#catalog-resolution), and when no other catalog renders the message there is no text. Formatting never throws, never returns a partly formatted message, and never leaves a placeholder such as `{name}` in the output.
 

@@ -1,6 +1,7 @@
 [
   {"category":"policy","id":"policy-minimal","policy":{"languages":["en"],"default":"en"},"expect":{"languages":["en"],"default":"en"}},
   {"category":"policy","id":"policy-keeps-language-order","policy":{"languages":["fr-CA","en","nb"],"default":"en"},"expect":{"languages":["fr-CA","en","nb"],"default":"en"}},
+  {"category":"policy","id":"policy-keeps-language-with-extension-and-distinct-base","policy":{"languages":["en","fr-u-ca-gregory"],"default":"fr-u-ca-gregory"},"expect":{"languages":["en","fr-u-ca-gregory"],"default":"fr-u-ca-gregory"}},
   {"category":"policy","id":"policy-canonicalizes-casing","policy":{"languages":["EN","fr-ca","ZH-hant-hk"],"default":"FR-CA"},"expect":{"languages":["en","fr-CA","zh-Hant-HK"],"default":"fr-CA"}},
   {"category":"policy","id":"policy-schema-reference","policy":{"$schema":"./node_modules/@cratis/arc/localization/schema.json","languages":["en","fr"],"default":"en"},"expect":{"languages":["en","fr"],"default":"en"}},
   {"category":"policy","id":"policy-alias-to-supported-language","policy":{"languages":["en","nb"],"default":"en","aliases":{"no":"nb"}},"expect":{"languages":["en","nb"],"default":"en"}},
@@ -17,6 +18,8 @@
   {"category":"policy","id":"policy-language-not-a-string","policy":{"languages":["en",7],"default":"en"},"expect":null},
   {"category":"policy","id":"policy-languages-duplicated","policy":{"languages":["en","fr","en"],"default":"en"},"expect":null},
   {"category":"policy","id":"policy-languages-duplicated-by-casing","policy":{"languages":["en","fr-CA","FR-ca"],"default":"en"},"expect":null},
+  {"category":"policy","id":"policy-languages-duplicated-after-stripping-extension","policy":{"languages":["en","en-u-ca-gregory"],"default":"en"},"expect":null},
+  {"category":"policy","id":"policy-languages-duplicated-after-stripping-private-use","policy":{"languages":["en-US-x-first","EN-us-x-second"],"default":"en-US-x-first"},"expect":null},
   {"category":"policy","id":"policy-default-missing","policy":{"languages":["en"]},"expect":null},
   {"category":"policy","id":"policy-default-not-a-string","policy":{"languages":["en"],"default":["en"]},"expect":null},
   {"category":"policy","id":"policy-default-malformed","policy":{"languages":["en"],"default":"en_US"},"expect":null},

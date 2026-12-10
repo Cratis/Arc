@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { IntlMessageFormat } from 'intl-messageformat';
+import { normalizeIcuApostrophes } from '../normalizeIcuApostrophes.js';
 import { ValidationError } from './project.js';
 
 type Ast = ReturnType<IntlMessageFormat['getAst']>;
@@ -15,7 +16,7 @@ export type MessageArguments = ReadonlyMap<string, ArgumentType>;
 
 export function parseMessage(message: string, label: string): Ast {
     try {
-        return new IntlMessageFormat(message, 'en', undefined, { ignoreTag: true, requiresOtherClause: true }).getAst();
+        return new IntlMessageFormat(normalizeIcuApostrophes(message), 'en', undefined, { ignoreTag: true, requiresOtherClause: true }).getAst();
     } catch (error) {
         throw new ValidationError(`${label}: invalid ICU MessageFormat (${error instanceof Error ? error.message : String(error)}).`);
     }
