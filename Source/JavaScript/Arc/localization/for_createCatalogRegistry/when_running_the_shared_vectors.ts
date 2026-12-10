@@ -32,6 +32,7 @@ interface PackManifestCase {
     readonly category: 'pack-manifest';
     readonly id: string;
     readonly core: { readonly version: string; readonly templateRevision: string };
+    readonly products?: Readonly<Record<string, string>>;
     readonly locale: string;
     readonly pack: { readonly manifest?: unknown; readonly messages?: unknown };
     readonly expect: { readonly accepted: boolean; readonly diagnostic: CatalogDiagnostic['severity'] | null };
@@ -83,6 +84,7 @@ it.each(sharedCases<PackManifestCase>('pack-manifest'))('should accept or refuse
     const diagnostics: CatalogDiagnostic['severity'][] = [];
     const registry = createCatalogRegistryForCore({
         default: 'en',
+        products: spec.products,
         catalog: [{ [spec.locale]: () => spec.pack as unknown as MessageCatalog }],
         onDiagnostic: diagnostic => diagnostics.push(diagnostic.severity),
     }, spec.core);

@@ -9,9 +9,9 @@ export type MessageCatalog = Readonly<Record<string, string>>;
 /** Revision of Arc's English source templates, not a compatibility boundary. */
 export const arcCatalogTemplateRevision = '1';
 
-/** Manifest for an independently distributed Arc catalog. */
-export interface ArcCatalogPackManifest {
-    readonly product: '@cratis/arc';
+/** Manifest for an independently distributed catalog. */
+export interface CatalogPackManifest {
+    readonly product: string;
     readonly locale: string;
     readonly catalogFormat: 'icu-mf1';
     /** Of the form `>=x.y.0 <x.(y+1).0`. */
@@ -20,10 +20,20 @@ export interface ArcCatalogPackManifest {
     readonly coverage: 'complete' | 'partial';
 }
 
-/** Data exported by an Arc language pack. */
-export interface ArcCatalogPack {
-    readonly manifest: ArcCatalogPackManifest;
+/** Manifest for an independently distributed Arc catalog. */
+export interface ArcCatalogPackManifest extends CatalogPackManifest {
+    readonly product: '@cratis/arc';
+}
+
+/** Data exported by a language pack. */
+export interface CatalogPack {
+    readonly manifest: CatalogPackManifest;
     readonly messages: MessageCatalog;
+}
+
+/** Data exported by an Arc language pack. */
+export interface ArcCatalogPack extends CatalogPack {
+    readonly manifest: ArcCatalogPackManifest;
 }
 
 /** The core a pack is checked against. */
@@ -32,7 +42,11 @@ export interface CatalogCore {
     readonly templateRevision: string;
 }
 
-/** Describes a refused pack or a compatible pack based on a different template revision. */
+interface CatalogPackHost extends CatalogCore {
+    readonly products?: Readonly<Record<string, string>>;
+}
+
+/** Describes a refused pack or a compatibility warning. */
 export interface CatalogDiagnostic {
     readonly severity: 'error' | 'warning';
     readonly message: string;
@@ -42,7 +56,7 @@ export function isCatalogPackCandidate(value: unknown): boolean {
     return isRecord(value) && (hasPackField(value, 'manifest') || hasPackField(value, 'messages'));
 }
 
-export function isCatalogPack(value: unknown): value is ArcCatalogPack {
+export function isCatalogPack(value: unknown): value is CatalogPack {
     return isRecord(value) && isManifest(value.manifest) && isRecord(value.messages)
         && Object.values(value.messages).every(message => typeof message === 'string');
 }
@@ -56,12 +70,11 @@ function hasPackField(value: Record<string, unknown>, field: string): boolean {
     return Object.hasOwn(value, field) && typeof value[field] !== 'string' && typeof value[field] !== 'function';
 }
 
-const manifestStringFields = ['locale', 'coreRange', 'sourceTemplateRevision'];
+const manifestStringFields = ['product', 'locale', 'coreRange', 'sourceTemplateRevision'];
 const coverageKinds = new Set<unknown>(['complete', 'partial']);
 
-function isManifest(value: unknown): value is ArcCatalogPackManifest {
-    if (!isRecord(value)) return false;
-    if (value.product !== '@cratis/arc' || value.catalogFormat !== 'icu-mf1') return false;
+function isManifest(value: unknown): value is CatalogPackManifest {
+    if (!isRecord(value) || value.catalogFormat !== 'icu-mf1') return false;
     return coverageKinds.has(value.coverage) && manifestStringFields.every(field => isNonEmptyString(value[field]));
 }
 
@@ -79,8 +92,8 @@ export function checkPack(
 }
 
 export function checkPackForCore(
-    manifest: ArcCatalogPackManifest,
-    { version, templateRevision }: CatalogCore,
+    manifest: CatalogPackManifest,
+    { version, templateRevision, products }: CatalogPackHost,
     locale: string,
     report: (diagnostic: CatalogDiagnostic) => void,
 ): boolean {
@@ -88,7 +101,10 @@ export function checkPackForCore(
         report({ severity: 'error', message: `Arc refused an invalid catalog pack manifest for ${locale}.` });
         return false;
     }
-    if (!matchesCoreRange(manifest.coreRange, version)) {
+    if (manifest.product !== '@cratis/arc') return checkProductPack(manifest, products, report);
+
+    const range = rangeLine(manifest.coreRange);
+    if (range === undefined || range !== versionLine(version)) {
         report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: core ${version} is outside its same-minor range ${manifest.coreRange}.` });
         return false;
     }
@@ -103,12 +119,38 @@ const versionIdentifiers = '[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*';
 const sameMinorRange = new RegExp(`^>=${versionPart}\\.${versionPart}\\.0 <${versionPart}\\.${versionPart}\\.0$`);
 const packageVersion = new RegExp(`^${versionPart}\\.${versionPart}\\.${versionPart}(?:-${versionIdentifiers})?(?:\\+${versionIdentifiers})?$`);
 
-function matchesCoreRange(range: string, coreVersion: string): boolean {
+function rangeLine(range: string): string | undefined {
     const bounds = sameMinorRange.exec(range);
-    const core = packageVersion.exec(coreVersion);
-    if (!bounds || !core) return false;
+    if (!bounds) return undefined;
     const [, major, minor, nextMajor, nextMinor] = bounds;
-    const minorNumber = Number(minor);
-    return Number.isSafeInteger(minorNumber + 1) && major === nextMajor && String(minorNumber + 1) === nextMinor
-        && major === core[1] && minor === core[2];
+    if (major !== nextMajor) return undefined;
+    const nextMinorNumber = Number(minor) + 1;
+    if (!Number.isSafeInteger(nextMinorNumber) || String(nextMinorNumber) !== nextMinor) return undefined;
+    return `${major}.${minor}`;
+}
+
+function versionLine(version: string): string | undefined {
+    const release = packageVersion.exec(version);
+    return release ? `${release[1]}.${release[2]}` : undefined;
+}
+
+function checkProductPack(
+    { product, locale, coreRange }: CatalogPackManifest,
+    products: Readonly<Record<string, string>> | undefined,
+    report: (diagnostic: CatalogDiagnostic) => void,
+): boolean {
+    const range = rangeLine(coreRange);
+    if (range === undefined) {
+        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: ${coreRange} is not a valid same-minor range.` });
+        return false;
+    }
+    const version = products && Object.hasOwn(products, product) ? products[product] : undefined;
+    const line = version === undefined ? undefined : versionLine(version);
+    if (line === undefined) {
+        report({ severity: 'warning', message: `Arc could not verify ${product} compatibility for the ${locale} catalog pack: no valid product version was supplied.` });
+    } else if (line !== range) {
+        report({ severity: 'error', message: `Arc refused the ${locale} catalog pack: ${product} ${version} is outside its same-minor range ${coreRange}.` });
+        return false;
+    }
+    return true;
 }
