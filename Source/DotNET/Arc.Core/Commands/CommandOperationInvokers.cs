@@ -35,12 +35,15 @@ public static class CommandOperationInvokers
     {
         var execute = FindMethod(type, "Execute", required: true)!;
         var compensate = FindMethod(type, "Compensate", required: false);
+        var afterCommit = FindMethod(type, "AfterCommit", required: false);
 
         return new(
             execute.GetParameters().Select(parameter => parameter.ParameterType),
             (operation, arguments) => Invoke(execute, operation, arguments),
             compensate?.GetParameters().Select(parameter => parameter.ParameterType) ?? [],
-            compensate is null ? null : (operation, arguments) => Invoke(compensate, operation, arguments));
+            compensate is null ? null : (operation, arguments) => Invoke(compensate, operation, arguments),
+            afterCommit?.GetParameters().Select(parameter => parameter.ParameterType) ?? [],
+            afterCommit is null ? null : (operation, arguments) => Invoke(afterCommit, operation, arguments));
     }
 
     static MethodInfo? FindMethod(Type type, string name, bool required)
@@ -66,11 +69,11 @@ public static class CommandOperationInvokers
                 typeof(IServiceProvider).IsAssignableFrom(parameter.ParameterType) ||
                 typeof(IServiceScopeFactory).IsAssignableFrom(parameter.ParameterType) ||
                 typeof(IServiceScope).IsAssignableFrom(parameter.ParameterType) ||
-                (name == "Execute" && parameter.ParameterType == typeof(CommandOperationFailure))) ||
+                (name != "Compensate" && parameter.ParameterType == typeof(CommandOperationFailure))) ||
             parameters.Count(parameter => parameter.ParameterType == typeof(CancellationToken)) > 1 ||
             parameters.Count(parameter => parameter.ParameterType == typeof(CommandOperationFailure)) > 1)
         {
-            throw new InvalidCommandOperation($"Operation '{type}.{name}' requires a public nongeneric instance method returning void, Task, or ValueTask with required service parameters, one optional CancellationToken parameter, and failure context only on Compensate. Async void, service locators, and ref parameters are unsupported.");
+            throw new InvalidCommandOperation($"Operation '{type}.{name}' requires a public nongeneric instance method returning void, Task, or ValueTask with required service parameters, one optional CancellationToken parameter, and failure context only on Compensate (not on Execute or AfterCommit). Async void, service locators, and ref parameters are unsupported.");
         }
 
         return method;

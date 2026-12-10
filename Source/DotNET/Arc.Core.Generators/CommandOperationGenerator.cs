@@ -33,8 +33,10 @@ public class CommandOperationGenerator : IIncrementalGenerator
             {
                 var execute = CommandOperationConvention.Methods(type!, "Execute");
                 var compensate = CommandOperationConvention.Methods(type!, "Compensate");
+                var afterCommit = CommandOperationConvention.Methods(type!, "AfterCommit");
                 if (execute.Length != 1 || !CommandOperationConvention.IsValid(execute[0], false) ||
-                    compensate.Length > 1 || compensate.Any(method => !CommandOperationConvention.IsValid(method, true)))
+                    compensate.Length > 1 || compensate.Any(method => !CommandOperationConvention.IsValid(method, true)) ||
+                    afterCommit.Length > 1 || afterCommit.Any(method => !CommandOperationConvention.IsValid(method, false)))
                 {
                     continue;
                 }
@@ -50,6 +52,12 @@ public class CommandOperationGenerator : IIncrementalGenerator
                 else
                 {
                     source.Append("            [], null");
+                }
+
+                if (afterCommit.Length == 1)
+                {
+                    source.AppendLine(",");
+                    AppendMethod(source, name, afterCommit[0]);
                 }
 
                 source.AppendLine("));");

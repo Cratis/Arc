@@ -262,6 +262,10 @@ The specific error and provider calls establish where execution stopped. The ski
 
 `Completed` means the required compensation callbacks returned, not that the command succeeded. A provider-backed test must still check durable cancellation and whether a delayed reservation can appear afterward.
 
+## Assert after-commit work
+
+An operation with an `AfterCommit()` method runs it only when a commit participant reports `Committed` and the command succeeded. Assert the observed outcome with `ShouldHaveCompletedAfterCommit<TOperation>()` or `ShouldHaveFailedAfterCommit<TOperation>()`, available on both `CommandScenario` and `CommandResult`. A failed `AfterCommit()` leaves the command successful; check `HasPostCommitOperationFailures` or `OperationOutcomes` for the details. Without a commit participant the method is reported as skipped, so use a Chronicle scenario or a substituted participant to exercise it. See [after commit](../commands/operations/reference.md#after-commit).
+
 ## Add cancellation and rejection cases
 
 `CommandScenario.Execute(command, cancellationToken)` forwards the token into the real pipeline. Use it to test request cancellation after an operation starts. The compensator receives an independent cleanup token, not the canceled request token.

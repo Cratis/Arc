@@ -9,7 +9,7 @@ namespace Cratis.Arc.Commands.Abilities;
 /// <summary>
 /// Base for the collaborator a model's <c>system</c> becomes: one injectable type per system whose methods are its
 /// abilities. A derived type names its system and calls <see cref="Invoke"/>; an operation takes the derived type's
-/// interface as a parameter of Execute or Compensate, so a test substitutes it.
+/// interface as a parameter of Execute, Compensate or AfterCommit, so a test substitutes it.
 /// </summary>
 /// <param name="invoker">The invoker that hands the invocation to the extension host.</param>
 /// <param name="contextAccessor">The accessor for the command being executed.</param>
@@ -47,7 +47,7 @@ public abstract class SystemAbilities(IAbilityInvoker invoker, ICommandContextAc
     protected async Task<AbilityInvocationResult> Invoke(string ability, IReadOnlyDictionary<string, object?> inputs, CancellationToken cancellationToken)
     {
         var scope = CommandOperationPhaseScope.Current
-            ?? throw new InvalidCommandOperation($"Ability '{System}.{ability}' can only be invoked from a command operation's Execute or Compensate method.");
+            ?? throw new InvalidCommandOperation($"Ability '{System}.{ability}' can only be invoked from a command operation's Execute, Compensate or AfterCommit method.");
         var context = contextAccessor.Current;
         var correlationId = context.CorrelationId.ToString();
         var invocation = new AbilityInvocation(

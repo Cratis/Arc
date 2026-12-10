@@ -26,7 +26,45 @@ public class AuthorizationPrincipalScope(
     /// <param name="services">The executing service scope.</param>
     /// <returns>The execution identity scope.</returns>
     /// <exception cref="InvalidAuthorizationConfiguration">The supplied provider is not an Arc-owned clean execution scope.</exception>
-    internal IDisposable Begin(ClaimsPrincipal principal, IServiceProvider services)
+    internal IDisposable Begin(ClaimsPrincipal principal, IServiceProvider services) => Begin(principal, services, out _);
+
+    /// <summary>
+    /// Begins an execution scope and reports the tenant it was bound to (explicit, or resolved and membership-checked), or null when none was set.
+    /// </summary>
+    /// <param name="principal">The selected principal.</param>
+    /// <param name="services">The executing service scope.</param>
+    /// <param name="boundTenant">The tenant bound here, or null when none was set.</param>
+    /// <returns>The execution identity scope.</returns>
+    internal IDisposable Begin(ClaimsPrincipal principal, IServiceProvider services, out TenantId? boundTenant)
+    {
+        TenantId? captured = null;
+        var scope = BeginCore(principal, services, () =>
+        {
+            if (tenantIds.ExplicitTenant is { } explicitTenant)
+            {
+                captured = explicitTenant;
+                return explicitTenant;
+            }
+
+            var selectedTenant = tenantIds.ResolveVerified(tenantResolver);
+            captured = selectedTenant == TenantId.NotSet ? null : selectedTenant;
+            return selectedTenant;
+        });
+        boundTenant = captured;
+        return scope;
+    }
+
+    /// <summary>
+    /// Re-establishes a scope for the exact tenant bound at the original binding, without resolving the tenant again.
+    /// </summary>
+    /// <param name="principal">The selected principal.</param>
+    /// <param name="services">The executing service scope.</param>
+    /// <param name="tenant">The tenant captured at the original binding.</param>
+    /// <returns>The execution identity scope.</returns>
+    internal IDisposable Restore(ClaimsPrincipal principal, IServiceProvider services, TenantId tenant) =>
+        BeginCore(principal, services, () => tenant);
+
+    CombinedScope BeginCore(ClaimsPrincipal principal, IServiceProvider services, Func<TenantId> tenant)
     {
         AuthorizationExecutionScopes.Bind(services, principal);
 
@@ -36,15 +74,7 @@ public class AuthorizationPrincipalScope(
         try
         {
             hostScope = runtime.BeginPrincipalScope(principal, services);
-            if (tenantIds.ExplicitTenant is { } explicitTenant)
-            {
-                tenantScope = tenantIds.UseAuthorizedTenant(explicitTenant);
-            }
-            else
-            {
-                var selectedTenant = tenantIds.ResolveVerified(tenantResolver);
-                tenantScope = tenantIds.UseAuthorizedTenant(selectedTenant);
-            }
+            tenantScope = tenantIds.UseAuthorizedTenant(tenant());
             return new CombinedScope(arcScope, hostScope, tenantScope);
         }
         catch

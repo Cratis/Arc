@@ -12,5 +12,8 @@ public enum CommandOperationPhase
     Execute = 0,
 
     /// <summary>The operation's Compensate method, which runs when the command does not commit.</summary>
-    Compensate = 1
+    Compensate = 1,
+
+    /// <summary>The operation's AfterCommit method, which runs after the command has committed and succeeded.</summary>
+    AfterCommit = 2
 }

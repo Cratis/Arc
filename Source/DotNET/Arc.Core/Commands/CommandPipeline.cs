@@ -7,6 +7,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.DependencyInjection;
 using Cratis.Arc.Identity.Approvals;
 using Cratis.Arc.Observability;
+using Cratis.Arc.Tenancy;
 using Cratis.Arc.Validation;
 using Cratis.DependencyInjection;
 using Cratis.Execution;
@@ -380,8 +381,9 @@ public class CommandPipeline(
             .Prepare(commandType, services, cancellationToken);
     }
 
-    static bool AttachAuthorizedPrincipal(PreparedAuthorization? prepared, AuthorizationPrincipalLease lease, IServiceProvider services)
+    static bool AttachAuthorizedPrincipal(PreparedAuthorization? prepared, AuthorizationPrincipalLease lease, IServiceProvider services, out TenantId? boundTenant)
     {
+        boundTenant = null;
         if (prepared is null)
         {
             return true;
@@ -395,7 +397,7 @@ public class CommandPipeline(
         if (prepared.PrincipalChanged)
         {
             lease.Attach(services.GetRequiredService<AuthorizationPrincipalScope>()
-                .Begin(prepared.SelectedPrincipal!, services));
+                .Begin(prepared.SelectedPrincipal!, services, out boundTenant));
         }
 
         return true;
@@ -546,6 +548,48 @@ public class CommandPipeline(
 
     async Task<CommandResult> ExecuteCore(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, CancellationToken cancellationToken)
     {
+        // The invocation's AsyncLocal frames (read protection, unit of work, operation boundary) are restored when
+        // ExecuteInvocation returns, so AfterCommit runs outside all of them. Only an operation that declares AfterCommit
+        // records anything here; otherwise nothing is set up after the commit.
+        var afterCommit = new StrongBox<(CommandOperationExecution Operations, CommandContext Context, PreparedAuthorization? Authorization, TenantId? Tenant)?>();
+        var result = await ExecuteInvocation(command, serviceProvider, allowedSeverity, suppliedAuthorization, activity, afterCommit, cancellationToken);
+        if (afterCommit.Value is { } pending &&
+            result.IsSuccess &&
+            result.Recovery?.CommitDisposition == CommandCommitDisposition.Committed)
+        {
+            // The scheme-selected principal and tenant scopes ended with the invocation; re-establish exactly those (not the
+            // transaction or read-protection frames) under the tenant bound at the original binding, never a re-resolved one.
+            using var principalLease = new AuthorizationPrincipalLease();
+            if (pending.Authorization is { PrincipalChanged: true })
+            {
+                if (pending.Tenant is not { } tenant)
+                {
+                    // No tenant to restore, so the hook is skipped and the outcomes stay Skipped.
+                    return result;
+                }
+
+                try
+                {
+                    principalLease.Attach(serviceProvider.GetRequiredService<AuthorizationPrincipalScope>()
+                        .Restore(pending.Authorization.SelectedPrincipal!, serviceProvider, tenant));
+                }
+                catch (Exception exception)
+                {
+                    // Never run a hook under the wrong tenant, and never change the committed outcome. Outcomes stay Skipped.
+                    OperationActivity.RecordException(activity, exception);
+                    return result;
+                }
+            }
+
+            contextModifier.SetCurrent(pending.Context);
+            await pending.Operations.RunAfterCommit(result);
+        }
+
+        return result;
+    }
+
+    async Task<CommandResult> ExecuteInvocation(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, StrongBox<(CommandOperationExecution Operations, CommandContext Context, PreparedAuthorization? Authorization, TenantId? Tenant)?> afterCommit, CancellationToken cancellationToken)
+    {
         using var execution = CommandValidationExecution.Suspend();
         using var decisionPolicy = CommandDecisionPolicy.Begin(command.GetType(), serviceProvider);
         var correlationId = GetCorrelationId();
@@ -558,6 +602,8 @@ public class CommandPipeline(
         var executionScopesCompleted = false;
         var begunScopeCount = 0;
         CommandOperationExecution? operations = null;
+        PreparedAuthorization? preparedAuthorization = null;
+        TenantId? principalTenant = null;
         var failureSource = CommandOperationFailureSource.Planning;
         CommandOperationFrame frame;
         try
@@ -581,8 +627,8 @@ public class CommandPipeline(
                 return CommandResult.MissingHandler(correlationId, command.GetType());
             }
 
-            var preparedAuthorization = await PrepareAuthorization(command.GetType(), serviceProvider, suppliedAuthorization, cancellationToken);
-            if (!AttachAuthorizedPrincipal(preparedAuthorization, principalLease, serviceProvider))
+            preparedAuthorization = await PrepareAuthorization(command.GetType(), serviceProvider, suppliedAuthorization, cancellationToken);
+            if (!AttachAuthorizedPrincipal(preparedAuthorization, principalLease, serviceProvider, out principalTenant))
             {
                 return CommandResult.Unauthorized(correlationId);
             }
@@ -784,6 +830,11 @@ public class CommandPipeline(
             }
 
             executionScopesCompleted = true;
+            if (operations is { HasAfterCommit: true })
+            {
+                afterCommit.Value = (operations, commandContext, preparedAuthorization, principalTenant);
+            }
+
             operations?.CaptureFailure(commandResult, failureSource);
             return CompleteScopes(commandContext, scopes, frame.MayParticipate ? begunScopeCount : scopes.Length, operations, commandResult, activity);
         }
@@ -890,7 +941,7 @@ public class CommandPipeline(
             }
 
             var preparedAuthorization = await PrepareAuthorization(command.GetType(), serviceProvider, suppliedAuthorization, cancellationToken);
-            if (!AttachAuthorizedPrincipal(preparedAuthorization, principalLease, serviceProvider))
+            if (!AttachAuthorizedPrincipal(preparedAuthorization, principalLease, serviceProvider, out _))
             {
                 return CommandResult.Unauthorized(correlationId);
             }

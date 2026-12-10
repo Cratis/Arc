@@ -14,7 +14,7 @@ namespace Cratis.Arc.CodeAnalysis;
 public class CommandOperationAnalyzer : DiagnosticAnalyzer
 {
     static readonly DiagnosticDescriptor _signature = new(
-        "ARC0016", "Invalid command operation method", "Operation '{0}' requires exactly one public nongeneric instance Execute and optional Compensate returning void, Task, or ValueTask, with required service parameters and no async void, ref parameters, or service locator", "Arc", DiagnosticSeverity.Error, true);
+        "ARC0016", "Invalid command operation method", "Operation '{0}' requires exactly one public nongeneric instance Execute and optional Compensate and AfterCommit returning void, Task, or ValueTask, with required service parameters and no async void, ref parameters, or service locator", "Arc", DiagnosticSeverity.Error, true);
     static readonly DiagnosticDescriptor _collection = new(
         "ARC0017", "Use CommandOperations for operation batches", "Command return type '{0}' contains a bare operation collection; use CommandOperations to declare a server-only batch", "Arc", DiagnosticSeverity.Error, true);
     static readonly DiagnosticDescriptor _visibility = new(
@@ -38,8 +38,10 @@ public class CommandOperationAnalyzer : DiagnosticAnalyzer
         {
             var execute = CommandOperationConvention.Methods(type, "Execute");
             var compensate = CommandOperationConvention.Methods(type, "Compensate");
+            var afterCommit = CommandOperationConvention.Methods(type, "AfterCommit");
             if (execute.Length != 1 || !CommandOperationConvention.IsValid(execute[0], false) ||
-                compensate.Length > 1 || compensate.Any(method => !CommandOperationConvention.IsValid(method, true)))
+                compensate.Length > 1 || compensate.Any(method => !CommandOperationConvention.IsValid(method, true)) ||
+                afterCommit.Length > 1 || afterCommit.Any(method => !CommandOperationConvention.IsValid(method, false)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(_signature, type.Locations[0], type.Name));
             }

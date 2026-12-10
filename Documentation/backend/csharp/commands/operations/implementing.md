@@ -179,6 +179,34 @@ An empty input produces an empty batch. `CommandOperations` copies the declarati
 
 Use the wrapper for operation collections: a bare array or enumerable of operation declarations is rejected. Ordinary arrays and enumerables of response data remain valid responses. A tuple also works for a fixed set of different operations.
 
+## Run work after the commit
+
+Some work is only safe once the command's facts are committed. Declare an optional `AfterCommit()` method; Arc calls it only when the commit succeeded and the command succeeded, never before. This example sends a sign-in link and then records the delivery.
+
+```csharp title="SendSignInLink.cs"
+using System.Threading;
+using System.Threading.Tasks;
+using Cratis.Arc.Commands;
+using Cratis.Chronicle.EventSequences;
+
+namespace Accounts;
+
+public record SendSignInLink(UserId UserId, string Email, string Token) : ICommandOperation
+{
+    public void Execute()
+    {
+    }
+
+    public async Task AfterCommit(ISignInMailer mailer, IEventLog eventLog, CancellationToken cancellationToken)
+    {
+        await mailer.Send(Email, Token, cancellationToken);
+        await eventLog.Append(UserId, new SignInLinkDelivered());
+    }
+}
+```
+
+The token lives only in the in-memory operation, so it never enters an event. A failure is reported on the server-side `CommandResult` and never changes the committed outcome. `AfterCommit()` runs at most once and is not durable across a crash, so work that needs a delivery guarantee belongs in a reactor. See [after commit](./reference.md#after-commit).
+
 ## Check the recovery boundary before deploying
 
 Operations support flat, sequential commands. Do not execute nested commands from `Execute()` or `Compensate()`, return receipts from those methods, or rely on automatic retries or recovery after a process crash. Execution scopes, which surround the command with integration work such as transaction completion, must explicitly support operations. At most one may coordinate a deferred business commit. Check custom scopes against the [supported scope profile](./reference.md#supported-scope-profile).

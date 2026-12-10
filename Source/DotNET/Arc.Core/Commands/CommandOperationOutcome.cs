@@ -16,4 +16,15 @@ public sealed record CommandOperationOutcome(
     Type OperationType,
     bool ExecutionCompleted,
     CommandOperationCompensation Compensation,
-    string? CompensationFailure = null);
+    string? CompensationFailure = null)
+{
+    /// <summary>
+    /// Gets the observed AfterCommit outcome. Defaults to <see cref="CommandOperationAfterCommit.NotDeclared"/>.
+    /// </summary>
+    public CommandOperationAfterCommit AfterCommit { get; init; } = CommandOperationAfterCommit.NotDeclared;
+
+    /// <summary>
+    /// Gets the optional server-only AfterCommit failure, consisting of a fixed text and the exception type. The exception message is never included.
+    /// </summary>
+    public string? AfterCommitFailure { get; init; }
+}

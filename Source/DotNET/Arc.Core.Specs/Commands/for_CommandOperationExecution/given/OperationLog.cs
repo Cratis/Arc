@@ -11,6 +11,8 @@ public class OperationLog
     public List<CommandOperationFailure> Failures { get; } = [];
     public string FailOn { get; set; }
     public string FailCompensationOn { get; set; }
+    public string FailAfterCommitOn { get; set; }
+    public string WaitForAfterCommitCancellationOn { get; set; }
     public string WaitForCleanupCancellationOn { get; set; }
     public CancellationTokenSource CancelAfterExecution { get; set; }
 
@@ -44,6 +46,22 @@ public class OperationLog
             await using var registration = cancellationToken.Register(expired.SetResult);
             await expired.Task;
             cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    public async Task AfterCommit(string name, CancellationToken cancellationToken)
+    {
+        Calls.Add($"after:{name}");
+        if (name == FailAfterCommitOn)
+        {
+            throw new InvalidCommandOperation($"after-failed:{name}");
+        }
+
+        if (name == WaitForAfterCommitCancellationOn)
+        {
+            var expired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var registration = cancellationToken.Register(expired.SetResult);
+            await expired.Task;
         }
     }
 }

@@ -18,6 +18,10 @@ public class when_validating_method_conventions
     [InlineData("public async void Execute() { await System.Threading.Tasks.Task.Yield(); }")]
     [InlineData("public void Execute() { } public void Execute(string value) { }")]
     [InlineData("public void Execute() { } private void Compensate() { }")]
+    [InlineData("public void Execute() { } public void AfterCommit() { } public void AfterCommit(string value) { }")]
+    [InlineData("public void Execute() { } public void AfterCommit(CommandOperationFailure failure) { }")]
+    [InlineData("public void Execute() { } public int AfterCommit() => 1;")]
+    [InlineData("public void Execute() { } private void AfterCommit() { }")]
     public async Task should_reject_invalid_methods(string methods) => await Verify.VerifyAnalyzerAsync(
         "using Cratis.Arc.Commands; public record {|#0:Invalid|} : ICommandOperation { " + methods + " }",
         Verify.Diagnostic("ARC0016").WithLocation(0));
@@ -31,5 +35,16 @@ public class when_validating_method_conventions
         {
             public Task Execute(IReservations reservations, CancellationToken token) => Task.CompletedTask;
             public ValueTask Compensate(IReservations reservations, CommandOperationFailure failure, CancellationToken token) => ValueTask.CompletedTask;
+        }");
+
+    [Fact] public async Task should_accept_an_after_commit_method() => await Verify.VerifyAnalyzerAsync(@"
+        using Cratis.Arc.Commands;
+        using System.Threading;
+        using System.Threading.Tasks;
+        public interface IMailer { }
+        public record ValidAfterCommit : ICommandOperation
+        {
+            public void Execute() { }
+            public Task AfterCommit(IMailer mailer, CancellationToken token) => Task.CompletedTask;
         }");
 }

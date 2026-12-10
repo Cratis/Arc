@@ -9,6 +9,10 @@ For a booking command, that means you can inspect which seat it intends to reser
 
 Command operations are the recommended way to express immediate, inline side effects in model-bound commands. Direct service calls remain supported when the decision needs a service result. Operations require neither Cratis Chronicle nor a separate operation-handler class.
 
+## Run work after the commit
+
+An operation can also declare an optional `AfterCommit()` method for work that is only safe once the command has committed and succeeded, such as sending a sign-in link. Arc runs it after the commit, reports a failure on the server-side `CommandResult` without changing the committed outcome, and runs it at most once. It is not durable across a crash, so work that needs guarantees belongs in a reactor. See [after commit](./reference.md#after-commit).
+
 ## Decide first, execute afterward
 
 An operation implements `ICommandOperation`. Its public `Execute()` method performs the work, and its optional `Compensate()` method performs the reversal. Arc supplies each method's service parameters from the command's dependency-injection scope.

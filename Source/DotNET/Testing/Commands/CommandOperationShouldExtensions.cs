@@ -41,6 +41,37 @@ public static class CommandOperationShouldExtensions
     }
 
     /// <summary>
+    /// Asserts that at least one operation of the given type completed AfterCommit.
+    /// </summary>
+    /// <typeparam name="TOperation">The declaration type.</typeparam>
+    /// <param name="result">The actual pipeline result.</param>
+    /// <exception cref="CommandResultAssertionException">No matching AfterCommit completed.</exception>
+    public static void ShouldHaveCompletedAfterCommit<TOperation>(this CommandResult result)
+        where TOperation : ICommandOperation
+    {
+        if (!result.OperationOutcomes.Any(outcome => outcome.OperationType == typeof(TOperation) && outcome.AfterCommit == CommandOperationAfterCommit.Completed))
+        {
+            throw new CommandResultAssertionException($"Expected a completed AfterCommit for '{typeof(TOperation).Name}', but none was observed.");
+        }
+    }
+
+    /// <summary>
+    /// Asserts that at least one operation of the given type failed AfterCommit or did not get its budget.
+    /// </summary>
+    /// <typeparam name="TOperation">The declaration type.</typeparam>
+    /// <param name="result">The actual pipeline result.</param>
+    /// <exception cref="CommandResultAssertionException">No matching AfterCommit failed.</exception>
+    public static void ShouldHaveFailedAfterCommit<TOperation>(this CommandResult result)
+        where TOperation : ICommandOperation
+    {
+        if (!result.OperationOutcomes.Any(outcome => outcome.OperationType == typeof(TOperation) &&
+            outcome.AfterCommit is CommandOperationAfterCommit.Failed or CommandOperationAfterCommit.BudgetExpired))
+        {
+            throw new CommandResultAssertionException($"Expected a failed AfterCommit for '{typeof(TOperation).Name}', but none was observed.");
+        }
+    }
+
+    /// <summary>
     /// Asserts that no operation entered Execute, including partial invocations that threw.
     /// </summary>
     /// <param name="result">The actual pipeline result.</param>
