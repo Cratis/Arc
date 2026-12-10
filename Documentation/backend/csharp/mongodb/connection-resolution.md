@@ -50,9 +50,11 @@ Arc resolves the connection once per service scope using the current tenant. The
 | `Identity.AccessToken` | Becomes a `MONGODB-OIDC` credential. When the driver requests a new token, Arc invalidates the cached resolution and resolves again through the existing client's callback. |
 | `Schema` | Not used by MongoDB. |
 
-Clients are shared per server and credential, never across credentials. A connection that fails to authenticate drops the cached resolution, and the next scope resolves fresh credentials.
+Arc shares one client between scopes only when everything that decides how it reaches the cluster is equal: the servers, the credential, TLS settings (including protocols, certificate revocation checks and client certificates), replica set name, direct and load-balanced connection, server API, read preference, read concern and write concern. Scopes that differ in any of these get their own client, so a scope never silently inherits another scope's TLS or concern settings. The cluster configurator callback is not compared, because resolved scopes build a new delegate each time and comparing it would give every scope its own connection pool.
 
-Change-stream [observation](./observing-collections.md) follows the same resolution. Shared watches are keyed by the client's servers and credential together with the database name, keeping observations for different connections separate.
+When a shared client fails to authenticate, Arc notifies every scope that shares the client, not only the scope that created it, and a failing notification in one scope does not stop the others from being notified. A connection that fails to authenticate drops the cached resolution, and the next scope resolves fresh credentials.
+
+Change-stream [observation](./observing-collections.md) follows the same resolution. Shared watches are keyed by the client's connection settings, as listed above, together with the database name, keeping observations for different connections separate.
 
 ## Place tenants with a template
 

@@ -18,7 +18,7 @@ graph LR
     B2 -->|Join + Select| S2[ISubject&lt;BookCatalog&gt;]
 ```
 
-[MongoDB setup](./getting-started.md) registers `IMongoDBWatcher` as a singleton. Each watch is keyed by the client's servers and credential together with the database name, matching how Arc's client factory shares clients. The first observation starts the stream; later observations with the same key share it.
+[MongoDB setup](./getting-started.md) registers `IMongoDBWatcher` as a singleton. Each watch is keyed by the client's connection settings (the [sharing rule](./connection-resolution.md#what-arc-applies)) together with the database name, matching how Arc's client factory shares clients. The first observation starts the stream; later observations with the same key share it.
 
 - `Observe<T>()` on the watcher resolves the database name and client from the current context, so tenants that resolve to different databases or servers get streams of their own.
 - The collection extensions (`Observe()`, `ObserveSingle()`, `ObserveById()`) watch the collection's own database with the client it belongs to. A collection from a client the application did not configure, such as another library's storage, is watched on the deployment it lives on.
