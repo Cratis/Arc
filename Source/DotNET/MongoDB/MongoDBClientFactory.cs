@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using MongoDB.Driver.Core.Configuration;
+using MongoDB.Driver.Core.Events;
 using Polly;
 
 namespace Cratis.Arc.MongoDB;
@@ -38,6 +39,7 @@ public class MongoDBClientFactory(
     readonly Func<MongoClientSettings, IMongoClient> _createClient = settings => new MongoClient(settings);
 #pragma warning restore CA2000 // Dispose objects before losing scope
     readonly ConcurrentDictionary<MongoClientIdentity, IMongoClient> _clients = new();
+    readonly ConcurrentDictionary<MongoClientIdentity, ConcurrentDictionary<MongoDBConnectionResolutionHooks, byte>> _failureListeners = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
 
@@ -80,13 +82,25 @@ public class MongoDBClientFactory(
     /// authentication, TLS, replica set, direct or load-balanced connection, server API, read preference and read and
     /// write concerns (see <see cref="MongoClientIdentity"/>). Settings that differ in any of these get their own client
     /// instead of silently receiving the first caller's. The cluster configurator delegate is not compared: resolved
-    /// scopes create a new one each time, which would otherwise create a connection pool per scope.
+    /// scopes create a new one each time, which would otherwise create a connection pool per scope. Instead, every
+    /// <see cref="MongoDBConnectionResolutionHooks"/> that asks for a shared client is told when a connection of that
+    /// client fails to authenticate.
     /// </remarks>
-    public IMongoClient Create(MongoClientSettings settings) =>
-        _clients.GetOrAdd(
-            MongoClientIdentity.From(settings),
-            static (identity, state) => state.Factory.CreateImplementation(state.Settings, identity.Servers),
+    public IMongoClient Create(MongoClientSettings settings)
+    {
+        var identity = MongoClientIdentity.From(settings);
+
+        // Every scope sharing the client must hear about a failed authentication, not just the one that created it.
+        if (settings.ClusterConfigurator?.Target is MongoDBConnectionResolutionHooks hooks)
+        {
+            _failureListeners.GetOrAdd(identity, static _ => new())[hooks] = 0;
+        }
+
+        return _clients.GetOrAdd(
+            identity,
+            static (identity, state) => state.Factory.CreateImplementation(state.Settings, identity),
             (Factory: this, Settings: settings));
+    }
 
     /// <inheritdoc/>
     public IMongoClient Create(MongoUrl url) => Create(MongoClientSettings.FromUrl(url));
@@ -97,7 +111,7 @@ public class MongoDBClientFactory(
     /// <inheritdoc/>
     public IMongoClient CreateOwned(MongoClientSettings settings)
     {
-        var client = CreateNativeClient(settings, MongoServerKey.Format(settings.Servers));
+        var client = CreateNativeClient(settings, MongoServerKey.Format(settings.Servers), null);
         var handle = new MongoClientHandle(client, () => DisposeOwnedClient(client));
         try
         {
@@ -143,13 +157,13 @@ public class MongoDBClientFactory(
         }
     }
 
-    IMongoClient CreateImplementation(MongoClientSettings settings, string serverKey)
+    IMongoClient CreateImplementation(MongoClientSettings settings, MongoClientIdentity identity)
     {
-        var client = CreateNativeClient(settings, serverKey);
+        var client = CreateNativeClient(settings, identity.Servers, identity);
         return options.Value.EnableResilience ? WrapWithResilience(client, leaveOpen: true) : new SharedMongoClient(client);
     }
 
-    IMongoClient CreateNativeClient(MongoClientSettings settings, string serverKey)
+    IMongoClient CreateNativeClient(MongoClientSettings settings, string serverKey, MongoClientIdentity? sharedIdentity)
     {
         // Keep factory callbacks off the caller's settings so reusing them does not accumulate subscriptions.
         var configuredSettings = settings.Clone();
@@ -162,10 +176,32 @@ public class MongoDBClientFactory(
         {
             configureCluster?.Invoke(builder);
             ClusterConfigurator(serverKey, builder);
+            if (sharedIdentity is not null)
+            {
+                builder.Subscribe<ConnectionOpeningFailedEvent>(@event => NotifyFailure(sharedIdentity, @event));
+            }
         };
 
         logger.CreateClient(serverKey);
         return _createClient(configuredSettings);
+    }
+
+    /// <summary>
+    /// Tell every scope sharing a client that one of its connections failed to open.
+    /// </summary>
+    /// <param name="identity">The <see cref="MongoClientIdentity"/> of the shared client.</param>
+    /// <param name="event">The <see cref="ConnectionOpeningFailedEvent"/>.</param>
+    internal void NotifyFailure(MongoClientIdentity identity, ConnectionOpeningFailedEvent @event)
+    {
+        if (!_failureListeners.TryGetValue(identity, out var listeners))
+        {
+            return;
+        }
+
+        foreach (var listener in listeners.Keys)
+        {
+            listener.OnConnectionOpeningFailed(@event);
+        }
     }
 
     void ClusterConfigurator(string serverKey, ClusterBuilder builder)
