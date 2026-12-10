@@ -24,7 +24,7 @@ public sealed record CommandOperationOutcome(
     public CommandOperationAfterCommit AfterCommit { get; init; } = CommandOperationAfterCommit.NotDeclared;
 
     /// <summary>
-    /// Gets the optional server-only AfterCommit failure, consisting of the exception type and message only.
+    /// Gets the optional server-only AfterCommit failure, consisting of a fixed text and the exception type. The exception message is never included.
     /// </summary>
     public string? AfterCommitFailure { get; init; }
 }

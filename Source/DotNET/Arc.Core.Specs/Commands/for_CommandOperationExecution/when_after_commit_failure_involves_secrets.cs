@@ -28,6 +28,7 @@ public class when_after_commit_failure_involves_secrets : given.an_operation_pip
     [Fact] void should_report_the_failure() => _result.OperationOutcomes[0].AfterCommit.ShouldEqual(CommandOperationAfterCommit.Failed);
     [Fact] void should_have_logged_the_failure() => _logs.Lines.ShouldNotBeEmpty();
     [Fact] void should_not_include_secrets_in_the_outcome() => _result.OperationOutcomes[0].AfterCommitFailure.ShouldNotContain(Secret);
+    [Fact] void should_record_the_exception_type() => _result.OperationOutcomes[0].AfterCommitFailure.ShouldContain(nameof(LeakyException));
     [Fact] void should_not_include_secrets_in_logs() => _logs.Lines.Exists(line => line.Contains(Secret, StringComparison.Ordinal)).ShouldBeFalse();
 
     public record SecretHolder(string Value);
@@ -38,7 +39,7 @@ public class when_after_commit_failure_involves_secrets : given.an_operation_pip
         public void AfterCommit(SecretHolder holder) => throw new LeakyException(holder.Value);
     }
 
-    public class LeakyException(string secret) : Exception("delivery failed")
+    public class LeakyException(string secret) : Exception($"delivery failed for {secret}")
     {
         public string Secret { get; } = secret;
 

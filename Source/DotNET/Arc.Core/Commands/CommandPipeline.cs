@@ -401,6 +401,25 @@ public class CommandPipeline(
         return true;
     }
 
+    static void ReleaseWhenComplete(Task? late, params IDisposable?[] disposables)
+    {
+        void Release()
+        {
+            foreach (var disposable in disposables.Reverse())
+            {
+                disposable?.Dispose();
+            }
+        }
+
+        if (late?.IsCompleted ?? true)
+        {
+            Release();
+            return;
+        }
+
+        _ = late.ContinueWith(_ => Release(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     static CommandResult MapException(CorrelationId correlationId, CommandContext? context, Exception exception)
     {
         if (UnauthorizedCause.IsCauseOf(exception) || ReadModelKeyResolutionDenied.IsCauseOf(exception))
@@ -465,9 +484,19 @@ public class CommandPipeline(
             return await ExecuteCore(command, requestServices, allowedSeverity, prepared, activity, cancellationToken);
         }
 
-        using var scope = scopeFactory.CreateScope();
-        using var ownership = AuthorizationExecutionScopes.Begin(scope.ServiceProvider);
-        return await ExecuteCore(command, scope.ServiceProvider, allowedSeverity, prepared, activity, cancellationToken);
+        var scope = scopeFactory.CreateScope();
+        IDisposable? ownership = null;
+        var late = new StrongBox<Task?>();
+        try
+        {
+            ownership = AuthorizationExecutionScopes.Begin(scope.ServiceProvider);
+            return await ExecuteCore(command, scope.ServiceProvider, allowedSeverity, prepared, activity, cancellationToken, late);
+        }
+        finally
+        {
+            // A non-cooperative AfterCommit that outlived its budget keeps using this scope; release it when that call ends.
+            ReleaseWhenComplete(late.Value, ownership, scope);
+        }
     }
 
     async Task<CommandResult> ValidateHostedCore(object command, IServiceProvider requestServices, ValidationResultSeverity? allowedSeverity, Activity? activity, CancellationToken cancellationToken)
@@ -544,24 +573,47 @@ public class CommandPipeline(
         }
     }
 
-    async Task<CommandResult> ExecuteCore(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, CancellationToken cancellationToken)
+    async Task<CommandResult> ExecuteCore(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, CancellationToken cancellationToken, StrongBox<Task?>? lateCompletion = null)
     {
         // The invocation's AsyncLocal frames (read protection, unit of work, operation boundary) are restored when
-        // ExecuteInvocation returns, so AfterCommit runs outside all of them.
-        var afterCommit = new StrongBox<(CommandOperationExecution Operations, CommandContext Context)?>();
+        // ExecuteInvocation returns, so AfterCommit runs outside all of them. Only an operation that declares AfterCommit
+        // records anything here; otherwise nothing is set up after the commit.
+        var afterCommit = new StrongBox<(CommandOperationExecution Operations, CommandContext Context, PreparedAuthorization? Authorization)?>();
         var result = await ExecuteInvocation(command, serviceProvider, allowedSeverity, suppliedAuthorization, activity, afterCommit, cancellationToken);
         if (afterCommit.Value is { } pending &&
             result.IsSuccess &&
             result.Recovery?.CommitDisposition == CommandCommitDisposition.Committed)
         {
+            // The scheme-selected principal and tenant scopes ended with the invocation; re-establish exactly those (not the
+            // transaction or read-protection frames) so an append lands in the committing tenant.
+            using var principalLease = new AuthorizationPrincipalLease();
+            if (pending.Authorization is { PrincipalChanged: true })
+            {
+                try
+                {
+                    principalLease.Attach(serviceProvider.GetRequiredService<AuthorizationPrincipalScope>()
+                        .Begin(pending.Authorization.SelectedPrincipal!, serviceProvider));
+                }
+                catch (Exception exception)
+                {
+                    // Never run a hook under the wrong tenant, and never change the committed outcome. Outcomes stay Skipped.
+                    OperationActivity.RecordException(activity, exception);
+                    return result;
+                }
+            }
+
             contextModifier.SetCurrent(pending.Context);
             await pending.Operations.RunAfterCommit(result);
+            if (lateCompletion is not null && pending.Operations.LateCompletion is { } late)
+            {
+                lateCompletion.Value = late;
+            }
         }
 
         return result;
     }
 
-    async Task<CommandResult> ExecuteInvocation(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, StrongBox<(CommandOperationExecution Operations, CommandContext Context)?> afterCommit, CancellationToken cancellationToken)
+    async Task<CommandResult> ExecuteInvocation(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, StrongBox<(CommandOperationExecution Operations, CommandContext Context, PreparedAuthorization? Authorization)?> afterCommit, CancellationToken cancellationToken)
     {
         using var execution = CommandValidationExecution.Suspend();
         using var decisionPolicy = CommandDecisionPolicy.Begin(command.GetType(), serviceProvider);
@@ -575,6 +627,7 @@ public class CommandPipeline(
         var executionScopesCompleted = false;
         var begunScopeCount = 0;
         CommandOperationExecution? operations = null;
+        PreparedAuthorization? preparedAuthorization = null;
         var failureSource = CommandOperationFailureSource.Planning;
         CommandOperationFrame frame;
         try
@@ -598,7 +651,7 @@ public class CommandPipeline(
                 return CommandResult.MissingHandler(correlationId, command.GetType());
             }
 
-            var preparedAuthorization = await PrepareAuthorization(command.GetType(), serviceProvider, suppliedAuthorization, cancellationToken);
+            preparedAuthorization = await PrepareAuthorization(command.GetType(), serviceProvider, suppliedAuthorization, cancellationToken);
             if (!AttachAuthorizedPrincipal(preparedAuthorization, principalLease, serviceProvider))
             {
                 return CommandResult.Unauthorized(correlationId);
@@ -801,9 +854,9 @@ public class CommandPipeline(
             }
 
             executionScopesCompleted = true;
-            if (operations is not null)
+            if (operations is { HasAfterCommit: true })
             {
-                afterCommit.Value = (operations, commandContext);
+                afterCommit.Value = (operations, commandContext, preparedAuthorization);
             }
 
             operations?.CaptureFailure(commandResult, failureSource);

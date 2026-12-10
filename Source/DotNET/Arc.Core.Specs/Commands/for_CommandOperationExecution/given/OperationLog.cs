@@ -13,6 +13,8 @@ public class OperationLog
     public string FailCompensationOn { get; set; }
     public string FailAfterCommitOn { get; set; }
     public string WaitForAfterCommitCancellationOn { get; set; }
+    public string IgnoreAfterCommitCancellationOn { get; set; }
+    public TaskCompletionSource AfterCommitRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public string WaitForCleanupCancellationOn { get; set; }
     public CancellationTokenSource CancelAfterExecution { get; set; }
 
@@ -55,6 +57,12 @@ public class OperationLog
         if (name == FailAfterCommitOn)
         {
             throw new InvalidCommandOperation($"after-failed:{name}");
+        }
+
+        if (name == IgnoreAfterCommitCancellationOn)
+        {
+            await AfterCommitRelease.Task;
+            throw new InvalidOperationException("late failure");
         }
 
         if (name == WaitForAfterCommitCancellationOn)

@@ -88,11 +88,12 @@ Arc runs `AfterCommit()` only when the commit participant reports `Committed` **
 | Behavior | Contract |
 | --- | --- |
 | Order | Forward declaration order, only for invocations whose `Execute()` returned. |
-| Timing | After every scope has completed and ended, before the result returns to the transport. The response is delayed by up to the budget. |
-| Budget | `CommandOperationOptions.AfterCommitTimeout`, thirty seconds by default, shared by all calls of one command and independent of the request's cancellation token. Calls the budget does not reach are `BudgetExpired`. Cancellation is cooperative. |
+| Timing | After every scope has completed and ended, before the result returns to the transport. Operations that declare no `AfterCommit()` get no post-commit setup at all. The response is delayed by up to the budget. |
+| Budget | `CommandOperationOptions.AfterCommitTimeout`, thirty seconds by default, shared by all calls of one command and independent of the request's cancellation token. The wait is bounded even when a call ignores its token (after a short grace period for cooperative calls): the response returns and the call is `BudgetExpired`, and Arc keeps its service scope alive until the abandoned call ends and observes its fault. Calls the budget does not reach are `BudgetExpired`. |
+| Identity | A scheme-selected principal and tenant stay in effect around the call, so an append lands in the committing tenant. The transaction and read-protection frames do not. |
 | Failure | Isolated. A failure never changes `IsSuccess`, `ExceptionMessages`, `Recovery`, or the response, and the next `AfterCommit()` still runs. |
-| Reporting | `OperationOutcomes[i].AfterCommit` is `NotDeclared`, `Skipped`, `Completed`, `Failed`, or `BudgetExpired`; `AfterCommitFailure` carries the exception type and message only. `CommandResult.HasPostCommitOperationFailures` is true when any call failed or expired. All of this is server-only and never serialized. |
-| Secrets | Resolved parameter values and operation state are never written to `AfterCommitFailure` or to logs. Only the exception type and message are. Keep secrets out of your own exception messages. |
+| Reporting | `OperationOutcomes[i].AfterCommit` is `NotDeclared`, `Skipped`, `Completed`, `Failed`, or `BudgetExpired`; `AfterCommitFailure` carries the fixed text `AfterCommit failed` and the exception type, never the exception message. `CommandResult.HasPostCommitOperationFailures` is true when any call failed or expired. All of this is server-only and never serialized. |
+| Secrets | Resolved parameter values and operation state are never written to `AfterCommitFailure` or to logs. Only the exception type is recorded; the exception message is neither stored nor logged, so a message that contains a secret never leaves the hook. |
 
 :::caution[At most once, not durable]
 `AfterCommit()` runs at most once, in process. It is not durable: a crash, restart, or timeout between the commit and the call loses it, and Arc never retries it. Work that needs a delivery guarantee belongs in a [Chronicle reactor](../../chronicle/reactors/command-side-effects.md) or a durable outbox, not in `AfterCommit()`.
