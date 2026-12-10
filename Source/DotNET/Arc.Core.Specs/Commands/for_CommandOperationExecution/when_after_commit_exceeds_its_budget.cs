@@ -19,7 +19,7 @@ public class when_after_commit_exceeds_its_budget : given.an_operation_pipeline
 
     async Task Because() => _result = await Run(new given.OperationCommand([new given.AfterCommitOperation("A"), new given.AfterCommitOperation("B")]));
 
-    [Fact] void should_await_the_cooperative_call() => _result.OperationOutcomes[0].AfterCommit.ShouldEqual(CommandOperationAfterCommit.Completed);
+    [Fact] void should_report_the_cooperative_call_past_its_budget_as_expired() => _result.OperationOutcomes[0].AfterCommit.ShouldEqual(CommandOperationAfterCommit.BudgetExpired);
     [Fact] void should_not_start_another_call_after_the_deadline() => _result.OperationOutcomes[1].AfterCommit.ShouldEqual(CommandOperationAfterCommit.BudgetExpired);
     [Fact] void should_report_post_commit_failures() => _result.HasPostCommitOperationFailures.ShouldBeTrue();
     [Fact] void should_keep_the_committed_outcome() => _result.IsSuccess.ShouldBeTrue();

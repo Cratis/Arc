@@ -16,12 +16,10 @@ namespace Cratis.Arc.Commands;
 /// </summary>
 internal sealed class CommandOperationExecution
 {
-    static readonly TimeSpan _cooperationGrace = TimeSpan.FromMilliseconds(250);
     readonly List<Invocation> _planned = [];
     readonly List<CommandOperationOutcome> _outcomes = [];
     readonly TimeSpan _timeout;
     readonly TimeSpan _afterCommitTimeout;
-    readonly List<Task<AggregateException?>> _late = [];
     readonly CommandOperationFrame _frame;
     readonly ILogger<CommandOperationExecution>? _logger;
     CommandResult? _originalResult;
@@ -63,11 +61,6 @@ internal sealed class CommandOperationExecution
     /// Gets a value indicating whether any planned operation declares AfterCommit.
     /// </summary>
     public bool HasAfterCommit => _planned.Exists(invocation => invocation.Invoker.AfterCommit is not null);
-
-    /// <summary>
-    /// Gets a task that completes, without faulting, once every AfterCommit call that outlived its budget has ended; null when none did.
-    /// </summary>
-    public Task? LateCompletion => _late.Count == 0 ? null : Task.WhenAll(_late);
 
     /// <summary>
     /// Normalizes tuples and the active union branch without interpreting ordinary collections.
@@ -272,9 +265,10 @@ internal sealed class CommandOperationExecution
     /// <summary>
     /// Runs declared AfterCommit methods in forward order after the command committed and succeeded. Failures are isolated,
     /// reported on the outcomes only, and never change the committed result. Failure text carries the exception type only;
-    /// exception messages, resolved arguments and operation state are never included. The wait is bounded by the budget even
-    /// when a hook ignores its token; such a call is reported as <see cref="CommandOperationAfterCommit.BudgetExpired"/>
-    /// and tracked by <see cref="LateCompletion"/> until it ends.
+    /// exception messages, resolved arguments and operation state are never included. Each hook receives a token cancelled
+    /// after the budget and is awaited to completion; a hook must honour that token, as a command handler must honour
+    /// cancellation, because one that ignores it holds the response. A hook that ends past its budget is reported as
+    /// <see cref="CommandOperationAfterCommit.BudgetExpired"/>, as is every hook not yet started.
     /// </summary>
     /// <param name="result">The committed result.</param>
     /// <returns>Completion of all AfterCommit calls, or of the wait for them.</returns>
@@ -285,7 +279,7 @@ internal sealed class CommandOperationExecution
             return;
         }
 
-        using var budget = new CancellationTokenSource(_afterCommitTimeout);
+        var expired = false;
         for (var index = 0; index < _outcomes.Count; index++)
         {
             var invocation = _planned[index];
@@ -295,29 +289,31 @@ internal sealed class CommandOperationExecution
                 continue;
             }
 
-            if (budget.IsCancellationRequested)
+            if (expired)
             {
                 _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
                 continue;
             }
 
+            // Each hook gets its own budget token, independent of the request. The hook is always awaited to completion
+            // while the scope that owns its services is still alive.
+            using var budget = new CancellationTokenSource(_afterCommitTimeout);
             BindContext(invocation.Invoker.AfterCommitParameters, invocation.AfterCommitArguments, null, budget.Token);
-            var call = StartAfterCommit(invocation, index);
 
             try
             {
-                // An abandoned call outlives this method by design. Its token only matters once cancelled, and it is cancelled by then.
-#pragma warning disable CA2025
-                if (!await Finished(call, budget.Token))
+                using (CommandOperationPhaseScope.Enter(invocation.Operation.GetType(), index, CommandOperationPhase.AfterCommit))
                 {
-                    _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
-                    _late.Add(Observe(call));
-#pragma warning restore CA2025
-                    continue;
+                    await invocation.Invoker.AfterCommit(invocation.Operation, invocation.AfterCommitArguments);
                 }
 
-                await call;
-                _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.Completed };
+                expired = budget.IsCancellationRequested;
+                _outcomes[index] = outcome with { AfterCommit = expired ? CommandOperationAfterCommit.BudgetExpired : CommandOperationAfterCommit.Completed };
+            }
+            catch (OperationCanceledException) when (budget.IsCancellationRequested)
+            {
+                expired = true;
+                _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
             }
             catch (Exception exception)
             {
@@ -330,42 +326,6 @@ internal sealed class CommandOperationExecution
 
         result.OperationOutcomes = Array.AsReadOnly(_outcomes.ToArray());
     }
-
-    static Task StartAfterCommit(Invocation invocation, int index) => Task.Run(async () =>
-    {
-        using (CommandOperationPhaseScope.Enter(invocation.Operation.GetType(), index, CommandOperationPhase.AfterCommit))
-        {
-            await invocation.Invoker.AfterCommit!(invocation.Operation, invocation.AfterCommitArguments);
-        }
-    });
-
-    static async Task<bool> Finished(Task call, CancellationToken budget)
-    {
-        try
-        {
-            await call.WaitAsync(budget);
-            return true;
-        }
-        catch (OperationCanceledException) when (budget.IsCancellationRequested && !call.IsCompleted)
-        {
-            // A cooperative hook gets a short grace period to react to the cancelled token before it is abandoned.
-            using var grace = new CancellationTokenSource();
-            var completed = await Task.WhenAny(call, Task.Delay(_cooperationGrace, grace.Token));
-            await grace.CancelAsync();
-            return completed == call;
-        }
-        catch
-        {
-            // The call itself failed; the caller observes and records it.
-            return true;
-        }
-    }
-
-    static Task<AggregateException?> Observe(Task call) => call.ContinueWith(
-        finished => finished.Exception,
-        CancellationToken.None,
-        TaskContinuationOptions.ExecuteSynchronously,
-        TaskScheduler.Default);
 
     static void RecordDiagnostic(Action log)
     {
