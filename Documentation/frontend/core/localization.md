@@ -30,7 +30,11 @@ Catalog files contain flat, full message IDs, such as `arc.validation.requiredFi
 
 ### Register an external pack
 
-An `ArcCatalogPack` provides `messages` and a `manifest` containing `product: '@cratis/arc'`, a canonical `locale`, `catalogFormat: 'icu-mf1'`, a `coreRange` such as `>=1.2.0 <1.3.0`, a `sourceTemplateRevision`, and `coverage: 'complete'` or `'partial'`. Register the pack directly in `catalog` or through a loader keyed by its locale. Arc compares the declared range with its package's major and minor version before using the catalog. Prereleases use the same minor line as the corresponding stable release. A malformed pack or incompatible range reports an error and is ignored. A template revision mismatch reports a warning and still registers the pack if it is compatible. Use `onDiagnostic` to receive these diagnostics instead of writing them to the console.
+A `CatalogPack` provides `messages` and a `manifest` containing a product name, a canonical `locale`, `catalogFormat: 'icu-mf1'`, a `coreRange` such as `>=1.2.0 <1.3.0`, a `sourceTemplateRevision`, and `coverage: 'complete'` or `'partial'`. Register the pack directly in `catalog` or through a loader keyed by its locale. Prereleases use the same minor line as the corresponding stable release. A malformed pack or a range incompatible with a known version reports an error and is ignored.
+
+For an `ArcCatalogPack` (`product: '@cratis/arc'`), Arc checks the range against its own package version. A template revision mismatch reports a warning without rejecting a compatible Arc pack.
+
+For another product, supply its installed version in `createCatalogRegistry`'s optional `products` map, for example `products: { '@cratis/event-models': '1.2.3' }`. If the version is missing or cannot be parsed, the registry warns and still loads the pack at pack priority for its locale. The registry does not compare other products' template revisions to Arc's. Use `onDiagnostic` to receive these diagnostics instead of writing them to the console.
 
 ### Register Norwegian Bokmål
 
@@ -129,7 +133,7 @@ const translator = await hours.load('fr');
 const title = translator.t('app.hours.title');
 ```
 
-`packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them.
+`packLoaders` groups optional platform packs by product. The generator adds a pack only if its name matches `@cratis/arc.locale.<tag>` or `@cratis/components.locale.<tag>`, it is installed and listed in the app's `dependencies`, and the tag is a configured language or its parent. Missing packs are reported as English fallback; the tooling never installs them. Register packs for other products manually as described in [Register an external pack](#register-an-external-pack); `cratis-l10n check` does not discover them.
 
 Arc packs keep their manifests for runtime validation. For Components packs, the generator checks the installed `@cratis/components` version against the pack's declared range. It warns and omits the loader if it cannot confirm compatibility. Rerun generation after updating Components or its packs. Register `packLoaders.components` in a [separate Components catalog](../react/localization.md#translate-cratis-components).
 
