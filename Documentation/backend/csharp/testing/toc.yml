@@ -24,5 +24,7 @@
   href: generated-values.md
 - name: Query Scenarios
   href: query-scenario.md
+- name: Test localized behavior
+  href: localization.md
 - name: Chronicle
   href: chronicle.md
