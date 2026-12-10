@@ -3,7 +3,7 @@
 
 import { rejects } from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
-import { arcCatalogTemplateRevision, createCatalogRegistry, type ArcCatalogPack } from '../catalog.js';
+import { arcCatalogTemplateRevision, createCatalogRegistry, type ArcCatalogPack, type CatalogPack } from '../catalog.js';
 import { checkPack } from '../catalogPack.js';
 import { arcCoreVersion } from '../coreVersion.js';
 
@@ -43,6 +43,30 @@ it('resolves each key through the selected locale, its parents, the app default 
     expect(french.t('arc.validation.requiredField', { field: 'Email' })).toBe('Email is required.');
     expect(english.t('app.submit')).toBe('Submit');
     expect(loadFrench).toHaveBeenCalledTimes(1);
+});
+
+it('loads a pack for another product below app copy at the same locale and above English fallback', async () => {
+    const saved = 'event-models.saved';
+    const failed = 'event-models.failed';
+    const productPack: CatalogPack = {
+        manifest: { ...pack.manifest, product: '@cratis/event-models', coreRange: '>=1.2.0 <1.3.0' },
+        messages: { [saved]: 'Enregistré', [failed]: 'Échec' },
+    };
+    const onDiagnostic = vi.fn();
+    const registry = createCatalogRegistry({
+        default: 'en',
+        products: { '@cratis/event-models': '1.2.3' },
+        catalog: [{ [saved]: 'Saved', [failed]: 'Failed' }, { fr: () => ({ [saved]: 'Modèle enregistré' }) }, productPack],
+        onDiagnostic,
+    });
+
+    const french = await registry.load('fr');
+    const english = await registry.load('en');
+
+    expect(french.t(saved)).toBe('Modèle enregistré');
+    expect(french.t(failed)).toBe('Échec');
+    expect(english.t(failed)).toBe('Failed');
+    expect(onDiagnostic).not.toHaveBeenCalled();
 });
 
 it.each([

@@ -6,12 +6,12 @@ import commands from './locales/en/commands.json' with { type: 'json' };
 import validation from './locales/en/validation.json' with { type: 'json' };
 import { isMessageScalar } from '../resultFeedback.js';
 import type { ValidationMessageArguments } from '../validation/ValidationResult.js';
-import { arcCatalogTemplateRevision, checkPackForCore, isCatalogPack, isCatalogPackCandidate, type ArcCatalogPack, type CatalogCore, type CatalogDiagnostic, type MessageCatalog } from './catalogPack.js';
+import { arcCatalogTemplateRevision, checkPackForCore, isCatalogPack, isCatalogPackCandidate, type CatalogCore, type CatalogDiagnostic, type CatalogPack, type MessageCatalog } from './catalogPack.js';
 import { arcCoreVersion } from './coreVersion.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
 import { normalizeIcuApostrophes } from './normalizeIcuApostrophes.js';
 
-type CatalogData = MessageCatalog | ArcCatalogPack;
+type CatalogData = MessageCatalog | CatalogPack;
 type CatalogLoader = () => CatalogData | { readonly default: CatalogData } | Promise<CatalogData | { readonly default: CatalogData }>;
 
 /** An English app dictionary, a language pack, or a map of tags to app dictionaries or pack loaders. */
@@ -21,6 +21,8 @@ export type CatalogRegistration = CatalogData | Readonly<Record<string, CatalogL
 export interface CatalogRegistryOptions {
     readonly default: string;
     readonly catalog?: readonly CatalogRegistration[];
+    /** Installed versions used to check packs for products other than Arc. */
+    readonly products?: Readonly<Record<string, string>>;
     readonly onDiagnostic?: (diagnostic: CatalogDiagnostic) => void;
 }
 
@@ -61,13 +63,14 @@ export function createCatalogRegistryForCore(options: CatalogRegistryOptions, co
     const registrations = new Map<string, LoadLayer[]>();
     const report = options.onDiagnostic ?? ((diagnostic: CatalogDiagnostic) => console.warn(diagnostic.message));
     const english = createLayer('en', { ...commands, ...validation }, true);
+    const host = { ...core, products: options.products };
 
     function loadPack(data: unknown, locale: string): CatalogLayer | undefined {
         if (!isCatalogPack(data)) {
             report({ severity: 'error', message: `Arc refused a malformed catalog pack for ${locale}.` });
             return undefined;
         }
-        return checkPackForCore(data.manifest, core, locale, report) ? createLayer(locale, data.messages, true) : undefined;
+        return checkPackForCore(data.manifest, host, locale, report) ? createLayer(locale, data.messages, true) : undefined;
     }
 
     function register(tag: string, loader: CatalogLoader) {
