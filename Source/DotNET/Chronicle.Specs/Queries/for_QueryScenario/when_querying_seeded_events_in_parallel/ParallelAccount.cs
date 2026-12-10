@@ -14,10 +14,16 @@ namespace Cratis.Arc.Chronicle.Queries.for_QueryScenario.when_querying_seeded_ev
 public record ParallelAccount(ParallelAccountId AccountId)
 {
     [Authorize(Policy = nameof(AllowGuestPolicy))]
-    public static Task<ParallelAccount> ById(IReadModels readModels, ParallelAccountId accountId) =>
-        readModels.GetInstanceById<ParallelAccount>((EventSourceId)accountId);
+    public static Task<ParallelAccount> ById(IReadModels readModels, ParallelAccountId accountId, Barrier beforeRead) =>
+        Read(readModels, accountId, beforeRead);
 
     [Authorize(Policy = nameof(AllowGuestPolicy))]
-    public static Task<ParallelAccount> ByAlternativeId(IReadModels readModels, ParallelAccountId accountId) =>
-        readModels.GetInstanceById<ParallelAccount>((EventSourceId)accountId);
+    public static Task<ParallelAccount> ByAlternativeId(IReadModels readModels, ParallelAccountId accountId, Barrier beforeRead) =>
+        Read(readModels, accountId, beforeRead);
+
+    static Task<ParallelAccount> Read(IReadModels readModels, ParallelAccountId accountId, Barrier beforeRead)
+    {
+        beforeRead.SignalAndWait(TimeSpan.FromSeconds(10)).ShouldBeTrue();
+        return readModels.GetInstanceById<ParallelAccount>((EventSourceId)accountId);
+    }
 }
