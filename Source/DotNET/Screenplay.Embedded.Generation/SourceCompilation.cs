@@ -60,15 +60,39 @@ public static class SourceCompilation
         string? outputType,
         string? features,
         string? interceptorsNamespaces,
-        string? interceptorsPreviewNamespaces)
+        string? interceptorsPreviewNamespaces) =>
+        CreateWithReferenceAliases(assemblyName, sources, references.Select(_ => (_, string.Empty)), new()
+        {
+            DefineConstants = defineConstants,
+            LanguageVersion = languageVersion,
+            OutputType = outputType,
+            Features = features,
+            InterceptorsNamespaces = interceptorsNamespaces,
+            InterceptorsPreviewNamespaces = interceptorsPreviewNamespaces
+        });
+
+    /// <summary>
+    /// Creates the compilation with reference aliases supplied by MSBuild.
+    /// </summary>
+    /// <param name="assemblyName">The name of the assembly being built.</param>
+    /// <param name="sources">The full path of every file being compiled.</param>
+    /// <param name="references">The full path and alias metadata of every assembly being referenced.</param>
+    /// <param name="options">The effective compiler settings.</param>
+    /// <returns>The <see cref="Compilation"/>.</returns>
+    internal static Compilation CreateWithReferenceAliases(
+        string assemblyName,
+        IEnumerable<string> sources,
+        IEnumerable<(string Path, string Aliases)> references,
+        SourceCompilationOptions options)
     {
+        var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var parseOptions = new CSharpParseOptions(
-            LanguageVersionOf(languageVersion),
-            preprocessorSymbols: SymbolsOf(defineConstants))
-            .WithFeatures(CompilerFeatures.Parse(features, interceptorsNamespaces, interceptorsPreviewNamespaces));
+            LanguageVersionOf(options.LanguageVersion),
+            preprocessorSymbols: SymbolsOf(options.DefineConstants))
+            .WithFeatures(CompilerFeatures.Parse(options.Features, options.InterceptorsNamespaces, options.InterceptorsPreviewNamespaces));
 
         var trees = sources
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(pathComparer)
             .Order(StringComparer.Ordinal)
             .AsParallel()
             .AsOrdered()
@@ -76,19 +100,25 @@ public static class SourceCompilation
             .ToList();
 
         var metadata = references
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
+            .GroupBy(_ => _.Aliases, StringComparer.Ordinal)
+            .SelectMany(_ => _.DistinctBy(reference => reference.Path, pathComparer))
+            .OrderBy(_ => _.Path, StringComparer.Ordinal)
+            .ThenBy(_ => _.Aliases, StringComparer.Ordinal)
             .AsParallel()
             .AsOrdered()
-            .Select(_ => (MetadataReference)MetadataReference.CreateFromFile(_))
+            .Select(_ => (MetadataReference)MetadataReference.CreateFromFile(_.Path).WithAliases(ParseAliases(_.Aliases)))
             .ToList();
 
         return CSharpCompilation.Create(
             assemblyName,
             trees,
             metadata,
-            new CSharpCompilationOptions(OutputKindOf(outputType), allowUnsafe: true));
+            new CSharpCompilationOptions(OutputKindOf(options.OutputType), allowUnsafe: true));
     }
+
+    static IEnumerable<string> ParseAliases(string aliases) =>
+        aliases.Split([';', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(_ => string.Equals(_, "global", StringComparison.OrdinalIgnoreCase) ? "global" : _);
 
     /// <summary>
     /// Resolves the compiler output kind, including top-level statement applications.

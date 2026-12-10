@@ -77,6 +77,21 @@ public class GenerationFingerprint
     public override string ToString() =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_content.ToString())));
 
+    /// <summary>
+    /// Adds the aliases associated with each reference path, independent of the reference order.
+    /// </summary>
+    /// <param name="references">The reference paths and their alias metadata.</param>
+    /// <returns>The <see cref="GenerationFingerprint"/> for continuation.</returns>
+    internal GenerationFingerprint WithReferenceAliases(IEnumerable<(string Path, string Aliases)> references)
+    {
+        foreach (var (path, aliases) in references.Distinct().OrderBy(_ => _.Path, StringComparer.Ordinal).ThenBy(_ => _.Aliases, StringComparer.Ordinal))
+        {
+            WithSetting($"ReferenceAliases:{path}", aliases);
+        }
+
+        return this;
+    }
+
     static string Describe(string path)
     {
         var file = new FileInfo(path);
