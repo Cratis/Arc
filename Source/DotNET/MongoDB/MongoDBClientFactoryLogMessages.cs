@@ -27,4 +27,7 @@ internal static partial class MongoDBClientFactoryLogMessages
 
     [LoggerMessage(LogLevel.Trace, "Creating MongoClient for connecting to '{Address}'")]
     internal static partial void CreateClient(this ILogger<MongoDBClientFactory> logger, string address);
+
+    [LoggerMessage(LogLevel.Warning, "A scope sharing a MongoDB client failed to handle an authentication failure")]
+    internal static partial void AuthenticationFailureListenerFailed(this ILogger<MongoDBClientFactory> logger, Exception exception);
 }
