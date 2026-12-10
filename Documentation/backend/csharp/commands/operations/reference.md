@@ -12,10 +12,11 @@ This reference describes `ICommandOperation` in `Cratis.Arc.Commands`. Start wit
 | `ICommandOperation` | Opts the returned value into command operation processing. An immutable record is the normal authoring shape. |
 | `Execute(...)` | Exactly one public, nongeneric instance method. |
 | `Compensate(...)` | Optional public, nongeneric instance method describing an attempted operation's business reversal. |
+| `AfterCommit(...)` | Optional public, nongeneric instance method that runs only after the command has committed and succeeded. See [after commit](#after-commit). |
 | Method result | `void`, `Task`, or `ValueTask`; Arc awaits asynchronous methods. |
 | Service parameter | Required dependency from the originating command's service provider. |
 | `CancellationToken` parameter | Supplied by Arc; at most one per method. Execution and compensation use different cancellation lifetimes. |
-| `CommandOperationFailure` parameter | Optional immutable failure context, accepted only by `Compensate()`. |
+| `CommandOperationFailure` parameter | Optional immutable failure context, accepted only by `Compensate()`; `Execute()` and `AfterCommit()` reject it. |
 
 Value-returning methods, including `Task<T>` and `ValueTask<T>`, are not supported operation execution signatures. An execution receipt is not implicitly added to a response or event. Neither method returns more pipeline values.
 
@@ -78,6 +79,27 @@ Scope completion still runs after operation failure. Compensation does not repla
 
 Post-pipeline serialization, result delivery, process crashes, and arbitrary application writes outside returned operations are not covered. No operation journal survives a process crash. Indeterminate recovery is a report, not a promise that Arc scheduled a later attempt.
 
+## After commit
+
+An operation can declare an optional `AfterCommit(...)` method for work that is only safe once the business facts are committed, such as sending a sign-in link. It accepts the same service and `CancellationToken` parameters as `Execute()`, but never a `CommandOperationFailure`.
+
+Arc runs `AfterCommit()` only when the commit participant reports `Committed` **and** the command result is successful. It is skipped, and reported as `Skipped`, when the disposition is `NoCommit`, `NotCommitted`, `Unknown`, or `Mixed`, or when the result failed, including a committed command whose later scope failed. A command without a commit participant therefore never runs `AfterCommit()`. `AfterCommit()` and `Compensate()` are mutually exclusive for one invocation.
+
+| Behavior | Contract |
+| --- | --- |
+| Order | Forward declaration order, only for invocations whose `Execute()` returned. |
+| Timing | After every scope has completed and ended, before the result returns to the transport. The response is delayed by up to the budget. |
+| Budget | `CommandOperationOptions.AfterCommitTimeout`, thirty seconds by default, shared by all calls of one command and independent of the request's cancellation token. Calls the budget does not reach are `BudgetExpired`. Cancellation is cooperative. |
+| Failure | Isolated. A failure never changes `IsSuccess`, `ExceptionMessages`, `Recovery`, or the response, and the next `AfterCommit()` still runs. |
+| Reporting | `OperationOutcomes[i].AfterCommit` is `NotDeclared`, `Skipped`, `Completed`, `Failed`, or `BudgetExpired`; `AfterCommitFailure` carries the exception type and message only. `CommandResult.HasPostCommitOperationFailures` is true when any call failed or expired. All of this is server-only and never serialized. |
+| Secrets | Resolved parameter values and operation state are never written to `AfterCommitFailure` or to logs. Only the exception type and message are. Keep secrets out of your own exception messages. |
+
+:::caution[At most once, not durable]
+`AfterCommit()` runs at most once, in process. It is not durable: a crash, restart, or timeout between the commit and the call loses it, and Arc never retries it. Work that needs a delivery guarantee belongs in a [Chronicle reactor](../../chronicle/reactors/command-side-effects.md) or a durable outbox, not in `AfterCommit()`.
+:::
+
+`AfterCommit()` receives in-memory state only, so a secret such as a sign-in token never has to enter an event. Record that delivery happened by appending through `IEventLog` or by beginning a fresh `IUnitOfWorkManager` unit of work; the command's own unit of work and read-protection frame have already ended. Nested commands from `AfterCommit()` are unsupported.
+
 ## Backend observations
 
 Backend `CommandResult` exposes `Recovery` and `OperationOutcomes`. These are excluded from HTTP JSON. They do not change the TypeScript command-result contract, and operation payloads are not returned to the client.
@@ -96,7 +118,7 @@ Backend `CommandResult` exposes `Recovery` and `OperationOutcomes`. These are ex
 
 `CommandRecoveryStatus` is `NotNeeded`, `Completed`, `Incomplete`, `Suppressed`, or `Indeterminate`. `Completed` means the required callbacks returned; it does **not** prove that external history was atomically erased or that a retry is safe.
 
-`OperationOutcomes` contains server-only per-invocation observations: `InvocationIndex`, `OperationType`, `ExecutionCompleted`, `Compensation`, and an optional `CompensationFailure` message. These observations do not contain the operation's business properties.
+`OperationOutcomes` contains server-only per-invocation observations: `InvocationIndex`, `OperationType`, `ExecutionCompleted`, `Compensation`, and an optional `CompensationFailure` message, plus `AfterCommit` and `AfterCommitFailure` for [after commit](#after-commit). These observations do not contain the operation's business properties.
 
 `CommandOperationCompensation` distinguishes `NotNeeded`, `Completed`, `Failed`, `NotAvailable`, `BudgetExpired`, and `Suppressed`. Missing compensation is observable rather than silently labeled rollback.
 

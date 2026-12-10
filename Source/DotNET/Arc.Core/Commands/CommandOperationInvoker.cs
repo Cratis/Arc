@@ -10,12 +10,32 @@ namespace Cratis.Arc.Commands;
 /// <param name="execute">Typed execution call.</param>
 /// <param name="compensateParameters">Recovery parameter types in signature order.</param>
 /// <param name="compensate">Optional typed recovery call.</param>
+/// <param name="afterCommitParameters">Post-commit parameter types in signature order.</param>
+/// <param name="afterCommit">Optional typed post-commit call.</param>
 public sealed class CommandOperationInvoker(
     IEnumerable<Type> executeParameters,
     CommandOperationMethod execute,
     IEnumerable<Type> compensateParameters,
-    CommandOperationMethod? compensate)
+    CommandOperationMethod? compensate,
+    IEnumerable<Type> afterCommitParameters,
+    CommandOperationMethod? afterCommit)
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CommandOperationInvoker"/> class without an AfterCommit call.
+    /// </summary>
+    /// <param name="executeParameters">Execution parameter types in signature order.</param>
+    /// <param name="execute">Typed execution call.</param>
+    /// <param name="compensateParameters">Recovery parameter types in signature order.</param>
+    /// <param name="compensate">Optional typed recovery call.</param>
+    public CommandOperationInvoker(
+        IEnumerable<Type> executeParameters,
+        CommandOperationMethod execute,
+        IEnumerable<Type> compensateParameters,
+        CommandOperationMethod? compensate)
+        : this(executeParameters, execute, compensateParameters, compensate, [], null)
+    {
+    }
+
     /// <summary>
     /// Gets execution argument types in call order.
     /// </summary>
@@ -35,4 +55,14 @@ public sealed class CommandOperationInvoker(
     /// Gets the optional recovery call.
     /// </summary>
     internal CommandOperationMethod? Compensate { get; } = compensate;
+
+    /// <summary>
+    /// Gets post-commit argument types in call order.
+    /// </summary>
+    internal IReadOnlyList<Type> AfterCommitParameters { get; } = Array.AsReadOnly(afterCommitParameters.ToArray());
+
+    /// <summary>
+    /// Gets the optional post-commit call.
+    /// </summary>
+    internal CommandOperationMethod? AfterCommit { get; } = afterCommit;
 }

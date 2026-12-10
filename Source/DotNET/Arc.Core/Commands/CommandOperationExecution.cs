@@ -19,6 +19,7 @@ internal sealed class CommandOperationExecution
     readonly List<Invocation> _planned = [];
     readonly List<CommandOperationOutcome> _outcomes = [];
     readonly TimeSpan _timeout;
+    readonly TimeSpan _afterCommitTimeout;
     readonly CommandOperationFrame _frame;
     readonly ILogger<CommandOperationExecution>? _logger;
     CommandResult? _originalResult;
@@ -42,11 +43,17 @@ internal sealed class CommandOperationExecution
             throw new InvalidCommandOperation("CompensationTimeout must be positive and at most 4294967294 milliseconds.");
         }
 
+        _afterCommitTimeout = serviceProvider.GetService<IOptions<CommandOperationOptions>>()?.Value.AfterCommitTimeout ?? TimeSpan.FromSeconds(30);
+        if (_afterCommitTimeout <= TimeSpan.Zero || _afterCommitTimeout.TotalMilliseconds > uint.MaxValue - 1)
+        {
+            throw new InvalidCommandOperation("AfterCommitTimeout must be positive and at most 4294967294 milliseconds.");
+        }
+
         // Validate every declaration before resolving any dependency, then preflight both methods before user execution.
         var metadata = operations.Select(operation => (Operation: operation, Invoker: CommandOperationInvokers.Get(operation.GetType()))).ToArray();
         foreach (var (operation, invoker) in metadata)
         {
-            _planned.Add(new(operation, invoker, Resolve(invoker.ExecuteParameters, serviceProvider), Resolve(invoker.CompensateParameters, serviceProvider)));
+            _planned.Add(new(operation, invoker, Resolve(invoker.ExecuteParameters, serviceProvider), Resolve(invoker.CompensateParameters, serviceProvider), Resolve(invoker.AfterCommitParameters, serviceProvider)));
         }
     }
 
@@ -229,6 +236,14 @@ internal sealed class CommandOperationExecution
                 ? CommandRecoveryStatus.Completed : CommandRecoveryStatus.Incomplete;
         }
 
+        for (var index = 0; index < _outcomes.Count; index++)
+        {
+            if (_planned[index].Invoker.AfterCommit is not null)
+            {
+                _outcomes[index] = _outcomes[index] with { AfterCommit = CommandOperationAfterCommit.Skipped };
+            }
+        }
+
         result.OperationOutcomes = Array.AsReadOnly(_outcomes.ToArray());
         var compensated = _outcomes.Count(outcome => outcome.Compensation == CommandOperationCompensation.Completed);
         result.Recovery = new(
@@ -240,6 +255,57 @@ internal sealed class CommandOperationExecution
             _outcomes.Count(outcome => outcome.Compensation == CommandOperationCompensation.Failed),
             requiresRecovery ? _outcomes.Count - compensated : 0);
         RecordDiagnostic(() => _logger?.RecoveryObserved(result.CorrelationId.ToString(), disposition, status, _outcomes.Count, compensated, result.Recovery.UncompensatedCount));
+    }
+
+    /// <summary>
+    /// Runs declared AfterCommit methods in forward order after the command committed and succeeded. Failures are isolated,
+    /// reported on the outcomes only, and never change the committed result. Failure text carries the exception type and
+    /// message only; resolved arguments and operation state are never included.
+    /// </summary>
+    /// <param name="result">The committed result.</param>
+    /// <returns>Completion of all AfterCommit calls.</returns>
+    public async Task RunAfterCommit(CommandResult result)
+    {
+        if (!_planned.Exists(invocation => invocation.Invoker.AfterCommit is not null))
+        {
+            return;
+        }
+
+        using var budget = new CancellationTokenSource(_afterCommitTimeout);
+        for (var index = 0; index < _outcomes.Count; index++)
+        {
+            var invocation = _planned[index];
+            var outcome = _outcomes[index];
+            if (!outcome.ExecutionCompleted || invocation.Invoker.AfterCommit is null)
+            {
+                continue;
+            }
+
+            if (budget.IsCancellationRequested)
+            {
+                _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
+                continue;
+            }
+
+            BindContext(invocation.Invoker.AfterCommitParameters, invocation.AfterCommitArguments, null, budget.Token);
+            try
+            {
+                using (CommandOperationPhaseScope.Enter(invocation.Operation.GetType(), index, CommandOperationPhase.AfterCommit))
+                {
+                    await invocation.Invoker.AfterCommit(invocation.Operation, invocation.AfterCommitArguments);
+                }
+
+                _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.Completed };
+            }
+            catch (Exception exception)
+            {
+                var failure = $"{exception.GetType().FullName}: {exception.Message}";
+                _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.Failed, AfterCommitFailure = failure };
+                RecordDiagnostic(() => _logger?.AfterCommitFailed(result.CorrelationId.ToString(), index, outcome.OperationType.FullName ?? outcome.OperationType.Name, failure));
+            }
+        }
+
+        result.OperationOutcomes = Array.AsReadOnly(_outcomes.ToArray());
     }
 
     static void RecordDiagnostic(Action log)
@@ -277,5 +343,5 @@ internal sealed class CommandOperationExecution
         }
     }
 
-    sealed record Invocation(ICommandOperation Operation, CommandOperationInvoker Invoker, object?[] ExecuteArguments, object?[] CompensateArguments);
+    sealed record Invocation(ICommandOperation Operation, CommandOperationInvoker Invoker, object?[] ExecuteArguments, object?[] CompensateArguments, object?[] AfterCommitArguments);
 }

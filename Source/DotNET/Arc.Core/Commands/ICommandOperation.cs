@@ -5,6 +5,8 @@ namespace Cratis.Arc.Commands;
 
 /// <summary>
 /// Marks business data declaring command work. Implement one public instance Execute method and optionally
-/// Compensate, returning void, Task, or ValueTask. Method parameters receive scoped services and cancellation.
+/// Compensate and AfterCommit, returning void, Task, or ValueTask. Method parameters receive scoped services and cancellation.
+/// AfterCommit runs only after the command has committed and succeeded, at most once, and is not durable across a process crash;
+/// work that needs a delivery guarantee belongs in a reactor. A failing AfterCommit never changes the committed outcome.
 /// </summary>
 public interface ICommandOperation;

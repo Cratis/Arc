@@ -171,6 +171,20 @@ public partial class CommandScenario<TCommand> : IDisposable, IAsyncDisposable
         where TOperation : ICommandOperation => RequireLastResult().ShouldHaveCompensatedOperation<TOperation>();
 
     /// <summary>
+    /// Asserts that a real operation of the given type completed AfterCommit in the last command.
+    /// </summary>
+    /// <typeparam name="TOperation">The operation declaration type.</typeparam>
+    public void ShouldHaveCompletedAfterCommit<TOperation>()
+        where TOperation : ICommandOperation => RequireLastResult().ShouldHaveCompletedAfterCommit<TOperation>();
+
+    /// <summary>
+    /// Asserts that a real operation of the given type failed AfterCommit in the last command.
+    /// </summary>
+    /// <typeparam name="TOperation">The operation declaration type.</typeparam>
+    public void ShouldHaveFailedAfterCommit<TOperation>()
+        where TOperation : ICommandOperation => RequireLastResult().ShouldHaveFailedAfterCommit<TOperation>();
+
+    /// <summary>
     /// Asserts that the last command entered no Execute methods, including partial invocations.
     /// </summary>
     public void ShouldHaveNoOperationInvocations() => RequireLastResult().ShouldHaveNoOperationInvocations();

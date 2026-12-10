@@ -106,6 +106,12 @@ public class CommandResult
     [JsonIgnore]
     public IReadOnlyList<CommandOperationOutcome> OperationOutcomes { get; internal set; } = [];
 
+    /// <summary>
+    /// Gets a value indicating whether any operation's AfterCommit failed or was not reached. Server-only; never serialized.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasPostCommitOperationFailures => OperationOutcomes.Any(outcome => outcome.AfterCommit is CommandOperationAfterCommit.Failed or CommandOperationAfterCommit.BudgetExpired);
+
     /// <summary>Gets the command response without knowing its concrete generic type; never serialized as a separate field.</summary>
     [JsonIgnore]
     public object? ResponsePayload => ResponseValue;

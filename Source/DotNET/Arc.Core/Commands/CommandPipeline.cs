@@ -546,6 +546,23 @@ public class CommandPipeline(
 
     async Task<CommandResult> ExecuteCore(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, CancellationToken cancellationToken)
     {
+        // The invocation's AsyncLocal frames (read protection, unit of work, operation boundary) are restored when
+        // ExecuteInvocation returns, so AfterCommit runs outside all of them.
+        var afterCommit = new StrongBox<(CommandOperationExecution Operations, CommandContext Context)?>();
+        var result = await ExecuteInvocation(command, serviceProvider, allowedSeverity, suppliedAuthorization, activity, afterCommit, cancellationToken);
+        if (afterCommit.Value is { } pending &&
+            result.IsSuccess &&
+            result.Recovery?.CommitDisposition == CommandCommitDisposition.Committed)
+        {
+            contextModifier.SetCurrent(pending.Context);
+            await pending.Operations.RunAfterCommit(result);
+        }
+
+        return result;
+    }
+
+    async Task<CommandResult> ExecuteInvocation(object command, IServiceProvider serviceProvider, ValidationResultSeverity? allowedSeverity, PreparedAuthorization? suppliedAuthorization, Activity? activity, StrongBox<(CommandOperationExecution Operations, CommandContext Context)?> afterCommit, CancellationToken cancellationToken)
+    {
         using var execution = CommandValidationExecution.Suspend();
         using var decisionPolicy = CommandDecisionPolicy.Begin(command.GetType(), serviceProvider);
         var correlationId = GetCorrelationId();
@@ -784,6 +801,11 @@ public class CommandPipeline(
             }
 
             executionScopesCompleted = true;
+            if (operations is not null)
+            {
+                afterCommit.Value = (operations, commandContext);
+            }
+
             operations?.CaptureFailure(commandResult, failureSource);
             return CompleteScopes(commandContext, scopes, frame.MayParticipate ? begunScopeCount : scopes.Length, operations, commandResult, activity);
         }
