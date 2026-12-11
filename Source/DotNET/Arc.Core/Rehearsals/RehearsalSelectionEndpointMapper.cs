@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Net;
+using Cratis.Arc.Auditing;
 using Cratis.Arc.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -50,10 +51,41 @@ public static class RehearsalSelectionEndpointMapper
         mapper.MapGet(Route, Handle, metadata);
     }
 
+    /// <summary>
+    /// Audits a confirmation: confirmed and refused selections, and refused revalidations.
+    /// </summary>
+    /// <param name="context">The request, whose <c>rehearsal</c> query value names the rehearsal.</param>
+    /// <param name="purpose">The <see cref="SelectionPurpose"/>.</param>
+    /// <param name="selectable">What the caller may select.</param>
+    /// <returns>A task for continuation.</returns>
+    internal static async Task Audit(IHttpRequestContext context, SelectionPurpose purpose, SelectableRehearsals selectable)
+    {
+        if (!context.Query.TryGetValue("rehearsal", out var rehearsal) || string.IsNullOrWhiteSpace(rehearsal))
+        {
+            return;
+        }
+
+        var confirmed = selectable.Rehearsals.Contains(rehearsal, StringComparer.OrdinalIgnoreCase);
+        AuditAction? action = (purpose, confirmed) switch
+        {
+            (SelectionPurpose.Select, true) => AuditAction.RehearsalSelectionConfirmed,
+            (SelectionPurpose.Select, false) => AuditAction.RehearsalSelectionRefused,
+            (SelectionPurpose.Revalidate, false) => AuditAction.RehearsalRevalidationRefused,
+            _ => null
+        };
+
+        if (action is { } audited)
+        {
+            // Only a valid name is recorded, so a caller cannot write arbitrary text into the audit trail.
+            var name = RehearsalName.IsValid(rehearsal) ? rehearsal : null;
+            await RequestAudit.Record(context, new(audited, RequestAudit.SubjectOf(context.User), RequestAudit.TenantOf(context), name, selectable.OverridePermission));
+        }
+    }
+
     static async Task Handle(IHttpRequestContext context)
     {
         context.SetNoStoreResponseHeaders();
-        if (!TryReadPurpose(context, out _))
+        if (!TryReadPurpose(context, out var purpose))
         {
             context.SetStatusCode(HttpStatusCode.BadRequest);
             return;
@@ -61,6 +93,7 @@ public static class RehearsalSelectionEndpointMapper
 
         var selection = context.RequestServices.GetRequiredService<RehearsalSelection>();
         var selectable = await selection.For(context.User);
+        await Audit(context, purpose, selectable);
         await context.WriteResponseAsJson(selectable, typeof(SelectableRehearsals), context.RequestAborted);
     }
 

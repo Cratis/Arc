@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Net;
+using Cratis.Arc.Auditing;
 using Cratis.Arc.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,6 +35,7 @@ public static class RehearsalAdmission
 
         if (resolution.Refusal is not { } refusal)
         {
+            await RequestAudit.Admitted(request, resolution.Context!);
             return true;
         }
 

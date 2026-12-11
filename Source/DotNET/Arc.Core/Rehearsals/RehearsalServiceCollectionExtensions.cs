@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Auditing;
 using Cratis.Arc.Introspection;
 using Cratis.Arc.Rehearsals;
 using Cratis.Arc.Rehearsals.Configuration;
@@ -60,6 +61,7 @@ public static class RehearsalServiceCollectionExtensions
         services.TryAddScoped<IRehearsalResolver, RehearsalResolver>();
         services.TryAddScoped<RehearsalSelection>();
         services.TryAddScoped<SwitchingDiscovery>();
+        services.TryAddSingleton<IAudit>(serviceProvider => new LoggingAudit(serviceProvider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance));
         services.TryAddSingleton<IRehearsalConfiguration>(serviceProvider => new RehearsalConfiguration(
             serviceProvider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build(),
             serviceProvider.GetRequiredService<IRehearsalAccessor>()));
