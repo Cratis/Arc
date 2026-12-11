@@ -16,8 +16,11 @@ public interface IPersonalAccessTokens
     Task<PatIssueResult> Issue(TimeSpan lifetime, IEnumerable<string> scopes, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Revokes only a PAT credential owned by the current verified person and tenant, authenticated with a PAT credential.
-    /// Other caller credential kinds are refused.
+    /// Revokes only a PAT credential owned by the current verified person and tenant. The caller must be that person acting
+    /// with a PAT credential or a verified browser session. OAuth grants, on-behalf sessions, machine principals and workloads
+    /// are refused, as is any token owned by another person or tenant; every refusal is the same <see cref="PatRevokeResult.Refused"/>
+    /// a missing credential id gets, so a refusal never discloses whether the token exists. Tenant administrators cannot revoke
+    /// other people's tokens through this port.
     /// </summary>
     /// <param name="credentialId">The non-secret credential identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

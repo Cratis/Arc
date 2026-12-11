@@ -11,10 +11,9 @@ public class when_revoking : given.a_pat_module
     [Theory]
     [InlineData(CallerCredentialKind.OAuthGrant)]
     [InlineData(CallerCredentialKind.MachinePrincipal)]
-    [InlineData(CallerCredentialKind.BrowserSession)]
     [InlineData(CallerCredentialKind.OnBehalfSession)]
     [InlineData(CallerCredentialKind.Workload)]
-    public async Task should_refuse_non_pat_callers_before_contacting_the_authority(CallerCredentialKind kind)
+    public async Task should_refuse_callers_that_are_neither_a_pat_nor_a_browser_session_before_contacting_the_authority(CallerCredentialKind kind)
     {
         await Issue();
         _caller = _caller with { CredentialKind = kind };
@@ -33,5 +32,35 @@ public class when_revoking : given.a_pat_module
         _revoked.ShouldBeFalse();
         await _authority.Received(1).TryRevoke(Arg.Any<PatOwner>(), unknown, Arg.Any<CancellationToken>());
         (await Resolver("Bearer " + token).GetCurrent()).Caller.ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(CallerCredentialKind.PersonalAccessToken)]
+    [InlineData(CallerCredentialKind.BrowserSession)]
+    public async Task should_let_the_owner_revoke_and_deny_the_token_on_the_next_use(CallerCredentialKind kind)
+    {
+        var token = await Issue();
+        _caller = _caller with { CredentialKind = kind };
+        (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Revoked);
+        (await Resolver("Bearer " + token).GetCurrent()).Caller.ShouldBeNull();
+        (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.AlreadyRevoked);
+    }
+
+    [Fact]
+    public async Task should_refuse_another_person_in_the_same_tenant_like_a_missing_credential()
+    {
+        await Issue();
+        _caller = _caller with { Person = new("person-two") };
+        (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        _revoked.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task should_refuse_the_same_person_in_another_tenant_like_a_missing_credential()
+    {
+        await Issue();
+        _caller = _caller with { Tenant = new("tenant-two") };
+        (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        _revoked.ShouldBeFalse();
     }
 }
