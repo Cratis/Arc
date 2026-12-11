@@ -20,6 +20,11 @@ import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+type SseHubMessage = HubMessage & { supportsSingleRequestSubscribe?: boolean };
+
+// Kestrel's 8,192-byte limit covers the whole request line and headers, so leave generous room for them.
+const MAX_INITIAL_SUBSCRIPTION_BYTES = 4 * 1024;
+
 interface ActiveSubscription {
     request: SubscriptionRequest;
     callback: DataReceived<any>;
@@ -73,6 +78,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _nextRevision = 0;
     private _supportsSubscriptionRevisions = false;
     private _supportsUnavailable = false;
+    private _usingSingleRequestSubscribe = false;
+    private _openedWithInitialSubscription = false;
+    private _initialSubscriptionRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
 
     /**
@@ -187,7 +195,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._subscriptions.delete(queryId);
         this._pendingSubscriptions.delete(queryId);
 
-        if (this._connectionId && subscription) {
+        if (subscription && !this._usingSingleRequestSubscribe) {
             this.sendUnsubscribe(queryId, subscription);
         }
 
@@ -260,8 +268,10 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._connectionId = undefined;
         this._supportsUnavailable = false;
         this._supportsSubscriptionRevisions = false;
-        const createEventSource = (this._options ?? Globals).eventSourceFactory;
-        const eventSource = createEventSource ? createEventSource(url) : new EventSource(url);
+        this._usingSingleRequestSubscribe = false;
+        const initialSubscription = this.encodeInitialSubscription();
+        this._openedWithInitialSubscription = initialSubscription !== undefined;
+        const eventSource = this.createEventSource(initialSubscription ? `${url}&subscribe=${initialSubscription}` : url);
         this._eventSource = eventSource;
 
         eventSource.onopen = () => {
@@ -275,7 +285,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         eventSource.onmessage = (event: MessageEvent) => {
             if (!this.isActiveSource(eventSource)) return;
             this._keepAlive.recordActivity();
-            this.handleMessage(event.data as string);
+            this.handleMessage(event.data as string, initialSubscription !== undefined);
         };
 
         eventSource.onerror = () => {
@@ -283,6 +293,23 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             console.warn('SSE hub connection error', url);
             this.reconnect();
         };
+    }
+
+    private createEventSource(url: string): EventSource {
+        const factory = (this._options ?? Globals).eventSourceFactory;
+        return factory ? factory(url) : new EventSource(url);
+    }
+
+    private encodeInitialSubscription(): string | undefined {
+        if (this._initialSubscriptionRefused || this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
+        const [queryId, { request, revision, unavailableRetry }] = this._subscriptions.entries().next().value!;
+        if (unavailableRetry.pending) return undefined;
+
+        const bytes = new TextEncoder().encode(JSON.stringify({ queryId, request, revision }));
+        // Unpadded base64url occupies ceil(4/3 * byte length) ASCII bytes.
+        if (Math.ceil(bytes.length * 4 / 3) > MAX_INITIAL_SUBSCRIPTION_BYTES) return undefined;
+
+        return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
     private buildEventSourceUrl(): string {
@@ -319,6 +346,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private reconnect(): void {
+        // A stream that carried the subscription and failed before Connected may have been refused by the server.
+        // Use the control POST flow from then on rather than retrying the GET in a loop.
+        if (this._openedWithInitialSubscription && !this._connectionId) {
+            this._initialSubscriptionRefused = true;
+        }
         this._keepAlive.stop();
         this.clearConnectTimeout();
 
@@ -349,13 +381,13 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         }
     }
 
-    private handleMessage(rawData: string): void {
+    private handleMessage(rawData: string, sentInitialSubscription: boolean): void {
         try {
-            const message = JSON.parse(rawData) as HubMessage;
+            const message = JSON.parse(rawData) as SseHubMessage;
 
             switch (message.type) {
                 case HubMessageType.Connected:
-                    this.handleConnected(message);
+                    this.handleConnected(message, sentInitialSubscription);
                     break;
                 case HubMessageType.QueryResult:
                     this.handleQueryResult(message);
@@ -390,11 +422,12 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this.handleError(message);
     }
 
-    private handleConnected(message: HubMessage): void {
+    private handleConnected(message: SseHubMessage, sentInitialSubscription: boolean): void {
         const connectionId = message.payload as string;
         const connectionIdChanged = this._connectionId !== connectionId;
         this._connectionId = connectionId;
         this._supportsUnavailable = message.supportsUnavailable === true;
+        this._usingSingleRequestSubscribe = sentInitialSubscription && message.supportsSingleRequestSubscribe === true;
         this._supportsSubscriptionRevisions =
             message.supportsSubscriptionRevisions === true;
         console.log('SSE hub: connected', this._connectionId);
@@ -407,7 +440,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         // The active collection is authoritative. A previous connection's subscribe POST may
         // still be in flight, so relying only on pending subscriptions can orphan a query when
         // the server assigns a new connection ID before that POST completes.
-        if (connectionIdChanged) {
+        if (connectionIdChanged && !this._usingSingleRequestSubscribe) {
             for (const [queryId, subscription] of this._subscriptions) {
                 this.sendSubscribe(queryId, subscription);
             }
@@ -478,6 +511,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             sub.unavailableRetry.cancel();
             this._subscriptions.delete(message.queryId);
             this._pendingSubscriptions.delete(message.queryId);
+            if (this._usingSingleRequestSubscribe) this.close();
         } else if (!sub.unavailableRetry.accepts(result)) {
             return;
         }
@@ -585,11 +619,16 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
         const queryId = message.queryId!;
         const subscription = this._subscriptions.get(queryId)!;
+        const retryOnNewStream = this._usingSingleRequestSubscribe;
         subscription.unavailableRetry.schedule(() => {
             // A new instance invalidates subscribe POST completions from the completed attempt.
             const retry = { ...subscription, revision: this.getNextRevision() };
             this._subscriptions.set(queryId, retry);
-            this.sendSubscribe(queryId, retry);
+            if (retryOnNewStream) {
+                this.reconnect();
+            } else {
+                this.sendSubscribe(queryId, retry);
+            }
         });
     }
 

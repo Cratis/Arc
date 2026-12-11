@@ -82,6 +82,12 @@ Use `queryTransportMethod`, `queryDirectMode`, and `queryConnectionCount` to con
 
 For transport semantics, hub behavior, SSE limits, and pooling details, see [Observable Query Multiplexing](./observable-query-multiplexing.md).
 
+### Opt in to single-request SSE
+
+Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in to one SSE hub stream per subscription. The setting defaults to `false`. It applies only to SSE with `queryDirectMode` off. Clients configured through `RequestDefaults` can set `observableQuery.querySingleRequestSubscribe` to override the global setting for that client. This is not an `<Arc>` prop.
+
+Enable it for multi-replica deployments over HTTP/2. On HTTP/1.1, browsers typically limit each origin to six connections, so keep the shared hub for local HTTP Kestrel or proxies without browser-facing HTTP/2. See [Single-request SSE subscriptions](observable-query-multiplexing.md#single-request-sse-subscriptions) for credential and logging considerations.
+
 ## Custom EventSource Factory
 
 By default, SSE observable query connections use the global `EventSource` constructor. Override it for an environment-specific compatible implementation or browser credentialed cross-origin SSE. The factory receives only the connection URL; callback headers are not passed to it.
@@ -97,7 +103,7 @@ export const App = () => (
 );
 ```
 
-The returned value must satisfy the `EventSource` interface expected by Arc. This applies to direct and hub SSE connections, not WebSockets. The server must allow the credentialed origin through CORS. `withCredentials` affects the streaming handshake only: SSE control POSTs are separate fetch calls and currently do not set `credentials: 'include'`. Cross-origin cookie-only hub authentication therefore needs additional, independently verified support; the factory alone does not solve it.
+The returned value must satisfy the `EventSource` interface expected by Arc. This applies to direct and hub SSE connections, not WebSockets. The server must allow the credentialed origin through CORS. `withCredentials` affects the streaming handshake only: SSE control POSTs are separate fetch calls and currently do not set `credentials: 'include'`. For the legacy GET plus POST flow, cross-origin cookie-only hub authentication therefore needs additional, independently verified support; the factory alone does not solve it. Single-request SSE uses only the authenticated GET when the server supports it and no fallback is needed.
 
 The default can also be set globally without the React component:
 

@@ -3,7 +3,7 @@
 
 import { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { buildHttpHeaders, globalTransportDefaults } from '../buildHttpHeaders.js';
-import type { RequestDefaults } from '../RequestDefaults.js';
+import type { ObservableQueryRequestOptions, RequestDefaults } from '../RequestDefaults.js';
 import type { LocaleStore } from '../localization/index.js';
 import { canonicalLocale } from '../localization/localeTag.js';
 import { PollingOptions } from './PollingOptions.js';
@@ -17,7 +17,7 @@ import { QueryTransportMethod } from './QueryTransportMethod.js';
 import { ServerSentEventQueryConnection, SSE_HUB_ROUTE } from './ServerSentEventQueryConnection.js';
 import { ServerSentEventHubConnection } from './ServerSentEventHubConnection.js';
 import { WebSocketHubConnection } from './WebSocketHubConnection.js';
-import { MultiplexedObservableQueryConnection, WS_HUB_ROUTE, getOrCreateMultiplexer } from './ObservableQueryMultiplexer.js';
+import { MultiplexedObservableQueryConnection, ObservableQueryMultiplexer, WS_HUB_ROUTE, getOrCreateMultiplexer } from './ObservableQueryMultiplexer.js';
 
 /**
  * The SSE subscribe POST endpoint route.
@@ -146,7 +146,12 @@ function scopeId(scope: LocaleStore): number {
 const MAX_SAFE_SSE_CONNECTIONS = 4;
 
 function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string): IObservableQueryConnection<TDataType> {
-    const multiplexer = multiplexerFor(descriptor, isSSE, language);
+    const settings = descriptor.requestDefaults?.observableQuery ?? Globals;
+    const singleRequest = isSSE && (settings.querySingleRequestSubscribe ?? Globals.querySingleRequestSubscribe);
+    // A request that subscribes while opening its stream cannot share a physical connection.
+    const multiplexer = singleRequest
+        ? dedicatedSseMultiplexer(descriptor, settings, language)
+        : multiplexerFor(descriptor, isSSE, language);
     const getHeaders = isSSE ? () => buildHttpHeaders(
         descriptor.requestDefaults ?? globalTransportDefaults,
         descriptor.httpHeadersCallback,
@@ -154,6 +159,28 @@ function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescr
     ) : undefined;
 
     return new MultiplexedObservableQueryConnection<TDataType>(multiplexer, descriptor.queryName, getHeaders);
+}
+
+function dedicatedSseMultiplexer(
+    descriptor: QueryConnectionDescriptor,
+    settings: ObservableQueryRequestOptions,
+    language?: string,
+): ObservableQueryMultiplexer {
+    const localized = !!(descriptor.requestDefaults ?? Globals).locale;
+    const options: ObservableQueryRequestOptions = {
+        ...settings,
+        get eventSourceFactory() { return settings.eventSourceFactory; },
+        get querySingleRequestSubscribe() {
+            // The single GET can't carry control headers (for example a tenant selector), even through a custom
+            // event source factory, so any header supplied by callbacks keeps the control POST flow.
+            const defaults = descriptor.requestDefaults ?? globalTransportDefaults;
+            return Object.keys(buildHttpHeaders(
+                { httpHeadersCallback: defaults.httpHeadersCallback }, descriptor.httpHeadersCallback,
+            )).length === 0;
+        },
+    };
+    return new ObservableQueryMultiplexer(1, () => createSseHub(descriptor, localized, language, options),
+        undefined, descriptor.requestDefaults?.observableQuery?.observableQueryTransferMode);
 }
 
 function multiplexerFor(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string) {
@@ -184,7 +211,12 @@ function connectionCount(isSSE: boolean, requestedCount: number): number {
     return MAX_SAFE_SSE_CONNECTIONS;
 }
 
-function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean, language?: string): ServerSentEventHubConnection {
+function createSseHub(
+    descriptor: QueryConnectionDescriptor,
+    localized: boolean,
+    language?: string,
+    options = descriptor.requestDefaults?.observableQuery,
+): ServerSentEventHubConnection {
     const sseRoute = joinPaths(descriptor.apiBasePath, SSE_HUB_ROUTE);
     const sseUrl = UrlHelpers.createUrlFrom(descriptor.origin, descriptor.apiBasePath, sseRoute);
     const subscribeRoute = joinPaths(descriptor.apiBasePath, SSE_SUBSCRIBE_ROUTE);
@@ -197,7 +229,7 @@ function createSseHub(descriptor: QueryConnectionDescriptor, localized: boolean,
         unsubscribeUrl.toString(),
         descriptor.microservice,
         undefined, undefined, undefined, undefined,
-        descriptor.requestDefaults?.observableQuery,
+        options,
     );
 }
 

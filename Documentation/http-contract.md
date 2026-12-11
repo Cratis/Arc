@@ -50,7 +50,7 @@ HTTP evidence that backs the JVM side. For Arc for TypeScript, see its
 | Query route | `QUERY` | Structured JSON request body; enabled by default; responds with `Cache-Control: no-store`. |
 | Observable query route | `GET` | HTTP snapshot, direct SSE when the request accepts `text/event-stream`, or a direct WebSocket upgrade. |
 | `/.cratis/queries/ws` | WebSocket | Multiplexed observable-query hub. |
-| `/.cratis/queries/sse` | `GET` | Multiplexed SSE hub; the stream opens with a `Connected` message carrying the connection ID. |
+| `/.cratis/queries/sse` | `GET` | Multiplexed SSE hub; the stream opens with a `Connected` message carrying the connection ID. The GET can also subscribe to one query. |
 | `/.cratis/queries/sse/subscribe` | `POST` | Adds or revision-replaces a subscription on an established SSE connection. |
 | `/.cratis/queries/sse/unsubscribe` | `POST` | Cancels a subscription or records its revision tombstone. |
 | `/.cratis/commands` | `GET` | Command introspection metadata. Access differs by backend; see [the divergence note](#introspection-access-is-configurable-on-net). |
@@ -217,6 +217,26 @@ Each subscription is authorized independently by the ordinary query pipeline. A
 subscription the caller may not have terminates with an `Unauthorized` message for that
 `queryId` without disturbing the connection's other subscriptions. An unknown SSE
 connection ID returns 404.
+
+#### Single-request SSE subscribe
+
+`GET /.cratis/queries/sse?subscribe=<base64url(JSON)>` opens a stream and subscribes to
+one query using the same server instance. Use the subscribe POST body without
+`connectionId` (ignored if supplied), encoded as UTF-8 JSON and unpadded base64url. The
+limit is 4 KiB for the encoded parameter, which also bounds decoded size. Oversize
+parameters return 414; malformed parameters, missing required values or invalid
+revisions return 400. Query arguments may appear in access logs. Never include tokens
+or credentials in them.
+
+The server is opt-in: set `Cratis:Arc:Query:SingleRequestSubscribe` to `true`. A GET with credentials is not preflighted by browsers, so while the option is off (the default) `subscribe` returns 400 before anything runs and `Connected` does not advertise the capability. When on, a request whose `Origin` is neither the application's own origin nor listed in `AllowedWebSocketOrigins` (or that is `Sec-Fetch-Site: cross-site` without an `Origin`) returns 403 before anything runs. The limit counts the parameter only; Kestrel's 8,192-byte limit covers the whole request line and headers.
+
+The SSE `Connected` frame then advertises `supportsSingleRequestSubscribe: true`. With this
+capability the subscription follows `Connected`, uses the GET credentials and tenant,
+and emits the same `Unauthorized` frame without query data on denial. The legacy
+subscribe POST also returns 401 on denial; the already-open GET does not. Close the
+stream to unsubscribe; replay the `subscribe` parameter to reconnect. If `Connected`
+lacks the capability, use the existing stream's ID in the subscribe POST. Legacy SSE
+GET and POST requests must still be routed to the same instance.
 
 ## Tenant resolution
 

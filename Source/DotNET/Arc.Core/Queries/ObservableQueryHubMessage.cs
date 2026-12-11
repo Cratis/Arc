@@ -70,6 +70,13 @@ public class ObservableQueryHubMessage()
     public long? KeepAliveIntervalMs { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the SSE endpoint supports subscribing in the request that opens the stream.
+    /// </summary>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool SupportsSingleRequestSubscribe { get; set; }
+
+    /// <summary>
     /// Creates a <see cref="ObservableQueryHubMessageType.QueryResult"/> message.
     /// </summary>
     /// <param name="queryId">The query identifier.</param>

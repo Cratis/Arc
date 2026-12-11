@@ -61,6 +61,8 @@ export interface IGlobals {
      * Defaults to false (use the centralized hub).
      */
     queryDirectMode: boolean;
+    /** Opt in to opening a hub SSE stream per subscription. Defaults to false. */
+    querySingleRequestSubscribe?: boolean;
     /**
      * Controls how observable query updates are transferred and exposed.
      * {@link ObservableQueryTransferMode.Delta} (default) computes per-update deltas;
@@ -112,6 +114,7 @@ export const Globals: IGlobals = {
     queryHttpMethod: QueryHttpMethod.Get,
     queryConnectionCount: 1,
     queryDirectMode: false,
+    querySingleRequestSubscribe: false,
     observableQueryTransferMode: ObservableQueryTransferMode.Delta,
     httpHeadersCallback: () => ({}),
     queryCacheRetentionMs: 30_000,

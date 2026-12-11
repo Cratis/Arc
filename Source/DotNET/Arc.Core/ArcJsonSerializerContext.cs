@@ -37,6 +37,7 @@ namespace Cratis.Arc;
 [JsonSerializable(typeof(WebSocketMessage))]
 [JsonSerializable(typeof(ObservableQuerySubscriptionRequest))]
 [JsonSerializable(typeof(ObservableQuerySSESubscribeRequest))]
+[JsonSerializable(typeof(ObservableQueryDemultiplexer.InitialSseSubscription))]
 [JsonSerializable(typeof(ObservableQuerySSEUnsubscribeRequest))]
 [JsonSerializable(typeof(QueryRequestEnvelope))]
 [JsonSerializable(typeof(ClientPrincipal))]
