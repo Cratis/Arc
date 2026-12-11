@@ -139,6 +139,7 @@ internal static class CommandReadModelKeyGeneration
 
         var name = command.ToDisplayString(_format);
         var classifyEventSourceKeys = compilation.GetTypeByMetadataName(PropertyType)?.GetMembers("IsEventSourceKey").IsEmpty == false;
+        var selectedKey = SelectEventSourceKey(properties, command);
         source.Append("        global::").Append(Registry).Append(".RegisterCommand(typeof(").Append(name).Append(')');
         foreach (var property in properties)
         {
@@ -149,7 +150,7 @@ internal static class CommandReadModelKeyGeneration
                 .Append("), static instance => (").Append(cast).Append(").@").Append(property.Name).Append(')');
             if (classifyEventSourceKeys)
             {
-                source.Append(" { IsEventSourceKey = ").Append(IsEventSourceKey(property) ? "true" : "false").Append(" }");
+                source.Append(" { IsEventSourceKey = ").Append((IsExplicitKey(property) || SymbolEqualityComparer.Default.Equals(property, selectedKey)) ? "true" : "false").Append(" }");
             }
         }
 
@@ -157,12 +158,26 @@ internal static class CommandReadModelKeyGeneration
         return true;
     }
 
-    static bool IsEventSourceKey(IPropertySymbol property)
+    // Mirrors EventSourceExtensions.SelectEventSourceKeyProperty: an explicit key wins, a self-providing command has no other
+    // source, and only then does the first EventSourceId-typed property count by convention.
+    static IPropertySymbol? SelectEventSourceKey(IEnumerable<IPropertySymbol> properties, INamedTypeSymbol command)
+    {
+        var all = properties.ToList();
+        var explicitKey = all.FirstOrDefault(IsExplicitKey);
+        if (explicitKey is not null) return explicitKey;
+        var providesItself = command.AllInterfaces.Any(contract => contract.ToDisplayString() == "Cratis.Chronicle.Events.ICanProvideEventSourceId");
+        return providesItself ? null : all.FirstOrDefault(IsEventSourceIdTyped);
+    }
+
+    static bool IsExplicitKey(IPropertySymbol property)
     {
         if (property.GetAttributes().Any(IsKeyAttribute)) return true;
         var parameters = property.ContainingType.InstanceConstructors.SelectMany(constructor => constructor.Parameters);
-        if (parameters.Any(parameter => MatchesKeyParameter(parameter, property))) return true;
+        return parameters.Any(parameter => MatchesKeyParameter(parameter, property));
+    }
 
+    static bool IsEventSourceIdTyped(IPropertySymbol property)
+    {
         for (var type = property.Type as INamedTypeSymbol; type is not null; type = type.BaseType)
         {
             if (type.ContainingNamespace.ToDisplayString() == "Cratis.Chronicle.Events" && type.Name == "EventSourceId") return true;

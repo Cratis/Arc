@@ -76,7 +76,7 @@ public class RequiredConceptFilter : ICommandFilter
         // is excluded, because a null primary key is deliberately resolved to an unspecified id. Any other key-typed
         // concept property is a required value; a null one would otherwise be dereferenced downstream and surface as an
         // HTTP 500 instead of a clean 400.
-        var eventSourceKeyProperty = properties.FirstOrDefault(property => property.IsEventSourceKeyProperty());
+        var eventSourceKeyProperty = EventSourceExtensions.SelectEventSourceKeyProperty(properties, providesItself: false);
 
         return
         [

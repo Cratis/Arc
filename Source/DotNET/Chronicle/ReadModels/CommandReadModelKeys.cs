@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Validation;
+using Cratis.Chronicle.Events;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -127,11 +128,15 @@ public static class CommandReadModelKeys
 
     static CommandReadModelKeyProperty[] ReflectionProperties(Type type, bool publicGettersOnly) =>
         _reflectionProperties.GetOrAdd((type, publicGettersOnly), static key =>
-            [.. ModelGraphValidator.ReadablePropertiesThroughReflection(key.Type, key.PublicGettersOnly)
-                .Select(property => new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
-                {
-                    IsEventSourceKey = property.IsEventSourceKeyProperty()
-                })]);
+        {
+            var properties = ModelGraphValidator.ReadablePropertiesThroughReflection(key.Type, key.PublicGettersOnly).ToArray();
+            var selected = EventSourceExtensions.SelectEventSourceKeyProperty(properties, typeof(ICanProvideEventSourceId).IsAssignableFrom(key.Type));
+            return
+            [.. properties.Select(property => new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
+            {
+                IsEventSourceKey = EventSourceExtensions.IsExplicitEventSourceKey(property) || (selected is not null && selected.Name == property.Name)
+            })];
+        });
 
     static void RequireMetadata(Type type, IConfiguration? configuration, ILogger? logger)
     {

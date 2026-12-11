@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Reflection;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Concepts;
@@ -16,6 +17,8 @@ namespace Cratis.Arc.Chronicle.ReadModels;
 /// </remarks>
 internal static class ProtectedReadModelKeys
 {
+    static readonly ConcurrentDictionary<Type, object?> _notSetValues = new();
+
     /// <summary>
     /// Gets the key traversal that <see cref="ReadModelServiceCollectionExtensions.AddCommandAwareDecisionReads"/> registers.
     /// </summary>
@@ -72,21 +75,34 @@ internal static class ProtectedReadModelKeys
     }
 
     /// <summary>
-    /// Recognizes an absent scalar command key only for an explicitly nullable protected parameter.
+    /// Recognizes an absent scalar command key (null, blank text, or a concept at its empty or <c>NotSet</c> value) only for an explicitly nullable protected parameter.
     /// </summary>
     /// <param name="value">The original command key.</param>
     /// <param name="parameter">The dependency parameter.</param>
     /// <returns>Whether the parameter requires neither a read nor a guard.</returns>
-    internal static bool IsAbsent(object? value, ParameterInfo parameter)
+    internal static bool IsAbsent(object? value, ParameterInfo parameter) =>
+        HasNoValue(value) && new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable;
+
+    static bool HasNoValue(object? value)
     {
+        var wrapped = false;
         while (value?.IsConcept() == true)
         {
+            wrapped = true;
+            if (IsNotSet(value)) return true;
             value = value.GetConceptValue();
         }
 
-        return (value is null || (value is string text && string.IsNullOrWhiteSpace(text))) &&
-            new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable;
+        return value is null ||
+            (value is string text && string.IsNullOrWhiteSpace(text)) ||
+            (wrapped && value is Guid guid && guid == Guid.Empty);
     }
+
+    static bool IsNotSet(object concept) =>
+        _notSetValues.GetOrAdd(concept.GetType(), static type =>
+            type.GetField("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ??
+            type.GetProperty("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)) is { } notSet &&
+        notSet.Equals(concept);
 
     /// <summary>
     /// Preserves nullable absence while rejecting a missing required protected parameter.
