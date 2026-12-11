@@ -79,6 +79,17 @@
         <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     </PropertyGroup>
 
+    <!-- Opt-in for a faster local Debug build: pass -p:CratisDebugSingleTargetFramework=net11.0 (restore and build with the
+         same value) to compile the libraries for that one framework instead of both. It only replaces the Debug default
+         above, so Release and CI are unchanged, and a project that pins its own TargetFrameworks (the net10.0-only OpenApi,
+         the binding parity harness and the build tasks, and the netstandard2.0 analyzers) keeps it. Build only graphs that do
+         not contain a net10.0-only project that references a library built this way: it would then find net11.0 only. Most
+         of a Debug build's time is analyzers, which compile-only builds can skip with -p:RunAnalyzers=false
+         -p:EnforceCodeStyleInBuild=false, or by listing the projects to analyze in CratisAnalyzerProjects (';Name;Name;'). -->
+    <PropertyGroup Condition="'$(Configuration)'=='Debug' AND '$(CratisDebugSingleTargetFramework)'!='' AND '$(TargetFramework)'=='' AND '$(TargetFrameworks)'=='net10.0;net11.0'">
+        <TargetFrameworks>$(CratisDebugSingleTargetFramework)</TargetFrameworks>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="StyleCop.Analyzers" PrivateAssets="All" />
         <PackageReference Include="Roslynator.Analyzers" PrivateAssets="All" />
