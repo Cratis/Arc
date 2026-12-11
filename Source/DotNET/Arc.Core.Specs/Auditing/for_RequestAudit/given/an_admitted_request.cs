@@ -14,17 +14,28 @@ public class an_admitted_request : Specification
     protected IAudit _audit;
     protected List<AuditRecord> _recorded;
     protected Activity _activity;
+    protected TenantIdAccessor _tenants;
+
+    /// <summary>
+    /// Runs work in a request whose tenant is already known, the way the tenancy pipeline leaves it.
+    /// </summary>
+    /// <param name="work">The work.</param>
+    /// <returns>A task for continuation.</returns>
+    protected async Task InTenant(Func<Task> work)
+    {
+        using var scope = _tenants.Begin(new TenantId("acme"));
+        await work();
+    }
 
     void Establish()
     {
         _recorded = [];
         _audit = Substitute.For<IAudit>();
         _audit.Record(Arg.Do<AuditRecord>(_recorded.Add)).Returns(ValueTask.CompletedTask);
-        var tenant = Substitute.For<ITenantIdAccessor>();
-        tenant.Current.Returns(new TenantId("acme"));
+        _tenants = new TenantIdAccessor(Substitute.For<ITenantIdResolver>());
         var services = Substitute.For<IServiceProvider>();
         services.GetService(typeof(IAudit)).Returns(_audit);
-        services.GetService(typeof(ITenantIdAccessor)).Returns(tenant);
+        services.GetService(typeof(ITenantIdAccessor)).Returns(_tenants);
         _request = Substitute.For<IHttpRequestContext>();
         _request.RequestServices.Returns(services);
         _request.User.Returns(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "alice")], "specs")));

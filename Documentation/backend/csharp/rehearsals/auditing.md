@@ -24,7 +24,7 @@ Every request span is also tagged:
 
 | Attribute | Value |
 | --- | --- |
-| `cratis.tenant` | The tenant of the request, when there is one |
+| `cratis.tenant` | The tenant of the request, when it is already known. Auditing never resolves the tenant, because resolving it checks membership; command and query spans carry it once it is resolved |
 | `cratis.rehearsal` | The rehearsal of the request; absent for production |
 | `cratis.selection.elevated` | `true` when the request runs in a rehearsal or with availability overrides |
 

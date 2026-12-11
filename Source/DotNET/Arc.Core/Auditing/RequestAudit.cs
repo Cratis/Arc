@@ -80,20 +80,19 @@ internal static class RequestAudit
             : principal.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? principal.FindFirst("sub")?.Value ?? principal.Identity.Name;
 
     /// <summary>
-    /// Gets the tenant of a request, if it can be resolved.
+    /// Gets the tenant of a request when it is already known, without resolving it.
     /// </summary>
+    /// <remarks>
+    /// Resolving the tenant checks membership and can refuse the request, so auditing never causes it: a request that does not
+    /// need a tenant must not be refused for one. Command and query spans carry <c>cratis.tenant</c> once the tenant is resolved.
+    /// </remarks>
     /// <param name="request">The request.</param>
-    /// <returns>The tenant, or <see langword="null"/>.</returns>
+    /// <returns>The tenant, or <see langword="null"/> when it is not known yet.</returns>
     internal static string? TenantOf(IHttpRequestContext request)
     {
-        try
-        {
-            var tenant = request.RequestServices?.GetService<ITenantIdAccessor>()?.Current;
-            return tenant is null || tenant == TenantId.NotSet ? null : tenant.Value;
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
+        var tenant = request.RequestServices?.GetService<ITenantIdAccessor>() is TenantIdAccessor accessor
+            ? accessor.ExplicitTenant ?? accessor.Cached
+            : null;
+        return tenant is null || tenant == TenantId.NotSet ? null : tenant.Value;
     }
 }
