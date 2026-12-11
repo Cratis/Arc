@@ -20,6 +20,11 @@ internal static class ReadModelKeyProviders
         var declarations = LookUpByKeyProviderDeclarations.For(parameter).ToArray();
         var providers = declarations.Where(LookUpByKeyProviderDeclarations.IsProvider).ToArray();
         if (providers.Length == 0) return null;
+        if (declarations.Any(LookUpByKeyProviderDeclarations.IsResolver))
+        {
+            throw new InvalidLookUpBy(commandType, providers[0].GetType(), "only one lookup form may be declared");
+        }
+
         var providerType = providers[0].GetType();
         if (providers.Length > 1 || declarations.Any(attribute => attribute is LookUpByAttribute))
         {
@@ -27,6 +32,24 @@ internal static class ReadModelKeyProviders
         }
 
         return (ILookUpByKeyProvider)providers[0];
+    }
+
+    /// <summary>Validates lookup forms before a command key resolver is used.</summary>
+    /// <param name="parameter">The parameter declaration.</param>
+    /// <param name="commandType">The owning command type.</param>
+    /// <returns>The resolver declaration, or null.</returns>
+    /// <exception cref="InvalidLookUpBy">Multiple lookup forms are declared.</exception>
+    internal static CommandKeyResolverDeclarationAttribute? ValidateResolver(ParameterInfo parameter, Type commandType)
+    {
+        var declarations = LookUpByKeyProviderDeclarations.For(parameter).ToArray();
+        var resolvers = declarations.OfType<CommandKeyResolverDeclarationAttribute>().ToArray();
+        if (resolvers.Length == 0) return null;
+        if (resolvers.Length > 1 || declarations.Length > 1)
+        {
+            throw new InvalidLookUpBy(commandType, resolvers[0].ResolverType, "only one lookup form may be declared");
+        }
+
+        return resolvers[0];
     }
 
     /// <summary>Resolves a key only after checking the captured caller.</summary>

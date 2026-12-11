@@ -95,18 +95,30 @@ internal static class CommandAttributeSymbols
     }
 
     /// <summary>
-    /// Recognizes a caller-key provider and conflicting lookup forms.
+    /// Recognizes a caller-key provider or command key resolver and conflicting lookup forms. A resolver is a provider-equivalent lookup form.
     /// </summary>
     /// <param name="parameter">The injected parameter.</param>
-    /// <returns>The provider type and lookup conflict.</returns>
+    /// <returns>The provider (or resolver) type and lookup conflict.</returns>
     internal static (ITypeSymbol? Provider, string? Conflict) ResolveKeyProvider(IParameterSymbol parameter)
     {
-        var providers = LookupDeclarations(parameter).Where(attribute => attribute.AttributeClass is { } type &&
-            $"{type.ContainingNamespace}.{type.OriginalDefinition.MetadataName}" == AttributePrecedencePolicy.LookUpByProviderName).ToArray();
+        var providers = LookupDeclarations(parameter).Where(IsKeyLookupForm).ToArray();
         var provider = providers.FirstOrDefault()?.AttributeClass?.TypeArguments.FirstOrDefault();
         var conflict = providers.Length > 1 || (providers.Length > 0 && Find(parameter, AttributePrecedencePolicy.LookUpByName) is not null);
         return (provider, conflict ? AttributePrecedencePolicy.LookupConflict : null);
     }
+
+    /// <summary>
+    /// Tests whether the parameter selects its key with a command key resolver.
+    /// </summary>
+    /// <param name="parameter">The injected parameter.</param>
+    /// <returns>Whether a key resolver is declared.</returns>
+    internal static bool HasKeyResolver(IParameterSymbol parameter) => LookupDeclarations(parameter).Any(attribute => IsDeclaration(attribute, AttributePrecedencePolicy.ResolveKeyWithName));
+
+    static bool IsKeyLookupForm(AttributeData attribute) =>
+        IsDeclaration(attribute, AttributePrecedencePolicy.LookUpByProviderName) || IsDeclaration(attribute, AttributePrecedencePolicy.ResolveKeyWithName);
+
+    static bool IsDeclaration(AttributeData attribute, string metadataName) => attribute.AttributeClass is { } type &&
+        $"{type.ContainingNamespace}.{type.OriginalDefinition.MetadataName}" == metadataName;
 
     static IEnumerable<AttributeData> LookupDeclarations(IParameterSymbol parameter)
     {

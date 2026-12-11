@@ -33,7 +33,7 @@ sealed class CommandWiringHandleBindings(Type command)
         {
             return CommandWiringVerdict.NotApplicable;
         }
-        return LookUpByKeyProviderDeclarations.For(parameter).Any(LookUpByKeyProviderDeclarations.IsProvider)
+        return LookUpByKeyProviderDeclarations.For(parameter).Any(declaration => LookUpByKeyProviderDeclarations.IsProvider(declaration) || LookUpByKeyProviderDeclarations.IsResolver(declaration))
             ? new(true, "lookup", "A Provide result cannot replace a caller-keyed read model; verify the binding in a command scenario.")
             : new(true, "context-required", "Provide may supply this argument before resolvers and DI; verify its result in a command scenario without guessing a value here.");
     }

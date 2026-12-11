@@ -72,9 +72,9 @@ sealed class CommandWiringDependencies(Type command, IServiceProvider services, 
 
     bool InspectService(ParameterInfo parameter, bool contextual)
     {
-        if (LookUpByKeyProviderDeclarations.For(parameter).Any(LookUpByKeyProviderDeclarations.IsProvider) && !contextual)
+        if (LookUpByKeyProviderDeclarations.For(parameter).Any(declaration => LookUpByKeyProviderDeclarations.IsProvider(declaration) || LookUpByKeyProviderDeclarations.IsResolver(declaration)) && !contextual)
         {
-            Add(parameter, "lookup", "Caller-derived key providers require a Chronicle read-model binding.");
+            Add(parameter, "lookup", "Caller-derived key providers and command key resolvers require a Chronicle read-model binding.");
             return false;
         }
         var value = services.GetService(parameter.ParameterType);

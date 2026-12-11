@@ -106,6 +106,14 @@ public class CommandHandlerArgumentResolver(ICommandProvideInvoker provideInvoke
 
     static void RefuseProvideForCallerKeyedParameter(ICommandHandler handler, ParameterInfo parameter)
     {
+        if (LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
+        {
+            throw new InvalidLookUpBy(
+                handler.CommandType,
+                resolver.ResolverType,
+                "a value returned from Provide() cannot replace a resolver-keyed read model; remove it from Provide() or drop the lookup");
+        }
+
         if (LookUpByKeyProviderDeclarations.For(parameter).FirstOrDefault(LookUpByKeyProviderDeclarations.IsProvider) is ILookUpByKeyProvider provider)
         {
             throw new InvalidLookUpBy(
