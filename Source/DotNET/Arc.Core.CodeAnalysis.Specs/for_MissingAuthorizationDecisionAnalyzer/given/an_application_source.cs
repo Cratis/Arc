@@ -19,13 +19,13 @@ public class an_application_source : Specification
         namespace Example;
         """;
 
-    protected static async Task<string[]> Analyze(string source, bool enabled = true, string? extraSource = null, string? generatedSource = null)
+    protected static async Task<string[]> Analyze(string source, bool enabled = true, string? extraSource = null, string? generatedSource = null, string generatedFileName = "Example.g.cs", bool markGeneratedInEditorConfig = false)
     {
         var text = Usings + "\n" + source + (extraSource is null ? string.Empty : "\n" + extraSource);
         var compilation = (await TestProject.CreateProject(text).GetCompilationAsync())!;
         if (generatedSource is not null)
         {
-            compilation = compilation.AddSyntaxTrees(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Usings + "\n" + generatedSource, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview), "Example.g.cs"));
+            compilation = compilation.AddSyntaxTrees(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Usings + "\n" + generatedSource, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview), generatedFileName));
         }
 
         if (enabled)
@@ -34,7 +34,7 @@ public class an_application_source : Specification
                 [new KeyValuePair<string, ReportDiagnostic>("ARC0034", ReportDiagnostic.Warn)]));
         }
 
-        var diagnostics = await compilation.WithAnalyzers([new MissingAuthorizationDecisionAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+        var diagnostics = await compilation.WithAnalyzers([new MissingAuthorizationDecisionAnalyzer()], new AnalyzerOptions([], new Provider(markGeneratedInEditorConfig ? generatedFileName : null))).GetAnalyzerDiagnosticsAsync();
         return [.. diagnostics.Select(_ => _.GetMessage()).Order(StringComparer.Ordinal)];
     }
 
@@ -45,4 +45,22 @@ public class an_application_source : Specification
 
     protected static string Query(string name) =>
         $"The query method '{name}' does not declare an explicit authorization decision; declare one with [Authorize] or [AllowAnonymous] on it or on its type";
+
+    sealed class Provider(string? generatedFile) : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions => new Options(false);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Options(generatedFile is not null && string.Equals(tree.FilePath, generatedFile, StringComparison.Ordinal));
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new Options(false);
+    }
+
+    sealed class Options(bool generated) : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+        {
+            value = generated && string.Equals(key, "generated_code", StringComparison.Ordinal) ? "true" : null;
+            return value is not null;
+        }
+    }
 }

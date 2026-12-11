@@ -37,6 +37,8 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
     const string CommandAttribute = "Cratis.Arc.Commands.ModelBound.CommandAttribute";
     const string AspNetIntegration = "Cratis.Arc.Authorization.AspNetAnonymousEvaluator";
 
+    static readonly string[] GeneratedSuffixes = [".designer.cs", ".generated.cs", ".g.cs", ".g.i.cs"];
+
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [DiagnosticDescriptors.ARC0034_MissingAuthorizationDecision];
 
@@ -48,9 +50,8 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             var aspNet = start.Compilation.GetTypeByMetadataName(AspNetIntegration) is not null;
-            var covered = new Lazy<bool>(() => IsAssemblyCoveredByGeneratedQueries(start.Compilation.Assembly.GlobalNamespace));
             start.RegisterSymbolAction(_ => AnalyzeType(_, aspNet), SymbolKind.NamedType);
-            start.RegisterSymbolAction(_ => AnalyzeMethod(_, aspNet, covered), SymbolKind.Method);
+            start.RegisterSymbolAction(_ => AnalyzeMethod(_, aspNet), SymbolKind.Method);
         });
     }
 
@@ -62,37 +63,30 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        Report(context, "command", type, type.Locations.FirstOrDefault(IsUserSource));
+        Report(context, "command", type);
     }
 
-    static void AnalyzeMethod(SymbolAnalysisContext context, bool aspNet, Lazy<bool> covered)
+    static void AnalyzeMethod(SymbolAnalysisContext context, bool aspNet)
     {
         var method = (IMethodSymbol)context.Symbol;
         var owner = method.ContainingType;
-        if (owner is null || !IsExposed(method, covered))
+        if (owner is null || !IsExposed(method))
         {
             return;
         }
 
-        var group = owner.GetMembers(method.Name).OfType<IMethodSymbol>().Where(_ => IsExposed(_, covered)).ToList();
-        if (group.Exists(_ => HasDecision(_.GetAttributes(), aspNet)) || HasInheritedDecision(owner, aspNet, includeSelf: true))
+        // Every overload is judged on its own: Arc may select any of them for a registered name.
+        if (HasDecision(method.GetAttributes(), aspNet) || HasInheritedDecision(owner, aspNet, includeSelf: true))
         {
             return;
         }
 
-        // Arc exposes one method per name; which overload is not specified, so report the group once.
-        if (!SymbolEqualityComparer.Default.Equals(method, group.OrderBy(SourceOrder).ThenBy(_ => _.Locations[0].SourceSpan.Start).First()))
-        {
-            return;
-        }
-
-        Report(context, "query method", method, method.Locations.FirstOrDefault(IsUserSource));
+        Report(context, "query method", method);
     }
 
-    static string SourceOrder(IMethodSymbol method) => method.Locations.FirstOrDefault()?.SourceTree?.FilePath ?? string.Empty;
-
-    static void Report(SymbolAnalysisContext context, string kind, ISymbol symbol, Location? location)
+    static void Report(SymbolAnalysisContext context, string kind, ISymbol symbol)
     {
+        var location = symbol.Locations.FirstOrDefault(_ => IsUserSource(_, context.Options));
         if (location is null)
         {
             return;
@@ -101,24 +95,66 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.ARC0034_MissingAuthorizationDecision, location, kind, symbol.Name));
     }
 
-    static bool IsUserSource(Location location)
+    /// <summary>
+    /// Classifies a location the way Roslyn classifies generated code: the 'generated_code' editorconfig setting wins,
+    /// otherwise the well-known file names and header comments are used.
+    /// </summary>
+    /// <param name="location">The location.</param>
+    /// <param name="options">The analyzer options carrying per-tree editorconfig values.</param>
+    /// <returns>Whether the location is in source that is not generated.</returns>
+    static bool IsUserSource(Location location, AnalyzerOptions options)
     {
         if (!location.IsInSource || location.SourceTree is not { } tree)
         {
             return false;
         }
 
-        var path = tree.FilePath ?? string.Empty;
-        if (path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".designer.cs", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(".g.i.cs", StringComparison.OrdinalIgnoreCase))
+        if (options.AnalyzerConfigOptionsProvider.GetOptions(tree).TryGetValue("generated_code", out var setting))
         {
-            return false;
+            if (string.Equals(setting, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (string.Equals(setting, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
-        return !tree.GetRoot().GetLeadingTrivia().ToString().Contains("<auto-generated", StringComparison.OrdinalIgnoreCase);
+        return !IsGeneratedByConvention(tree);
     }
+
+    static bool IsGeneratedByConvention(SyntaxTree tree)
+    {
+        var name = Path.GetFileName(tree.FilePath ?? string.Empty);
+        if (name.StartsWith("TemporaryGeneratedFile_", StringComparison.OrdinalIgnoreCase) ||
+            GeneratedSuffixes.Any(_ => name.EndsWith(_, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        foreach (var trivia in tree.GetRoot().GetLeadingTrivia())
+        {
+            if (trivia.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.MultiLineCommentTrivia))
+            {
+                var text = trivia.ToString();
+                if (text.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase) ||
+                    text.Contains("<autogenerated", StringComparison.OrdinalIgnoreCase) ||
+                    text.Contains("generated by", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            else if (!trivia.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.WhitespaceTrivia) && !trivia.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.EndOfLineTrivia))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
 
     static bool IsCommand(INamedTypeSymbol type) =>
         type.TypeKind == TypeKind.Class &&
@@ -130,44 +166,18 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
     static bool IsEmitted(IMethodSymbol method) => !method.IsPartialDefinition || method.PartialImplementationPart is not null;
 
     /// <summary>
-    /// Mirrors what Arc's query discovery ends up exposing: the runtime return and generic rules, plus whether the
-    /// generated metadata or the reflection scan serves the owner.
+    /// Mirrors what Arc's query discovery can expose: the runtime return and generic rules. Whether generated metadata or
+    /// the reflection scan serves a method is not modelled, so any method either could serve counts as exposed.
     /// </summary>
     /// <param name="method">The candidate query method.</param>
-    /// <param name="assemblyCovered">Whether generated metadata already covers this assembly's conventional read models.</param>
-    /// <returns>Whether Arc exposes the method.</returns>
-    static bool IsExposed(IMethodSymbol method, Lazy<bool> assemblyCovered)
+    /// <returns>Whether Arc may expose the method.</returns>
+    static bool IsExposed(IMethodSymbol method)
     {
         var owner = method.ContainingType;
-        if (owner is null || IsOpenGeneric(owner) || ModelBoundQueryMethodSymbols.ReadModel(owner) is null ||
-            !IsSelectedCandidate(method) || !HasRuntimeReturnShape(method, owner))
-        {
-            return false;
-        }
-
-        var explicitMode = ModelBoundQueryMethodSymbols.RequiresQueryAttribute(owner);
-        var generated = explicitMode || OwnsReadModelAttribute(owner);
-        if (generated && IsExactShape(method, owner))
-        {
-            return true;
-        }
-
-        // Only the reflection scan can serve it: runtime-only shapes and read models that merely inherit [ReadModel].
-        return explicitMode
-            ? !owner.GetMembers().OfType<IMethodSymbol>().Any(_ => IsSelectedCandidate(_) && HasRuntimeReturnShape(_, owner) && IsExactShape(_, owner))
-            : !assemblyCovered.Value;
+        return owner is not null && !IsOpenGeneric(owner) && ModelBoundQueryMethodSymbols.ReadModel(owner) is not null &&
+            IsSelectedCandidate(method) && HasRuntimeReturnShape(method, owner);
     }
 
-    static bool IsAssemblyCoveredByGeneratedQueries(INamespaceSymbol ns) =>
-        ns.GetTypeMembers().Any(CoversAssembly) || ns.GetNamespaceMembers().Any(IsAssemblyCoveredByGeneratedQueries);
-
-    static bool CoversAssembly(INamedTypeSymbol type) =>
-        type.GetTypeMembers().Any(CoversAssembly) ||
-        (!IsOpenGeneric(type) && OwnsReadModelAttribute(type) && !ModelBoundQueryMethodSymbols.RequiresQueryAttribute(type) &&
-         type.GetMembers().OfType<IMethodSymbol>().Any(_ => IsSelectedCandidate(_) && HasRuntimeReturnShape(_, type) && IsExactShape(_, type)));
-
-    static bool OwnsReadModelAttribute(INamedTypeSymbol type) =>
-        type.GetAttributes().Any(_ => string.Equals(_.AttributeClass?.ToDisplayString(), ModelBoundQueryMethodSymbols.ReadModelName, StringComparison.Ordinal));
 
     static bool IsOpenGeneric(INamedTypeSymbol type)
     {
@@ -184,9 +194,6 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
 
     static bool IsSelectedCandidate(IMethodSymbol method) =>
         ModelBoundQueryMethodSymbols.IsCandidate(method) && ModelBoundQueryMethodSymbols.IsSelected(method);
-
-    static bool IsExactShape(IMethodSymbol method, INamedTypeSymbol owner) =>
-        !method.ReturnsByRef && !method.ReturnsByRefReadonly && ModelBoundQueryReturnTypes.IsSupported(method.ReturnType, owner);
 
     /// <summary>
     /// ReadModelExtensions.IsValidQueryFor: Task of T unwrapped once; then T, anything assignable to a covariant

@@ -37,11 +37,11 @@ public class when_matching_arc_runtime_discovery : given.an_application_source
             .ShouldEqual([Query("All")]);
 
     [Fact]
-    async Task should_not_report_inherited_only_read_models_when_generated_queries_cover_the_assembly() =>
+    async Task should_report_inherited_only_read_models_even_when_another_read_model_has_exact_queries() =>
         (await Analyze("""
-            [Authorize] [ReadModel] public class Base { public static IEnumerable<Base> All() => []; }
+            [ReadModel] public class Base { public static IEnumerable<Base> All() => []; }
             public class Derived : Base { public static IEnumerable<Derived> Mine() => []; }
-            """)).ShouldBeEmpty();
+            """)).ShouldEqual([Query("All"), Query("Mine")]);
 
     [Fact]
     async Task should_report_inherited_only_read_models_when_nothing_covers_the_assembly() =>
@@ -49,18 +49,19 @@ public class when_matching_arc_runtime_discovery : given.an_application_source
             .ShouldEqual([Query("Mine")]);
 
     [Fact]
-    async Task should_not_report_runtime_only_shapes_when_generated_queries_cover_the_assembly() =>
+    async Task should_report_runtime_only_shapes_even_when_an_exact_query_exists() =>
         (await Analyze("[ReadModel] public class Account { public static IEnumerable<Account> All() => []; public static IEnumerable<Special> Covariant() => []; } public class Special : Account { }"))
-            .ShouldEqual([Query("All")]);
+            .ShouldEqual([Query("All"), Query("Covariant")]);
 
     [Fact]
-    async Task should_report_an_overloaded_query_name_once_when_no_overload_decides() =>
+    async Task should_report_every_undecided_overload() =>
         (await Analyze("[ReadModel] public class Account { public static IEnumerable<Account> All() => []; public static IEnumerable<Account> All(string name) => []; }"))
-            .ShouldEqual([Query("All")]);
+            .ShouldEqual([Query("All"), Query("All")]);
 
     [Fact]
-    async Task should_not_report_an_overloaded_query_name_when_an_overload_decides() =>
-        (await Analyze("[ReadModel] public class Account { [Authorize] public static IEnumerable<Account> All() => []; public static IEnumerable<Account> All(string name) => []; }")).ShouldBeEmpty();
+    async Task should_report_an_undecided_overload_next_to_a_decided_one() =>
+        (await Analyze("[ReadModel] public class Account { [Authorize] public static IEnumerable<Account> All() => []; public static IEnumerable<Account> All(string name) => []; }"))
+            .ShouldEqual([Query("All")]);
 
     [Fact]
     async Task should_not_count_an_unimplemented_partial_handle_as_a_handler() =>
@@ -74,4 +75,28 @@ public class when_matching_arc_runtime_discovery : given.an_application_source
     async Task should_report_a_command_split_over_user_and_generated_files_once_at_the_user_source() =>
         (await Analyze("[Command] public partial class Split { }", generatedSource: "public partial class Split { public void Handle() { } }"))
             .ShouldEqual([Command("Split")]);
+
+    [Fact]
+    async Task should_report_an_undecided_user_overload_next_to_a_generated_one() =>
+        (await Analyze(
+            "[ReadModel] public partial class Account { public static IEnumerable<Account> All() => []; }",
+            generatedSource: "public partial class Account { public static IEnumerable<Account> All(string name) => []; }"))
+            .ShouldEqual([Query("All")]);
+
+    [Fact]
+    async Task should_treat_a_tree_marked_generated_in_editorconfig_as_generated() =>
+        (await Analyze(
+            "[Command] public partial class Split { }",
+            generatedSource: "public partial class Split { public void Handle() { } }",
+            generatedFileName: "Handwritten.cs",
+            markGeneratedInEditorConfig: true))
+            .ShouldEqual([Command("Split")]);
+
+    [Fact]
+    async Task should_not_report_a_member_declared_only_in_a_tree_marked_generated_in_editorconfig() =>
+        (await Analyze(
+            "[ReadModel] public partial class Account { }",
+            generatedSource: "public partial class Account { public static IEnumerable<Account> All() => []; }",
+            generatedFileName: "Handwritten.cs",
+            markGeneratedInEditorConfig: true)).ShouldBeEmpty();
 }
