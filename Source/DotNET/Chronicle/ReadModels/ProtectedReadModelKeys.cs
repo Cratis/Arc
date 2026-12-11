@@ -83,6 +83,24 @@ internal static class ProtectedReadModelKeys
     internal static bool IsAbsent(object? value, ParameterInfo parameter) =>
         HasNoValue(value) && new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable;
 
+    /// <summary>
+    /// Preserves nullable absence while rejecting a missing required protected parameter.
+    /// </summary>
+    /// <param name="instance">The resolved instance.</param>
+    /// <param name="parameter">The dependency parameter.</param>
+    /// <param name="key">The original diagnostic key text.</param>
+    /// <returns>The instance, including null for a nullable parameter.</returns>
+    /// <exception cref="ProtectedReadModelDoesNotExist">A required instance does not exist.</exception>
+    internal static object? RequireInstance(object? instance, ParameterInfo parameter, string key)
+    {
+        if (instance is null && new NullabilityInfoContext().Create(parameter).WriteState != NullabilityState.Nullable)
+        {
+            throw new ProtectedReadModelDoesNotExist(parameter.ParameterType, key);
+        }
+
+        return instance;
+    }
+
     static bool HasNoValue(object? value)
     {
         var wrapped = false;
@@ -103,22 +121,4 @@ internal static class ProtectedReadModelKeys
             type.GetField("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ??
             type.GetProperty("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)) is { } notSet &&
         notSet.Equals(concept);
-
-    /// <summary>
-    /// Preserves nullable absence while rejecting a missing required protected parameter.
-    /// </summary>
-    /// <param name="instance">The resolved instance.</param>
-    /// <param name="parameter">The dependency parameter.</param>
-    /// <param name="key">The original diagnostic key text.</param>
-    /// <returns>The instance, including null for a nullable parameter.</returns>
-    /// <exception cref="ProtectedReadModelDoesNotExist">A required instance does not exist.</exception>
-    internal static object? RequireInstance(object? instance, ParameterInfo parameter, string key)
-    {
-        if (instance is null && new NullabilityInfoContext().Create(parameter).WriteState != NullabilityState.Nullable)
-        {
-            throw new ProtectedReadModelDoesNotExist(parameter.ParameterType, key);
-        }
-
-        return instance;
-    }
 }

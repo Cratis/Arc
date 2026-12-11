@@ -88,7 +88,8 @@ public static class EventSourceExtensions
         }
         else
         {
-            var property = SelectEventSourceKeyProperty(command.GetType().GetProperties(), providesItself: false);
+            var property = command.GetType().GetProperties()
+                .FirstOrDefault(p => p.IsEventSourceKeyProperty());
 
             if (property is not null)
             {
@@ -113,25 +114,16 @@ public static class EventSourceExtensions
     /// <param name="property">The property to check.</param>
     /// <returns>True if the property is the event source key; otherwise, false.</returns>
     internal static bool IsEventSourceKeyProperty(this PropertyInfo property) =>
-        property.IsEventSourceIdTyped() || property.IsExplicitEventSourceKey();
+        property.PropertyType.IsAssignableTo(typeof(EventSourceId)) ||
+        IsGenericEventSourceIdType(property.PropertyType) ||
+        property.HasAttribute<KeyAttribute>() ||
+        HasKeyAttributeOnMatchingConstructorParameter(property);
 
     /// <summary>
-    /// Selects the property that supplies the command's event source: the first explicit key, then, unless the command
-    /// provides its own event source id, the first property typed as an event source id.
+    /// Determines whether the property is explicitly marked as a key, on itself or on the matching constructor parameter.
     /// </summary>
-    /// <param name="properties">The command's properties, in reflection order.</param>
-    /// <param name="providesItself">Whether the command implements <see cref="ICanProvideEventSourceId"/>.</param>
-    /// <returns>The selected property, or null when none supplies the event source.</returns>
-    internal static PropertyInfo? SelectEventSourceKeyProperty(IEnumerable<PropertyInfo> properties, bool providesItself)
-    {
-        var all = properties as IReadOnlyList<PropertyInfo> ?? [.. properties];
-        return all.FirstOrDefault(IsExplicitEventSourceKey)
-            ?? (providesItself ? null : all.FirstOrDefault(IsEventSourceIdTyped));
-    }
-
-    static bool IsEventSourceIdTyped(this PropertyInfo property) =>
-        property.PropertyType.IsAssignableTo(typeof(EventSourceId)) || IsGenericEventSourceIdType(property.PropertyType);
-
+    /// <param name="property">The property to check.</param>
+    /// <returns>True if the property is an explicit key; otherwise, false.</returns>
     internal static bool IsExplicitEventSourceKey(this PropertyInfo property) =>
         property.HasAttribute<KeyAttribute>() || HasKeyAttributeOnMatchingConstructorParameter(property);
 

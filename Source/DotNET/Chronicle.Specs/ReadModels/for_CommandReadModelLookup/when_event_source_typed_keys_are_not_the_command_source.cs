@@ -58,6 +58,22 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
         Catch.Exception(() => Resolve(typeof(Conventional), nameof(Conventional.OrganizationModel))).ShouldBeOfExactType<ProtectedReadModelDoesNotExist>();
     }
 
+    [Fact]
+    void should_still_refuse_a_blank_typed_source_declared_before_an_explicit_key()
+    {
+        Configure(new TypedFirst(new OrganizationNumber(string.Empty), "request", new ConsultantId(Guid.Empty)));
+
+        Catch.Exception(() => Resolve(typeof(TypedFirst), nameof(TypedFirst.OrganizationModel))).ShouldBeOfExactType<ProtectedReadModelDoesNotExist>();
+    }
+
+    [Fact]
+    void should_allow_a_blank_typed_id_after_the_selected_source()
+    {
+        Configure(new TypedFirst(new OrganizationNumber("org"), "request", new ConsultantId(Guid.Empty)));
+
+        Resolve(typeof(TypedFirst), nameof(TypedFirst.ConsultantModel)).ShouldBeNull();
+    }
+
     object? Resolve(Type command, string method) => CommandReadModelLookup.Resolve(
         _context,
         command.GetMethod(method)!.GetParameters()[0],
@@ -71,13 +87,19 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
 
     public record Identifier(Guid Value) : ConceptAs<Guid>(Value)
     {
-        public static readonly Identifier NotSet = new(Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"));
+        public static readonly Identifier NotSet = new(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF));
     }
 
     public record Explicit([property: Cratis.Chronicle.Keys.Key] string RequestId, OrganizationNumber Organization)
     {
         public void RequestModel([LookUpBy(nameof(RequestId))] Model? model) { }
         public void OrganizationModel([LookUpBy(nameof(Organization))] Model? model) { }
+    }
+
+    public record TypedFirst(OrganizationNumber Organization, [property: Cratis.Chronicle.Keys.Key] string RequestId, ConsultantId? Consultant)
+    {
+        public void OrganizationModel([LookUpBy(nameof(Organization))] Model? model) { }
+        public void ConsultantModel([LookUpBy(nameof(Consultant))] Model? model) { }
     }
 
     public record Conventional(OrganizationNumber Organization)

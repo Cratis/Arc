@@ -139,7 +139,7 @@ internal static class CommandReadModelKeyGeneration
 
         var name = command.ToDisplayString(_format);
         var classifyEventSourceKeys = compilation.GetTypeByMetadataName(PropertyType)?.GetMembers("IsEventSourceKey").IsEmpty == false;
-        var selectedKey = SelectEventSourceKey(properties, command);
+        var selectedKey = SelectEventSourceKey(ModelGraphWalkerTypes.WalkedProperties(command, compilation, cancellationToken) ?? properties, command);
         source.Append("        global::").Append(Registry).Append(".RegisterCommand(typeof(").Append(name).Append(')');
         foreach (var property in properties)
         {
@@ -158,15 +158,16 @@ internal static class CommandReadModelKeyGeneration
         return true;
     }
 
-    // Mirrors EventSourceExtensions.SelectEventSourceKeyProperty: an explicit key wins, a self-providing command has no other
-    // source, and only then does the first EventSourceId-typed property count by convention.
-    static IPropertySymbol? SelectEventSourceKey(IEnumerable<IPropertySymbol> properties, INamedTypeSymbol command)
+    /// <summary>
+    /// Mirrors the runtime selection: the first property in reflection order that is an explicit key or EventSourceId-typed, and none for a self-providing command.
+    /// </summary>
+    /// <param name="properties">The properties, in reflection order.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>The selected property, or null.</returns>
+    static IPropertySymbol? SelectEventSourceKey(List<IPropertySymbol> properties, INamedTypeSymbol command)
     {
-        var all = properties.ToList();
-        var explicitKey = all.FirstOrDefault(IsExplicitKey);
-        if (explicitKey is not null) return explicitKey;
         var providesItself = command.AllInterfaces.Any(contract => contract.ToDisplayString() == "Cratis.Chronicle.Events.ICanProvideEventSourceId");
-        return providesItself ? null : all.FirstOrDefault(IsEventSourceIdTyped);
+        return providesItself ? null : properties.Find(property => IsExplicitKey(property) || IsEventSourceIdTyped(property));
     }
 
     static bool IsExplicitKey(IPropertySymbol property)

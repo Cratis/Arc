@@ -127,16 +127,24 @@ public static class CommandReadModelKeys
             .FirstOrDefault(candidate => candidate.Name == property.Name)?.IsEventSourceKey != false);
 
     static CommandReadModelKeyProperty[] ReflectionProperties(Type type, bool publicGettersOnly) =>
-        _reflectionProperties.GetOrAdd((type, publicGettersOnly), static key =>
+        _reflectionProperties.GetOrAdd((type, publicGettersOnly), static key => ClassifyThroughReflection(key.Type, key.PublicGettersOnly));
+
+    static CommandReadModelKeyProperty[] ClassifyThroughReflection(Type type, bool publicGettersOnly)
+    {
+        var selected = typeof(ICanProvideEventSourceId).IsAssignableFrom(type)
+            ? null
+            : Array.Find(type.GetProperties(), property => property.IsEventSourceKeyProperty());
+        var result = new List<CommandReadModelKeyProperty>();
+        foreach (var property in ModelGraphValidator.ReadablePropertiesThroughReflection(type, publicGettersOnly))
         {
-            var properties = ModelGraphValidator.ReadablePropertiesThroughReflection(key.Type, key.PublicGettersOnly).ToArray();
-            var selected = EventSourceExtensions.SelectEventSourceKeyProperty(properties, typeof(ICanProvideEventSourceId).IsAssignableFrom(key.Type));
-            return
-            [.. properties.Select(property => new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
+            result.Add(new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
             {
-                IsEventSourceKey = EventSourceExtensions.IsExplicitEventSourceKey(property) || (selected is not null && selected.Name == property.Name)
-            })];
-        });
+                IsEventSourceKey = property.IsExplicitEventSourceKey() || selected?.Name == property.Name
+            });
+        }
+
+        return [.. result];
+    }
 
     static void RequireMetadata(Type type, IConfiguration? configuration, ILogger? logger)
     {
