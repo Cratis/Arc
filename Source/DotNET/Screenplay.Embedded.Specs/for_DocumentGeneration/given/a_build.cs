@@ -54,70 +54,153 @@ public class a_build : IBuildEngine8
         System.Collections.IDictionary globalProperties,
         System.Collections.IDictionary targetOutputs) => true;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogCustomEvent.
+    /// </summary>
+    /// <param name="e">The e argument.</param>
     public void LogCustomEvent(CustomBuildEventArgs e)
     {
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogErrorEvent.
+    /// </summary>
+    /// <param name="e">The e argument.</param>
     public void LogErrorEvent(BuildErrorEventArgs e) => Errors.Add(e);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogMessageEvent.
+    /// </summary>
+    /// <param name="e">The e argument.</param>
     public void LogMessageEvent(BuildMessageEventArgs e) => Messages.Add(e);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogWarningEvent.
+    /// </summary>
+    /// <param name="e">The e argument.</param>
     public void LogWarningEvent(BuildWarningEventArgs e) => Warnings.Add(e);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for ShouldTreatWarningAsError.
+    /// </summary>
+    /// <param name="warningCode">The warningCode argument.</param>
+    /// <returns>The result.</returns>
     public bool ShouldTreatWarningAsError(string warningCode) => WarningsAsErrors.Contains(warningCode);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for IsRunningMultipleNodes.
+    /// </summary>
+    /// <returns>The result.</returns>
     public bool IsRunningMultipleNodes => false;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for BuildProjectFilesInParallel.
+    /// </summary>
+    /// <param name="projectFileNames">The projectFileNames argument.</param>
+    /// <param name="targetNames">The targetNames argument.</param>
+    /// <param name="globalProperties">The globalProperties argument.</param>
+    /// <param name="targetOutputsPerProject">The targetOutputsPerProject argument.</param>
+    /// <param name="toolsVersion">The toolsVersion argument.</param>
+    /// <param name="useResultsCache">The useResultsCache argument.</param>
+    /// <param name="unloadProjectsOnCompletion">The unloadProjectsOnCompletion argument.</param>
+    /// <returns>The result.</returns>
     public bool BuildProjectFilesInParallel(string[] projectFileNames, string[] targetNames, System.Collections.IDictionary[] globalProperties, System.Collections.IDictionary[] targetOutputsPerProject, string[] toolsVersion, bool useResultsCache, bool unloadProjectsOnCompletion) => true;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for BuildProjectFilesInParallel.
+    /// </summary>
+    /// <param name="projectFileNames">The projectFileNames argument.</param>
+    /// <param name="targetNames">The targetNames argument.</param>
+    /// <param name="globalProperties">The globalProperties argument.</param>
+    /// <param name="removeGlobalProperties">The removeGlobalProperties argument.</param>
+    /// <param name="toolsVersion">The toolsVersion argument.</param>
+    /// <param name="returnTargetOutputs">The returnTargetOutputs argument.</param>
+    /// <returns>The result.</returns>
     public BuildEngineResult BuildProjectFilesInParallel(string[] projectFileNames, string[] targetNames, System.Collections.IDictionary[] globalProperties, IList<string>[] removeGlobalProperties, string[] toolsVersion, bool returnTargetOutputs) => new(true, []);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for Reacquire.
+    /// </summary>
     public void Reacquire()
     {
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for Yield.
+    /// </summary>
     public void Yield()
     {
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for GetRegisteredTaskObject.
+    /// </summary>
+    /// <param name="key">The key argument.</param>
+    /// <param name="lifetime">The lifetime argument.</param>
+    /// <returns>The result.</returns>
     public object? GetRegisteredTaskObject(object key, RegisteredTaskObjectLifetime lifetime) => null;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for RegisterTaskObject.
+    /// </summary>
+    /// <param name="key">The key argument.</param>
+    /// <param name="obj">The obj argument.</param>
+    /// <param name="lifetime">The lifetime argument.</param>
+    /// <param name="allowEarlyCollection">The allowEarlyCollection argument.</param>
     public void RegisterTaskObject(object key, object obj, RegisteredTaskObjectLifetime lifetime, bool allowEarlyCollection)
     {
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for UnregisterTaskObject.
+    /// </summary>
+    /// <param name="key">The key argument.</param>
+    /// <param name="lifetime">The lifetime argument.</param>
+    /// <returns>The result.</returns>
     public object? UnregisterTaskObject(object key, RegisteredTaskObjectLifetime lifetime) => null;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogsMessagesOfImportance.
+    /// </summary>
+    /// <param name="importance">The importance argument.</param>
+    /// <returns>The result.</returns>
     public bool LogsMessagesOfImportance(MessageImportance importance) => true;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for IsTaskInputLoggingEnabled.
+    /// </summary>
+    /// <returns>The result.</returns>
     public bool IsTaskInputLoggingEnabled => false;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for LogTelemetry.
+    /// </summary>
+    /// <param name="eventName">The eventName argument.</param>
+    /// <param name="properties">The properties argument.</param>
     public void LogTelemetry(string eventName, IDictionary<string, string> properties)
     {
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for GetGlobalProperties.
+    /// </summary>
+    /// <returns>The result.</returns>
     public IReadOnlyDictionary<string, string> GetGlobalProperties() => new Dictionary<string, string>();
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for AllowFailureWithoutError.
+    /// </summary>
+    /// <returns>The result.</returns>
     public bool AllowFailureWithoutError { get; set; }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Test double for BuildProjectFile.
+    /// </summary>
+    /// <param name="projectFileName">The projectFileName argument.</param>
+    /// <param name="targetNames">The targetNames argument.</param>
+    /// <param name="globalProperties">The globalProperties argument.</param>
+    /// <param name="targetOutputs">The targetOutputs argument.</param>
+    /// <param name="toolsVersion">The toolsVersion argument.</param>
+    /// <returns>The result.</returns>
     public bool BuildProjectFile(string projectFileName, string[] targetNames, System.Collections.IDictionary globalProperties, System.Collections.IDictionary targetOutputs, string toolsVersion) => true;
 }
