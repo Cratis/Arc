@@ -9,6 +9,7 @@ base config, [`@cratis/eslint-config`](https://www.npmjs.com/package/@cratis/esl
 | `no-hooks-in-view-model` | Disallows React hook calls inside MVVM view models (classes named `*ViewModel`). A view model must be a plain, React-free class; inject Cratis abstractions instead of calling hooks. |
 | `no-direct-mobx-react-import` | Disallows direct imports from `mobx-react` or `mobx-react-lite`. The MobX binding is an internal detail of `@cratis/arc.react.mvvm`, which re-exports `observer` (the sanctioned leaf observer boundary) — import it from there so the binding can evolve without breaking consumers. |
 | `no-untranslated-literal` | Opt-in (not in `recommended`). Reports hard-coded text in JSX text and label props (`title`, `label`, `placeholder`, `aria-label`, …) so new English does not creep into localized apps. Options: `props`, `additionalProps`, `allow` (exact texts or `/regex/`). Opt out for one place with `// eslint-disable-next-line @cratis/arc/no-untranslated-literal`; enable for a subset of files with a flat-config entry using `files`. |
+| `require-typed-identity` | Opt-in (not in `recommended`). Reports Arc identity calls whose details type stays `any`/`unknown`: `useIdentity` and `IdentityProvider.getCurrent`/`refresh` imported from an `@cratis/arc*` package (aliases and namespace imports are resolved; unrelated functions with the same name are ignored). Accepts a details class (`useIdentity(Details)`), a concrete type argument (`useIdentity<Details>()`) and a default that carries its type. Flags calls with no type information and an explicit `any`/`unknown`. A type argument is compile-time only; pass the details class to get runtime deserialization. |
 
 ## Install
 
@@ -42,3 +43,31 @@ export default [
 
 Only bare-identifier calls (`useState(...)`) are flagged — member calls like
 `this.useDefaults()` are not, so view-model methods that merely start with `use` are safe.
+
+### `require-typed-identity` (opt-in)
+
+```js
+export default [
+    ...cratis.configs.consumer,
+    ...arc.configs.recommended,
+    {
+        files: ['**/*.ts', '**/*.tsx'],
+        plugins: { '@cratis/arc': arc },
+        rules: { '@cratis/arc/require-typed-identity': 'error' },
+    },
+];
+```
+
+```ts
+import { useIdentity as useCurrentIdentity } from '@cratis/arc.react';
+
+useCurrentIdentity();                    // reported: details are untyped
+useCurrentIdentity<unknown>();           // reported: explicit unknown
+useCurrentIdentity(UserDetails);         // ok: constructor, details are deserialized into UserDetails
+useCurrentIdentity<UserDetails>();       // ok for the rule, but compile-time only
+```
+
+A type argument alone only changes what the compiler believes; it does not convert the server's JSON. Pass the
+details class (`useIdentity(UserDetails)`, `IdentityProvider.getCurrent(UserDetails)`) when you need runtime
+deserialization. The rule is syntactic: a default taken from a variable is trusted to be typed, and identity
+providers created with `createScopedIdentityProvider` are not tracked.
