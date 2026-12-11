@@ -41,7 +41,7 @@ const AccountLoader = ({ accountId }: { accountId: string | undefined }) => {
 };
 ```
 
-The example puts the key on the component that owns the hook, so changing the selection also resets that component's local state. A key is not required to separate query results: ordinary non-Suspense hooks select a cache entry for the new arguments and immediately show its cached result, or a not-ready default if none exists. They do not show the previous account's result under the new ID.
+The example puts the key on the component that owns the hook, so changing the selection also resets that component's local state. This is optional: a React `key` is only for deliberately resetting component-local state, not for keeping one argument set's result away from another's. Ordinary non-Suspense hooks include the serialized arguments in the cache key. When the arguments change, the hook selects the entry for the new arguments during that same render. It exposes that entry's cached result, marked as performing while an enabled hook runs a fresh request, or a not-ready initial result if none is cached. It does not show the previous account's result under the new ID. A cached result can still be revalidated, so check `isPerforming` before treating cached data as fresh.
 
 Check the selection before interpreting the result. When disabled, the hook returns `QueryResultWithState.empty(defaultValue)`, which is ready and not performing even though no request ran. Enumerable proxies default to `[]`; single-result proxies default to `{}`, so even `hasData` can be true without loaded data.
 
