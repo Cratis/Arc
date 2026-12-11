@@ -18,8 +18,11 @@ namespace Cratis.Arc.Chronicle.Commands;
 /// absent on a nullable parameter (nothing is read) and a refusal on a non-nullable parameter.
 /// The result is resolved once per unit of work and shared by every parameter that declares the same resolver.
 /// </remarks>
-public interface ICommandKeyResolver<TCommand>
+public interface ICommandKeyResolver<TCommand> : ICommandKeyResolverInvoker
 {
+    /// <inheritdoc/>
+    Type ICommandKeyResolverInvoker.CommandType => typeof(TCommand);
+
     /// <summary>
     /// Resolves the read model key for a command.
     /// </summary>
@@ -27,4 +30,7 @@ public interface ICommandKeyResolver<TCommand>
     /// <param name="cancellationToken">The cancellation token of the command execution.</param>
     /// <returns>The key, or <see langword="null"/> when there is none.</returns>
     ValueTask<ReadModelKey?> Resolve(TCommand command, CancellationToken cancellationToken);
+
+    /// <inheritdoc/>
+    ValueTask<ReadModelKey?> ICommandKeyResolverInvoker.Resolve(object command, CancellationToken cancellationToken) => Resolve((TCommand)command, cancellationToken);
 }

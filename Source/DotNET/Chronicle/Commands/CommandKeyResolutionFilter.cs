@@ -20,16 +20,16 @@ namespace Cratis.Arc.Chronicle.Commands;
 [Singleton]
 internal sealed class CommandKeyResolutionFilter(ITypes types) : IPreValidationCommandFilter
 {
-    readonly ConcurrentDictionary<Type, Type[]> _resolversByCommandType = new();
+    readonly ConcurrentDictionary<Type, CommandKeyResolverDeclarationAttribute[]> _resolversByCommandType = new();
 
     /// <inheritdoc/>
     public async Task<CommandResult> OnExecution(CommandContext context)
     {
         try
         {
-            foreach (var resolverType in _resolversByCommandType.GetOrAdd(context.Type, static (type, discovery) => ResolversFor(discovery, type), types))
+            foreach (var declaration in _resolversByCommandType.GetOrAdd(context.Type, static (type, discovery) => ResolversFor(discovery, type), types))
             {
-                await CommandKeyResolutions.ResolveAsync(context, resolverType);
+                await CommandKeyResolutions.ResolveAsync(context, declaration);
             }
         }
         catch (ReadModelKeyResolutionDenied)
@@ -40,18 +40,12 @@ internal sealed class CommandKeyResolutionFilter(ITypes types) : IPreValidationC
         return CommandResult.Success(context.CorrelationId);
     }
 
-    static Type ModelOf(Type validator) =>
-        validator.GetInterfaces()
-            .Single(_ => _.IsGenericType && _.GetGenericTypeDefinition() == typeof(IDiscoverableValidator<>))
-            .GetGenericArguments()[0];
-
-    static Type[] ResolversFor(ITypes types, Type commandType) =>
+    static CommandKeyResolverDeclarationAttribute[] ResolversFor(ITypes types, Type commandType) =>
         [.. types.FindMultiple(typeof(IDiscoverableValidator<>))
-            .Where(validator => ModelOf(validator) == commandType)
+            .Where(validator => DiscoverableValidators.ModelTypeOf(validator) == commandType)
             .SelectMany(validator => DiscoverableValidators.PublicConstructorsOf(validator).OrderByDescending(_ => _.GetParameters().Length).Take(1))
             .SelectMany(constructor => constructor.GetParameters())
             .Select(LookUpByKeyProviderDeclarations.ResolverFor)
             .OfType<CommandKeyResolverDeclarationAttribute>()
-            .Select(declaration => declaration.ResolverType)
-            .Distinct()];
+            .DistinctBy(declaration => declaration.ResolverType)];
 }

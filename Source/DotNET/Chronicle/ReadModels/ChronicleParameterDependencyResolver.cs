@@ -65,7 +65,7 @@ internal sealed class ChronicleParameterDependencyResolver(IEnumerable<Type> rea
         if (LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
         {
             // The key is acquired asynchronously, ahead of the synchronous planning that consumes it.
-            await CommandKeyResolutions.ResolveAsync(serviceProvider.GetRequiredService<ICommandContextAccessor>().Current, resolver.ResolverType);
+            await CommandKeyResolutions.ResolveAsync(serviceProvider.GetRequiredService<ICommandContextAccessor>().Current, resolver);
         }
 
         var binding = Plan(serviceProvider, parameter);

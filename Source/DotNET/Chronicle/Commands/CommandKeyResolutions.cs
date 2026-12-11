@@ -2,8 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
@@ -14,90 +12,153 @@ using Microsoft.Extensions.Logging;
 namespace Cratis.Arc.Chronicle.Commands;
 
 /// <summary>
-/// Resolves and caches command key resolver results once per unit of work.
+/// Resolves and caches command key resolver results once per command invocation within a unit of work.
 /// </summary>
 internal static class CommandKeyResolutions
 {
-    static readonly ConditionalWeakTable<object, ConcurrentDictionary<Type, Lazy<Task<ReadModelKey?>>>> _caches = new();
-    static readonly ConcurrentDictionary<Type, (Type Contract, MethodInfo Method)?> _contracts = new();
+    static readonly ConditionalWeakTable<object, ConcurrentDictionary<ResolutionKey, Resolution>> _caches = new();
 
     /// <summary>
-    /// Resolves the key once per unit of work, after checking the captured caller on every call.
+    /// Resolves the key once per invocation, after confirming that the caller is currently authorized.
     /// </summary>
     /// <param name="context">The command invocation.</param>
-    /// <param name="resolverType">The declared resolver type.</param>
+    /// <param name="declaration">The declared resolver.</param>
     /// <returns>The key, or null when the resolver found none.</returns>
     /// <exception cref="InvalidLookUpBy">The resolver does not resolve keys for the command.</exception>
-    /// <exception cref="ReadModelKeyResolutionDenied">The caller is unavailable or the resolver failed.</exception>
-    internal static async ValueTask<ReadModelKey?> ResolveAsync(CommandContext context, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type resolverType)
+    /// <exception cref="ReadModelKeyResolutionDenied">The caller is not authorized or the resolver failed.</exception>
+    /// <exception cref="OperationCanceledException">The command was cancelled.</exception>
+    internal static async ValueTask<ReadModelKey?> ResolveAsync(CommandContext context, CommandKeyResolverDeclarationAttribute declaration)
     {
-        var method = MethodFor(context.Type, resolverType);
-        var logger = context.ServiceProvider?.GetService<ILoggerFactory>()?.CreateLogger(typeof(CommandKeyResolutions).FullName!);
-        if (!AuthorizationCommandIdentity.TryGetCaller(context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current, out _, out var refusal))
+        var resolverType = declaration.ResolverType;
+        context.CancellationToken.ThrowIfCancellationRequested();
+        EnsureAuthorized(context);
+
+        var resolution = CacheFor(context).GetOrAdd(new(resolverType, context.Command, context.Values), static _ => new());
+        if (Interlocked.Exchange(ref resolution.Started, 1) == 0)
         {
-            throw new ReadModelKeyResolutionDenied(refusal);
+            try
+            {
+                resolution.Source.SetResult(await Invoke(context, declaration));
+            }
+            catch (Exception ex)
+            {
+                resolution.Source.SetException(ex);
+            }
         }
 
-        var cache = CacheFor(context);
-        var task = cache.GetOrAdd(resolverType, static (type, state) => new(() => Invoke(state.Context, type, state.Method, state.Logger)), (Context: context, Method: method, Logger: logger)).Value;
-        return await task;
+        var key = await resolution.Source.Task;
+        context.CancellationToken.ThrowIfCancellationRequested();
+        EnsureAuthorized(context);
+        return key;
     }
 
     /// <summary>
-    /// Reads an already resolved key without invoking the resolver.
+    /// Reads an already resolved key without invoking the resolver, rechecking the caller first.
     /// </summary>
     /// <param name="context">The command invocation.</param>
-    /// <param name="resolverType">The declared resolver type.</param>
+    /// <param name="declaration">The declared resolver.</param>
     /// <param name="key">The resolved key, which is null when the resolver found none.</param>
     /// <returns>Whether the key was resolved before this call.</returns>
-    /// <exception cref="ReadModelKeyResolutionDenied">The resolution failed.</exception>
-    internal static bool TryGetResolved(CommandContext context, Type resolverType, out ReadModelKey? key)
+    /// <exception cref="ReadModelKeyResolutionDenied">The caller is not authorized or the resolution failed.</exception>
+    /// <exception cref="OperationCanceledException">The command was cancelled.</exception>
+    internal static bool TryGetResolved(CommandContext context, CommandKeyResolverDeclarationAttribute declaration, out ReadModelKey? key)
     {
         key = null;
-        if (!CacheFor(context).TryGetValue(resolverType, out var lazy) || !lazy.IsValueCreated || !lazy.Value.IsCompleted)
+        context.CancellationToken.ThrowIfCancellationRequested();
+        EnsureAuthorized(context);
+        if (!CacheFor(context).TryGetValue(new(declaration.ResolverType, context.Command, context.Values), out var resolution) || !resolution.Source.Task.IsCompleted)
         {
             return false;
         }
 
-        key = lazy.Value.GetAwaiter().GetResult();
+        key = resolution.Source.Task.GetAwaiter().GetResult();
         return true;
     }
 
-    static ConcurrentDictionary<Type, Lazy<Task<ReadModelKey?>>> CacheFor(CommandContext context)
+    static void EnsureAuthorized(CommandContext context)
+    {
+        var services = context.ServiceProvider;
+        var accessor = services?.GetService<ICurrentPrincipalAccessor>();
+        if (!context.AuthorizationGranted)
+        {
+            throw new ReadModelKeyResolutionDenied(ReadModelKeyRefusal.NoCaller);
+        }
+
+        if (!AuthorizationCommandIdentity.TryGetCaller(accessor?.Current, out _, out var refusal))
+        {
+            throw new ReadModelKeyResolutionDenied(refusal);
+        }
+
+        if (context.AuthorizedExecution is { } verdict)
+        {
+            var declarations = services?.GetService<AuthorizationDeclarations>();
+            if (accessor is null || declarations is null || !verdict.IsCurrent(context.Type, accessor, declarations.For(context.Type)))
+            {
+                throw new ReadModelKeyResolutionDenied(ReadModelKeyRefusal.CallerChanged);
+            }
+        }
+    }
+
+    static ConcurrentDictionary<ResolutionKey, Resolution> CacheFor(CommandContext context)
     {
         object owner = CommandTransaction.Current is { } unit ? unit : context.Values;
         return _caches.GetValue(owner, _ => new());
     }
 
-    static MethodInfo MethodFor(Type commandType, Type resolverType)
+    static async Task<ReadModelKey?> Invoke(CommandContext context, CommandKeyResolverDeclarationAttribute declaration)
     {
-        var contract = _contracts.GetOrAdd(resolverType, ContractOf);
-        if (contract is not { } found || !found.Contract.GetGenericArguments()[0].IsAssignableFrom(commandType))
-        {
-            throw new InvalidLookUpBy(commandType, resolverType, "must implement ICommandKeyResolver<TCommand> for the declaring command");
-        }
-
-        return found.Method;
-    }
-
-    static (Type Contract, MethodInfo Method)? ContractOf(Type resolverType)
-    {
-        var contract = resolverType.GetInterfaces().FirstOrDefault(_ => _.IsGenericType && _.GetGenericTypeDefinition() == typeof(ICommandKeyResolver<>));
-        return contract is null ? null : (contract, contract.GetMethod(nameof(ICommandKeyResolver<object>.Resolve))!);
-    }
-
-    static async Task<ReadModelKey?> Invoke(CommandContext context, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type resolverType, MethodInfo method, ILogger? logger)
-    {
+        var resolverType = declaration.ResolverType;
+        var logger = context.ServiceProvider?.GetService<ILoggerFactory>()?.CreateLogger(typeof(CommandKeyResolutions).FullName!);
+        ICommandKeyResolverInvoker resolver;
         try
         {
             var services = context.ServiceProvider ?? throw new InvalidOperationException("No command services are available.");
-            var resolver = services.GetService(resolverType) ?? ActivatorUtilities.CreateInstance(services, resolverType);
-            return await (ValueTask<ReadModelKey?>)method.Invoke(resolver, [context.Command, context.CancellationToken])!;
+            resolver = (services.GetService(resolverType) ?? ActivatorUtilities.CreateInstance(services, resolverType)) as ICommandKeyResolverInvoker
+                ?? throw new InvalidOperationException("The resolver does not implement ICommandKeyResolver.");
         }
-        catch (Exception) when (!context.CancellationToken.IsCancellationRequested)
+        catch (Exception)
         {
-            logger?.KeyResolverFailed(context.Type, resolverType);
-            throw new ReadModelKeyResolutionDenied(ReadModelKeyRefusal.ResolverFailed);
+            throw Failed(context, resolverType, logger);
         }
+
+        if (!resolver.CommandType.IsAssignableFrom(context.Type))
+        {
+            throw new InvalidLookUpBy(context.Type, resolverType, "must implement ICommandKeyResolver<TCommand> for the declaring command");
+        }
+
+        try
+        {
+            var key = await resolver.Resolve(context.Command, context.CancellationToken);
+            context.CancellationToken.ThrowIfCancellationRequested();
+            return key;
+        }
+        catch (Exception)
+        {
+            throw Failed(context, resolverType, logger);
+        }
+    }
+
+    static Exception Failed(CommandContext context, Type resolverType, ILogger? logger)
+    {
+        if (context.CancellationToken.IsCancellationRequested)
+        {
+            return new OperationCanceledException(context.CancellationToken);
+        }
+
+        logger?.KeyResolverFailed(context.Type, resolverType);
+        return new ReadModelKeyResolutionDenied(ReadModelKeyRefusal.ResolverFailed);
+    }
+
+    sealed record ResolutionKey(Type Resolver, object Command, object Invocation)
+    {
+        public bool Equals(ResolutionKey? other) => other is not null && Resolver == other.Resolver && ReferenceEquals(Command, other.Command) && ReferenceEquals(Invocation, other.Invocation);
+
+        public override int GetHashCode() => HashCode.Combine(Resolver, RuntimeHelpers.GetHashCode(Command), RuntimeHelpers.GetHashCode(Invocation));
+    }
+
+    sealed class Resolution
+    {
+        public int Started;
+        public TaskCompletionSource<ReadModelKey?> Source { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

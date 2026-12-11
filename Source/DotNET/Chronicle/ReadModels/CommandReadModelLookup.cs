@@ -228,7 +228,7 @@ internal static class CommandReadModelLookup
     static ReadModelKey? ResolvedKey(CommandContext context, ParameterInfo parameter, CommandKeyResolverDeclarationAttribute resolver, ProtectedReadModelKeyTraversal? traversal, bool protect, out string keyText)
     {
         keyText = string.Empty;
-        if (!CommandKeyResolutions.TryGetResolved(context, resolver.ResolverType, out var key))
+        if (!CommandKeyResolutions.TryGetResolved(context, resolver, out var key))
         {
             throw new CommandKeyNotResolvedBeforeUse(context.Type, resolver.ResolverType);
         }

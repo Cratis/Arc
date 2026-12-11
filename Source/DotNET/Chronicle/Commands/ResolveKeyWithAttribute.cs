@@ -19,5 +19,6 @@ public sealed class ResolveKeyWithAttribute<[DynamicallyAccessedMembers(Dynamica
     where TResolver : class
 {
     /// <inheritdoc/>
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
     internal override Type ResolverType => typeof(TResolver);
 }
