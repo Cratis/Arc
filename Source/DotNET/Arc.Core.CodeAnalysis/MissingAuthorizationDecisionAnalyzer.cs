@@ -37,7 +37,7 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
     const string CommandAttribute = "Cratis.Arc.Commands.ModelBound.CommandAttribute";
     const string AspNetIntegration = "Cratis.Arc.Authorization.AspNetAnonymousEvaluator";
 
-    static readonly string[] GeneratedSuffixes = [".designer.cs", ".generated.cs", ".g.cs", ".g.i.cs"];
+    static readonly string[] _generatedSuffixes = [".designer.cs", ".generated.cs", ".g.cs", ".g.i.cs"];
 
     /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [DiagnosticDescriptors.ARC0034_MissingAuthorizationDecision];
@@ -129,7 +129,7 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
     {
         var name = Path.GetFileName(tree.FilePath ?? string.Empty);
         if (name.StartsWith("TemporaryGeneratedFile_", StringComparison.OrdinalIgnoreCase) ||
-            GeneratedSuffixes.Any(_ => name.EndsWith(_, StringComparison.OrdinalIgnoreCase)))
+            _generatedSuffixes.Any(_ => name.EndsWith(_, StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
