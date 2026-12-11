@@ -1,0 +1,57 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+import { it } from 'vitest';
+
+import { givenProject, people, title } from './given.js';
+
+const project = givenProject();
+
+it('passes when every translated id is defined', () => {
+    project.write('src/App.tsx', `const a = t('${title}'); const b = translator.t("${people}", { count: 1 });`);
+    const result = project.cli('check', '--usage');
+    expect(result.status).toBe(0);
+});
+
+it('fails naming the file, line and id for an undefined id', () => {
+    project.write('src/App.tsx', `\nconst a = t('${title}');\nconst b = locale.t('app.hours.missing');\n`);
+    const result = project.cli('check', '--usage');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("src/App.tsx:3: t('app.hours.missing')");
+});
+
+it('ignores undefined ids unless --usage is given', () => {
+    project.write('src/App.tsx', "const b = t('app.hours.missing');");
+    expect(project.cli('check').status).toBe(0);
+});
+
+it('skips dynamic ids and ids outside the app namespace', () => {
+    project.write('src/App.tsx', "const a = t(`app.hours.${name}`); const b = t('arc.validation.notFound'); const c = t(key);");
+    expect(project.cli('check', '--usage').status).toBe(0);
+});
+
+it('limits the scan to included paths and skips excluded ones', () => {
+    project.write('localization.json', { languages: ['en', 'fr'], default: 'en', usage: { include: ['src/migrated/**'], exclude: ['**/*.spec.tsx'] } });
+    project.write('src/legacy/Old.tsx', "t('app.hours.missing');");
+    project.write('src/migrated/New.spec.tsx', "t('app.hours.missing');");
+    expect(project.cli('check', '--usage').status).toBe(0);
+    project.write('src/migrated/New.tsx', "t('app.hours.missing');");
+    const result = project.cli('check', '--usage');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/migrated/New.tsx:1');
+    expect(result.stderr).not.toContain('Old.tsx');
+});
+
+it.each([['warn', 0, 'Warning'], ['error', 1, 'Error']] as const)('reports unreferenced ids as %s when asked', (unused, status, level) => {
+    project.write('localization.json', { languages: ['en', 'fr'], default: 'en', usage: { unused } });
+    project.write('src/App.tsx', `t('${title}');`);
+    const result = project.cli('check', '--usage');
+    expect(result.status).toBe(status);
+    expect(result.stderr).toContain(`${level}: Features/Hours/messages.en.json: message ID ${people} is not referenced`);
+    expect(result.stderr).not.toContain(`ID ${title} is not referenced`);
+});
+
+it('rejects --usage with another command', () => {
+    const result = project.cli('export', '--usage');
+    expect(result.status).toBe(2);
+});

@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { noHooksInViewModel } from './lib/noHooksInViewModel.js';
+import { noUntranslatedLiteral } from './lib/noUntranslatedLiteral.js';
 import { noDirectMobxReactImport } from './lib/noDirectMobxReactImport.js';
 import { isGeneratedProxy, skipGeneratedProxies } from './lib/skipGeneratedProxies.js';
 
@@ -14,6 +15,7 @@ const plugin = {
     rules: {
         'no-hooks-in-view-model': noHooksInViewModel,
         'no-direct-mobx-react-import': noDirectMobxReactImport,
+        'no-untranslated-literal': noUntranslatedLiteral,
     },
     processors: { 'skip-generated-proxies': skipGeneratedProxies },
     configs: {},
@@ -45,4 +47,4 @@ Object.assign(plugin.configs, {
 
 export default plugin;
 export const { configs, rules, processors, meta } = plugin;
-export { noHooksInViewModel, noDirectMobxReactImport, skipGeneratedProxies, isGeneratedProxy };
+export { noHooksInViewModel, noDirectMobxReactImport, noUntranslatedLiteral, skipGeneratedProxies, isGeneratedProxy };
