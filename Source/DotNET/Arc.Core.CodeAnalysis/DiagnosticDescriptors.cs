@@ -310,5 +310,17 @@ static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "Only public static methods can become query endpoints. Non-public query-shaped methods and non-public methods marked [Query] are never exposed, regardless of the read-model type's visibility.");
 
+    /// <summary>
+    /// ARC0033: Specification file is not completely wrapped in a Debug guard.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARC0033_SpecificationDebugGuard = new(
+        id: "ARC0033",
+        title: "Specification file is not completely wrapped in a Debug guard",
+        messageFormat: "Specification file '{0}' is compiled into the shipping assembly '{1}' without a complete '#if DEBUG' guard; wrap the entire file content in '#if DEBUG' and '#endif' or move it to a dedicated specification project",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: false,
+        description: "Specifications colocated with application code must not ship in Release builds. Wrap everything after the file header in a single '#if DEBUG' region with no '#else' or '#elif', or move the file to a dedicated specification project, which is exempt. This check is opt-in: enable it with 'dotnet_diagnostic.ARC0033.severity'.");
+
     const string Category = "Arc";
 }
