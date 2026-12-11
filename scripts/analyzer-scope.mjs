@@ -104,12 +104,12 @@ function option(name) {
     return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
-function loadProjects() {
+export function loadProjects() {
     const paths = [...readFileSync('Arc.slnx', 'utf8').matchAll(/Path="([^"]+\.csproj)"/g)].map(match => normalize(match[1]));
     return paths.filter(path => existsSync(path)).map(path => describeProject(path, readFileSync(path, 'utf8')));
 }
 
-function loadShard2() {
+export function loadShard2() {
     const listed = /<CratisAnalyzerShard2Projects>([^<]*)<\/CratisAnalyzerShard2Projects>/.exec(readFileSync('Directory.Build.props', 'utf8'));
     return new Set((listed?.[1] ?? '').split(';').map(name => name.trim()).filter(name => name.length > 0));
 }

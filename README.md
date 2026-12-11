@@ -144,6 +144,14 @@ Before submitting documentation-only work, verify its links, anchors, and exampl
 - [Node 23+](https://nodejs.org/en)
 - [Yarn](https://yarnpkg.com)
 
+### Faster local Debug builds
+
+These are opt-in and never change Release, CI or what a pull request must pass.
+
+- `-p:CratisDebugSingleTargetFramework=net11.0` builds the libraries for that one framework in Debug instead of both. Restore and build with the same value. Projects that pin their own framework (the net10.0-only OpenApi and build tools) keep it, so build graphs that contain them without the property.
+- `node scripts/affected-build.mjs -- dotnet build <project>` limits the analyzers to the projects your changes reach and everything that references them; every other project is still compiled. It prints the `CratisAnalyzerProjects` argument alone when run without a command, and adds nothing when it cannot place a change. The full analyzer run still happens in CI.
+- `-p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false` skips analyzers entirely for a compile-only check.
+
 ### Publish the Bokmål catalog to npm
 
 Normal Arc releases publish `@cratis/arc.locale.nb` at the same version as `@cratis/arc`. The pack regenerates its catalog manifest during npm `prepare` to match the release's major and minor version. Publishing uses the npm trusted publisher for `Cratis/Arc` and `publish.yml`; do not add a publishing token to CI. The `0.0.0-bootstrap` version is a placeholder, not a catalog release.
