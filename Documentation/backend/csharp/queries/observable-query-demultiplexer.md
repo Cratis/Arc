@@ -12,7 +12,7 @@ The demultiplexer carries multiple named observable queries over one connection.
 | Method/transport | Route | Purpose |
 | --- | --- | --- |
 | WebSocket upgrade | `/.cratis/queries/ws` | Bidirectional subscription and result messages |
-| GET, SSE | `/.cratis/queries/sse` | Long-lived output stream |
+| GET, SSE | `/.cratis/queries/sse` | Long-lived output stream, with optional initial subscription |
 | POST, JSON | `/.cratis/queries/sse/subscribe` | Add/replace a subscription on an SSE connection |
 | POST, JSON | `/.cratis/queries/sse/unsubscribe` | End a subscription on an SSE connection |
 
@@ -80,6 +80,8 @@ A client `Ping` receives a `Pong` with its timestamp. Connection shutdown dispos
 
 ## SSE transport
 
+### Shared stream with control POSTs
+
 1. Open `GET /.cratis/queries/sse` and keep it open.
 2. Read the first `Connected` frame and retain its GUID connection ID.
 3. POST a subscription body to `/.cratis/queries/sse/subscribe` using that ID.
@@ -129,6 +131,16 @@ Send both POSTs as `application/json`. The validated control requests return 400
 
 `?query=...` on the SSE GET does **not** subscribe. On reconnect, wait for the new `Connected` ID and re-create desired subscriptions. Connection state is server-process-local; route the GET and its control POSTs to the same instance in a multi-instance deployment.
 
+### Single-request SSE subscription
+
+Open `GET /.cratis/queries/sse?subscribe=<base64url(JSON)>` to open the stream and subscribe to one query on the same server instance. Encode UTF-8 JSON using unpadded base64url. Use the subscribe POST body shape (`queryId`, optional `revision`, and `request` with `queryName`, `arguments`, `page`, `pageSize`, `sortBy`, `sortDirection`, and `transferMode`), but omit `connectionId`. The server assigns the ID and ignores any supplied ID.
+
+SSE `Connected` frames advertise `supportsSingleRequestSubscribe: true`. A capable server sends `Connected` before subscription results or an `Unauthorized` frame. Both paths run the same subscription authorization and revision handling. The single-request GET uses the stream request's credentials and tenant; a denied query emits `Unauthorized` with no query data on the already-open stream, not a separate HTTP 401. Close the stream to unsubscribe. Reopen with the same `subscribe` parameter when reconnecting.
+
+The encoded parameter is capped at 8 KiB (which also bounds decoded size). Oversize parameters receive 414; malformed parameters or invalid subscriptions receive 400 before the stream opens. Proxies and hosts may enforce smaller request-target limits. Base64url is not encryption: query arguments may appear in browser tooling and server or proxy access logs. Never pass tokens or credentials as query arguments.
+
+Prefer this flow over HTTP/2 when deploying multiple replicas. HTTP/1.1 browsers typically allow only six connections per origin, and every single-request SSE subscription holds one open. This includes local HTTP Kestrel and proxies that do not offer HTTP/2 to the browser. Older servers may ignore the parameter; if `Connected` lacks the capability, subscribe by POST to that connection ID. Keep instance affinity for the legacy GET and control POSTs.
+
 ## Revisions and compatibility
 
 When `Connected.supportsSubscriptionRevisions` is true, use positive monotonically increasing revisions for each `queryId`. A higher subscribe revision replaces older work; duplicate or stale subscribes are ignored. Unsubscribe uses the exact revision being canceled, and can arrive before a delayed subscribe to tombstone it. An older unsubscribe cannot tear down a newer subscription. Discard stale result/error/denial/unavailable frames on the client.
@@ -175,9 +187,9 @@ Browsers cannot send an `Authorization` header on a WebSocket, so applications t
 
 ## Authorization and exposure
 
-The hub transport endpoints themselves allow anonymous access so one connection can carry both public and protected queries. Before running each query, the hub applies the host's default authorization: ASP.NET Core's `FallbackPolicy`, or the Arc Core host's requirement for an authenticated caller when authentication handlers are registered. A query marked with Arc's `[AllowAnonymous]`, or whose effective declaration consists entirely of opted-in guest policies, bypasses that host fallback just as its direct endpoint does. The query pipeline still evaluates its own authorization filters and guest policies. A fallback denial or failure sends `Unauthorized` without running the query; SSE subscribe also returns 401. The SSE GET and unsubscribe routes do not execute queries.
+The hub transport endpoints themselves allow anonymous access so one connection can carry both public and protected queries. Before running each query, the hub applies the host's default authorization: ASP.NET Core's `FallbackPolicy`, or the Arc Core host's requirement for an authenticated caller when authentication handlers are registered. A query marked with Arc's `[AllowAnonymous]`, or whose effective declaration consists entirely of opted-in guest policies, bypasses that host fallback just as its direct endpoint does. The query pipeline still evaluates its own authorization filters and guest policies. A fallback denial or failure sends `Unauthorized` without running the query; the SSE subscribe POST also returns 401. An SSE GET without `subscribe` and the unsubscribe POST do not execute queries.
 
-The same [model-bound authorization](model-bound/authorization.md) rules apply to a subscription as to a one-shot request. WebSocket credentials come from the live upgrade request; SSE credentials come from the live subscribe POST. Consistently send the application's normal credentials on connection/control requests.
+The same [model-bound authorization](model-bound/authorization.md) rules apply to a subscription as to a one-shot request. WebSocket credentials come from the live upgrade request; SSE credentials come from the live subscribe POST in the legacy flow or the live stream GET in single-request mode. Consistently send the application's normal credentials on connection/control requests.
 
 The SSE control handlers verify that the POST caller is the caller that opened the GET stream. The identity is captured once when the stream opens - while that request is still in flight, so the retained context is never read again - and each subscribe and unsubscribe is compared against it on the identity identifier claim and authentication state. A mismatch returns 404, exactly as an unknown connection ID does, so the endpoints never confirm that another caller's connection exists.
 

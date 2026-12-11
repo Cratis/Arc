@@ -83,7 +83,7 @@ public static class ObservableQueryDemultiplexerEndpointMapper
 
         var metadata = new EndpointMetadata(
             endpointName,
-            "Observable query demultiplexer — Server-Sent Events transport. Opens a multiplexed SSE stream. The server sends a Connected message with the connection identifier; use the subscribe/unsubscribe POST endpoints to manage subscriptions.",
+            "Observable query demultiplexer — Server-Sent Events transport. Opens a multiplexed SSE stream. The server sends a Connected message with the connection identifier; use the subscribe/unsubscribe POST endpoints to manage subscriptions, or pass a base64url-encoded subscription in the subscribe query parameter.",
             ["Cratis Observable Query Demultiplexer"],
             AllowAnonymous: true)
         {

@@ -1,9 +1,11 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Http;
 
@@ -11,6 +13,8 @@ namespace Cratis.Arc.Queries;
 
 public partial class ObservableQueryDemultiplexer
 {
+    const int MaximumInitialSubscriptionBytes = 8 * 1024;
+
     /// <inheritdoc/>
     public async Task HandleSSEConnection(IHttpRequestContext context)
     {
@@ -22,6 +26,16 @@ public partial class ObservableQueryDemultiplexer
         if (!AdmitTenant(context))
         {
             return;
+        }
+
+        ObservableQuerySSESubscribeRequest? subscription = null;
+        if (context.Query.TryGetValue("subscribe", out var encoded))
+        {
+            subscription = ReadInitialSseSubscription(context, connectionId, encoded);
+            if (subscription is null)
+            {
+                return;
+            }
         }
 
         context.SetSseResponseHeaders();
@@ -44,10 +58,15 @@ public partial class ObservableQueryDemultiplexer
         {
             // Send the Connected message so the client knows its connection ID for POST requests, and the
             // keep-alive interval it should expect messages on.
-            await SendSseMessage(
-                state,
-                ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable),
-                linkedCts.Token);
+            var connected = ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable);
+            connected.SupportsSingleRequestSubscribe = true;
+            var sent = await SendSseMessage(state, connected, linkedCts.Token);
+
+            if (sent && subscription is not null)
+            {
+                using var receipt = OperationContextScope.Begin(context.RequestServices);
+                await SubscribeSse(context, state, subscription);
+            }
 
             // Block until the client disconnects or the server shuts down.
             var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -104,52 +123,8 @@ public partial class ObservableQueryDemultiplexer
             return;
         }
 
-        // Reserve this query id before awaiting the query pipeline. Revision ordering makes duplicates idempotent,
-        // ignores stale work, and lets an unsubscribe tombstone arrive before its delayed subscribe.
-        var operation = ReserveSubscription(
-            state.Subscriptions,
-            body.QueryId,
-            body.Revision,
-            state.CancellationToken);
-        if (operation is null)
-        {
-            context.SetStatusCode(200);
-            return;
-        }
-
-        logger.ClientSubscribed(body.Request.QueryName, body.QueryId);
-        var scope = new ObservableQuerySubscriptionServiceScope(serviceProvider);
-        try
-        {
-            var subscriptionContext = new ObservableQuerySubscriptionHttpRequestContext(
-                context,
-                state.Context,
-                scope.ServiceProvider,
-                operation.Token);
-
-            var session = new SubscriptionSession
-            {
-                SubscriptionContext = subscriptionContext,
-                Subscriptions = state.Subscriptions,
-                ConnectionId = body.ConnectionId,
-                ConnectionCancellation = state.CancellationTokenSource,
-                QueryId = body.QueryId,
-                Request = body.Request,
-                Operation = operation,
-                Protocol = "SSE",
-                SupportsUnavailable = state.SupportsUnavailable,
-                Scope = scope,
-                Send = (message, operationToken) => SendSseMessage(state, message, operationToken)
-            };
-            var wasUnauthorized = await EstablishSubscription(session, context);
-
-            context.SetStatusCode(wasUnauthorized ? 401 : 200);
-        }
-        finally
-        {
-            // A live stream took ownership of the scope; for every other exit path this releases it.
-            await DisposeSubscriptionScope(scope);
-        }
+        var wasUnauthorized = await SubscribeSse(context, state, body);
+        context.SetStatusCode(wasUnauthorized ? 401 : 200);
     }
 
     /// <inheritdoc/>
@@ -207,6 +182,85 @@ public partial class ObservableQueryDemultiplexer
         catch (ObjectDisposedException)
         {
             // Already disposed as the connection ended — nothing to cancel.
+        }
+    }
+
+    ObservableQuerySSESubscribeRequest? ReadInitialSseSubscription(IHttpRequestContext context, string connectionId, string encoded)
+    {
+        // Valid base64url cannot decode to more bytes than it occupies in the URL.
+        if (encoded.Length > MaximumInitialSubscriptionBytes)
+        {
+            context.SetStatusCode(414);
+            return null;
+        }
+
+        try
+        {
+            var decoded = Base64Url.DecodeFromChars(encoded);
+            var typeInfo = arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<InitialSseSubscription>();
+            var initial = JsonSerializer.Deserialize(decoded, typeInfo);
+            if (initial is not null && !string.IsNullOrEmpty(initial.Request?.QueryName))
+            {
+                var body = new ObservableQuerySSESubscribeRequest(connectionId, initial.QueryId, initial.Request, initial.Revision);
+                if (IsValidSubscribeRequest(body))
+                {
+                    return body;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException)
+        {
+            // Invalid input is rejected without logging the payload or deserialization exception.
+        }
+
+        context.SetStatusCode(400);
+        return null;
+    }
+
+    async Task<bool> SubscribeSse(IHttpRequestContext context, SSEConnectionState state, ObservableQuerySSESubscribeRequest body)
+    {
+        // Reserve this query id before awaiting the query pipeline. Revision ordering makes duplicates idempotent,
+        // ignores stale work, and lets an unsubscribe tombstone arrive before its delayed subscribe.
+        var operation = ReserveSubscription(
+            state.Subscriptions,
+            body.QueryId,
+            body.Revision,
+            state.CancellationToken);
+        if (operation is null)
+        {
+            return false;
+        }
+
+        logger.ClientSubscribed(body.Request.QueryName, body.QueryId);
+        var scope = new ObservableQuerySubscriptionServiceScope(serviceProvider);
+        try
+        {
+            var subscriptionContext = new ObservableQuerySubscriptionHttpRequestContext(
+                context,
+                state.Context,
+                scope.ServiceProvider,
+                operation.Token);
+
+            var session = new SubscriptionSession
+            {
+                SubscriptionContext = subscriptionContext,
+                Subscriptions = state.Subscriptions,
+                ConnectionId = body.ConnectionId,
+                ConnectionCancellation = state.CancellationTokenSource,
+                QueryId = body.QueryId,
+                Request = body.Request,
+                Operation = operation,
+                Protocol = "SSE",
+                SupportsUnavailable = state.SupportsUnavailable,
+                Scope = scope,
+                Send = (message, operationToken) => SendSseMessage(state, message, operationToken)
+            };
+            return await EstablishSubscription(session, context);
+        }
+        finally
+        {
+            // A live stream took ownership of the scope; for every other exit path this releases it.
+            await DisposeSubscriptionScope(scope);
         }
     }
 
@@ -304,6 +358,15 @@ public partial class ObservableQueryDemultiplexer
 
         return state;
     }
+
+    /// <summary>
+    /// The subscription payload carried by the GET; its connection identifier is assigned by the server.
+    /// </summary>
+    /// <param name="QueryId">The client-assigned query identifier.</param>
+    /// <param name="Request">The query request.</param>
+    /// <param name="Revision">The optional subscription revision.</param>
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+    internal sealed record InitialSseSubscription(string QueryId, ObservableQuerySubscriptionRequest Request, long? Revision = null);
 
     sealed record SSEConnectionState(
         IHttpRequestContext Context,
