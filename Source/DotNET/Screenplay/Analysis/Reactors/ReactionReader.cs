@@ -77,7 +77,10 @@ public class ReactionReader(SemanticModels models)
         BlockSyntax { Statements: [ReturnStatementSyntax { Expression: { } expression }] } => expression,
         BlockSyntax block when block.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } expression } && ReturnedAccumulator.Read(expression, model) is not null => expression,
         BlockSyntax block when block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
-            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
+            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
+            block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
+            block.Statements.Take(block.Statements.Count - 1).Count(ReactionGuards.IsGuard) == 1 &&
+            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
         _ => null
     };
 
@@ -349,6 +352,21 @@ public class ReactionReader(SemanticModels models)
     }
 
     ReactionModel? ReadBody(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)
+    {
+        var guard = body is BlockSyntax block ? block.Statements.OfType<IfStatementSyntax>().FirstOrDefault(ReactionGuards.IsGuard) : null;
+        if (guard is null)
+        {
+            return ReadEffectsOf(handler, body, semanticModel, routesAppends);
+        }
+
+        return !handler.IsAsync && handler.ReturnType.Name is not ("Task" or "ValueTask") &&
+            ReactionGuards.Read(guard, semanticModel, handler.Parameters[0]) is { } condition &&
+            ReadEffectsOf(handler, body, semanticModel, routesAppends) is { } reaction
+            ? reaction with { Guard = condition }
+            : null;
+    }
+
+    ReactionModel? ReadEffectsOf(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)
     {
         if (ReadValue(handler, body, semanticModel) is not { } returned)
         {

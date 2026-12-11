@@ -67,6 +67,11 @@ public class DeclarativeReactions(IScreenplayNaming naming, ApplicationModel app
             return null;
         }
 
+        if (reaction.Guard is { } guard && (reactor.ObservedEvents.Select(naming.ToDeclarationName).Distinct(StringComparer.Ordinal).Count() != 1 || !CanState(guard, name)))
+        {
+            return null;
+        }
+
         return reaction.Produces.All(CanState) && reaction.Invokes.All(CanState) ? reaction : null;
     }
 
@@ -119,6 +124,29 @@ public class DeclarativeReactions(IScreenplayNaming naming, ApplicationModel app
         var declared = events[0].Properties.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
 
         return (produces.Destination is null || RoundTrips(produces.Destination)) && produces.Mappings.All(_ => declared.Contains(_.Property) && !_reserved.Contains(naming.ToPropertyName(_.Property)) && RoundTrips(_.Source));
+    }
+
+    /// <summary>
+    /// Determines whether a guard compares properties the observed event declares, with values that round trip.
+    /// </summary>
+    /// <param name="condition">The guard.</param>
+    /// <param name="event">The declaration name of the observed event.</param>
+    /// <returns>True when it can be stated.</returns>
+    bool CanState(ConditionModel condition, string @event)
+    {
+        switch (condition)
+        {
+            case LogicalCondition logical:
+                return CanState(logical.Left, @event) && CanState(logical.Right, @event);
+
+            case ComparisonCondition comparison:
+                var events = application.Slices.SelectMany(_ => _.Events).Where(_ => naming.ToDeclarationName(_.Name) == @event).ToList();
+
+                return events.Count > 0 && events.All(_ => _.Properties.Any(property => property.Name == comparison.Left)) && RoundTrips(comparison.Right);
+
+            default:
+                return false;
+        }
     }
 
     /// <summary>
