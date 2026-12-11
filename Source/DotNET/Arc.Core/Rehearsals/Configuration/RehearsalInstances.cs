@@ -26,7 +26,7 @@ public sealed class RehearsalInstances<TService>(
 {
     const string ProductionKey = "";
 
-    readonly ConcurrentDictionary<string, Lazy<TService>> _instances = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Instance> _instances = new(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public TService Current => For(accessor.Current.Name);
@@ -76,4 +76,42 @@ public sealed class RehearsalInstances<TService>(
 
     TService Create(RehearsalName? rehearsal) =>
         registration.Factory(services, configuration.For(rehearsal).GetSection(registration.Section));
+
+    /// <summary>
+    /// Holds one instance, created once on first use. Used instead of <see cref="Lazy{T}"/>, whose type parameter
+    /// requires a public parameterless constructor to be kept for trimming.
+    /// </summary>
+    /// <param name="factory">The factory creating the instance.</param>
+    sealed class Instance(Func<TService> factory)
+    {
+        readonly Lock _lock = new();
+        TService? _value;
+
+        /// <summary>
+        /// Gets a value indicating whether the instance has been created.
+        /// </summary>
+        public bool IsValueCreated => Volatile.Read(ref _value) is not null;
+
+        /// <summary>
+        /// Gets the instance, creating it on first use.
+        /// </summary>
+        public TService Value
+        {
+            get
+            {
+                var value = Volatile.Read(ref _value);
+                if (value is not null)
+                {
+                    return value;
+                }
+
+                lock (_lock)
+                {
+                    value = _value ?? factory();
+                    Volatile.Write(ref _value, value);
+                    return value;
+                }
+            }
+        }
+    }
 }
