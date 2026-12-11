@@ -139,6 +139,8 @@ internal static class CommandReadModelKeyGeneration
 
         var name = command.ToDisplayString(_format);
         var classifyEventSourceKeys = compilation.GetTypeByMetadataName(PropertyType)?.GetMembers("IsEventSourceKey").IsEmpty == false;
+        var providesItself = command.AllInterfaces.Any(contract => contract.ToDisplayString() == "Cratis.Chronicle.Events.ICanProvideEventSourceId");
+        var selectedKey = providesItself ? null : RuntimeCandidates(command).Find(property => IsExplicitKey(property) || IsEventSourceIdTyped(property));
         source.Append("        global::").Append(Registry).Append(".RegisterCommand(typeof(").Append(name).Append(')');
         foreach (var property in properties)
         {
@@ -149,7 +151,7 @@ internal static class CommandReadModelKeyGeneration
                 .Append("), static instance => (").Append(cast).Append(").@").Append(property.Name).Append(')');
             if (classifyEventSourceKeys)
             {
-                source.Append(" { IsEventSourceKey = ").Append(IsEventSourceKey(property) ? "true" : "false").Append(" }");
+                source.Append(" { IsEventSourceKey = ").Append(!providesItself && (IsExplicitKey(property) || SymbolEqualityComparer.Default.Equals(property, selectedKey)) ? "true" : "false").Append(" }");
             }
         }
 
@@ -157,12 +159,38 @@ internal static class CommandReadModelKeyGeneration
         return true;
     }
 
-    static bool IsEventSourceKey(IPropertySymbol property)
+    /// <summary>
+    /// Gets the properties the runtime selects the event source from: every public property of the command and its bases, instance or static, with any getter visibility, in reflection order.
+    /// </summary>
+    /// <param name="command">The command.</param>
+    /// <returns>The candidate properties.</returns>
+    static List<IPropertySymbol> RuntimeCandidates(INamedTypeSymbol command)
+    {
+        var candidates = new List<IPropertySymbol>();
+        for (var current = command; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                var hidden = candidates.Exists(existing => string.Equals(existing.MetadataName, property.MetadataName, StringComparison.Ordinal));
+                if (property.DeclaredAccessibility == Accessibility.Public && !hidden)
+                {
+                    candidates.Add(property);
+                }
+            }
+        }
+
+        return candidates;
+    }
+
+    static bool IsExplicitKey(IPropertySymbol property)
     {
         if (property.GetAttributes().Any(IsKeyAttribute)) return true;
         var parameters = property.ContainingType.InstanceConstructors.SelectMany(constructor => constructor.Parameters);
-        if (parameters.Any(parameter => MatchesKeyParameter(parameter, property))) return true;
+        return parameters.Any(parameter => MatchesKeyParameter(parameter, property));
+    }
 
+    static bool IsEventSourceIdTyped(IPropertySymbol property)
+    {
         for (var type = property.Type as INamedTypeSymbol; type is not null; type = type.BaseType)
         {
             if (type.ContainingNamespace.ToDisplayString() == "Cratis.Chronicle.Events" && type.Name == "EventSourceId") return true;

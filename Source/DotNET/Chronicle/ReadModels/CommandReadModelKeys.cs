@@ -3,10 +3,12 @@
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Validation;
+using Cratis.Chronicle.Events;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -126,12 +128,23 @@ public static class CommandReadModelKeys
             .FirstOrDefault(candidate => candidate.Name == property.Name)?.IsEventSourceKey != false);
 
     static CommandReadModelKeyProperty[] ReflectionProperties(Type type, bool publicGettersOnly) =>
-        _reflectionProperties.GetOrAdd((type, publicGettersOnly), static key =>
-            [.. ModelGraphValidator.ReadablePropertiesThroughReflection(key.Type, key.PublicGettersOnly)
-                .Select(property => new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
-                {
-                    IsEventSourceKey = property.IsEventSourceKeyProperty()
-                })]);
+        _reflectionProperties.GetOrAdd((type, publicGettersOnly), static key => ClassifyThroughReflection(key.Type, key.PublicGettersOnly));
+
+    static CommandReadModelKeyProperty[] ClassifyThroughReflection(Type type, bool publicGettersOnly)
+    {
+        var providesItself = typeof(ICanProvideEventSourceId).IsAssignableFrom(type);
+        var selected = providesItself ? null : Array.Find(ModelGraphValidator.PropertiesThroughReflection(type, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static), property => property.IsEventSourceKeyProperty());
+        var result = new List<CommandReadModelKeyProperty>();
+        foreach (var property in ModelGraphValidator.ReadablePropertiesThroughReflection(type, publicGettersOnly))
+        {
+            result.Add(new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
+            {
+                IsEventSourceKey = !providesItself && (property.IsExplicitEventSourceKey() || property.Equals(selected))
+            });
+        }
+
+        return [.. result];
+    }
 
     static void RequireMetadata(Type type, IConfiguration? configuration, ILogger? logger)
     {

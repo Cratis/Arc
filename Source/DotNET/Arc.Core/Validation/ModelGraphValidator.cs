@@ -80,13 +80,21 @@ public class ModelGraphValidator(IDiscoverableValidators discoverableValidators,
         [.. ReadablePropertiesThroughReflection(type, publicGettersOnly).Select(WalkableMember.For)];
 
     /// <summary>
+    /// Gets the properties of a type, found through reflection, for the given binding flags.
+    /// </summary>
+    /// <param name="type">The type to inspect.</param>
+    /// <param name="flags">The binding flags.</param>
+    /// <returns>The properties, in reflection order.</returns>
+    internal static PropertyInfo[] PropertiesThroughReflection(Type type, BindingFlags flags) => type.GetProperties(flags);
+
+    /// <summary>
     /// Gets readable public instance properties, preserving reflection order and excluding indexers.
     /// </summary>
     /// <param name="type">The type to inspect.</param>
     /// <param name="publicGettersOnly">Whether to exclude properties whose getter is not public.</param>
     /// <returns>The readable properties, including their declared types and getters.</returns>
     internal static PropertyInfo[] ReadablePropertiesThroughReflection(Type type, bool publicGettersOnly = false) =>
-        [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        [.. PropertiesThroughReflection(type, BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.GetIndexParameters().Length == 0 && property.CanRead &&
                 (!publicGettersOnly || property.GetMethod is { IsPublic: true }))];
 

@@ -120,6 +120,14 @@ public static class EventSourceExtensions
         HasKeyAttributeOnMatchingConstructorParameter(property);
 
     /// <summary>
+    /// Determines whether the property is explicitly marked as a key, on itself or on the matching constructor parameter.
+    /// </summary>
+    /// <param name="property">The property to check.</param>
+    /// <returns>True if the property is an explicit key; otherwise, false.</returns>
+    internal static bool IsExplicitEventSourceKey(this PropertyInfo property) =>
+        property.HasAttribute<KeyAttribute>() || HasKeyAttributeOnMatchingConstructorParameter(property);
+
+    /// <summary>
     /// Determines whether the given value is an <see cref="EventSourceId"/> or a generic <see cref="EventSourceId{T}"/> subtype.
     /// </summary>
     /// <param name="value">The value to check.</param>
