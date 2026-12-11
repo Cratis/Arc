@@ -168,14 +168,32 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
     }
 
     /// <summary>
-    /// Gets a value indicating whether anything that was reported is worth showing again on the next build.
+    /// Gets the warnings a later build that reuses this generation reports again.
     /// </summary>
     /// <param name="compilerDiagnostics">What running the source generators reported.</param>
     /// <param name="screenplayDiagnostics">What generating the documents reported.</param>
-    /// <returns>True when a warning or an error was reported, false otherwise.</returns>
-    static bool HasWarnings(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> compilerDiagnostics, IEnumerable<ScreenplayDiagnostic> screenplayDiagnostics) =>
-        compilerDiagnostics.Any(_ => _.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning) ||
-        screenplayDiagnostics.Any(_ => _.Severity >= ScreenplayDiagnosticSeverity.Warning);
+    /// <returns>The warnings, in the order they were reported.</returns>
+    static List<ReplayableWarning> RememberableWarnings(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> compilerDiagnostics, IEnumerable<ScreenplayDiagnostic> screenplayDiagnostics)
+    {
+        var warnings = new List<ReplayableWarning>();
+        foreach (var diagnostic in compilerDiagnostics)
+        {
+            if (BuildDiagnosticReporter.TryRemember(diagnostic, out var warning))
+            {
+                warnings.Add(warning);
+            }
+        }
+
+        foreach (var diagnostic in screenplayDiagnostics)
+        {
+            if (BuildDiagnosticReporter.TryRemember(diagnostic, out var warning))
+            {
+                warnings.Add(warning);
+            }
+        }
+
+        return warnings;
+    }
 
     /// <summary>
     /// Gets the fingerprint of everything the documents are generated from.
@@ -200,6 +218,7 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             .WithFiles(nameof(References), references.Select(_ => _.Path))
             .WithReferenceAliases(references)
             .WithFiles(nameof(Analyzers), Analyzers.Select(_ => _.GetMetadata("FullPath")))
+            .WithSiblingAssembliesOf(nameof(Analyzers), Analyzers.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AdditionalFiles), AdditionalFiles.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AnalyzerConfigFiles), AnalyzerConfigFiles.Select(_ => _.GetMetadata("FullPath")));
 
@@ -235,8 +254,21 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
 
         var references = References.Select(_ => (Path: _.GetMetadata("FullPath"), Aliases: _.GetMetadata("Aliases"))).ToArray();
         var fingerprint = Fingerprint(references).ToString();
-        if (ReusableGeneration.TryReuse(OutputPath, fingerprint, out var reused))
+        if (ReusableGeneration.TryReuse(OutputPath, fingerprint, out var reused, out var remembered))
         {
+            var replay = new BuildDiagnosticReporter(Log);
+            foreach (var warning in remembered)
+            {
+                replay.Report(warning);
+            }
+
+            // A warning the build promotes to an error fails the build like the first report did, and the outputs
+            // of a build that failed are not published. What was remembered stays: it is still what these inputs produce.
+            if (Log.HasLoggedErrors)
+            {
+                return false;
+            }
+
             Documents = [.. reused.Select(ToItem)];
 
             Log.LogMessage(
@@ -285,10 +317,8 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
 
         var files = GeneratedFiles.Write(OutputPath, generation);
 
-        if (!HasWarnings(generated.Diagnostics, generation.Diagnostics))
-        {
-            ReusableGeneration.Remember(OutputPath, fingerprint, files);
-        }
+        var warnings = RememberableWarnings(generated.Diagnostics, generation.Diagnostics);
+        ReusableGeneration.Remember(OutputPath, fingerprint, files, warnings);
 
         Documents = [.. files.Select(ToItem)];
 
