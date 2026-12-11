@@ -186,6 +186,11 @@ public class ArcOptions
     public ReadProtectionOptions ReadProtection { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets what callers may switch: the tenant, the rehearsal and availability overrides. Everything is off by default.
+    /// </summary>
+    public Switching.SwitchingOptions Switching { get; set; } = new();
+
+    /// <summary>
     /// Gets or sets the default for <see cref="ExposeExceptionDetails"/> when it has not been set explicitly; the host's development state.
     /// </summary>
     internal bool HostDevelopmentDefault { get; set; } = RuntimeEnvironment.IsDevelopment;

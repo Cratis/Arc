@@ -30,6 +30,18 @@ internal static class ForwardedIdentityForSpecs
     /// <summary>The externally computed canonical input, including its final LF.</summary>
     internal const string Canonical = "Cratis.AuthProxy.ForwardedIdentity.v1\n8:arc-test\n2:k1\n10:1700000000\n43:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n4:POST\n11:/base/a%2Fb\n1:3\n21:x-ms-client-principal\n112:" + Principal + "\n24:x-ms-client-principal-id\n1:u\n26:x-ms-client-principal-name\n1:n\n";
 
+    /// <summary>The externally computed v3 vector MAC: the v1 vector request in the rehearsal Staging, with overrides and the narrow permission.</summary>
+    internal const string V3Mac = "sdCF7UST8_3nrcWko861IZSh0KWPNrCVyD8xTkJRD70";
+
+    /// <summary>The externally computed v3 vector envelope.</summary>
+    internal const string V3Envelope = $"v3.k1.1700000000.{Nonce}.{V3Mac}";
+
+    /// <summary>The v3 vector's availability overrides.</summary>
+    internal const string V3Overrides = "v1.0123456789abcdef.AQ";
+
+    /// <summary>The externally computed v3 canonical input, including its final LF.</summary>
+    internal const string V3Canonical = "Cratis.AuthProxy.ForwardedIdentity.v3\n8:arc-test\n2:k1\n10:1700000000\n43:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n4:POST\n11:/base/a%2Fb\n1:6\n41:x-cratis-availability-override-permission\n6:narrow\n31:x-cratis-availability-overrides\n22:" + V3Overrides + "\n18:x-cratis-rehearsal\n7:Staging\n21:x-ms-client-principal\n112:" + Principal + "\n24:x-ms-client-principal-id\n1:u\n26:x-ms-client-principal-name\n1:n\n";
+
     /// <summary>Gets a fresh copy of the public test-only 00..1f key.</summary>
     internal static byte[] Key => Enumerable.Range(0, 32).Select(value => (byte)value).ToArray();
 
@@ -72,7 +84,8 @@ internal static class ForwardedIdentityForSpecs
     /// <param name="key">The test key, or the public vector key.</param>
     /// <param name="audience">The verifier audience.</param>
     /// <param name="keyId">The key identifier.</param>
-    /// <returns>The v1 signature envelope.</returns>
+    /// <param name="version">The proof version, v1 or v3; v3 also covers the rehearsal headers passed in.</param>
+    /// <returns>The signature envelope.</returns>
     internal static string Sign(
         IReadOnlyDictionary<string, string> headers,
         string method = "POST",
@@ -81,13 +94,14 @@ internal static class ForwardedIdentityForSpecs
         string? nonce = null,
         byte[]? key = null,
         string audience = "arc-test",
-        string keyId = "k1")
+        string keyId = "k1",
+        string version = "v1")
     {
         var ts = (timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture);
         nonce ??= Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var covered = headers.Where(pair => !pair.Key.Equals(SignatureHeader, StringComparison.OrdinalIgnoreCase))
             .OrderBy(pair => pair.Key.ToLowerInvariant(), StringComparer.Ordinal).ToArray();
-        var input = new StringBuilder("Cratis.AuthProxy.ForwardedIdentity.v1\n");
+        var input = new StringBuilder($"Cratis.AuthProxy.ForwardedIdentity.{version}\n");
         foreach (var value in new[] { audience, keyId, ts, nonce, method, path, covered.Length.ToString(CultureInfo.InvariantCulture) })
         {
             Append(input, value);
@@ -99,7 +113,7 @@ internal static class ForwardedIdentityForSpecs
         }
         using var hmac = new HMACSHA256(key ?? Key);
         var mac = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(input.ToString()))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        return $"v1.{keyId}.{ts}.{nonce}.{mac}";
+        return $"{version}.{keyId}.{ts}.{nonce}.{mac}";
     }
 
     /// <summary>Adds an independently signed RS256 actor assertion to a test forward.</summary>

@@ -34,6 +34,7 @@ public static class ApplicationBuilderExtensions
         Cratis.Arc.GeneratedMetadataRegistration.LogSkippedProjectAssemblies(app.ApplicationServices);
 
         app.UseCratisRequestLocalization();
+        app.UseMiddleware<Cratis.Arc.Rehearsals.RehearsalMiddleware>();
         app.MapIdentityProvider();
         app.MapIntrospectionEndpoints();
         app.UseCommandEndpoints();

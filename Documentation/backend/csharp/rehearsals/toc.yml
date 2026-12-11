@@ -1,0 +1,6 @@
+- name: Overview
+  href: index.md
+- name: Declaring rehearsals
+  href: declaring.md
+- name: Selecting a rehearsal
+  href: selecting.md

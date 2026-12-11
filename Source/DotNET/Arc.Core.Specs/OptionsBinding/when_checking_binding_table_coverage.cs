@@ -41,6 +41,7 @@ public class when_checking_binding_table_coverage : Specification
         [typeof(Commands.ReadProtectionOptions)] = ReadProtectionOptionsBinding.Bound,
         [typeof(HostingOptions)] = HostingOptionsBinding.Bound,
         [typeof(EndpointGroups.EndpointGroupsOptions)] = EndpointGroupsOptionsBinding.Bound,
+        [typeof(Switching.SwitchingOptions)] = SwitchingOptionsBinding.Bound,
         [typeof(System.Text.Json.JsonSerializerOptions)] = JsonSerializerOptionsBinding.Bound
     };
 

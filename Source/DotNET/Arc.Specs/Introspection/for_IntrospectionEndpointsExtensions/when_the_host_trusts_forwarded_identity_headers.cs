@@ -19,7 +19,8 @@ public class when_the_host_trusts_forwarded_identity_headers : Specification
 
     async Task Because()
     {
-        var builder = WebApplication.CreateBuilder();
+        // Outside Development, and not Production, which refuses to start when it trusts unsigned forwarded identity.
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Staging" });
         builder.WebHost.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
         builder.Services.AddAuthentication("Clean")
             .AddScheme<AuthenticationSchemeOptions, given.catalog_authentication_handler>("Clean", _ => { })

@@ -65,6 +65,11 @@ public class WellKnownRoutesMiddleware(IServiceProvider serviceProvider, ILogger
                 return true;
             }
 
+            if (!await Rehearsals.RehearsalAdmission.Admit(requestContext))
+            {
+                return true;
+            }
+
             await route.Handler(requestContext);
             return true;
         }

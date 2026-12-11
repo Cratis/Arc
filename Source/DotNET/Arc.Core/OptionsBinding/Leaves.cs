@@ -70,6 +70,11 @@ internal static class Leaves
     internal static readonly LeafType TenantResolverType = new(typeof(TenantResolverType), new EnumConverter(typeof(TenantResolverType)), static () => default(TenantResolverType));
 
     /// <summary>
+    /// Gets the leaf type for <see cref="Switching.AvailabilityOverridePermission"/>.
+    /// </summary>
+    internal static readonly LeafType AvailabilityOverridePermission = new(typeof(Switching.AvailabilityOverridePermission), new EnumConverter(typeof(Switching.AvailabilityOverridePermission)), static () => default(Switching.AvailabilityOverridePermission));
+
+    /// <summary>
     /// Gets the leaf type for <see cref="ConnectionResolverType"/>.
     /// </summary>
     internal static readonly LeafType ConnectionResolverType = new(typeof(ConnectionResolverType), new EnumConverter(typeof(ConnectionResolverType)), static () => default(ConnectionResolverType));
