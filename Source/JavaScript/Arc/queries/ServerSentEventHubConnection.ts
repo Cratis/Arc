@@ -22,7 +22,8 @@ import {
 
 type SseHubMessage = HubMessage & { supportsSingleRequestSubscribe?: boolean };
 
-const MAX_INITIAL_SUBSCRIPTION_BYTES = 8 * 1024;
+// Kestrel's 8,192-byte limit covers the whole request line and headers, so leave generous room for them.
+const MAX_INITIAL_SUBSCRIPTION_BYTES = 4 * 1024;
 
 interface ActiveSubscription {
     request: SubscriptionRequest;
@@ -78,6 +79,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _supportsSubscriptionRevisions = false;
     private _supportsUnavailable = false;
     private _usingSingleRequestSubscribe = false;
+    private _openedWithInitialSubscription = false;
+    private _initialSubscriptionRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
 
     /**
@@ -267,6 +270,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._supportsSubscriptionRevisions = false;
         this._usingSingleRequestSubscribe = false;
         const initialSubscription = this.encodeInitialSubscription();
+        this._openedWithInitialSubscription = initialSubscription !== undefined;
         const eventSource = this.createEventSource(initialSubscription ? `${url}&subscribe=${initialSubscription}` : url);
         this._eventSource = eventSource;
 
@@ -297,7 +301,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private encodeInitialSubscription(): string | undefined {
-        if (this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
+        if (this._initialSubscriptionRefused || this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
         const [queryId, { request, revision, unavailableRetry }] = this._subscriptions.entries().next().value!;
         if (unavailableRetry.pending) return undefined;
 
@@ -342,6 +346,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private reconnect(): void {
+        // A stream that carried the subscription and failed before Connected may have been refused by the server.
+        // Use the control POST flow from then on rather than retrying the GET in a loop.
+        if (this._openedWithInitialSubscription && !this._connectionId) {
+            this._initialSubscriptionRefused = true;
+        }
         this._keepAlive.stop();
         this.clearConnectTimeout();
 

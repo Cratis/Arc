@@ -133,11 +133,13 @@ Send both POSTs as `application/json`. The validated control requests return 400
 
 ### Single-request SSE subscription
 
+This is opt-in on the server: set `Cratis:Arc:Query:SingleRequestSubscribe` to `true` (default `false`). A GET with credentials is not preflighted by browsers, so while it is off `?subscribe=` is refused with 400 and `Connected` does not advertise the capability. When on, a request whose `Origin` is not the application's own origin or listed in `AllowedWebSocketOrigins`, or that is `Sec-Fetch-Site: cross-site` without an `Origin`, is refused with 403 before any query runs.
+
 Open `GET /.cratis/queries/sse?subscribe=<base64url(JSON)>` to open the stream and subscribe to one query on the same server instance. Encode UTF-8 JSON using unpadded base64url. Use the subscribe POST body shape (`queryId`, optional `revision`, and `request` with `queryName`, `arguments`, `page`, `pageSize`, `sortBy`, `sortDirection`, and `transferMode`), but omit `connectionId`. The server assigns the ID and ignores any supplied ID.
 
 SSE `Connected` frames advertise `supportsSingleRequestSubscribe: true`. A capable server sends `Connected` before subscription results or an `Unauthorized` frame. Both paths run the same subscription authorization and revision handling. The single-request GET uses the stream request's credentials and tenant; a denied query emits `Unauthorized` with no query data on the already-open stream, not a separate HTTP 401. Close the stream to unsubscribe. Reopen with the same `subscribe` parameter when reconnecting.
 
-The encoded parameter is capped at 8 KiB (which also bounds decoded size). Oversize parameters receive 414; malformed parameters or invalid subscriptions receive 400 before the stream opens. Proxies and hosts may enforce smaller request-target limits. Base64url is not encryption: query arguments may appear in browser tooling and server or proxy access logs. Never pass tokens or credentials as query arguments.
+The encoded parameter is capped at 4 KiB (which also bounds decoded size). Oversize parameters receive 414; malformed parameters or invalid subscriptions receive 400 before the stream opens. Proxies and hosts may enforce smaller request-target limits. Base64url is not encryption: query arguments may appear in browser tooling and server or proxy access logs. Never pass tokens or credentials as query arguments.
 
 Prefer this flow over HTTP/2 when deploying multiple replicas. HTTP/1.1 browsers typically allow only six connections per origin, and every single-request SSE subscription holds one open. This includes local HTTP Kestrel and proxies that do not offer HTTP/2 to the browser. Older servers may ignore the parameter; if `Connected` lacks the capability, subscribe by POST to that connection ID. Keep instance affinity for the legacy GET and control POSTs.
 

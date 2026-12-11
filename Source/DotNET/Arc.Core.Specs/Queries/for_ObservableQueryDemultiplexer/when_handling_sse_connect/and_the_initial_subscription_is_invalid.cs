@@ -27,9 +27,9 @@ public class and_the_initial_subscription_is_invalid : given.an_observable_query
     }
 
     [Fact]
-    async Task should_reject_a_subscription_over_eight_kibibytes_before_opening_the_stream()
+    async Task should_reject_a_subscription_over_four_kibibytes_before_opening_the_stream()
     {
-        var context = CreateRequest(new string('a', 8193));
+        var context = CreateRequest(new string('a', 4097));
 
         await _hub.HandleSSEConnection(context);
 

@@ -54,6 +54,9 @@ public class and_the_query_is_denied_in_both_subscription_flows : given.an_obser
     [Fact] void should_emit_only_an_unauthorized_frame_after_connected() =>
         _initialFrames.Skip(1).Select(_ => (_.Type, _.QueryId, _.Revision)).ShouldEqual([(ObservableQueryHubMessageType.Unauthorized, "denied", 4)]);
 
+    [Fact] void should_send_a_null_payload_in_both_flows() =>
+        _initialFrames.Skip(1).Concat(_legacyFrames.Skip(1)).All(_ => _.Payload is null).ShouldBeTrue();
+
     [Fact] void should_not_perform_the_protected_query() =>
         _queryPipeline.DidNotReceive().Perform(Arg.Any<FullyQualifiedQueryName>(), Arg.Any<QueryArguments>(), Arg.Any<Paging>(), Arg.Any<Sorting>(), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>());
 

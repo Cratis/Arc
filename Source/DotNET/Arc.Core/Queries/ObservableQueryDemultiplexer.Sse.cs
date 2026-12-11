@@ -13,7 +13,7 @@ namespace Cratis.Arc.Queries;
 
 public partial class ObservableQueryDemultiplexer
 {
-    const int MaximumInitialSubscriptionBytes = 8 * 1024;
+    const int MaximumInitialSubscriptionBytes = 4 * 1024;
 
     /// <inheritdoc/>
     public async Task HandleSSEConnection(IHttpRequestContext context)
@@ -22,6 +22,13 @@ public partial class ObservableQueryDemultiplexer
 
         logger.SseClientConnected(connectionId);
 
+        var singleRequestSubscribe = arcOptions.Value.Query.SingleRequestSubscribe;
+        var hasInitialSubscription = context.Query.TryGetValue("subscribe", out var encoded);
+        if (hasInitialSubscription && !AllowsInitialSubscription(context, singleRequestSubscribe))
+        {
+            return;
+        }
+
         using var request = HttpRequestContextAccessor.BeginRequest(httpRequestContextAccessor, context);
         if (!AdmitTenant(context))
         {
@@ -29,7 +36,7 @@ public partial class ObservableQueryDemultiplexer
         }
 
         ObservableQuerySSESubscribeRequest? subscription = null;
-        if (context.Query.TryGetValue("subscribe", out var encoded))
+        if (hasInitialSubscription)
         {
             subscription = ReadInitialSseSubscription(context, connectionId, encoded);
             if (subscription is null)
@@ -59,7 +66,7 @@ public partial class ObservableQueryDemultiplexer
             // Send the Connected message so the client knows its connection ID for POST requests, and the
             // keep-alive interval it should expect messages on.
             var connected = ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable);
-            connected.SupportsSingleRequestSubscribe = true;
+            connected.SupportsSingleRequestSubscribe = singleRequestSubscribe;
             var sent = await SendSseMessage(state, connected, linkedCts.Token);
 
             if (sent && subscription is not null)
@@ -183,6 +190,35 @@ public partial class ObservableQueryDemultiplexer
         {
             // Already disposed as the connection ended — nothing to cancel.
         }
+    }
+
+    /// <summary>
+    /// Admits a GET that runs a query. Browsers do not preflight it, so it is opt-in and limited to same-origin or listed origins.
+    /// </summary>
+    /// <param name="context">The <see cref="IHttpRequestContext"/> of the request.</param>
+    /// <param name="enabled">Whether <see cref="QueryOptions.SingleRequestSubscribe"/> is on.</param>
+    /// <returns>True when the request may run the subscription; false when it was refused and the status set.</returns>
+    bool AllowsInitialSubscription(IHttpRequestContext context, bool enabled)
+    {
+        if (!enabled)
+        {
+            context.SetStatusCode(400);
+            return false;
+        }
+
+        var origin = context.Headers.TryGetValue("Origin", out var originValue) ? originValue : null;
+        var host = context.Headers.TryGetValue("Host", out var hostValue) ? hostValue : null;
+        var crossSiteWithoutOrigin = origin is null
+            && context.Headers.TryGetValue("Sec-Fetch-Site", out var site)
+            && string.Equals(site, "cross-site", StringComparison.OrdinalIgnoreCase);
+        var allowed = arcOptions.Value.Query.AllowedWebSocketOrigins ?? [];
+        if (crossSiteWithoutOrigin || !WebSocketOrigins.IsTrusted(origin, host, context.IsHttps, allowed))
+        {
+            context.SetStatusCode(403);
+            return false;
+        }
+
+        return true;
     }
 
     ObservableQuerySSESubscribeRequest? ReadInitialSseSubscription(IHttpRequestContext context, string connectionId, string encoded)

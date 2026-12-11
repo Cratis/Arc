@@ -153,10 +153,42 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         connection.disconnect();
     });
 
-    it('should use the scoped opt-in and factory when the factory handles stream credentials', () => {
+    it('should fall back to a control POST once when the opening GET fails before Connected', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        expect(sources[0].encoded).toBeTruthy();
+        sources[0].onerror?.();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(sources).toHaveLength(2);
+        expect(sources[1].encoded).toBeNull();
+        sources[1].connected('fallback', true);
+        expect(fetch).toHaveBeenCalledOnce();
+        connection.disconnect();
+    });
+
+    it('should keep the control POST and its headers when a factory is set and callbacks supply headers', () => {
+        const eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
+        Globals.eventSourceFactory = eventSourceFactory;
+        descriptor.httpHeadersCallback = () => ({ 'x-tenant': 'acme' });
+        const { connection } = subscribe();
+        expect(sources[0].encoded).toBeNull();
+        sources[0].connected('factory', true);
+        expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).connectionId).toBe('factory');
+        expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ 'x-tenant': 'acme' });
+        connection.disconnect();
+    });
+
+    it('should stay off by default even with a factory and no headers', () => {
+        Globals.querySingleRequestSubscribe = false;
+        Globals.eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
+        const { connection } = subscribe();
+        expect(sources[0].encoded).toBeNull();
+        connection.disconnect();
+    });
+
+    it('should use the scoped opt-in and factory when no callback supplies headers', () => {
         Globals.querySingleRequestSubscribe = false;
         const eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
-        descriptor.httpHeadersCallback = () => ({ 'x-control-header': 'example' });
         descriptor.requestDefaults = {
             observableQuery: {
                 queryDirectMode: false, queryTransportMethod: QueryTransportMethod.ServerSentEvents, queryConnectionCount: 1,

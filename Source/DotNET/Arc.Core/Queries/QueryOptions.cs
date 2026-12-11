@@ -33,4 +33,14 @@ public class QueryOptions
     /// Must be at least 1. Defaults to 256.
     /// </summary>
     public int MaxQueuedEmissionsPerSubscription { get; set; } = 256;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a hub SSE connection may carry its first subscription in the
+    /// <c>subscribe</c> query string parameter of the GET request. A GET with credentials is not preflighted by browsers,
+    /// so it is off by default. When on, requests with an <c>Origin</c> that is not the application's own origin or listed
+    /// in <see cref="AllowedWebSocketOrigins"/>, or that are marked <c>Sec-Fetch-Site: cross-site</c> without an <c>Origin</c>,
+    /// are refused before any query runs. When off, <c>subscribe</c> is refused and the capability is not advertised.
+    /// Defaults to false.
+    /// </summary>
+    public bool SingleRequestSubscribe { get; set; }
 }

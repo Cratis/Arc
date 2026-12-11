@@ -171,9 +171,10 @@ function dedicatedSseMultiplexer(
         ...settings,
         get eventSourceFactory() { return settings.eventSourceFactory; },
         get querySingleRequestSubscribe() {
-            // Native EventSource can't forward control headers. An explicitly supplied factory owns stream credentials.
+            // The single GET can't carry control headers (for example a tenant selector), even through a custom
+            // event source factory, so any header supplied by callbacks keeps the control POST flow.
             const defaults = descriptor.requestDefaults ?? globalTransportDefaults;
-            return !!settings.eventSourceFactory || Object.keys(buildHttpHeaders(
+            return Object.keys(buildHttpHeaders(
                 { httpHeadersCallback: defaults.httpHeadersCallback }, descriptor.httpHeadersCallback,
             )).length === 0;
         },
