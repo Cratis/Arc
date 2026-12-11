@@ -1,11 +1,17 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Switching;
+
 namespace Cratis.Arc.Availability;
 
 /// <summary>
-/// Represents what a developer has switched on or off to see how the application behaves.
+/// Represents what a caller has switched on or off for its own requests to see how the application behaves.
 /// </summary>
+/// <remarks>
+/// A caller sends its overrides with every request, encoded with <see cref="Overrides.AvailabilityOverrideEncoding"/>. They never
+/// change what anyone else sees and are never kept by the server.
+/// </remarks>
 /// <param name="EnabledAudiences">Audiences every caller is treated as belonging to.</param>
 /// <param name="DisabledAudiences">Audiences no caller is treated as belonging to. Wins over <paramref name="EnabledAudiences"/>.</param>
 /// <param name="EnabledPaths">Module, feature or slice paths, separated by '/', that are available whatever their gates say.</param>
@@ -35,6 +41,19 @@ public record AvailabilityOverrides(
         overrides is null
             ? None
             : new(Clean(overrides.EnabledAudiences), Clean(overrides.DisabledAudiences), Clean(overrides.EnabledPaths), Clean(overrides.DisabledPaths));
+
+    /// <summary>
+    /// Keeps only what a permission allows: nothing for <see cref="AvailabilityOverridePermission.None"/>, what is switched off for
+    /// <see cref="AvailabilityOverridePermission.Narrow"/> and everything for <see cref="AvailabilityOverridePermission.Widen"/>.
+    /// </summary>
+    /// <param name="permission">The <see cref="AvailabilityOverridePermission"/> of the caller.</param>
+    /// <returns>The permitted <see cref="AvailabilityOverrides"/>.</returns>
+    public AvailabilityOverrides PermittedBy(AvailabilityOverridePermission permission) => permission switch
+    {
+        AvailabilityOverridePermission.Widen => this,
+        AvailabilityOverridePermission.Narrow => this with { EnabledAudiences = [], EnabledPaths = [] },
+        _ => None
+    };
 
     static string[] Clean(IReadOnlyList<string>? values) =>
         [.. (values ?? []).Where(_ => !string.IsNullOrWhiteSpace(_)).Select(_ => _.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];

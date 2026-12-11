@@ -1,16 +1,22 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-namespace Cratis.Arc.Availability.for_DevelopmentAvailability;
+using Cratis.Arc.Availability.Audiences;
+using Cratis.Arc.Availability.Overrides;
+using Cratis.Arc.Rehearsals;
+using Cratis.Arc.Switching;
 
-public class when_a_slice_is_switched_off : given.a_development_host
+namespace Cratis.Arc.Availability.for_ArcAvailabilityGate.when_deciding_with_layers;
+
+public class with_a_slice_switched_off : given.a_host_with_overrides
 {
     AvailabilityDecision _switchedOff;
     AvailabilityDecision _other;
 
+    void Establish() => Override(AvailabilityOverridePermission.Narrow, ($"part:{PathOf(typeof(given.Fleet.Quality.ScoresReadModel))}", AvailabilitySwitch.Off));
+
     async Task Because()
     {
-        await _development.Apply(AvailabilityOverrides.None with { DisabledPaths = [PathOf(typeof(given.Fleet.Quality.ScoresReadModel))] });
         _switchedOff = await Decide(typeof(given.Fleet.Quality.ScoresReadModel));
         _other = await Decide(typeof(given.Fleet.Billing.InvoiceCommand));
     }

@@ -2,34 +2,40 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Availability.Audiences;
+using Cratis.Arc.Availability.Overrides;
 
 namespace Cratis.Arc.Availability;
 
 /// <summary>
-/// Represents what the application declares for availability, together with what a developer has switched.
+/// Represents what the application declares for availability, together with what the current request switches.
 /// </summary>
-/// <param name="Overrides">What has been switched on or off.</param>
+/// <param name="Overrides">What the overrides of the current request switch on or off, as far as the caller may.</param>
 /// <param name="Audiences">The audiences the application declares.</param>
 /// <param name="Blocks">The reusable availability definitions.</param>
 /// <param name="Gates">The gates, each guarding a part of the application.</param>
 /// <param name="ContextValues">The context values gates can read.</param>
 /// <param name="Personas">The named sets of audiences.</param>
+/// <param name="ManifestVersion">The version of the entries, which overrides are encoded against.</param>
+/// <param name="Entries">The ordered entries the override bits are indexed against.</param>
 public record AvailabilityModel(
     AvailabilityOverrides Overrides,
     IReadOnlyList<AvailabilityAudienceModel> Audiences,
     IReadOnlyList<AvailabilityBlockModel> Blocks,
     IReadOnlyList<AvailabilityGateModel> Gates,
     IReadOnlyList<AvailabilityContextValueModel> ContextValues,
-    IReadOnlyList<AvailabilityPersonaModel> Personas)
+    IReadOnlyList<AvailabilityPersonaModel> Personas,
+    string ManifestVersion,
+    IReadOnlyList<string> Entries)
 {
     /// <summary>
     /// Creates the model from the declared audiences and the manifest of the application.
     /// </summary>
-    /// <param name="overrides">What has been switched on or off.</param>
+    /// <param name="overrides">What the current request switches on or off.</param>
     /// <param name="declared">The declared audiences, if the host registered any.</param>
     /// <param name="manifest">The manifest, if the host registered one.</param>
+    /// <param name="overrideManifest">The entries overrides are encoded against.</param>
     /// <returns>The <see cref="AvailabilityModel"/>.</returns>
-    public static AvailabilityModel From(AvailabilityOverrides overrides, IDeclaredAudiences? declared, IAvailabilityManifest? manifest)
+    public static AvailabilityModel From(AvailabilityOverrides overrides, IDeclaredAudiences? declared, IAvailabilityManifest? manifest, AvailabilityOverrideManifest overrideManifest)
     {
         var current = manifest?.Current ?? AvailabilityManifest.Empty;
         var audiences = (declared?.Declarations ?? [])
@@ -46,7 +52,9 @@ public record AvailabilityModel(
             [.. current.Blocks.Select(_ => new AvailabilityBlockModel(_.Name, _.Description, _.Source, Alternatives(_.Alternatives)))],
             [.. current.Gates.Select(_ => new AvailabilityGateModel(_.Target, Alternatives(_.Alternatives)))],
             [.. current.ContextValues.Select(_ => new AvailabilityContextValueModel(_.Name, _.Type, _.Origin, _.Required))],
-            [.. current.Personas.Select(_ => new AvailabilityPersonaModel(_.Name, [.. _.Audiences.Select(audience => audience.Value)]))]);
+            [.. current.Personas.Select(_ => new AvailabilityPersonaModel(_.Name, [.. _.Audiences.Select(audience => audience.Value)]))],
+            overrideManifest.Version,
+            overrideManifest.Entries);
     }
 
     static AvailabilityAlternativeModel[] Alternatives(IReadOnlyList<AvailabilityAlternative> alternatives) =>
