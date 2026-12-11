@@ -35,14 +35,6 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
     }
 
     [Fact]
-    void should_treat_a_not_set_concept_as_absent()
-    {
-        Configure(new Concept(Identifier.NotSet));
-
-        Resolve(typeof(Concept), nameof(Concept.Optional)).ShouldBeNull();
-    }
-
-    [Fact]
     void should_still_refuse_a_blank_explicit_key()
     {
         Configure(new Explicit(string.Empty, new OrganizationNumber("org")));
@@ -98,14 +90,6 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
         Resolve(typeof(ProvidedWithKey), nameof(ProvidedWithKey.RequestModel)).ShouldBeNull();
     }
 
-    [Fact]
-    void should_treat_an_inherited_not_set_concept_as_absent()
-    {
-        Configure(new Inherited(new InheritedDerived(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF))));
-
-        Resolve(typeof(Inherited), nameof(Inherited.Optional)).ShouldBeNull();
-    }
-
     object? Resolve(Type command, string method) => CommandReadModelLookup.Resolve(
         _context,
         command.GetMethod(method)!.GetParameters()[0],
@@ -117,10 +101,7 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
 
     public record ConsultantId(Guid Value) : EventSourceId<Guid>(Value);
 
-    public record Identifier(Guid Value) : ConceptAs<Guid>(Value)
-    {
-        public static readonly Identifier NotSet = new(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF));
-    }
+    public record Identifier(Guid Value) : ConceptAs<Guid>(Value);
 
     public record Explicit([property: Cratis.Chronicle.Keys.Key] string RequestId, OrganizationNumber Organization)
     {
@@ -176,18 +157,6 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
     {
         public EventSourceId GetEventSourceId() => EventSourceId.Unspecified;
         public void RequestModel([LookUpBy(nameof(RequestId))] Model? model) { }
-    }
-
-    public record InheritedBase(Guid Value) : ConceptAs<Guid>(Value)
-    {
-        public static readonly InheritedDerived NotSet = new(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF));
-    }
-
-    public record InheritedDerived(Guid Value) : InheritedBase(Value);
-
-    public record Inherited(InheritedDerived? Id)
-    {
-        public void Optional([LookUpBy(nameof(Id))] Model? model) { }
     }
 
     public record Model(string Id);

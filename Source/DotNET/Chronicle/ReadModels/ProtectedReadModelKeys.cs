@@ -1,8 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Concepts;
@@ -18,8 +16,6 @@ namespace Cratis.Arc.Chronicle.ReadModels;
 /// </remarks>
 internal static class ProtectedReadModelKeys
 {
-    static readonly ConcurrentDictionary<Type, object?> _notSetValues = new();
-
     /// <summary>
     /// Gets the key traversal that <see cref="ReadModelServiceCollectionExtensions.AddCommandAwareDecisionReads"/> registers.
     /// </summary>
@@ -76,7 +72,7 @@ internal static class ProtectedReadModelKeys
     }
 
     /// <summary>
-    /// Recognizes an absent scalar command key (null, blank text, or a concept at its empty or <c>NotSet</c> value) only for an explicitly nullable protected parameter.
+    /// Recognizes an absent scalar command key (null, blank text, or a concept wrapping an empty Guid) only for an explicitly nullable protected parameter.
     /// </summary>
     /// <param name="value">The original command key.</param>
     /// <param name="parameter">The dependency parameter.</param>
@@ -108,7 +104,6 @@ internal static class ProtectedReadModelKeys
         while (value?.IsConcept() == true)
         {
             wrapped = true;
-            if (IsNotSet(value)) return true;
             value = value.GetConceptValue();
         }
 
@@ -116,20 +111,4 @@ internal static class ProtectedReadModelKeys
             (value is string text && string.IsNullOrWhiteSpace(text)) ||
             (wrapped && value is Guid guid && guid == Guid.Empty);
     }
-
-    static bool IsNotSet(object concept)
-    {
-        var type = concept.GetType();
-        if (!_notSetValues.TryGetValue(type, out var notSet))
-        {
-            notSet = NotSetOf(type);
-            _notSetValues[type] = notSet;
-        }
-
-        return notSet?.Equals(concept) == true;
-    }
-
-    static object? NotSetOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] Type type) =>
-        type.GetField("NotSet", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) ??
-        type.GetProperty("NotSet", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null);
 }
