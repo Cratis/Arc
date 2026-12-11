@@ -43,6 +43,7 @@ These are the active `ARC` descriptors in the current source, in category `Arc`.
 | [ARC0030](ARC0030.md) | Composite key requires accessor registration | Info | `ModelGraphWalkerGenerator` |
 | [ARC0031](ARC0031.md) | Command key properties are read through reflection | Info | `ModelGraphWalkerGenerator` |
 | [ARC0033](ARC0033.md) | Specification file is not completely wrapped in a Debug guard | Warning when enabled (off by default) | `SpecificationDebugGuardAnalyzer` |
+| [ARC0034](ARC0034.md) | Command or query does not declare an explicit authorization decision | Warning when enabled (off by default) | `MissingAuthorizationDecisionAnalyzer` |
 
 The individual rule pages contain deliberately invalid **diagnostic examples**, not runnable application checkpoints. Compile each alternative separately; duplicate domain type names are intentional.
 
@@ -176,7 +177,6 @@ Only these Core diagnostics currently have code-fix providers. The other rules r
 | ARC0010 | Unwrap to synchronous Handle() | `UnwrapCommandHandleTaskCodeFixProvider` |
 | ARC0011 | Use nameof for role | `UseNameofForRolesCodeFixProvider` |
 | [ARC0028](ARC0028.md) | Move to a [GeneratedValue] parameter | `MoveToGeneratedValueCodeFixProvider` |
-| [ARC0034](ARC0034.md) | Command or query does not declare an explicit authorization decision | Warning when enabled (off by default) | `MissingAuthorizationDecisionAnalyzer` |
 
 ARC0010 and ARC0011 expose Roslyn's batch Fix All support; ARC0028 deliberately fixes one expression at a time. Review and compile the result, particularly the enum lookup for ARC0011.
 

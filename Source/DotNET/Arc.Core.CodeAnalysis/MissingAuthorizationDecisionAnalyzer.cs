@@ -155,7 +155,6 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-
     static bool IsCommand(INamedTypeSymbol type) =>
         type.TypeKind == TypeKind.Class &&
         BaseChain(type).Any(_ => _.GetAttributes().Any(a => string.Equals(a.AttributeClass?.ToDisplayString(), CommandAttribute, StringComparison.Ordinal))) &&
@@ -177,7 +176,6 @@ public class MissingAuthorizationDecisionAnalyzer : DiagnosticAnalyzer
         return owner is not null && !IsOpenGeneric(owner) && ModelBoundQueryMethodSymbols.ReadModel(owner) is not null &&
             IsSelectedCandidate(method) && HasRuntimeReturnShape(method, owner);
     }
-
 
     static bool IsOpenGeneric(INamedTypeSymbol type)
     {
