@@ -5,6 +5,7 @@ import type { Constructor } from '@cratis/fundamentals';
 import type { IIdentity } from './IIdentity.js';
 import type { IdentityProviderResult } from './IdentityProviderResult.js';
 import { deserializeIdentityDetails } from './deserializeIdentityDetails.js';
+import { fixedSwitching } from './SwitchingStatus.js';
 import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { UrlHelpers } from '../UrlHelpers.js';
 import { joinPaths } from '../joinPaths.js';
@@ -150,6 +151,8 @@ export class IdentitySession {
             roles: result.roles || [],
             details: details as TDetails,
             isSet: true,
+            rehearsal: result.rehearsal ?? undefined,
+            switching: result.switching ?? fixedSwitching,
             isInRole: (role: string) => (result.roles || []).includes(role),
             refresh: () => this.refresh(type)
         };
@@ -162,6 +165,7 @@ export class IdentitySession {
             roles: [],
             details: {} as TDetails,
             isSet: false,
+            switching: fixedSwitching,
             isInRole: () => false,
             refresh: () => this.refresh(type)
         };
