@@ -57,6 +57,23 @@ public class GenerationFingerprint
     }
 
     /// <summary>
+    /// Adds every assembly sitting beside each of the given ones, because a generator loads its private helpers from there.
+    /// </summary>
+    /// <param name="kind">What the paths are, which keeps them apart from the same files named another way.</param>
+    /// <param name="paths">The paths of the assemblies whose directories are covered.</param>
+    /// <returns>The <see cref="GenerationFingerprint"/> for continuation.</returns>
+    public GenerationFingerprint WithSiblingAssembliesOf(string kind, IEnumerable<string> paths)
+    {
+        var directories = paths
+            .Where(_ => !string.IsNullOrWhiteSpace(_))
+            .Select(_ => Path.GetDirectoryName(Path.GetFullPath(_)))
+            .Where(_ => !string.IsNullOrEmpty(_) && Directory.Exists(_))
+            .Distinct(StringComparer.Ordinal);
+
+        return WithFiles($"{kind}:siblings", directories.SelectMany(_ => Directory.EnumerateFiles(_!, "*.dll")));
+    }
+
+    /// <summary>
     /// Adds the code that generates the documents, which is every assembly beside the one given.
     /// </summary>
     /// <param name="taskAssemblyPath">The path of the assembly holding the task.</param>

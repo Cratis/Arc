@@ -218,6 +218,7 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             .WithFiles(nameof(References), references.Select(_ => _.Path))
             .WithReferenceAliases(references)
             .WithFiles(nameof(Analyzers), Analyzers.Select(_ => _.GetMetadata("FullPath")))
+            .WithSiblingAssembliesOf(nameof(Analyzers), Analyzers.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AdditionalFiles), AdditionalFiles.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(AnalyzerConfigFiles), AnalyzerConfigFiles.Select(_ => _.GetMetadata("FullPath")));
 
@@ -259,6 +260,13 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             foreach (var warning in remembered)
             {
                 replay.Report(warning);
+            }
+
+            // A warning the build promotes to an error fails the build like the first report did, and the outputs
+            // of a build that failed are not published. What was remembered stays: it is still what these inputs produce.
+            if (Log.HasLoggedErrors)
+            {
+                return false;
             }
 
             Documents = [.. reused.Select(ToItem)];

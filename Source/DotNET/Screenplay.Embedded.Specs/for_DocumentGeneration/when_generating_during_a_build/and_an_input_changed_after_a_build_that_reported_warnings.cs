@@ -21,6 +21,7 @@ public class and_an_input_changed_after_a_build_that_reported_warnings : Specifi
     given.a_build _firstBuild;
     given.a_build _secondBuild;
     bool _result;
+    bool _remembered;
 
     void Establish()
     {
@@ -33,6 +34,7 @@ public class and_an_input_changed_after_a_build_that_reported_warnings : Specifi
         _firstBuild = new();
         _first = TaskFor(_firstBuild);
         _first.Execute();
+        _remembered = File.Exists(Path.Join(_output, ReusableGeneration.FileName));
 
         File.WriteAllText(_source, "using Cratis.Arc.Commands.ModelBound;\nnamespace Library.Orders.Placing;\n[Command] public record PlaceOrder(string Reference) { public void Handle() {} }\n");
         File.SetLastWriteTimeUtc(_source, DateTime.UtcNow.AddMinutes(1));
@@ -56,6 +58,7 @@ public class and_an_input_changed_after_a_build_that_reported_warnings : Specifi
     };
 
     [Fact] void should_have_warned_the_first_time() => _firstBuild.Warnings.Exists(_ => _.Code == "SP0068").ShouldBeTrue();
+    [Fact] void should_have_remembered_the_first_generation() => _remembered.ShouldBeTrue();
     [Fact] void should_succeed() => _result.ShouldBeTrue();
 
     [Fact] void should_not_reuse_what_it_embedded_before() =>

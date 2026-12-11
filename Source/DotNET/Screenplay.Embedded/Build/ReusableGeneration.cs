@@ -121,7 +121,22 @@ public static class ReusableGeneration
             content.Append(WarningPrefix).Append(warning.Encode()).Append('\n');
         }
 
-        File.WriteAllText(Path.Join(directory, FileName), content.ToString(), new UTF8Encoding(false));
+        // Written beside the real file and renamed over it, so an interrupted write can never leave a record that
+        // is complete enough to be reused but has lost its trailing warnings.
+        var path = Path.Join(directory, FileName);
+        var temporary = Path.Join(directory, $"{FileName}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temporary, content.ToString(), new UTF8Encoding(false));
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
 
     /// <summary>

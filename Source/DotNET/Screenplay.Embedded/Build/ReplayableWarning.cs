@@ -36,7 +36,12 @@ public record ReplayableWarning(string Code, string File, int Line, int Column, 
             return false;
         }
 
-        warning = new ReplayableWarning(Unescape(parts[0]), Unescape(parts[1]), lineNumber, column, Unescape(parts[4]));
+        if (!TryUnescape(parts[0], out var code) || !TryUnescape(parts[1], out var file) || !TryUnescape(parts[4], out var message))
+        {
+            return false;
+        }
+
+        warning = new ReplayableWarning(code, file, lineNumber, column, message);
 
         return true;
     }
@@ -47,27 +52,48 @@ public record ReplayableWarning(string Code, string File, int Line, int Column, 
         .Replace("\r", "\\r", StringComparison.Ordinal)
         .Replace("\n", "\\n", StringComparison.Ordinal);
 
-    static string Unescape(string value)
+    static bool TryUnescape(string value, out string result)
     {
-        var result = new System.Text.StringBuilder(value.Length);
+        var builder = new System.Text.StringBuilder(value.Length);
         for (var index = 0; index < value.Length; index++)
         {
-            if (value[index] != '\\' || index + 1 >= value.Length)
+            if (value[index] != '\\')
             {
-                result.Append(value[index]);
+                builder.Append(value[index]);
                 continue;
             }
 
             index++;
-            result.Append(value[index] switch
+            if (index >= value.Length)
             {
-                't' => '\t',
-                'r' => '\r',
-                'n' => '\n',
-                var other => other
-            });
+                result = string.Empty;
+
+                return false;
+            }
+
+            switch (value[index])
+            {
+                case 't':
+                    builder.Append('\t');
+                    break;
+                case 'r':
+                    builder.Append('\r');
+                    break;
+                case 'n':
+                    builder.Append('\n');
+                    break;
+                case '\\':
+                    builder.Append('\\');
+                    break;
+                default:
+                    result = string.Empty;
+
+                    return false;
+            }
         }
 
-        return result.ToString();
+        result = builder.ToString();
+
+        return true;
     }
 }
