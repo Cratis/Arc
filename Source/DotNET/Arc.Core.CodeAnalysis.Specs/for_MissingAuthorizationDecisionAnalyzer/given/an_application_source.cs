@@ -19,10 +19,15 @@ public class an_application_source : Specification
         namespace Example;
         """;
 
-    protected static async Task<string[]> Analyze(string source, bool enabled = true, string? extraSource = null)
+    protected static async Task<string[]> Analyze(string source, bool enabled = true, string? extraSource = null, string? generatedSource = null)
     {
         var text = Usings + "\n" + source + (extraSource is null ? string.Empty : "\n" + extraSource);
         var compilation = (await TestProject.CreateProject(text).GetCompilationAsync())!;
+        if (generatedSource is not null)
+        {
+            compilation = compilation.AddSyntaxTrees(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(Usings + "\n" + generatedSource, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview), "Example.g.cs"));
+        }
+
         if (enabled)
         {
             compilation = compilation.WithOptions(compilation.Options.WithSpecificDiagnosticOptions(
