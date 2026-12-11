@@ -4,3 +4,5 @@
   href: declaring.md
 - name: Selecting a rehearsal
   href: selecting.md
+- name: Configuration per rehearsal
+  href: configuration.md

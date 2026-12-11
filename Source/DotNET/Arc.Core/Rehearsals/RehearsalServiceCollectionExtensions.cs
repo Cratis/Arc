@@ -3,8 +3,13 @@
 
 using Cratis.Arc.Introspection;
 using Cratis.Arc.Rehearsals;
+using Cratis.Arc.Rehearsals.Configuration;
 using Cratis.Arc.Switching;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -55,6 +60,18 @@ public static class RehearsalServiceCollectionExtensions
         services.TryAddScoped<IRehearsalResolver, RehearsalResolver>();
         services.TryAddScoped<RehearsalSelection>();
         services.TryAddScoped<SwitchingDiscovery>();
+        services.TryAddSingleton<IRehearsalConfiguration>(serviceProvider => new RehearsalConfiguration(
+            serviceProvider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build(),
+            serviceProvider.GetRequiredService<IRehearsalAccessor>()));
+        if (!services.Any(_ => _.ServiceType == typeof(RehearsalConfigurationReport)))
+        {
+            services.AddSingleton(serviceProvider => new RehearsalConfigurationReport(
+                serviceProvider.GetServices<RehearsalIntegration>(),
+                serviceProvider.GetRequiredService<IRehearsals>(),
+                serviceProvider.GetRequiredService<IRehearsalConfiguration>(),
+                serviceProvider.GetService<ILogger<RehearsalConfigurationReport>>() ?? NullLogger<RehearsalConfigurationReport>.Instance));
+            services.AddSingleton<IHostedService>(serviceProvider => serviceProvider.GetRequiredService<RehearsalConfigurationReport>());
+        }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiscoveryEndpointContributor, RehearsalDiscoveryEndpoints>());
         return services;
     }
