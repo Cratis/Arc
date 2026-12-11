@@ -26,7 +26,7 @@ Paths above are relative to the configured origin/API base path. `<Arc>` default
 
 ### SSE hub connection
 
-The browser first opens the SSE stream. The hub returns a connection ID, which the client uses in separate subscription control POSTs. Adding `?query=Name` to the streaming GET does not subscribe a query:
+By default, the browser first opens the SSE stream. The hub returns a connection ID, which the client uses in separate subscription control POSTs. Adding `?query=Name` to the streaming GET does not subscribe a query:
 
 ```mermaid
 sequenceDiagram
@@ -41,6 +41,14 @@ sequenceDiagram
 ```
 
 Multiple subscriptions share that EventSource, the browser API for receiving SSE. The client manages reconnection and resubscription. If you are inspecting requests or implementing a host, continue with the [hub protocol reference](../../../backend/csharp/queries/observable-query-demultiplexer.md) for payloads and server authorization.
+
+### Single-request SSE subscriptions
+
+Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in for hub SSE. It is off by default and does not apply to direct mode, WebSocket, or polling. With it enabled, each subscription gets its own EventSource instead of sharing the `queryConnectionCount` pool. The opening GET carries the subscription; close its stream to unsubscribe. Reconnects resend the subscription. If an older server does not advertise support, Arc subscribes by POST on that same stream. Arc also uses the legacy POST path if the encoded parameter would exceed 8 KiB. Fallback control POSTs still require instance affinity in a multi-replica deployment.
+
+Use this mode for multi-replica deployments over HTTP/2. HTTP/1.1 browsers typically allow only six connections per origin; local HTTP Kestrel or a proxy without browser-facing HTTP/2 may exhaust those slots and block other requests. Keep the shared SSE pool or use WebSockets in that case.
+
+Arguments travel in the URL and may appear in access logs. Never pass tokens or credentials as query arguments. The opening request uses the SSE stream's credentials (such as same-origin cookies or credentials supplied by `eventSourceFactory`), not `httpHeadersCallback` headers. If a per-query or client headers callback provides headers and no factory is configured, Arc uses the legacy POST path for that subscription. If you supply a factory, configure any required stream headers there; it does not receive the callback headers.
 
 ### WebSocket hub connection
 
