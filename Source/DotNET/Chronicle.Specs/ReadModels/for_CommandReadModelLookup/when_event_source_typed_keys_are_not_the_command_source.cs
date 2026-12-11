@@ -74,6 +74,38 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
         Resolve(typeof(TypedFirst), nameof(TypedFirst.ConsultantModel)).ShouldBeNull();
     }
 
+    [Fact]
+    void should_not_let_a_key_with_a_private_getter_hide_the_real_source_from_later_ids()
+    {
+        Configure(new PrivateGetterKey { Request = "request", Consultant = new ConsultantId(Guid.Empty) });
+
+        Resolve(typeof(PrivateGetterKey), nameof(PrivateGetterKey.ConsultantModel)).ShouldBeNull();
+    }
+
+    [Fact]
+    void should_not_let_a_static_key_hide_the_real_source_from_later_ids()
+    {
+        Configure(new StaticKey { Consultant = new ConsultantId(Guid.Empty) });
+
+        Resolve(typeof(StaticKey), nameof(StaticKey.ConsultantModel)).ShouldBeNull();
+    }
+
+    [Fact]
+    void should_not_treat_a_key_as_the_source_when_the_command_provides_its_own()
+    {
+        Configure(new ProvidedWithKey(string.Empty));
+
+        Resolve(typeof(ProvidedWithKey), nameof(ProvidedWithKey.RequestModel)).ShouldBeNull();
+    }
+
+    [Fact]
+    void should_treat_an_inherited_not_set_concept_as_absent()
+    {
+        Configure(new Inherited(new InheritedDerived(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF))));
+
+        Resolve(typeof(Inherited), nameof(Inherited.Optional)).ShouldBeNull();
+    }
+
     object? Resolve(Type command, string method) => CommandReadModelLookup.Resolve(
         _context,
         command.GetMethod(method)!.GetParameters()[0],
@@ -114,6 +146,46 @@ public class when_event_source_typed_keys_are_not_the_command_source : given.a_l
     }
 
     public record Concept(Identifier? Id)
+    {
+        public void Optional([LookUpBy(nameof(Id))] Model? model) { }
+    }
+
+    public class PrivateGetterKey
+    {
+        [Cratis.Chronicle.Keys.Key]
+#pragma warning disable CA1044
+        public string Request { private get; set; } = string.Empty;
+#pragma warning restore CA1044
+
+        public ConsultantId? Consultant { get; set; }
+
+        public void ConsultantModel([LookUpBy(nameof(Consultant))] Model? model) { }
+    }
+
+    public class StaticKey
+    {
+        [Cratis.Chronicle.Keys.Key]
+        public static string Request { get; set; } = "request";
+
+        public ConsultantId? Consultant { get; set; }
+
+        public void ConsultantModel([LookUpBy(nameof(Consultant))] Model? model) { }
+    }
+
+    public record ProvidedWithKey([property: Cratis.Chronicle.Keys.Key] string RequestId) : ICanProvideEventSourceId
+    {
+        public EventSourceId GetEventSourceId() => EventSourceId.Unspecified;
+        public void RequestModel([LookUpBy(nameof(RequestId))] Model? model) { }
+    }
+
+    public record InheritedBase(Guid Value) : ConceptAs<Guid>(Value)
+    {
+        public static readonly InheritedDerived NotSet = new(new Guid(0xFFFFFFFF, 0xFFFF, 0xFFFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF));
+    }
+
+    public record InheritedDerived(Guid Value) : InheritedBase(Value);
+
+    public record Inherited(InheritedDerived? Id)
     {
         public void Optional([LookUpBy(nameof(Id))] Model? model) { }
     }

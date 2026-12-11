@@ -139,7 +139,8 @@ internal static class CommandReadModelKeyGeneration
 
         var name = command.ToDisplayString(_format);
         var classifyEventSourceKeys = compilation.GetTypeByMetadataName(PropertyType)?.GetMembers("IsEventSourceKey").IsEmpty == false;
-        var selectedKey = SelectEventSourceKey(ModelGraphWalkerTypes.WalkedProperties(command, compilation, cancellationToken) ?? properties, command);
+        var providesItself = command.AllInterfaces.Any(contract => contract.ToDisplayString() == "Cratis.Chronicle.Events.ICanProvideEventSourceId");
+        var selectedKey = providesItself ? null : RuntimeCandidates(command).Find(property => IsExplicitKey(property) || IsEventSourceIdTyped(property));
         source.Append("        global::").Append(Registry).Append(".RegisterCommand(typeof(").Append(name).Append(')');
         foreach (var property in properties)
         {
@@ -150,7 +151,7 @@ internal static class CommandReadModelKeyGeneration
                 .Append("), static instance => (").Append(cast).Append(").@").Append(property.Name).Append(')');
             if (classifyEventSourceKeys)
             {
-                source.Append(" { IsEventSourceKey = ").Append((IsExplicitKey(property) || SymbolEqualityComparer.Default.Equals(property, selectedKey)) ? "true" : "false").Append(" }");
+                source.Append(" { IsEventSourceKey = ").Append(!providesItself && (IsExplicitKey(property) || SymbolEqualityComparer.Default.Equals(property, selectedKey)) ? "true" : "false").Append(" }");
             }
         }
 
@@ -159,15 +160,26 @@ internal static class CommandReadModelKeyGeneration
     }
 
     /// <summary>
-    /// Mirrors the runtime selection: the first property in reflection order that is an explicit key or EventSourceId-typed, and none for a self-providing command.
+    /// Gets the properties the runtime selects the event source from: every public property of the command and its bases, instance or static, with any getter visibility, in reflection order.
     /// </summary>
-    /// <param name="properties">The properties, in reflection order.</param>
     /// <param name="command">The command.</param>
-    /// <returns>The selected property, or null.</returns>
-    static IPropertySymbol? SelectEventSourceKey(List<IPropertySymbol> properties, INamedTypeSymbol command)
+    /// <returns>The candidate properties.</returns>
+    static List<IPropertySymbol> RuntimeCandidates(INamedTypeSymbol command)
     {
-        var providesItself = command.AllInterfaces.Any(contract => contract.ToDisplayString() == "Cratis.Chronicle.Events.ICanProvideEventSourceId");
-        return providesItself ? null : properties.Find(property => IsExplicitKey(property) || IsEventSourceIdTyped(property));
+        var candidates = new List<IPropertySymbol>();
+        for (var current = command; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                var hidden = candidates.Exists(existing => string.Equals(existing.MetadataName, property.MetadataName, StringComparison.Ordinal));
+                if (property.DeclaredAccessibility == Accessibility.Public && !hidden)
+                {
+                    candidates.Add(property);
+                }
+            }
+        }
+
+        return candidates;
     }
 
     static bool IsExplicitKey(IPropertySymbol property)

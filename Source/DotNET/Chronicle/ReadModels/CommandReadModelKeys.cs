@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
@@ -131,15 +132,14 @@ public static class CommandReadModelKeys
 
     static CommandReadModelKeyProperty[] ClassifyThroughReflection(Type type, bool publicGettersOnly)
     {
-        var selected = typeof(ICanProvideEventSourceId).IsAssignableFrom(type)
-            ? null
-            : Array.Find(type.GetProperties(), property => property.IsEventSourceKeyProperty());
+        var providesItself = typeof(ICanProvideEventSourceId).IsAssignableFrom(type);
+        var selected = providesItself ? null : Array.Find(ModelGraphValidator.PropertiesThroughReflection(type, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static), property => property.IsEventSourceKeyProperty());
         var result = new List<CommandReadModelKeyProperty>();
         foreach (var property in ModelGraphValidator.ReadablePropertiesThroughReflection(type, publicGettersOnly))
         {
             result.Add(new CommandReadModelKeyProperty(property.Name, property.PropertyType, property.GetValue)
             {
-                IsEventSourceKey = property.IsExplicitEventSourceKey() || selected?.Name == property.Name
+                IsEventSourceKey = !providesItself && (property.IsExplicitEventSourceKey() || property.Equals(selected))
             });
         }
 

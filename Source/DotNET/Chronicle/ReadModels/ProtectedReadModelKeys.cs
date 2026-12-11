@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Cratis.Arc.Chronicle.Commands;
 using Cratis.Concepts;
@@ -81,7 +82,7 @@ internal static class ProtectedReadModelKeys
     /// <param name="parameter">The dependency parameter.</param>
     /// <returns>Whether the parameter requires neither a read nor a guard.</returns>
     internal static bool IsAbsent(object? value, ParameterInfo parameter) =>
-        HasNoValue(value) && new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable;
+        new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable && HasNoValue(value);
 
     /// <summary>
     /// Preserves nullable absence while rejecting a missing required protected parameter.
@@ -116,9 +117,19 @@ internal static class ProtectedReadModelKeys
             (wrapped && value is Guid guid && guid == Guid.Empty);
     }
 
-    static bool IsNotSet(object concept) =>
-        _notSetValues.GetOrAdd(concept.GetType(), static type =>
-            type.GetField("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) ??
-            type.GetProperty("NotSet", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)) is { } notSet &&
-        notSet.Equals(concept);
+    static bool IsNotSet(object concept)
+    {
+        var type = concept.GetType();
+        if (!_notSetValues.TryGetValue(type, out var notSet))
+        {
+            notSet = NotSetOf(type);
+            _notSetValues[type] = notSet;
+        }
+
+        return notSet?.Equals(concept) == true;
+    }
+
+    static object? NotSetOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] Type type) =>
+        type.GetField("NotSet", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) ??
+        type.GetProperty("NotSet", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null);
 }

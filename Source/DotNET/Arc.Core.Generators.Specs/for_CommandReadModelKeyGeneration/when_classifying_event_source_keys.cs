@@ -48,6 +48,15 @@ public class when_classifying_event_source_keys : Specification
                 public AccountId Second { get; set; } = new();
             }
             [Cratis.Arc.Commands.ModelBound.Command]
+            public class HiddenKeys
+            {
+                [Cratis.Chronicle.Keys.Key]
+                public string Private { private get; set; } = "target";
+                [Cratis.Chronicle.Keys.Key]
+                public static string Static { get; set; } = "target";
+                public AccountId Account { get; set; } = new();
+            }
+            [Cratis.Arc.Commands.ModelBound.Command]
             public class TypedFirst
             {
                 public AccountId Account { get; set; } = new();
@@ -58,6 +67,8 @@ public class when_classifying_event_source_keys : Specification
             [Cratis.Arc.Commands.ModelBound.Command]
             public class Provided : Cratis.Chronicle.Events.ICanProvideEventSourceId
             {
+                [Cratis.Chronicle.Keys.Key]
+                public string Request { get; set; } = "target";
                 public AccountId Account { get; set; } = new();
             }
         }
@@ -67,6 +78,7 @@ public class when_classifying_event_source_keys : Specification
     Dictionary<string, bool?> _convention;
     Dictionary<string, bool?> _provided;
     Dictionary<string, bool?> _typedFirst;
+    Dictionary<string, bool?> _hidden;
 
     static Dictionary<string, bool?> Classify(System.Reflection.Assembly assembly, string type)
     {
@@ -85,6 +97,7 @@ public class when_classifying_event_source_keys : Specification
         _convention = Classify(assembly, "Targets.Convention");
         _provided = Classify(assembly, "Targets.Provided");
         _typedFirst = Classify(assembly, "Targets.TypedFirst");
+        _hidden = Classify(assembly, "Targets.HiddenKeys");
     }
 
     [Fact] void should_classify_property_keys() => _classification["Property"].ShouldEqual(true);
@@ -96,6 +109,8 @@ public class when_classifying_event_source_keys : Specification
     [Fact] void should_keep_a_typed_property_declared_before_an_explicit_key_as_the_source() => _typedFirst["Account"].ShouldEqual(true);
     [Fact] void should_keep_the_explicit_key_after_a_typed_property() => _typedFirst["Request"].ShouldEqual(true);
     [Fact] void should_not_classify_typed_properties_after_the_selected_one() => _typedFirst["Later"].ShouldEqual(false);
+    [Fact] void should_not_classify_later_ids_when_a_hidden_key_is_the_runtime_source() => _hidden["Account"].ShouldEqual(false);
+    [Fact] void should_not_classify_keys_of_self_providing_commands() => _provided["Request"].ShouldEqual(false);
     [Fact] void should_not_classify_typed_properties_of_self_providing_commands() => _provided["Account"].ShouldEqual(false);
     [Fact] void should_allow_absence_for_non_target_keys() => _classification["Optional"].ShouldEqual(false);
 }
