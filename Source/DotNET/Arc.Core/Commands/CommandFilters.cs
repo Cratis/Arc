@@ -32,12 +32,14 @@ public class CommandFilters(IInstancesOf<ICommandFilter> filters, IActivitySourc
         // so a filter depending on a scoped service is created in the scope the command runs in instead of the root.
         var discoveredFilters = DiscoveredInstances.ResolvedFrom(context.ServiceProvider, filters);
 
+        // Framework pre-validation filters (key resolution) run after authorization and before every ordinary filter, so an
+        // unauthorized caller never reaches them and validators can rely on their output.
         // Evaluate authorization filters before ordinary filters, independent of the order IInstancesOf yields them.
         // Without this the short-circuit below could return on a validation failure before the authorization filter
         // runs, leaving the authorization verdict at its default (authorized) and reporting a forbidden caller as
         // authorized. Within a group filters are ordered by full type name (ordinal), not discovery order, so which blocking filter
         // short-circuits the chain, and hence the refusal the caller sees, does not depend on undefined discovery order.
-        foreach (var filter in discoveredFilters.OrderBy(filter => filter is IAvailabilityCommandFilter ? 0 : filter is IAuthorizationCommandFilter ? 1 : 2).ThenBy(filter => filter.GetType().FullName, StringComparer.Ordinal))
+        foreach (var filter in discoveredFilters.OrderBy(filter => filter is IAvailabilityCommandFilter ? 0 : filter is IAuthorizationCommandFilter ? 1 : filter is IPreValidationCommandFilter ? 2 : 3).ThenBy(filter => filter.GetType().FullName, StringComparer.Ordinal))
         {
             using var authorizationSpan = filter is IAuthorizationCommandFilter
                 ? OperationActivity.StartCommandChild(activitySource.ActualSource, WellKnownTelemetryNames.CommandAuthorizeSpan, context.Type)

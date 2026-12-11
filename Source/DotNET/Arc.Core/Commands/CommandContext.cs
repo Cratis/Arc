@@ -131,6 +131,12 @@ public record CommandContext(
     internal AuthorizedExecution? AuthorizedExecution { get; set; }
 
     /// <summary>
+    /// Gets whether the authorization filter allowed this command invocation.
+    /// </summary>
+    /// <remarks>Set only by the built-in authorization filter; framework consumers that must not act for an unauthorized caller require it.</remarks>
+    internal bool AuthorizationGranted { get; set; }
+
+    /// <summary>
     /// Gets whether an Unknown-severity validation failure blocks this command.
     /// </summary>
     internal bool BlockUnknownValidationSeverity { get; init; }

@@ -51,6 +51,12 @@ internal static class CommandReadModelLookup
         var protect = mode == ReadProtectionMode.On && !IsAdvisory(parameter);
         var keyLookup = new KeyLookup(parameter.ParameterType, traversal, protect, context.Type);
         var logger = context.ServiceProvider?.GetService<ILoggerFactory>()?.CreateLogger(typeof(CommandReadModelLookup).FullName!);
+        var resolver = CommandAttributePolicy.ResolveKeyResolver(parameter, context.Type);
+        if (resolver is not null)
+        {
+            return ResolvedKey(context, parameter, resolver, traversal, protect, out keyText);
+        }
+
         var provider = CommandAttributePolicy.ResolveKeyProvider(parameter, context.Type);
         if (provider is not null)
         {
@@ -206,6 +212,34 @@ internal static class CommandReadModelLookup
 
     static ReadModelKey RequiredKey(EventSourceId key, Type readModelType) =>
         key.IsSpecified ? (ReadModelKey)key : throw new UnableToResolveReadModelFromCommandContext(readModelType);
+
+    /// <summary>
+    /// Selects the key a command key resolver produced earlier in this unit of work, with the same protection checks as a key provider.
+    /// </summary>
+    /// <param name="context">The current command.</param>
+    /// <param name="parameter">The dependency parameter.</param>
+    /// <param name="resolver">The resolver declaration.</param>
+    /// <param name="traversal">The registered key traversal.</param>
+    /// <param name="protect">Whether the read is protected.</param>
+    /// <param name="keyText">The original key text, always empty for a resolved key.</param>
+    /// <returns>The key, or null when the resolver found none for a nullable parameter.</returns>
+    /// <exception cref="CommandKeyNotResolvedBeforeUse">The resolver was not run before this parameter was planned.</exception>
+    /// <exception cref="ReadModelKeyResolutionDenied">The resolver found no key for a required parameter or the key text was refused.</exception>
+    static ReadModelKey? ResolvedKey(CommandContext context, ParameterInfo parameter, CommandKeyResolverDeclarationAttribute resolver, ProtectedReadModelKeyTraversal? traversal, bool protect, out string keyText)
+    {
+        keyText = string.Empty;
+        if (!CommandKeyResolutions.TryGetResolved(context, resolver, out var key))
+        {
+            throw new CommandKeyNotResolvedBeforeUse(context.Type, resolver.ResolverType);
+        }
+
+        if (key is not { } resolved)
+        {
+            return ProtectedReadModelKeys.IsAbsent(null, parameter) ? null : throw new ReadModelKeyResolutionDenied(ReadModelKeyRefusal.Missing);
+        }
+
+        return CallerReadModelKeyLookup.Resolve((resolved.Value, parameter.ParameterType), traversal, protect, value => new ReadModelKey((string)value));
+    }
 
     sealed record KeyLookup(Type Model, ProtectedReadModelKeyTraversal? Traversal, bool Protect, Type Command);
 }

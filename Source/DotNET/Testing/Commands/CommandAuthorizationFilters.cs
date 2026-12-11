@@ -41,7 +41,7 @@ static class CommandAuthorizationFilters
     }
 
     static bool IsBuiltIn(Type type) => type == typeof(AuthorizationFilter) ||
-        type == typeof(DataAnnotationValidationFilter) || type == typeof(FluentValidationFilter) || IsChronicleValidationFilter(type);
+        type == typeof(DataAnnotationValidationFilter) || type == typeof(FluentValidationFilter) || IsChronicleValidationFilter(type) || IsChronicleKeyResolutionFilter(type);
 
     /// <summary>Identifies Chronicle's audited validation-only filter without adding an optional package dependency.</summary>
     /// <remarks>Does not trust application subclasses, matching namespaces or an assembly-name prefix.</remarks>
@@ -49,4 +49,10 @@ static class CommandAuthorizationFilters
     /// <returns>Whether it is the built-in Chronicle filter.</returns>
     static bool IsChronicleValidationFilter(Type type) =>
         type.FullName == "Cratis.Arc.Chronicle.Commands.RequiredConceptFilter" && type.Assembly.GetName().Name == "Cratis.Arc.Chronicle";
+
+    /// <summary>Identifies Chronicle's audited pre-validation key resolution filter without adding an optional package dependency.</summary>
+    /// <param name="type">The exact filter type.</param>
+    /// <returns>Whether it is the built-in Chronicle filter.</returns>
+    static bool IsChronicleKeyResolutionFilter(Type type) =>
+        type.FullName == "Cratis.Arc.Chronicle.Commands.CommandKeyResolutionFilter" && type.Assembly.GetName().Name == "Cratis.Arc.Chronicle";
 }

@@ -38,7 +38,8 @@ internal static class CommandReadKeys
 
         if (CommandAttributeSymbols.ResolveKeyProvider(parameter).Provider is { } provider)
         {
-            return (null, $"key comes from key provider '{provider.Name}' and cannot be represented as a command property");
+            var source = CommandAttributeSymbols.HasKeyResolver(parameter) ? "key resolver" : "key provider";
+            return (null, $"key comes from {source} '{provider.Name}' and cannot be represented as a command property");
         }
 
         if (lookup.Property is not null)

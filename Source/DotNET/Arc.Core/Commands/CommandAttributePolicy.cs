@@ -51,7 +51,7 @@ internal static class CommandAttributePolicy
         var lookup = Attribute.GetCustomAttributes(parameter, typeof(LookUpByAttribute), true).OfType<LookUpByAttribute>().FirstOrDefault();
         var property = lookup?.Property;
         var lookups = LookUpByKeyProviderDeclarations.For(parameter).ToArray();
-        var providers = lookups.Count(LookUpByKeyProviderDeclarations.IsProvider);
+        var providers = lookups.Count(declaration => LookUpByKeyProviderDeclarations.IsProvider(declaration) || LookUpByKeyProviderDeclarations.IsResolver(declaration));
         var mixed = providers > 0 && lookups.Any(attribute => attribute is LookUpByAttribute);
         return AttributePrecedencePolicy.ResolveLookup(property, isReadModel, name => lookup?.Parameter is not null || commandType.GetProperties(BindingFlags.Public | BindingFlags.Instance).Any(_ => _.Name == name), (providers > 0, providers > 1 || mixed));
     }
@@ -97,7 +97,7 @@ internal static class CommandAttributePolicy
     /// <param name="parameter">The read-model parameter.</param>
     /// <returns>Whether a lookup is explicitly declared.</returns>
     internal static bool HasExplicitLookup(ParameterInfo parameter) => parameter.GetCustomAttributesData().Any(attribute => attribute.AttributeType == typeof(LookUpByAttribute)) ||
-        LookUpByKeyProviderDeclarations.For(parameter).Any(LookUpByKeyProviderDeclarations.IsProvider);
+        LookUpByKeyProviderDeclarations.For(parameter).Any(declaration => LookUpByKeyProviderDeclarations.IsProvider(declaration) || LookUpByKeyProviderDeclarations.IsResolver(declaration));
 
     /// <summary>
     /// Validates and reads the provider-backed lookup declaration.
@@ -106,6 +106,14 @@ internal static class CommandAttributePolicy
     /// <param name="commandType">The command type.</param>
     /// <returns>The provider declaration, or null for a legacy lookup.</returns>
     internal static ILookUpByKeyProvider? ResolveKeyProvider(ParameterInfo parameter, Type commandType) => ReadModelKeyProviders.Validate(parameter, commandType);
+
+    /// <summary>
+    /// Validates and reads the command-aware key resolver declaration.
+    /// </summary>
+    /// <param name="parameter">The read-model parameter.</param>
+    /// <param name="commandType">The command type.</param>
+    /// <returns>The resolver declaration, or null.</returns>
+    internal static CommandKeyResolverDeclarationAttribute? ResolveKeyResolver(ParameterInfo parameter, Type commandType) => ReadModelKeyProviders.ValidateResolver(parameter, commandType);
 
     static int? ReadProtection(IEnumerable<object> attributes) => attributes.OfType<ReadProtectionAttribute>().Select(_ => (int?)_.Mode).FirstOrDefault();
 

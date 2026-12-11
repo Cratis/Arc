@@ -155,6 +155,11 @@ static class ParameterDependencyResolver
             throw new InvalidLookUpBy(parameter.Member.DeclaringType!, provider.GetType().GenericTypeArguments[0], "is only supported for Chronicle read models");
         }
 
+        if (LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
+        {
+            throw new InvalidLookUpBy(parameter.Member.DeclaringType!, resolver.ResolverType, "is only supported for Chronicle read models");
+        }
+
         return serviceProvider.GetService(parameter.ParameterType);
     }
 

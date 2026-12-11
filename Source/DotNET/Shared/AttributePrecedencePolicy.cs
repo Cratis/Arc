@@ -22,6 +22,9 @@ internal static class AttributePrecedencePolicy
     /// <summary>Metadata name of the generic lookup declaration.</summary>
     internal const string LookUpByProviderName = "Cratis.Arc.Commands.LookUpByAttribute`1";
 
+    /// <summary>Metadata name of the command key resolver declaration.</summary>
+    internal const string ResolveKeyWithName = "Cratis.Arc.Chronicle.Commands.ResolveKeyWithAttribute`1";
+
     /// <summary>
     /// Metadata name of the advisory declaration.
     /// </summary>
