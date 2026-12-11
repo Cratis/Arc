@@ -30,6 +30,16 @@
             "type": "string",
             "description": "The output directory, relative to the app root and outside locales and node_modules.",
             "default": "generated"
+        },
+        "usage": {
+            "type": "object",
+            "description": "Scope of cratis-l10n check --usage, which fails on t('app.…') calls whose ID the default catalog does not define.",
+            "additionalProperties": false,
+            "properties": {
+                "include": { "type": "array", "items": { "type": "string" }, "description": "Project-relative globs of source files to scan. Defaults to every source file." },
+                "exclude": { "type": "array", "items": { "type": "string" }, "description": "Project-relative globs to skip, for example specs." },
+                "unused": { "enum": [false, "warn", "error"], "default": false, "description": "Report default-catalog IDs no scanned file references." }
+            }
         }
     },
     "$defs": {

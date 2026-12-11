@@ -8,6 +8,7 @@ import { checkLocalization } from './check.js';
 import { requireLocalizationNode, type Report } from './packs.js';
 import { readEnglish, readProject, ValidationError, type LocalizationProject } from './project.js';
 import { checkServerPolicy } from './serverPolicy.js';
+import { checkUsage, readUsageOptions } from './usage.js';
 import { addLanguage, exportTemplates } from './templates.js';
 
 const help = `Usage: cratis-l10n [--root <dir>] <command>
@@ -22,13 +23,14 @@ Options:
   --root <dir>                 App directory (defaults to the current directory).
   --catalog-output <file>       With build, emit a portable .NET catalog instead of browser loaders.
   --server <appsettings.json>   With check, compare against the backend localization policy.
+  --usage                       With check, fail on t('app.…') calls whose ID the default catalog lacks. Scope it with usage.include/exclude in localization.json; usage.unused reports unreferenced IDs.
   --help                       Show this help.
 `;
 
 async function run(): Promise<number> {
     try {
         const { values, positionals } = parseArgs({
-            options: { 'catalog-output': { type: 'string' }, root: { type: 'string' }, server: { type: 'string' }, help: { type: 'boolean' } }, allowPositionals: true,
+            options: { 'catalog-output': { type: 'string' }, root: { type: 'string' }, server: { type: 'string' }, usage: { type: 'boolean' }, help: { type: 'boolean' } }, allowPositionals: true,
         });
         if (values.help) {
             process.stdout.write(help);
@@ -38,6 +40,7 @@ async function run(): Promise<number> {
         if (!['build', 'add', 'export', 'check'].includes(command) || positionals.length !== (command === 'add' ? 2 : 1)) {
             throw new Error('Expected build, add <tag>, export, or check. Run cratis-l10n --help for usage.');
         }
+        if (values.usage && command !== 'check') throw new Error('--usage is only supported with check.');
         const output = values['catalog-output'];
         if (output !== undefined && command !== 'build') throw new Error('--catalog-output is only supported with build.');
         if (values.server !== undefined && command !== 'check') throw new Error('--server is only supported with check.');
@@ -50,7 +53,7 @@ async function run(): Promise<number> {
         }
         requireLocalizationNode();
         const project = readProject(root);
-        if (command === 'check') return await runCheck(project, warn, values.server);
+        if (command === 'check') return await runCheck(project, warn, values.server, values.usage === true);
         const english = readEnglish(project);
         if (command === 'add') reportAddedAlias(addLanguage(project, english, tag));
         else exportTemplates(project, english);
@@ -65,7 +68,7 @@ function reportAddedAlias(target: string | undefined): void {
     if (target) console.info(`Added the no → ${target} alias to localization.json.`);
 }
 
-async function runCheck(project: LocalizationProject, warn: Report, server: string | undefined): Promise<number> {
+async function runCheck(project: LocalizationProject, warn: Report, server: string | undefined, usage: boolean): Promise<number> {
     let failed = false;
     const error: Report = message => {
         failed = true;
@@ -73,6 +76,7 @@ async function runCheck(project: LocalizationProject, warn: Report, server: stri
     };
     if (server !== undefined) checkServerPolicy(project, server, error);
     await checkLocalization(project, { warn, error });
+    if (usage) checkUsage(project, readEnglish(project, () => undefined), readUsageOptions(project), { warn, error });
     return failed ? 1 : 0;
 }
 
