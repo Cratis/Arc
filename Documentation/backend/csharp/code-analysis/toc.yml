@@ -34,3 +34,5 @@
   href: ARC0031.md
 - name: ARC0033 - Specification file is not completely wrapped in a Debug guard
   href: ARC0033.md
+- name: ARC0034 - Command or query does not declare an explicit authorization decision
+  href: ARC0034.md

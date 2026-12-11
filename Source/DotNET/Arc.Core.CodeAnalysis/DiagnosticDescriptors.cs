@@ -322,5 +322,17 @@ static class DiagnosticDescriptors
         isEnabledByDefault: false,
         description: "Specifications colocated with application code must not ship in Release builds. Wrap everything after the file header in a single '#if DEBUG' region with no '#else' or '#elif', or move the file to a dedicated specification project, which is exempt. This check is opt-in: enable it with 'dotnet_diagnostic.ARC0033.severity'.");
 
+    /// <summary>
+    /// ARC0034: Command or exposed query method without an explicit authorization decision.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARC0034_MissingAuthorizationDecision = new(
+        id: "ARC0034",
+        title: "Command or query does not declare an explicit authorization decision",
+        messageFormat: "The {0} '{1}' does not declare an explicit authorization decision; declare one with [Authorize] or [AllowAnonymous] on it or on its type",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: false,
+        description: "Applications that want every model-bound command and exposed read-model query method to state its authorization intent can require an explicit [Authorize] (including [Roles]) or [AllowAnonymous] declaration on the member or its type. This is a declaration policy only: Arc's runtime fallback authorization baselines remain supported, and this check is opt-in via 'dotnet_diagnostic.ARC0034.severity'.");
+
     const string Category = "Arc";
 }
