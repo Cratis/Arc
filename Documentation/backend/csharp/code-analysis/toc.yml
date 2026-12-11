@@ -32,3 +32,5 @@
   href: ARC0030.md
 - name: ARC0031 - Command key properties are read through reflection
   href: ARC0031.md
+- name: ARC0033 - Specification file is not completely wrapped in a Debug guard
+  href: ARC0033.md
