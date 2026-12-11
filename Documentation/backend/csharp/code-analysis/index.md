@@ -7,7 +7,7 @@ Arc's Core Roslyn analyzers check command, query, validation, and concept declar
 
 ## Rules overview
 
-These are the active `ARC` descriptors in the current source, all enabled by default in category `Arc`. Severity is the default before your project's analyzer configuration. The release-tracking file currently lists ARC0001–ARC0031 under **Unshipped**; its Shipped table has no rule entries. This inventory describes the current source, not a claim that every older NuGet version contains every rule.
+These are the active `ARC` descriptors in the current source, in category `Arc`. All are enabled by default except the opt-in ARC0034. Severity is the default before your project's analyzer configuration. The release-tracking file currently lists ARC0001–ARC0031 and ARC0034 under **Unshipped**; its Shipped table has no rule entries. This inventory describes the current source, not a claim that every older NuGet version contains every rule.
 
 | Rule ID | Descriptor title | Severity | Analyzer |
 | --- | --- | --- | --- |
@@ -175,6 +175,7 @@ Only these Core diagnostics currently have code-fix providers. The other rules r
 | ARC0010 | Unwrap to synchronous Handle() | `UnwrapCommandHandleTaskCodeFixProvider` |
 | ARC0011 | Use nameof for role | `UseNameofForRolesCodeFixProvider` |
 | [ARC0028](ARC0028.md) | Move to a [GeneratedValue] parameter | `MoveToGeneratedValueCodeFixProvider` |
+| [ARC0034](ARC0034.md) | Command or query does not declare an explicit authorization decision | Warning when enabled (off by default) | `MissingAuthorizationDecisionAnalyzer` |
 
 ARC0010 and ARC0011 expose Roslyn's batch Fix All support; ARC0028 deliberately fixes one expression at a time. Review and compile the result, particularly the enum lookup for ARC0011.
 
