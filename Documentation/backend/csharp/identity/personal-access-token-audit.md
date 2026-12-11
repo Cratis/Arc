@@ -20,8 +20,9 @@ that cannot guarantee this ordering must fail closed.
 ## Credential boundaries
 
 `IPersonalAccessTokens.Revoke` accepts only PAT credentials owned by the current
-verified person and tenant, and requires a caller authenticated with a PAT.
-Other caller credential kinds and unknown credential identifiers are refused.
+verified person and tenant, and requires that person to be authenticated with a PAT
+or a verified browser session. Other caller credential kinds, tokens owned by another
+person or tenant, and unknown credential identifiers are refused with the same result.
 
 The retired ASCII format markers `dpat` and `drun` are always refused when
 followed by an underscore, case-insensitively. This includes the public shapes

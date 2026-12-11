@@ -13,6 +13,7 @@ public class when_revoking : given.a_pat_module
     [InlineData(CallerCredentialKind.MachinePrincipal)]
     [InlineData(CallerCredentialKind.OnBehalfSession)]
     [InlineData(CallerCredentialKind.Workload)]
+    [InlineData((CallerCredentialKind)99)]
     public async Task should_refuse_callers_that_are_neither_a_pat_nor_a_browser_session_before_contacting_the_authority(CallerCredentialKind kind)
     {
         await Issue();
@@ -62,5 +63,23 @@ public class when_revoking : given.a_pat_module
         _caller = _caller with { Tenant = new("tenant-two") };
         (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
         _revoked.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("account")]
+    [InlineData("person")]
+    [InlineData("tenant")]
+    public async Task should_refuse_a_browser_session_without_a_complete_owner_binding_before_contacting_the_authority(string missing)
+    {
+        await Issue();
+        _caller = missing switch
+        {
+            "account" => _caller with { AccountKey = null },
+            "person" => _caller with { Person = null },
+            _ => _caller with { Tenant = null }
+        };
+        (await _tokens.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        _revoked.ShouldBeFalse();
+        await _authority.DidNotReceive().TryRevoke(Arg.Any<PatOwner>(), Arg.Any<CredentialId>(), Arg.Any<CancellationToken>());
     }
 }
