@@ -77,7 +77,7 @@ public sealed class ChronicleCommandWiringRule(IClientArtifactsProvider artifact
 
     static CommandWiringVerdict InspectLookup(CommandWiringParameter parameter)
     {
-        if (ReadModelKeyProviders.Validate(parameter.Parameter, parameter.CommandType) is not null)
+        if (ReadModelKeyProviders.Validate(parameter.Parameter, parameter.CommandType) is not null || ReadModelKeyProviders.ValidateResolver(parameter.Parameter, parameter.CommandType) is not null)
         {
             return CommandWiringVerdict.Supported;
         }

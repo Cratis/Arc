@@ -151,7 +151,8 @@ internal static class ProtectedReadModelKeyGeneration
     }
 
     static bool IsKeyProviderAttribute(AttributeData attribute) => attribute.AttributeClass is { } type &&
-        type.OriginalDefinition.MetadataName == "LookUpByAttribute`1" && type.ContainingNamespace.ToDisplayString() == "Cratis.Arc.Commands";
+        ((type.OriginalDefinition.MetadataName == "LookUpByAttribute`1" && type.ContainingNamespace.ToDisplayString() == "Cratis.Arc.Commands") ||
+         (type.OriginalDefinition.MetadataName == "ResolveKeyWithAttribute`1" && type.ContainingNamespace.ToDisplayString() == "Cratis.Arc.Chronicle.Commands"));
 
     static bool HasKey(IPropertySymbol property) =>
         property.GetAttributes().Any(IsKeyAttribute) || property.ContainingType.InstanceConstructors.SelectMany(constructor => constructor.Parameters)

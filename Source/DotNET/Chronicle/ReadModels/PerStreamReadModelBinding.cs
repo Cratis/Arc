@@ -93,6 +93,10 @@ internal static class PerStreamReadModelBinding
         {
             throw new InvalidLookUpBy(context.Type, provider.GetType().GenericTypeArguments[0], "cannot redirect a per-stream read model; the stream belongs to the command's own event source");
         }
+        if (parameter is not null && LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
+        {
+            throw new InvalidLookUpBy(context.Type, resolver.ResolverType, "cannot redirect a per-stream read model; the stream belongs to the command's own event source");
+        }
         var definition = services.GetRequiredService<IEventSources>().GetFor(source);
         ReadModelStreamNotOnCommandRoute Refuse(string reason) => new(context.Type, parameter?.Name ?? model.Name, model, source, stream, reason);
         EventRoute route;

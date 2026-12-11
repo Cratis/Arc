@@ -62,6 +62,12 @@ internal sealed class ChronicleParameterDependencyResolver(IEnumerable<Type> rea
     /// <inheritdoc/>
     public async ValueTask<ParameterDependencyResolution> Resolve(IServiceProvider serviceProvider, ParameterInfo parameter)
     {
+        if (LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
+        {
+            // The key is acquired asynchronously, ahead of the synchronous planning that consumes it.
+            await CommandKeyResolutions.ResolveAsync(serviceProvider.GetRequiredService<ICommandContextAccessor>().Current, resolver);
+        }
+
         var binding = Plan(serviceProvider, parameter);
         if (binding is null)
         {
@@ -162,6 +168,11 @@ internal sealed class ChronicleParameterDependencyResolver(IEnumerable<Type> rea
         if (LookUpByKeyProviderDeclarations.For(parameter).FirstOrDefault(LookUpByKeyProviderDeclarations.IsProvider) is { } provider)
         {
             throw new InvalidLookUpBy(parameter.Member.DeclaringType!, provider.GetType().GenericTypeArguments[0], "is only supported for Chronicle read models");
+        }
+
+        if (LookUpByKeyProviderDeclarations.ResolverFor(parameter) is { } resolver)
+        {
+            throw new InvalidLookUpBy(parameter.Member.DeclaringType!, resolver.ResolverType, "is only supported for Chronicle read models");
         }
     }
 

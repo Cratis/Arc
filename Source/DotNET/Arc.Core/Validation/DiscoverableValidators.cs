@@ -99,6 +99,8 @@ public class DiscoverableValidators : IDiscoverableValidators
     /// </summary>
     /// <param name="type">The candidate validator type.</param>
     /// <returns>The model type.</returns>
+    internal static Type ModelTypeOf(Type type) => DiscoverableModelTypeOf(type);
+
     static Type DiscoverableModelTypeOf(Type type) =>
         type.GetInterfaces()
             .Single(_ => _.IsGenericType && _.GetGenericTypeDefinition() == typeof(IDiscoverableValidator<>))

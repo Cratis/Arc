@@ -7,7 +7,7 @@ Arc's Core Roslyn analyzers check command, query, validation, and concept declar
 
 ## Rules overview
 
-These are the active `ARC` descriptors in the current source, in category `Arc`. All are enabled by default except the opt-in ARC0034. Severity is the default before your project's analyzer configuration. The release-tracking file currently lists ARC0001–ARC0031 and ARC0034 under **Unshipped**; its Shipped table has no rule entries. This inventory describes the current source, not a claim that every older NuGet version contains every rule.
+These are the active `ARC` descriptors in the current source, in category `Arc`. All are enabled by default except the opt-in ARC0033 and ARC0034. Severity is the default before your project's analyzer configuration. The release-tracking file currently lists ARC0001–ARC0031, ARC0033 and ARC0034 under **Unshipped**; its Shipped table has no rule entries. This inventory describes the current source, not a claim that every older NuGet version contains every rule.
 
 | Rule ID | Descriptor title | Severity | Analyzer |
 | --- | --- | --- | --- |
@@ -42,6 +42,7 @@ These are the active `ARC` descriptors in the current source, in category `Arc`.
 | [ARC0029](ARC0029.md) | Non-public static method is not exposed as a query | Warning | `NonPublicQueryAnalyzer` |
 | [ARC0030](ARC0030.md) | Composite key requires accessor registration | Info | `ModelGraphWalkerGenerator` |
 | [ARC0031](ARC0031.md) | Command key properties are read through reflection | Info | `ModelGraphWalkerGenerator` |
+| [ARC0033](ARC0033.md) | Specification file is not completely wrapped in a Debug guard | Warning when enabled (off by default) | `SpecificationDebugGuardAnalyzer` |
 
 The individual rule pages contain deliberately invalid **diagnostic examples**, not runnable application checkpoints. Compile each alternative separately; duplicate domain type names are intentional.
 

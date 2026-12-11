@@ -43,6 +43,7 @@ public class AuthorizationFilter(IAuthorizationEvaluator authorizationHelper) : 
             return CommandResult.AuthorizationConfigurationFailure(context.CorrelationId);
         }
         context.CancellationToken.ThrowIfCancellationRequested();
+        context.AuthorizationGranted = allowed;
         return allowed ? CommandResult.Success(context.CorrelationId) : CommandResult.Unauthorized(context.CorrelationId);
     }
 }

@@ -22,5 +22,8 @@ public enum ReadModelKeyRefusal
     ProviderFailed = 4,
 
     /// <summary>The resolved key text is not safe for an exact lookup.</summary>
-    RefusedKeyText = 5
+    RefusedKeyText = 5,
+
+    /// <summary>The command key resolver failed.</summary>
+    ResolverFailed = 6
 }

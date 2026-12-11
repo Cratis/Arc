@@ -143,6 +143,29 @@ A missing or ambiguous key, changed caller, or throwing provider produces an aut
 
 Declare one lookup form: do not combine the generic and string attributes or declare two providers. An override replaces the same lookup declaration on its base method; different provider types or mixed forms remain conflicts. A `Provide()` value of the parameter's type causes `InvalidLookUpBy` rather than replacing the caller-keyed read. Neither lookup form can redirect a per-stream model away from the command's own source. See [lookup failures](./failures.md#readmodelkeyresolutiondenied).
 
+## Key a read with a service
+
+When the key needs a service (a repository, a clock, a lookup table), implement `ICommandKeyResolver<TCommand>` and select it with `[ResolveKeyWith<TResolver>]`. Use it when the key must be computed with asynchronous, service-backed work from the command. Use `IReadModelKeyProvider` when the key comes from the caller's identity (synchronous), and a computed `ConceptAs` property when the key is a pure transformation of command data.
+
+```csharp
+public class AccountForOrder(IOrders orders) : ICommandKeyResolver<ShipOrder>
+{
+    public async ValueTask<ReadModelKey?> Resolve(ShipOrder command, CancellationToken cancellationToken) =>
+        (await orders.Find(command.OrderId, cancellationToken))?.AccountId;
+}
+
+public record ShipOrder(OrderId OrderId)
+{
+    public Shipped Handle([ResolveKeyWith<AccountForOrder>] Account account) => new();
+}
+```
+
+- It works on `Handle()`, `Provide()` and the command's own discoverable validator constructors. It is exclusive with `[LookUpBy]` and `[LookUpBy<T>]` on the same parameter.
+- The resolver runs after authorization, so an unauthorized caller never reaches it, and before validators are constructed, so a validator receives the read model. The returned key feeds the normal protected read, so read protection applies exactly as for `[LookUpBy]`.
+- The resolver is invoked once per unit of work, and every parameter that declares it shares the result.
+- A resolver computes keys only. Business refusals belong in validators.
+- It fails closed. A resolver that throws, or a `null` key on a non-nullable parameter, refuses the command as unauthorized. A `null` key on a nullable parameter means the model is absent and nothing is read. A validator of a nested model is not pre-resolved and fails closed.
+
 ## In `Provide()`
 
 `Provide()` acquires the data `Handle()` needs, and its return value is passed to `Handle()` as an argument. A read model can be one of `Provide`'s own inputs:
