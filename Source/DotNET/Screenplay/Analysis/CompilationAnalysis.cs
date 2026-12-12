@@ -149,4 +149,15 @@ public class CompilationAnalysis
         HeldValues heldValues,
         IReadOnlyList<SpecificationQueryCatalog.Entry> queries) =>
         SpecificationCatalog.Read(_models, _catalog, slices, diagnostics, heldValues, queries);
+
+    /// <summary>
+    /// Gets the reactors of the publications a joined slice must keep in code.
+    /// </summary>
+    /// <param name="slice">The joined slice whose publications must stay in code.</param>
+    /// <returns>The original reactors declared by this project.</returns>
+    internal IEnumerable<ReactorModel> PublishedReactors(SliceModel slice)
+    {
+        var names = Slices.Where(part => part.Namespace == slice.Namespace).SelectMany(part => part.Publications).Select(publication => publication.Identifier).ToHashSet(StringComparer.Ordinal);
+        return _catalog.In(slice.Namespace).Where(type => names.Contains(type.Name)).Select(_readers.Reactors.Read);
+    }
 }

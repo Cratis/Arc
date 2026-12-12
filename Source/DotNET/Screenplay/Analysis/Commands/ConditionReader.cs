@@ -81,9 +81,9 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
     internal static bool IsSnapshotProperty(ExpressionSyntax expression, SemanticModel model) =>
         IsCurrentInstanceAccess(expression) && IsStoredSnapshot(model.GetSymbolInfo(expression).Symbol);
 
-    /// <summary>Determines whether a property is non-virtual and stores its value unchanged after initialization.</summary>
-    /// <param name="symbol">The property to check.</param>
-    /// <returns>Whether the property reads a stored value.</returns>
+    /// <summary>Checks whether a property is non-virtual, stored and immutable after initialization.</summary>
+    /// <param name="symbol">The selected property.</param>
+    /// <returns>Whether a read returns a stored snapshot.</returns>
     internal static bool IsStoredSnapshot(ISymbol? symbol) =>
         symbol is IPropertySymbol { IsStatic: false, IsVirtual: false, IsOverride: false, IsAbstract: false, RefKind: RefKind.None, SetMethod: null or { IsInitOnly: true } } property &&
         IsAutoProperty(property);
