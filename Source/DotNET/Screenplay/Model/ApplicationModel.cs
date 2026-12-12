@@ -61,4 +61,7 @@ public record ApplicationModel(
     /// Gets the application-wide producer census, retained when the model is scoped to one document.
     /// </summary>
     public IReadOnlyDictionary<string, int> EventProducerCounts { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>Gets the command read mode explicitly declared by the application.</summary>
+    internal Cratis.Screenplay.Syntax.CommandReadMode? DeclaredCommandReadMode { get; init; }
 }
