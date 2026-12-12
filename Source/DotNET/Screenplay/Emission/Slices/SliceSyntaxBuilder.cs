@@ -127,7 +127,7 @@ public class SliceSyntaxBuilder(
         @event.Origin is { } origin && slice.Captures.Any() ? declaration with { Visibility = EventVisibility.Public, Origin = origin } : declaration;
 
     /// <summary>
-    /// Gets the name a slice is declared under, falling back to the last segment of its namespace.
+    /// Gets the name a slice is declared under, falling back to the last segment of its namespace when the name sanitizes to nothing.
     /// </summary>
     /// <param name="slice">The slice to name.</param>
     /// <param name="naming">The naming used for the document.</param>
@@ -135,15 +135,15 @@ public class SliceSyntaxBuilder(
     internal static string NameOf(SliceModel slice, IScreenplayNaming naming)
     {
         var name = naming.ToDeclarationName(slice.Name);
-        if (name.Length > 1)
+        if (name != "_")
         {
             return name;
         }
 
         var segments = slice.Namespace.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        name = segments.Length == 0 ? string.Empty : naming.ToDeclarationName(segments[^1]);
+        name = naming.ToDeclarationName(segments.Length == 0 ? string.Empty : segments[^1]);
 
-        return name.Length <= 1 ? DefaultSliceName : name;
+        return name == "_" ? DefaultSliceName : name;
     }
 
     /// <summary>
