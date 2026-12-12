@@ -85,13 +85,20 @@ public class CommandReader(
             authoring = authoring with { Requirements = [.. requirements, .. authoring.Requirements] };
         }
 
+        var request = new ProducesReadRequest(type, location, [], authoring is null ? null : Authoring?.Sources, authoring?.Identifier is not null);
+        var productions = produces.ReadWithRoutes(request, handlers, authoring?.Route);
+        if (authoring is not null && productions.Route is { } recovered)
+        {
+            authoring = authoring with { Route = recovered };
+        }
+
         return new(
             type.Name,
             Documentation.SummaryOf(type),
             properties.Read(type),
             AuthorizationReader.Read(type, null, AnonymousPolicies),
             validators.For(type),
-            produces.Read(type, handlers, location, authoring is null ? null : Authoring?.Sources, authoring?.Identifier is not null),
+            productions.Productions,
             ConcurrencyReader.Read(type, Diagnostics, location) ?? EventSourceReader.ReadConcurrency(type, Models),
             paths.Relative(type.SourceFilePath()),
             EventSourceReader.Read(type, Models))

@@ -48,6 +48,11 @@ public partial class SpecificationSyntaxBuilder
         var sourceDeclaration = resolved.Sources.SingleOrDefault(source => source.Identity.Source == route.Identity.Source);
         var declared = sourceDeclaration?.Streams.SingleOrDefault(stream => stream.Identity == route.Identity);
 
+        if (Application?.DeclaredEventSources.Any(source => source.Identity.Source == route.Identity.Source) == true && declared is null)
+        {
+            return false;
+        }
+
         return CanStateRouteSource(state, sourceDeclaration?.IdentifierType) && CanStateRouteStreamId(route, declared);
     }
 
@@ -98,7 +103,7 @@ public partial class SpecificationSyntaxBuilder
         var routes = application.Slices.SelectMany(slice => slice.Commands).SelectMany(Commands.ProductionRouteAdmission.Routes);
         var stated = SpecificationRouteDeclarations.Read(application, (RoutedOccurrences ?? []).Concat(occurrences));
 
-        return EventSourceDeclarations.Resolve(routes.Concat(stated), EventSourceDeclarations.ObservedRoutes(application, ReactionMetadataEnabled));
+        return EventSourceDeclarations.Resolve(routes.Concat(stated), application.DeclaredEventSources, EventSourceDeclarations.ObservedRoutes(application, ReactionMetadataEnabled));
     }
 
     TypeReferenceModel? DeclaredIdentifierType(SpecificationEventRouteModel route) =>

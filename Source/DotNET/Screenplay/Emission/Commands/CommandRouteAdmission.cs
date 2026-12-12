@@ -30,6 +30,11 @@ internal static class CommandRouteAdmission
     /// <returns>The refusal reason, or null for an admitted route.</returns>
     internal static string? Failure(CommandRouteModel route, CommandModel command, ApplicationModel model, bool authoring)
     {
+        if (EventSourceDeclarations.ContradictsDeclaration(route, model))
+        {
+            return "the route does not match the declared source or stream-id type";
+        }
+
         if (route.Stream is null)
         {
             return authoring ? null : "routing without a selected stream has no grammar counterpart";

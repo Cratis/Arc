@@ -93,7 +93,9 @@ public class ApplicationModelAnalyzer(IUserInterfaceFiles userInterfaceFiles) : 
             failedToCompile |= project.ReportCompilationErrors(diagnostics);
         }
 
-        if (slices.Count == 0 && !failedToCompile)
+        var declaredSources = Commands.StageEventSourceDeclarations.Read(whole, catalogs, options);
+        var readMode = ProtectedReads.DeclaredMode(ordered);
+        if (slices.Count == 0 && declaredSources.Length == 0 && !failedToCompile && readMode is null)
         {
             diagnostics.Information(
                 ScreenplayDiagnosticCodes.AnalysisUnavailable,
@@ -110,7 +112,9 @@ public class ApplicationModelAnalyzer(IUserInterfaceFiles userInterfaceFiles) : 
             slices,
             whole.Types.Types)
         {
+            DeclaredCommandReadMode = readMode,
             Graphs = graphs,
+            DeclaredEventSources = declaredSources,
             Imports = imports,
             ContextValues = [.. ContextValueRegistrations.In(ordered, diagnostics), .. availability.Provided],
             Audiences = availability.Audiences,

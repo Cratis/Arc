@@ -129,19 +129,29 @@ internal class ProductionRouteReader(SemanticModels models, TypeRegistry types)
             {
                 return EventSourceNames.Portable(literal) ? route with { StreamIdType = new("String", false, false), StreamId = null, StreamIdLiteral = new(literal) } : null;
             }
-            var path = ProductionValues.Path(key, model, command, sources);
-            var property = command.DeclaredProperties().SingleOrDefault(property => property.Name == path);
+            var codecDefinition = definition ?? InheritedDefinition(command, source, stream);
+            var property = StageScalarStreamIds.Read(key, model, command, codecDefinition) ?? DirectProperty(key, model, command, sources);
             if (property is null)
             {
                 return null;
             }
 
-            return route with { StreamIdType = types.Resolve(property.Type), StreamId = path, StreamIdLiteral = null };
+            return route with { StreamIdType = types.Resolve(property.Type), StreamId = property.Name, StreamIdLiteral = null };
         }
 
         return unreadableInheritedKey ? null : route;
 
         string? Text(string name, string sentinel) => members.TryGetValue(name, out var value) ? ProductionValues.Text(value, model) : sentinel;
+    }
+
+    static INamedTypeSymbol? InheritedDefinition(INamedTypeSymbol command, string? source, string? stream) => source == "Default" && stream == "All"
+        ? command.GetAttribute(WellKnownTypeNames.ArcEventSourceAttributeOfT)?.AttributeClass?.TypeArguments.FirstOrDefault() as INamedTypeSymbol
+        : null;
+
+    static IPropertySymbol? DirectProperty(ExpressionSyntax key, SemanticModel model, INamedTypeSymbol command, AuthoringSources? sources)
+    {
+        var path = ProductionValues.Path(key, model, command, sources);
+        return command.DeclaredProperties().SingleOrDefault(property => property.Name == path);
     }
 
     static bool ValidName(string name) => ScreenplayIdentifier.IsBareIdentifier(name);

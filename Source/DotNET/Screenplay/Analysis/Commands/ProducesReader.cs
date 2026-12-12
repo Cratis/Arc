@@ -55,18 +55,29 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
     /// <param name="sources">Proven authoring-only mapping sources, when enabled.</param>
     /// <param name="generatedIdentity">Whether a returned generated identity proves the tuple destination.</param>
     /// <returns>The productions, in the order the source declares them.</returns>
-    public IEnumerable<ProducesModel> Read(INamedTypeSymbol command, IReadOnlyList<IMethodSymbol> handlers, string location, AuthoringSources? sources = null, bool generatedIdentity = false)
-    {
-        var request = new ProducesReadRequest(command, location, [], sources, generatedIdentity);
-        var withholding = new UnrepresentableProductions(diagnostics);
-        var identifier = new CommandIdentifierReader(models, new ScreenplayDiagnostics()).Read(command, location);
+    public IEnumerable<ProducesModel> Read(INamedTypeSymbol command, IReadOnlyList<IMethodSymbol> handlers, string location, AuthoringSources? sources = null, bool generatedIdentity = false) =>
+        ReadWithRoutes(new(command, location, [], sources, generatedIdentity), handlers, null).Productions;
 
+    /// <summary>Reads productions and optionally completes a Stage command route from the returned envelopes.</summary>
+    /// <param name="request">The command and collected productions.</param>
+    /// <param name="handlers">The command's handlers.</param>
+    /// <param name="fallback">The source and stream selected by the command attribute, if any.</param>
+    /// <returns>The productions in declaration order and any recovered command route.</returns>
+    internal (IEnumerable<ProducesModel> Productions, CommandRouteModel? Route) ReadWithRoutes(
+        ProducesReadRequest request, IReadOnlyList<IMethodSymbol> handlers, CommandRouteModel? fallback)
+    {
+        var withholding = new UnrepresentableProductions(diagnostics);
+        var identifier = new CommandIdentifierReader(models, new ScreenplayDiagnostics()).Read(request.Command, request.Location);
+        var stageDefault = handlers.Count == 1 && !request.GeneratedIdentity ? fallback : null;
         foreach (var handler in handlers)
         {
-            ReadHandler(handler, request, identifier, withholding);
+            if (ReadHandler(handler, request, identifier, withholding, stageDefault) is { } route)
+            {
+                return (request.Produces, route);
+            }
         }
 
-        return request.Produces.Count > 0 ? Deduplicate(request.Produces) : withholding.ReadSignature(handlers, location);
+        return (request.Produces.Count > 0 ? Deduplicate(request.Produces) : withholding.ReadSignature(handlers, request.Location), null);
     }
 
     /// <summary>Reads an action with only its classified request-body parameter admitted as command input.</summary>
@@ -199,10 +210,18 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
     /// <param name="request">What the read is collecting into.</param>
     /// <param name="identifier">The name of the command's identifier, when it has one.</param>
     /// <param name="withholding">The productions that cannot be represented.</param>
-    void ReadHandler(IMethodSymbol handler, ProducesReadRequest request, string? identifier, UnrepresentableProductions withholding)
+    /// <param name="fallback">The candidate Stage default, when analyzing the sole handler.</param>
+    /// <returns>The complete command route, when Stage's production routes were recovered.</returns>
+    CommandRouteModel? ReadHandler(IMethodSymbol handler, ProducesReadRequest request, string? identifier, UnrepresentableProductions withholding, CommandRouteModel? fallback = null)
     {
         var firstProduction = request.Produces.Count;
         var (unsafeReturnedTupleWrapper, refusedReturnedTuple) = ReadHandlerBodies(handler, request, identifier);
+        if ((unsafeReturnedTupleWrapper, refusedReturnedTuple) is (false, false) && RecoverStageRoutes(request, handler, identifier, fallback) is { } recovered)
+        {
+            request.Produces.Clear();
+            request.Produces.AddRange(recovered.Productions);
+            return recovered.Route;
+        }
         if (ShouldReportEventSourceIdResult(handler, request, firstProduction))
         {
             ReportEventSourceIdResult(request.Command, handler, request.Location);
@@ -210,7 +229,14 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
 
         withholding.Apply(handler, request.Produces, (firstProduction, unsafeReturnedTupleWrapper), request.Location);
         withholding.Refuse(refusedReturnedTuple, request.Produces.Count > firstProduction, request.Location);
+        return null;
     }
+
+    (CommandRouteModel Route, ProducesModel[] Productions)? RecoverStageRoutes(
+        ProducesReadRequest request, IMethodSymbol handler, string? identifier, CommandRouteModel? fallback) =>
+        (identifier, fallback, Types) is ({ } input, { } route, { } types)
+            ? new StageCheckedProductionRoutes(models, types).Read(request, input, handler, route)
+            : null;
 
     /// <summary>
     /// Reads every body of a handler.

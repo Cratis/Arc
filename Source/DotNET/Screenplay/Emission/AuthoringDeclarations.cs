@@ -20,7 +20,7 @@ public static class AuthoringDeclarations
         var systems = commands.SelectMany(command => command.Authoring?.Operations ?? []).GroupBy(operation => operation.System, StringComparer.Ordinal)
             .Where(group => group.Select(operation => operation.SystemTypeIdentity).Distinct(StringComparer.Ordinal).Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         var routes = commands.SelectMany(ProductionRouteAdmission.Routes).ToArray();
-        var conflictingSources = EventSourceDeclarations.Resolve(routes, EventSourceDeclarations.ObservedRoutes(model)).ConflictingSources.ToHashSet(StringComparer.Ordinal);
+        var conflictingSources = EventSourceDeclarations.Resolve(routes, model.DeclaredEventSources, EventSourceDeclarations.ObservedRoutes(model)).ConflictingSources.ToHashSet(StringComparer.Ordinal);
 
         var reads = commands.SelectMany(command => command.Authoring?.Reads ?? []).ToArray();
         var projections = model.Slices.SelectMany(slice => slice.Projections.Select(projection => (projection.ReadModel, slice.Namespace))).ToArray();
@@ -153,6 +153,8 @@ public static class AuthoringDeclarations
             : []);
 
     static IEnumerable<string> RootTypes(ApplicationModel model) => AuthoringTypes(model)
+        .Concat(model.DeclaredEventSources.SelectMany(source => source.Streams.SelectMany(stream =>
+            stream.StreamIdParts.Select(part => part.Type.Name).Append(stream.StreamIdType?.Name)).Append(source.IdentifierType?.Name)).OfType<string>())
         .Concat(model.Slices.SelectMany(slice => slice.Events).SelectMany(@event => @event.Properties).Select(property => property.Type.Name))
         .Concat(model.Slices.SelectMany(slice => slice.Commands).SelectMany(command => command.Properties).Select(property => property.Type.Name))
         .Concat(model.Slices.SelectMany(slice => slice.Queries).SelectMany(query => query.Filters.Concat(query.By is { } by ? [by] : [])
