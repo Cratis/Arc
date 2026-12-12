@@ -5,6 +5,7 @@ using Cratis.Arc.Auditing;
 using Cratis.Arc.Introspection;
 using Cratis.Arc.Rehearsals;
 using Cratis.Arc.Rehearsals.Configuration;
+using Cratis.Arc.Rehearsals.ReadModels;
 using Cratis.Arc.Switching;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -58,6 +59,7 @@ public static class RehearsalServiceCollectionExtensions
         services.TryAddSingleton<IRehearsals, DeclaredRehearsals>();
         services.TryAddSingleton<ISwitchingPolicy, SwitchingPolicy>();
         services.TryAddSingleton<IRehearsalAccessor, RehearsalAccessor>();
+        services.TryAddSingleton<IReadModelOverlays, ReadModelOverlays>();
         services.TryAddScoped<IRehearsalResolver, RehearsalResolver>();
         services.TryAddScoped<RehearsalSelection>();
         services.TryAddScoped<SwitchingDiscovery>();

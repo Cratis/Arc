@@ -1,7 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.MongoDB.Sinks;
+using Cratis.Arc.Rehearsals.ReadModels;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
@@ -24,6 +26,9 @@ namespace Cratis.Arc.MongoDB;
 public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollection<T>
 {
     readonly IMongoCollection<T> _collection = database.GetCollection<T>();
+    readonly IReadModelOverlays? _overlays;
+    readonly IMongoDBReadModelTombstones? _tombstones;
+    MongoDBOverlayReader<T>? _reader;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MongoCollectionAdapter{T}"/> class reading <typeparamref name="T"/> from the
@@ -39,15 +44,36 @@ public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollecti
         _ = database;
     }
 
-#pragma warning disable CS0618, CS8625, SA1600, SA1127
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoCollectionAdapter{T}"/> class reading <typeparamref name="T"/> from the
+    /// database it is stored in, through the read models of the rehearsal or branch the work runs in.
+    /// </summary>
+    /// <param name="database">The default <see cref="IMongoDatabase"/> of the scope.</param>
+    /// <param name="databases">The <see cref="IMongoDBReadModelDatabases"/> giving the database <typeparamref name="T"/> is stored in.</param>
+    /// <param name="overlays">The <see cref="IReadModelOverlays"/> giving the overlay of the current work.</param>
+    /// <param name="tombstones">The <see cref="IMongoDBReadModelTombstones"/> giving what a rehearsal or branch removed.</param>
+    /// <remarks>
+    /// In a rehearsal or branch, finds, counts, aggregations (including LINQ queries) and distinct values read the
+    /// rehearsal's or branch's documents on top of production's; see <see cref="MongoDBOverlayReader{T}"/>. Writes,
+    /// change streams and the other operations always work on production's collection.
+    /// </remarks>
+    public MongoCollectionAdapter(IMongoDatabase database, IMongoDBReadModelDatabases databases, IReadModelOverlays overlays, IMongoDBReadModelTombstones tombstones)
+        : this(database, databases)
+    {
+        _overlays = overlays;
+        _tombstones = tombstones;
+    }
+
+    // The cursors are returned to the caller, which owns and disposes them.
+#pragma warning disable CS0618, CS8625, SA1600, SA1127, CA2000
     public CollectionNamespace CollectionNamespace => _collection.CollectionNamespace;
     public IMongoDatabase Database => _collection.Database;
     public IBsonSerializer<T> DocumentSerializer => _collection.DocumentSerializer;
     public IMongoIndexManager<T> Indexes => _collection.Indexes;
     public MongoCollectionSettings Settings => _collection.Settings;
     public IMongoSearchIndexManager SearchIndexes => _collection.SearchIndexes;
-    public IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => _collection.Aggregate(pipeline, options, cancellationToken);
-    public IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => _collection.Aggregate(session, pipeline, options, cancellationToken);
+    public IAsyncCursor<TResult> Aggregate<TResult>(PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Aggregate(null, pipeline, options, cancellationToken).GetAwaiter().GetResult() : _collection.Aggregate(pipeline, options, cancellationToken);
+    public IAsyncCursor<TResult> Aggregate<TResult>(IClientSessionHandle session, PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Aggregate(session, pipeline, options, cancellationToken).GetAwaiter().GetResult() : _collection.Aggregate(session, pipeline, options, cancellationToken);
     public Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => _collection.AggregateAsync(pipeline, options, cancellationToken);
     public Task<IAsyncCursor<TResult>> AggregateAsync<TResult>(IClientSessionHandle session, PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => _collection.AggregateAsync(session, pipeline, options, cancellationToken);
     public void AggregateToCollection<TResult>(PipelineDefinition<T, TResult> pipeline, AggregateOptions options = null, CancellationToken cancellationToken = default) => _collection.AggregateToCollection(pipeline, options, cancellationToken);
@@ -58,14 +84,14 @@ public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollecti
     public BulkWriteResult<T> BulkWrite(IClientSessionHandle session, IEnumerable<WriteModel<T>> requests, BulkWriteOptions options = null, CancellationToken cancellationToken = default) => _collection.BulkWrite(session, requests, options, cancellationToken);
     public Task<BulkWriteResult<T>> BulkWriteAsync(IEnumerable<WriteModel<T>> requests, BulkWriteOptions options = null, CancellationToken cancellationToken = default) => _collection.BulkWriteAsync(requests, options, cancellationToken);
     public Task<BulkWriteResult<T>> BulkWriteAsync(IClientSessionHandle session, IEnumerable<WriteModel<T>> requests, BulkWriteOptions options = null, CancellationToken cancellationToken = default) => _collection.BulkWriteAsync(session, requests, options, cancellationToken);
-    public long Count(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.Count(filter, options, cancellationToken);
-    public long Count(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.Count(session, filter, options, cancellationToken);
-    public Task<long> CountAsync(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountAsync(filter, options, cancellationToken);
-    public Task<long> CountAsync(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountAsync(session, filter, options, cancellationToken);
-    public long CountDocuments(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountDocuments(filter, options, cancellationToken);
-    public long CountDocuments(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountDocuments(session, filter, options, cancellationToken);
-    public Task<long> CountDocumentsAsync(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountDocumentsAsync(filter, options, cancellationToken);
-    public Task<long> CountDocumentsAsync(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => _collection.CountDocumentsAsync(session, filter, options, cancellationToken);
+    public long Count(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.Count(filter, options, cancellationToken);
+    public long Count(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(session, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.Count(session, filter, options, cancellationToken);
+    public Task<long> CountAsync(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, filter, options, cancellationToken) : _collection.CountAsync(filter, options, cancellationToken);
+    public Task<long> CountAsync(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(session, filter, options, cancellationToken) : _collection.CountAsync(session, filter, options, cancellationToken);
+    public long CountDocuments(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.CountDocuments(filter, options, cancellationToken);
+    public long CountDocuments(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(session, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.CountDocuments(session, filter, options, cancellationToken);
+    public Task<long> CountDocumentsAsync(FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, filter, options, cancellationToken) : _collection.CountDocumentsAsync(filter, options, cancellationToken);
+    public Task<long> CountDocumentsAsync(IClientSessionHandle session, FilterDefinition<T> filter, CountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(session, filter, options, cancellationToken) : _collection.CountDocumentsAsync(session, filter, options, cancellationToken);
     public DeleteResult DeleteMany(FilterDefinition<T> filter, CancellationToken cancellationToken = default) => _collection.DeleteMany(filter, cancellationToken);
     public DeleteResult DeleteMany(FilterDefinition<T> filter, DeleteOptions options, CancellationToken cancellationToken = default) => _collection.DeleteMany(filter, options, cancellationToken);
     public DeleteResult DeleteMany(IClientSessionHandle session, FilterDefinition<T> filter, DeleteOptions options = null, CancellationToken cancellationToken = default) => _collection.DeleteMany(session, filter, options, cancellationToken);
@@ -78,18 +104,18 @@ public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollecti
     public Task<DeleteResult> DeleteOneAsync(FilterDefinition<T> filter, CancellationToken cancellationToken = default) => _collection.DeleteOneAsync(filter, cancellationToken);
     public Task<DeleteResult> DeleteOneAsync(FilterDefinition<T> filter, DeleteOptions options, CancellationToken cancellationToken = default) => _collection.DeleteOneAsync(filter, options, cancellationToken);
     public Task<DeleteResult> DeleteOneAsync(IClientSessionHandle session, FilterDefinition<T> filter, DeleteOptions options = null, CancellationToken cancellationToken = default) => _collection.DeleteOneAsync(session, filter, options, cancellationToken);
-    public IAsyncCursor<TField> Distinct<TField>(FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.Distinct(field, filter, options, cancellationToken);
-    public IAsyncCursor<TField> Distinct<TField>(IClientSessionHandle session, FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.Distinct(session, field, filter, options, cancellationToken);
-    public Task<IAsyncCursor<TField>> DistinctAsync<TField>(FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctAsync(field, filter, options, cancellationToken);
-    public Task<IAsyncCursor<TField>> DistinctAsync<TField>(IClientSessionHandle session, FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctAsync(session, field, filter, options, cancellationToken);
+    public IAsyncCursor<TField> Distinct<TField>(FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Distinct(null, field, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.Distinct(field, filter, options, cancellationToken);
+    public IAsyncCursor<TField> Distinct<TField>(IClientSessionHandle session, FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Distinct(session, field, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.Distinct(session, field, filter, options, cancellationToken);
+    public Task<IAsyncCursor<TField>> DistinctAsync<TField>(FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Distinct(null, field, filter, options, cancellationToken) : _collection.DistinctAsync(field, filter, options, cancellationToken);
+    public Task<IAsyncCursor<TField>> DistinctAsync<TField>(IClientSessionHandle session, FieldDefinition<T, TField> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Distinct(session, field, filter, options, cancellationToken) : _collection.DistinctAsync(session, field, filter, options, cancellationToken);
     public IAsyncCursor<TItem> DistinctMany<TItem>(FieldDefinition<T, IEnumerable<TItem>> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctMany(field, filter, options, cancellationToken);
     public IAsyncCursor<TItem> DistinctMany<TItem>(IClientSessionHandle session, FieldDefinition<T, IEnumerable<TItem>> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctMany(session, field, filter, options, cancellationToken);
     public Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(FieldDefinition<T, IEnumerable<TItem>> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctManyAsync(field, filter, options, cancellationToken);
     public Task<IAsyncCursor<TItem>> DistinctManyAsync<TItem>(IClientSessionHandle session, FieldDefinition<T, IEnumerable<TItem>> field, FilterDefinition<T> filter, DistinctOptions options = null, CancellationToken cancellationToken = default) => _collection.DistinctManyAsync(session, field, filter, options, cancellationToken);
-    public long EstimatedDocumentCount(EstimatedDocumentCountOptions options = null, CancellationToken cancellationToken = default) => _collection.EstimatedDocumentCount(options, cancellationToken);
-    public Task<long> EstimatedDocumentCountAsync(EstimatedDocumentCountOptions options = null, CancellationToken cancellationToken = default) => _collection.EstimatedDocumentCountAsync(options, cancellationToken);
-    public Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindAsync(filter, options, cancellationToken);
-    public Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindAsync(session, filter, options, cancellationToken);
+    public long EstimatedDocumentCount(EstimatedDocumentCountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, FilterDefinition<T>.Empty, null, cancellationToken).GetAwaiter().GetResult() : _collection.EstimatedDocumentCount(options, cancellationToken);
+    public Task<long> EstimatedDocumentCountAsync(EstimatedDocumentCountOptions options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Count(null, FilterDefinition<T>.Empty, null, cancellationToken) : _collection.EstimatedDocumentCountAsync(options, cancellationToken);
+    public Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Find(null, filter, options, cancellationToken) : _collection.FindAsync(filter, options, cancellationToken);
+    public Task<IAsyncCursor<TProjection>> FindAsync<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Find(session, filter, options, cancellationToken) : _collection.FindAsync(session, filter, options, cancellationToken);
     public TProjection FindOneAndDelete<TProjection>(FilterDefinition<T> filter, FindOneAndDeleteOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndDelete(filter, options, cancellationToken);
     public TProjection FindOneAndDelete<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, FindOneAndDeleteOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndDelete(session, filter, options, cancellationToken);
     public Task<TProjection> FindOneAndDeleteAsync<TProjection>(FilterDefinition<T> filter, FindOneAndDeleteOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndDeleteAsync(filter, options, cancellationToken);
@@ -102,8 +128,8 @@ public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollecti
     public TProjection FindOneAndUpdate<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, UpdateDefinition<T> update, FindOneAndUpdateOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndUpdate(session, filter, update, options, cancellationToken);
     public Task<TProjection> FindOneAndUpdateAsync<TProjection>(FilterDefinition<T> filter, UpdateDefinition<T> update, FindOneAndUpdateOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndUpdateAsync(filter, update, options, cancellationToken);
     public Task<TProjection> FindOneAndUpdateAsync<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, UpdateDefinition<T> update, FindOneAndUpdateOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindOneAndUpdateAsync(session, filter, update, options, cancellationToken);
-    public IAsyncCursor<TProjection> FindSync<TProjection>(FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindSync(filter, options, cancellationToken);
-    public IAsyncCursor<TProjection> FindSync<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => _collection.FindSync(session, filter, options, cancellationToken);
+    public IAsyncCursor<TProjection> FindSync<TProjection>(FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Find(null, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.FindSync(filter, options, cancellationToken);
+    public IAsyncCursor<TProjection> FindSync<TProjection>(IClientSessionHandle session, FilterDefinition<T> filter, FindOptions<T, TProjection> options = null, CancellationToken cancellationToken = default) => Reader() is { } reader ? reader.Find(session, filter, options, cancellationToken).GetAwaiter().GetResult() : _collection.FindSync(session, filter, options, cancellationToken);
     public void InsertMany(IEnumerable<T> documents, InsertManyOptions options = null, CancellationToken cancellationToken = default) => _collection.InsertMany(documents, options, cancellationToken);
     public void InsertMany(IClientSessionHandle session, IEnumerable<T> documents, InsertManyOptions options = null, CancellationToken cancellationToken = default) => _collection.InsertMany(session, documents, options, cancellationToken);
     public Task InsertManyAsync(IEnumerable<T> documents, InsertManyOptions options = null, CancellationToken cancellationToken = default) => _collection.InsertManyAsync(documents, options, cancellationToken);
@@ -141,4 +167,22 @@ public class MongoCollectionAdapter<T>(IMongoDatabase database) : IMongoCollecti
     public IMongoCollection<T> WithReadConcern(ReadConcern readConcern) => _collection.WithReadConcern(readConcern);
     public IMongoCollection<T> WithReadPreference(ReadPreference readPreference) => _collection.WithReadPreference(readPreference);
     public IMongoCollection<T> WithWriteConcern(WriteConcern writeConcern) => _collection.WithWriteConcern(writeConcern);
+#pragma warning restore CS0618, CS8625, SA1600, SA1127, CA2000
+
+    MongoDBOverlayReader<T>? Reader()
+    {
+        var overlay = _overlays?.Current;
+        if (overlay?.IsProduction != false || _tombstones is null)
+        {
+            return null;
+        }
+
+        var reader = _reader;
+        if (reader?.Overlay.Equals(overlay) != true)
+        {
+            reader = _reader = new(_collection, overlay, _tombstones);
+        }
+
+        return reader;
+    }
 }

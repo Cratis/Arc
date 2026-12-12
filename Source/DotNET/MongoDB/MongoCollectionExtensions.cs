@@ -7,7 +7,9 @@ using System.Reactive.Subjects;
 using System.Reflection;
 using Cratis.Arc;
 using Cratis.Arc.MongoDB;
+using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.Queries;
+using Cratis.Arc.Rehearsals.ReadModels;
 using Cratis.Concepts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -307,7 +309,12 @@ public static class MongoCollectionExtensions
         var filterRendered = filter.Render(new(collection.DocumentSerializer, collection.Settings.SerializerRegistry));
         var matchesEverything = filterRendered.ElementCount == 0;
         var watcher = Internals.ServiceProvider.GetRequiredService<IMongoDBWatcher>();
-        var collectionNamespace = collection.CollectionNamespace;
+
+        // In a rehearsal or branch the observation reads the overlaid collection for as long as it runs, long after the
+        // request that started it, and watches every collection the overlay reads from.
+        var overlays = Internals.ServiceProvider.GetService<IReadModelOverlays>();
+        var overlay = overlays?.Current ?? ReadModelOverlay.Production;
+        var watched = ObservedCollections.For(collection, overlay, Internals.ServiceProvider.GetService<IMongoDBReadModelTombstones>());
 
     #pragma warning disable CA2000 // Dispose objects before losing scope
         var cancellationTokenSource = new CancellationTokenSource();
@@ -338,19 +345,33 @@ public static class MongoCollectionExtensions
                 // Subscribe before the initial query so a change made while it runs is held, not missed, and apply
                 // changes on this task. What is held is collapsed while this task is busy (one change per document,
                 // or one read again), so a slow query cannot make it grow with the write rate.
-                var changes = new PendingChanges(observationContext.Paging.IsPaged);
+                using var overlayScope = overlay.IsProduction ? null : overlays?.Enter(overlay);
+
+                // A change to an overlaid collection can uncover production's document, or hide it, so every change
+                // reads the overlaid collection again.
+                var changes = new PendingChanges(observationContext.Paging.IsPaged || !overlay.IsProduction);
                 var databaseChanges = watcher.GetChanges(collection.Database);
                 using var subscription = databaseChanges.Subscribe(
                     change =>
                     {
-                        if (IsRelevantChange(change, collectionNamespace))
+                        if (watched.IsRelevant(change))
                         {
-                            changes.Add(change, RequiresResynchronization(change, collectionNamespace));
+                            changes.Add(change, watched.RequiresResynchronization(change));
                         }
                     },
                     changes.Complete,
                     () => changes.Complete());
-                using var interest = MongoDBDatabaseWatch.TrackInterestIn(databaseChanges, [collectionNamespace]);
+                using var interest = MongoDBDatabaseWatch.TrackInterestIn(databaseChanges, watched.InDatabase);
+                using var tombstoneSubscription = watched.Tombstones is { } tombstones
+                    ? watcher.GetChanges(collection.Database.Client.GetDatabase(tombstones.DatabaseNamespace.DatabaseName)).Subscribe(
+                        change =>
+                        {
+                            if (tombstones.Equals(change.CollectionNamespace) || change.OperationType is ChangeStreamOperationType.Invalidate or ChangeStreamOperationType.DropDatabase)
+                            {
+                                changes.Add(change, requiresReadingAgain: true);
+                            }
+                        })
+                    : null;
 
                 // Subscribing alone does not mean WatchAsync has returned a cursor. Writes before it opens
                 // must be included in the snapshot, since the stream cannot deliver them afterward.
@@ -693,20 +714,6 @@ public static class MongoCollectionExtensions
 
         return queryContext.Paging.IsPaged ? response.Sort(byId) : response;
     }
-
-    static bool IsRelevantChange(ChangeStreamDocument<BsonDocument> change, CollectionNamespace collectionNamespace) =>
-        RequiresResynchronization(change, collectionNamespace) ||
-        (collectionNamespace.Equals(change.CollectionNamespace) &&
-        change.OperationType is
-            ChangeStreamOperationType.Insert or
-            ChangeStreamOperationType.Update or
-            ChangeStreamOperationType.Replace or
-            ChangeStreamOperationType.Delete);
-
-    static bool RequiresResynchronization(ChangeStreamDocument<BsonDocument> change, CollectionNamespace collectionNamespace) =>
-        change.OperationType is ChangeStreamOperationType.Invalidate or ChangeStreamOperationType.DropDatabase ||
-        (change.OperationType is ChangeStreamOperationType.Drop or ChangeStreamOperationType.Rename && collectionNamespace.Equals(change.CollectionNamespace)) ||
-        (change.OperationType == ChangeStreamOperationType.Rename && collectionNamespace.Equals(change.RenameTo));
 
     static TDocument Deserialize<TDocument>(IMongoCollection<TDocument> collection, BsonDocument document)
     {

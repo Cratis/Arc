@@ -62,6 +62,34 @@ public class PartnerNotifier(IRehearsalOptions<PartnerApiOptions> partnerApi) : 
 
 The same goes for services kept per rehearsal with `AddPerRehearsal`, and for the event store of a command the reactor runs. See [Configuration per rehearsal](configuration.md). A delivery in a branch of production runs in production; a delivery in a rehearsal the application no longer declares runs in that rehearsal with production's values.
 
+## Read models in a rehearsal
+
+Chronicle keeps the read models of a rehearsal next to production's, in the same database, with the rehearsal's lowercased name as a suffix: the `accounts` collection of `Staging` is `accounts~staging`. The rehearsal holds only the instances it has changed, created or removed. A query in the rehearsal reads the rehearsal's read models on top of production's, without changing the query:
+
+```csharp
+[ReadModel]
+public record Account(AccountId Id, string Name, decimal Balance)
+{
+    public static IEnumerable<Account> WithBalanceAbove(IMongoCollection<Account> collection, decimal minimum) =>
+        collection.Find(_ => _.Balance > minimum).ToList();
+}
+```
+
+In `Staging`, the query returns:
+
+| Instance | What the query sees |
+| --- | --- |
+| Only in production | Production's |
+| Changed in the rehearsal | The rehearsal's, filtered on what the rehearsal has |
+| Created in the rehearsal | The rehearsal's |
+| Removed in the rehearsal | Nothing |
+
+With MongoDB, every find, count, aggregation, LINQ query and distinct on an `IMongoCollection<T>` Arc gives the query runs as one aggregation: production's documents less those the rehearsal removed, unioned with the rehearsal's (`$unionWith`), one document per `_id` with the rehearsal's first (`$group`). The query's filter, sort, skip and limit apply after that, so pages and totals count the read models the rehearsal sees. Writes go to production's collection.
+
+An observable query in a rehearsal watches production's collection, the rehearsal's and the record of what the rehearsal removed, and reads the overlaid collection again when any of them changes.
+
+Chronicle records what a rehearsal removed in the `branch-tombstones` collection of the namespace's event store database, `{database}+es+{namespace}`, where `{database}` is the configured MongoDB database. Register your own `IMongoDBReadModelTombstones` when your Chronicle names its databases differently.
+
 ## Branches
 
 A branch is a temporary fork of the event store, for long-running processes and simulations: what is appended to it stays out of production until it is merged. Take `IBranches` as a dependency to start one:
@@ -82,3 +110,17 @@ public class PriceSimulation(IBranches branches)
 ```
 
 `IBranches` works on the catalog of the tenant's production namespace. A branch started while the work runs in a rehearsal is a branch of that rehearsal and sees the rehearsal, not production. Work that runs in a branch cannot start another branch: Arc refuses with `BranchCannotStartInABranch`. A branch is never selected by a caller: Arc ignores the `x-cratis-branch` header.
+
+To query the read models of a branch, enter its overlay. A branch of production reads production as it was when the branch was started; a branch of a rehearsal reads the rehearsal as it is now:
+
+```csharp
+public class SimulatedPrices(IBranches branches, IReadModelOverlays overlays, IMongoCollection<Price> prices)
+{
+    public async Task<IEnumerable<Price>> For(Guid simulationId)
+    {
+        var branch = await branches.Get("Simulation", simulationId);
+        using var _ = overlays.Enter(branch!.GetReadModelOverlay());
+        return await prices.Find(_ => true).ToListAsync();
+    }
+}
+```
