@@ -50,13 +50,13 @@ public class PublicationReader(SemanticModels models)
             return null;
         }
 
-        return ModelOf(type, shape.Value.Shape, shape.Value.Mappings);
+        return ModelOf(type, shape.Value.Shape, shape.Value.From);
     }
 
     static ClassDeclarationSyntax Rendered(PublicationShape shape) =>
         CSharpSyntaxTree.ParseText(PublicationTemplate.Render(shape)).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().First();
 
-    static ProjectionModel ModelOf(INamedTypeSymbol reactor, PublicationShape shape, List<Dictionary<string, string>> mappings) =>
+    static ProjectionModel ModelOf(INamedTypeSymbol reactor, PublicationShape shape, List<ProjectionFromModel> from) =>
         new(
             reactor.Name,
             shape.TargetType[(shape.TargetType.LastIndexOf('.') + 1)..],
@@ -64,7 +64,7 @@ public class PublicationReader(SemanticModels models)
             ProjectionAutoMapMode.Inherit,
             false,
             new ProjectionScopeModel(
-                [.. shape.Handlers.Select((handler, index) => new ProjectionFromModel([handler.SourceName], null, null, mappings[index]))],
+                from,
                 null,
                 [],
                 [],
@@ -85,7 +85,7 @@ public class PublicationReader(SemanticModels models)
     static bool IsTextConcept(ITypeSymbol type) =>
         type.FindBase(WellKnownTypeNames.ConceptAs) is { TypeArguments: [{ SpecialType: SpecialType.System_String }] };
 
-    (PublicationShape Shape, List<Dictionary<string, string>> Mappings)? ShapeOf(INamedTypeSymbol type, ClassDeclarationSyntax declaration)
+    (PublicationShape Shape, List<ProjectionFromModel> From)? ShapeOf(INamedTypeSymbol type, ClassDeclarationSyntax declaration)
     {
         var handlers = type.GetMembers().OfType<IMethodSymbol>().Where(method => method.MethodKind == MethodKind.Ordinary && method.DeclaredAccessibility == Accessibility.Public).ToList();
         var model = models.For(declaration.SyntaxTree);
@@ -96,7 +96,7 @@ public class PublicationReader(SemanticModels models)
 
         INamedTypeSymbol? target = null;
         var read = new List<PublicationHandler>();
-        var mappings = new List<Dictionary<string, string>>();
+        var from = new List<ProjectionFromModel>();
         foreach (var handler in handlers)
         {
             if (handler.Parameters is not [{ Type: INamedTypeSymbol source }, _] || !Events.EventReader.IsEvent(source) || handler.DeclaringSyntaxReferences.Length != 1)
@@ -119,12 +119,16 @@ public class PublicationReader(SemanticModels models)
                 return null;
             }
 
-            read.Add(new(handler.Name, source.ToDisplayString(_qualified), source.Name, [.. arguments.Select(argument => argument.Argument)]));
-            mappings.Add(arguments.Where(argument => argument.Argument.Kind != PublicationValueKind.Previous)
-                .ToDictionary(argument => argument.Argument.Property, argument => argument.Expression, StringComparer.Ordinal));
+            var publicationHandler = new PublicationHandler(handler.Name, source.ToDisplayString(_qualified), source.Name, [.. arguments.Select(argument => argument.Argument)]);
+            read.Add(publicationHandler);
+            var mapped = arguments.Where(argument => argument.Argument.Kind != PublicationValueKind.Previous).ToArray();
+            from.Add(new([publicationHandler.SourceName], null, null, mapped.ToDictionary(argument => argument.Argument.Property, argument => argument.Expression, StringComparer.Ordinal))
+            {
+                SourcePropertyOrder = [.. mapped.Select(argument => argument.Argument.Property)]
+            });
         }
 
-        return (new PublicationShape(type.Name, identity, target!.ToDisplayString(_qualified), Tags.Of(target), read), mappings);
+        return (new PublicationShape(type.Name, identity, target!.ToDisplayString(_qualified), Tags.Of(target), read), from);
     }
 
     List<(PublicationArgument Argument, string Expression)>? ArgumentsOf(ObjectCreationExpressionSyntax creation, IMethodSymbol constructor, INamedTypeSymbol source, SemanticModel model)
