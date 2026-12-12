@@ -32,7 +32,7 @@ public class ConceptSyntaxBuilder(
     public const string PersonallyIdentifiableInformation = ConceptAttributeSyntax.Pii;
 
     /// <summary>
-    /// Gets whether syntax-only compliance details may be emitted.
+    /// Gets whether authoring-only constructs are enabled. Concept emission no longer depends on this option.
     /// </summary>
     public bool AuthoringOnlyConstructs { get; init; }
 
@@ -67,6 +67,16 @@ public class ConceptSyntaxBuilder(
 
         return [.. declared.Values.OrderBy(_ => _.Name, StringComparer.Ordinal)];
     }
+
+    /// <summary>
+    /// Builds the sensitive annotation, preserving the encryption scope for non-personal secrets.
+    /// </summary>
+    /// <param name="concept">The sensitive concept.</param>
+    /// <returns>The sensitive annotation.</returns>
+    static ConceptAttributeSyntax SensitiveAttribute(ConceptModel concept) => new(ConceptAttributeSyntax.Sensitive, SourceLocation.Start)
+    {
+        Scope = concept.IsPii ? null : concept.EncryptionScope
+    };
 
     ConceptSyntax? BuildConcept(ConceptModel concept, string name)
     {
@@ -126,28 +136,6 @@ public class ConceptSyntaxBuilder(
         {
             yield return SensitiveAttribute(concept);
         }
-    }
-
-    /// <summary>
-    /// Builds the sensitive annotation, reporting an encryption scope the document cannot state.
-    /// </summary>
-    /// <param name="concept">The sensitive concept.</param>
-    /// <returns>The sensitive annotation.</returns>
-    ConceptAttributeSyntax SensitiveAttribute(ConceptModel concept)
-    {
-        var scope = concept.IsPii ? null : concept.EncryptionScope;
-        if (scope is not null && !AuthoringOnlyConstructs)
-        {
-            diagnostics.Information(
-                ScreenplayDiagnosticCodes.EncryptionScopeNotRepresentable,
-                $"Concept '{concept.Name}' has encryption scope '{scope}', which is not stated; bare secret implies Subject scope. Enable ScreenplayOptions.AuthoringOnlyConstructs to state the scope",
-                concept.Name);
-        }
-
-        return new(ConceptAttributeSyntax.Sensitive, SourceLocation.Start)
-        {
-            Scope = AuthoringOnlyConstructs ? scope : null
-        };
     }
 
     /// <summary>
