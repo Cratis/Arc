@@ -63,7 +63,8 @@ internal static class ReactionGuards
         {
             return true;
         }
-        if (logical.Right is LogicalCondition || (isOr is { } known && known != logical.IsOr))
+        var mixed = isOr is { } known && known != logical.IsOr;
+        if (logical.Right is LogicalCondition || mixed)
         {
             return false;
         }
@@ -112,13 +113,12 @@ internal static class ReactionGuards
     static LiteralSource? ConstantOf(ExpressionSyntax expression, SemanticModel model, ITypeSymbol type)
     {
         var constant = model.GetConstantValue(expression);
-        if (!constant.HasValue || constant.Value is null || !IsBuiltIn(type) ||
-            !SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(expression).ConvertedType, type))
+        if (!constant.HasValue || constant.Value is null || !IsBuiltIn(type))
         {
             return null;
         }
 
-        return new LiteralSource(constant.Value);
+        return SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(expression).ConvertedType, type) ? new LiteralSource(constant.Value) : null;
     }
 
     static bool IsBuiltIn(ITypeSymbol type) => type.SpecialType is
@@ -128,16 +128,17 @@ internal static class ReactionGuards
 
     static IPropertySymbol? PropertyOf(ExpressionSyntax expression, SemanticModel model, IParameterSymbol trigger)
     {
-        if (expression is IdentifierNameSyntax alias && model.GetSymbolInfo(alias).Symbol is ILocalSymbol local)
-        {
-            return ReactionLocalAliases.Read(local, model, trigger) is { } aliased && IsBuiltIn(aliased.Type) &&
-                SymbolEqualityComparer.Default.Equals(aliased.ContainingType, trigger.Type) ? aliased : null;
-        }
+        var property = expression is IdentifierNameSyntax { } alias && model.GetSymbolInfo(alias).Symbol is ILocalSymbol local
+            ? ReactionLocalAliases.Read(local, model, trigger)
+            : DirectProperty(expression, model, trigger);
 
-        return expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member &&
-            SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, trigger) &&
-            model.GetSymbolInfo(member).Symbol is IPropertySymbol { IsStatic: false, IsIndexer: false } property &&
-            IsBuiltIn(property.Type) && SymbolEqualityComparer.Default.Equals(property.ContainingType, trigger.Type)
+        return property is not null && IsBuiltIn(property.Type) && SymbolEqualityComparer.Default.Equals(property.ContainingType, trigger.Type)
             ? property : null;
     }
+
+    static IPropertySymbol? DirectProperty(ExpressionSyntax expression, SemanticModel model, IParameterSymbol trigger) =>
+        expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member &&
+        SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, trigger) &&
+        model.GetSymbolInfo(member).Symbol is IPropertySymbol { IsStatic: false, IsIndexer: false } property
+            ? property : null;
 }

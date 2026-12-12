@@ -76,13 +76,21 @@ public class ReactionReader(SemanticModels models)
         ExpressionSyntax expression => expression,
         BlockSyntax { Statements: [ReturnStatementSyntax { Expression: { } expression }] } => expression,
         BlockSyntax block when block.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } expression } && ReturnedAccumulator.Read(expression, model) is not null => expression,
-        BlockSyntax block when block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
-            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
-            block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
-            block.Statements.Take(block.Statements.Count - 1).Count(ReactionGuards.IsGuard) == 1 &&
-            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
+        BlockSyntax block when HasReactionPrologue(block, model) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
         _ => null
     };
+
+    static bool HasReactionPrologue(BlockSyntax block, SemanticModel model)
+    {
+        if (block.Statements.Count < 2 || block.Statements[^1] is not ReturnStatementSyntax { Expression: not null })
+        {
+            return false;
+        }
+        var prologue = block.Statements.Take(block.Statements.Count - 1).ToList();
+
+        return prologue.All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
+            (prologue.Count(ReactionGuards.IsGuard) == 1 && prologue.All(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)));
+    }
 
     /// <summary>
     /// Gets the items of a literal collection.
