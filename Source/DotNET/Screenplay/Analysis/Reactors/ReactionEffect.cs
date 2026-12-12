@@ -14,4 +14,10 @@ namespace Cratis.Arc.Screenplay.Analysis.Reactors;
 /// <param name="Type">The constructed payload type.</param>
 /// <param name="ReturnedType">The type actually returned to Chronicle.</param>
 /// <param name="Destination">The explicit destination, if present.</param>
-internal record ReactionEffect(BaseObjectCreationExpressionSyntax Creation, INamedTypeSymbol Type, INamedTypeSymbol ReturnedType, MappingSourceModel? Destination);
+internal record ReactionEffect(BaseObjectCreationExpressionSyntax Creation, INamedTypeSymbol Type, INamedTypeSymbol ReturnedType, MappingSourceModel? Destination)
+{
+    /// <summary>
+    /// Gets a value indicating whether the destination is stated as the event source of the triggering event, which is what a reaction appends to when it names none.
+    /// </summary>
+    internal bool IsTriggerEventSource { get; init; }
+}
