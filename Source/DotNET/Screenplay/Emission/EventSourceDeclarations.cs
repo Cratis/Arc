@@ -25,18 +25,38 @@ internal static class EventSourceDeclarations
     /// Refuses incompatible identities and combines compatible routes into unique declarations.
     /// </summary>
     /// <param name="routes">Command and specification routes, including their stream-id shapes.</param>
+    /// <param name="explicitSources">The source declarations recovered from Stage metadata.</param>
     /// <param name="observed">Observer declarations, which do not determine stream-id shapes.</param>
     /// <returns>The unique declarations and refused source names.</returns>
-    internal static ResolvedEventSources Resolve(IEnumerable<CommandRouteModel> routes, IEnumerable<CommandRouteModel> observed)
+    internal static ResolvedEventSources Resolve(IEnumerable<CommandRouteModel> routes, IReadOnlyList<EventSourceDeclaration> explicitSources, IEnumerable<CommandRouteModel> observed)
     {
-        var declared = routes.ToList();
-        var sources = declared.Concat(observed).GroupBy(route => route.Identity.Source, StringComparer.Ordinal).ToList();
+        var explicitByName = explicitSources.ToLookup(source => source.Identity.Source, StringComparer.Ordinal);
+        var declared = routes.Where(route => !explicitByName.Contains(route.Source)).ToList();
+        var sources = declared.Concat(observed.Where(route => !explicitByName.Contains(route.Source))).GroupBy(route => route.Identity.Source, StringComparer.Ordinal).ToList();
         var conflicts = declared.GroupBy(route => route.Identity.Source, StringComparer.Ordinal)
             .Where(IncompatibleShapes).Select(source => source.Key).ToHashSet(StringComparer.Ordinal);
         conflicts.UnionWith(sources.Where(IncompatibleNames).Select(source => source.Key));
-        var admitted = sources.Where(source => !conflicts.Contains(source.Key)).Select(Describe).ToList();
+        conflicts.UnionWith(explicitByName.Where(group => group.Count() != 1).Select(group => group.Key));
+        var admitted = sources.Where(source => !conflicts.Contains(source.Key)).Select(Describe)
+            .Concat(explicitByName.Where(group => !conflicts.Contains(group.Key)).Select(group => group.Single())).ToList();
 
         return new(admitted, conflicts);
+    }
+
+    /// <summary>Determines whether a route contradicts a recovered declaration.</summary>
+    /// <param name="route">The independently recovered route.</param>
+    /// <param name="model">The application declaring the event source.</param>
+    /// <returns>True if the route does not have the declared identity or key shape.</returns>
+    internal static bool ContradictsDeclaration(CommandRouteModel route, ApplicationModel model)
+    {
+        var declared = model.DeclaredEventSources.Where(source => source.Identity.Source == route.Source).ToList();
+        if (declared is not [var source])
+        {
+            return declared.Count > 0;
+        }
+
+        return !source.Identity.HasSameSourceAs(route.Identity) || (source.IdentifierType is { } type && route.IdentifierType is { } actual && type != actual) ||
+            (route.Stream is not null && !source.Streams.Any(stream => stream.Identity == route.Identity && CommandRouteAdmission.SameStream(stream, route)));
     }
 
     static IEnumerable<CommandRouteModel> ObservedRoutes(ReactorSourceDefinition source)
