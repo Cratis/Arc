@@ -179,11 +179,11 @@ public class SpecificationOutcomeReader(SemanticModels models, ScreenplayDiagnos
     /// Adds an event a specification says followed, or records that it cannot be read.
     /// </summary>
     /// <param name="appended">The type the assertion names.</param>
-    /// <param name="invocation">The appended-event assertion.</param>
-    /// <param name="method">The exactly bound assertion method.</param>
+    /// <param name="assertion">The bound assertion.</param>
     /// <param name="scope">What the assertion is read against.</param>
-    void AddEvent(ITypeSymbol appended, InvocationExpressionSyntax invocation, IMethodSymbol method, SpecificationStepScope scope)
+    void AddEvent(ITypeSymbol appended, OutcomeAssertion assertion, SpecificationStepScope scope)
     {
+        var (invocation, method, _, _) = assertion;
         var semanticModel = scope.SemanticModel;
         var draft = scope.Draft;
         if (draft.RenderedCommand?.IsRedundant(invocation) == true)
@@ -197,17 +197,8 @@ public class SpecificationOutcomeReader(SemanticModels models, ScreenplayDiagnos
             return;
         }
 
-        if (!SpecificationEventPredicateValues.TryRead(
-                invocation,
-                method,
-                appended,
-                semanticModel,
-                draft,
-                out var values,
-                out var reason,
-                models))
+        if (ReadEventValues(appended, assertion, scope) is not { } values)
         {
-            draft.CannotRead(reason!);
             return;
         }
 
@@ -223,6 +214,36 @@ public class SpecificationOutcomeReader(SemanticModels models, ScreenplayDiagnos
         }
 
         draft.AddThen(state, appended, invocation.GetLocation());
+    }
+
+    IReadOnlyList<PropertyMappingModel>? ReadEventValues(ITypeSymbol appended, OutcomeAssertion assertion, SpecificationStepScope scope)
+    {
+        var draft = scope.Draft;
+        if (draft.RenderedCommand?.Numeric is { } numeric)
+        {
+            foreach (var (value, location) in numeric.Properties)
+            {
+                draft.AddValue(value, location);
+            }
+
+            return [.. numeric.Properties.Select(property => property.Value)];
+        }
+
+        if (!SpecificationEventPredicateValues.TryRead(
+                assertion.Invocation,
+                assertion.Method,
+                appended,
+                scope.SemanticModel,
+                draft,
+                out var values,
+                out var reason,
+                models))
+        {
+            draft.CannotRead(reason!);
+            return null;
+        }
+
+        return values;
     }
 
     /// <summary>
@@ -265,7 +286,7 @@ public class SpecificationOutcomeReader(SemanticModels models, ScreenplayDiagnos
         }
         else if (!rejected || !StartedWith(appended, scope.Draft))
         {
-            AddEvent(appended, invocation, method, scope);
+            AddEvent(appended, assertion, scope);
         }
     }
 

@@ -282,6 +282,11 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
             return (queryLiteral, false);
         }
 
+        if (localProperty is not null && context.Draft.RenderedCommand?.NumericInputsOf(context.Type, localProperty.Type) is { } numeric)
+        {
+            return (numeric.Read(expression, localProperty.Type), false);
+        }
+
         if (ConstantRefusal(expression, property, localProperty, context) is { } refusal)
         {
             context.Draft.CannotRead(refusal);
