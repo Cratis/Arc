@@ -88,7 +88,9 @@ With MongoDB, every find, count, aggregation, LINQ query and distinct on an `IMo
 
 An observable query in a rehearsal watches production's collection, the rehearsal's and the record of what the rehearsal removed, and reads the overlaid collection again when any of them changes.
 
-Chronicle records what a rehearsal removed in the `branch-tombstones` collection of the namespace's event store database, `{database}+es+{namespace}`, where `{database}` is the configured MongoDB database. Register your own `IMongoDBReadModelTombstones` when your Chronicle names its databases differently.
+With Entity Framework Core, every query of a `DbContext` Arc registers runs against a derived table for each read model table it reads: the rehearsal's rows, then production's rows the rehearsal has no row for (`UNION ALL ... NOT EXISTS`), less those the rehearsal removed. Chronicle names the rehearsal's table like the collection, `Accounts~staging`, and creates it the first time it projects into it; until then the query reads production. Statements that write are left alone. An observable query also listens for changes to the rehearsal's table.
+
+Chronicle records what a rehearsal removed in the `branch-tombstones` collection of the namespace's event store database, `{database}+es+{namespace}`, where `{database}` is the configured MongoDB database. Register your own `IMongoDBReadModelTombstones` when your Chronicle names its databases differently. For Entity Framework Core it keeps them in the `BranchTombstones` table of the namespace's database; set `ReadModelTombstonesConnectionString` on the Entity Framework Core options to its connection string, with `{namespace}` standing for the namespace, or register your own `IEntityFrameworkCoreReadModelTombstones`. Without either, the rows a rehearsal removed stay visible in it.
 
 ## Branches
 

@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using Cratis.Arc;
 using Cratis.Arc.EntityFrameworkCore;
 using Cratis.Arc.EntityFrameworkCore.Observe;
+using Cratis.Arc.EntityFrameworkCore.Overlays;
 using Cratis.Arc.Queries;
 using Cratis.Strings;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -374,6 +375,22 @@ public static class DbSetObserveExtensions
             logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
         }
 
+        // In a rehearsal or branch the query reads the tables of its layers too, so a change to any of them is a change.
+        var layerNotifiers = new List<IDatabaseChangeNotifier>();
+        foreach (var suffix in observer.Overlay.Suffixes)
+        {
+            try
+            {
+                var layerNotifier = notifierFactory.Create(databaseType, connectionString);
+                layerNotifiers.Add(layerNotifier);
+                layerNotifier.StartListening(OverlayTableNames.For(tableName, suffix, databaseType), schemaName, columnNames, OnChangeDetected, cancellationToken).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
+            }
+        }
+
         // Subscribe to subject completion for cleanup
         _ = subject.Subscribe(_ => { }, _ => { }, Cleanup);
 
@@ -399,13 +416,13 @@ public static class DbSetObserveExtensions
             {
                 changeSubscription?.Dispose();
 
-                if (databaseNotifier is not null)
+                foreach (var notifier in layerNotifiers.Append(databaseNotifier).OfType<IDatabaseChangeNotifier>())
                 {
                     _ = Task.Run(async () =>
                     {
                         try
                         {
-                            await databaseNotifier.DisposeAsync();
+                            await notifier.DisposeAsync();
                         }
                         catch
                         {

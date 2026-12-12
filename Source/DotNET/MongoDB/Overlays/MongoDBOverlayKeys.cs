@@ -1,8 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
-using Cratis.Concepts;
+using Cratis.Arc.Rehearsals.ReadModels;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
@@ -59,13 +58,11 @@ public static class MongoDBOverlayKeys
     static BsonValue? ToId(BsonMemberMap idMember, string key)
     {
         var memberType = idMember.MemberType;
-        var valueType = memberType.IsConcept() ? memberType.GetConceptValueType() : memberType;
-        if (Parse(key, valueType) is not { } value)
+        if (ReadModelOverlayKeys.Parse(key, memberType) is not { } member)
         {
             return null;
         }
 
-        var member = memberType.IsConcept() ? ConceptFactory.CreateConceptInstance(memberType, value) : value;
         try
         {
             var document = new BsonDocument();
@@ -80,34 +77,6 @@ public static class MongoDBOverlayKeys
             return document["id"];
         }
         catch (Exception ex) when (ex is BsonSerializationException or InvalidCastException or FormatException)
-        {
-            return null;
-        }
-    }
-
-    static object? Parse(string key, Type type)
-    {
-        type = Nullable.GetUnderlyingType(type) ?? type;
-        if (type == typeof(string))
-        {
-            return key;
-        }
-
-        if (type == typeof(Guid))
-        {
-            return Guid.TryParse(key, out var guid) ? guid : null;
-        }
-
-        if (!typeof(IConvertible).IsAssignableFrom(type) || type.IsEnum)
-        {
-            return null;
-        }
-
-        try
-        {
-            return Convert.ChangeType(key, type, CultureInfo.InvariantCulture);
-        }
-        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
         {
             return null;
         }

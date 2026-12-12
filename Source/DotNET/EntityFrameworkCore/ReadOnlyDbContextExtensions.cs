@@ -5,6 +5,7 @@ using Cratis.Arc.EntityFrameworkCore.Concepts;
 using Cratis.Arc.EntityFrameworkCore.Connections;
 using Cratis.Arc.EntityFrameworkCore.Mapping;
 using Cratis.Arc.EntityFrameworkCore.Observe;
+using Cratis.Arc.EntityFrameworkCore.Overlays;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,8 @@ public static class ReadOnlyDbContextExtensions
         // Register required application services for BaseDbContext
         services.TryAddSingleton<IEntityTypeRegistrar, EntityTypeRegistrar>();
 
+        services.AddReadModelOverlays();
+
         services.AddPooledDbContextFactory<TContext>((serviceProvider, options) =>
         {
             options.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
@@ -58,6 +61,9 @@ public static class ReadOnlyDbContextExtensions
             {
                 options.AddInterceptors(connectionResolution);
             }
+
+            // In a rehearsal or branch, queries read its rows on top of production's.
+            options.AddReadModelOverlays(serviceProvider);
         });
 
         services.AddScoped(serviceProvider =>

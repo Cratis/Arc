@@ -24,6 +24,16 @@ public class EntityFrameworkCoreOptions
     public bool AutoDiscoverDbContexts { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the connection string of the database Chronicle keeps the tombstones of read model instances a rehearsal
+    /// or branch removed in: the database of the event store namespace. <c>{namespace}</c> stands for the namespace.
+    /// </summary>
+    /// <remarks>
+    /// A query in a rehearsal or branch hides the production rows the rehearsal or branch removed. Without this, they stay
+    /// visible in the rehearsal.
+    /// </remarks>
+    public string ReadModelTombstonesConnectionString { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets the additional <see cref="JsonConverter"/> instances to include when serializing and
     /// deserializing <c>[Json]</c>-annotated entity properties. These converters are appended after
     /// the built-in Arc defaults (ConceptAs, Enum, DateOnly, TimeOnly, Type, Uri, …).
