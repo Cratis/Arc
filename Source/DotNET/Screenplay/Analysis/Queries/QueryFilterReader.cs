@@ -49,6 +49,15 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
         }
     }
 
+    /// <summary>Proves that a required parameter is used by the Stage nullable equality filter, not a query key.</summary>
+    /// <param name="method">The collection query.</param>
+    /// <param name="parameter">The would-be key argument.</param>
+    /// <param name="property">The same-named property.</param>
+    /// <returns>Whether the entire use of the argument proves the lifted filter.</returns>
+    internal bool ProvesLiftedComparer(IMethodSymbol method, IParameterSymbol parameter, IPropertySymbol property) =>
+        EqualityQueryFilter.CanLift(parameter.Type, property.Type) && !AmbiguousNamesOf(method).Contains(parameter.Name) &&
+        EvidenceOf(method) is { } evidence && ProofOf(parameter, property, evidence) is { LiftsInput: true };
+
     static HashSet<string> AmbiguousNamesOf(IMethodSymbol method) => method.Parameters.Where(QueryReader.IsInput)
         .GroupBy(parameter => parameter.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1)
         .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -89,6 +98,18 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
         return SameType(parameter.Type, property.Type);
     }
 
+    static EqualityQueryFilter? ProofOf(IParameterSymbol parameter, IPropertySymbol property, Evidence evidence)
+    {
+        if (!IsRepresentable(parameter, property))
+        {
+            return null;
+        }
+
+        var proofs = evidence.Predicates.Select(predicate => new EqualityQueryFilter(evidence.Model, parameter))
+            .Zip(evidence.Predicates, (proof, predicate) => proof.Matches(predicate, property) ? proof : null).OfType<EqualityQueryFilter>().ToList();
+        return proofs is [var proof] && proof.HasOnlyProvenUses(evidence.Declaration) ? proof : null;
+    }
+
     Evidence? EvidenceOf(IMethodSymbol method)
     {
         var declaration = method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault();
@@ -104,24 +125,9 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
     {
         var matching = properties.Where(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        return matching.Count == 1 && evidence is not null ? Prove(parameter, matching[0], evidence) : null;
-    }
-
-    PropertyModel? Prove(IParameterSymbol parameter, IPropertySymbol property, Evidence evidence)
-    {
-        if (!IsRepresentable(parameter, property))
-        {
-            return null;
-        }
-
-        var proofs = evidence.Predicates.Select(predicate => new EqualityQueryFilter(evidence.Model, parameter))
-            .Zip(evidence.Predicates, (proof, predicate) => proof.Matches(predicate, property) ? proof : null).OfType<EqualityQueryFilter>().ToList();
-        if (proofs.Count != 1 || !proofs[0].HasOnlyProvenUses(evidence.Declaration))
-        {
-            return null;
-        }
-
-        return new(property.Name, types.ResolveCarried(property.Type) with { IsOptional = proofs[0].Optional });
+        return matching is [var property] && evidence is not null && ProofOf(parameter, property, evidence) is { } proof
+            ? new(property.Name, types.ResolveCarried(property.Type) with { IsOptional = proof.Optional })
+            : null;
     }
 
     sealed record Evidence(MethodDeclarationSyntax Declaration, SemanticModel Model, IReadOnlyList<LambdaExpressionSyntax> Predicates);

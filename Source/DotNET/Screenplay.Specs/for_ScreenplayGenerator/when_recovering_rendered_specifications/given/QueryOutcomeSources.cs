@@ -67,7 +67,7 @@ static class QueryOutcomeSources
         }
         """;
 
-    const string QueryTestingApi = """
+    public const string QueryTestingApi = """
         using System;
         using System.Threading.Tasks;
         using Cratis.Arc.Queries;

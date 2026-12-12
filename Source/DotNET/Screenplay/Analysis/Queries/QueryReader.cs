@@ -113,13 +113,8 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
 
         ReportHowItIsServed(method, location);
 
-        var parameters = method.Parameters.Where(IsInput).ToList();
-        var required = parameters.Find(_ => !_.HasExplicitDefaultValue);
-        var collection = false;
-        var returned = UnderlyingTypes.Of(QueryReturnTypes.Unwrap(method.ReturnType, ref collection));
-        var keyProperty = required is null ? null : returned.DeclaredProperties().FirstOrDefault(property =>
-            string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(required.Name), StringComparison.Ordinal));
-        var key = keyProperty is null ? null : required;
+        var filters = new QueryFilterReader(types, Models, diagnostics);
+        var (key, keyProperty) = KeyOf(method, filters);
         var keyType = key?.Type;
         if (keyType.Is(WellKnownTypeNames.EventSourceId) && IsPrimitiveKeyType(keyProperty?.Type))
         {
@@ -130,7 +125,7 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
             method.Name,
             returnType,
             key is null ? null : ToParameter(key, keyType),
-            new QueryFilterReader(types, Models, diagnostics).Read(method, key, location).ToList(),
+            filters.Read(method, key, location).ToList(),
             AuthorizationReader.Read(method, declaring, IsReadModel(declaring) ? AnonymousPolicies : null),
             QueryReturnTypes.IsObservable(method.ReturnType))
         {
@@ -167,6 +162,25 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
     /// <returns>True when the parameter is an input with a non-null explicit default.</returns>
     static bool HasNonNullDefaultInput(IParameterSymbol parameter) =>
         IsInput(parameter) && parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is not null;
+
+    (IParameterSymbol? Parameter, IPropertySymbol? Property) KeyOf(IMethodSymbol method, QueryFilterReader filters)
+    {
+        if (method.Parameters.FirstOrDefault(parameter => IsInput(parameter) && !parameter.HasExplicitDefaultValue) is not { } required)
+        {
+            return default;
+        }
+
+        var collection = false;
+        var returned = UnderlyingTypes.Of(QueryReturnTypes.Unwrap(method.ReturnType, ref collection));
+        var property = returned.DeclaredProperties().FirstOrDefault(property =>
+            string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(required.Name), StringComparison.Ordinal));
+        if (property is null || (collection && filters.ProvesLiftedComparer(method, required, property)))
+        {
+            return default;
+        }
+
+        return (required, property);
+    }
 
     /// <summary>
     /// Reports what a query says about how it is served, which the document does not describe.

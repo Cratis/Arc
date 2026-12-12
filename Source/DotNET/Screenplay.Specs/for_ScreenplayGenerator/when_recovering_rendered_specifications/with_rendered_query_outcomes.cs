@@ -78,6 +78,20 @@ public class with_rendered_query_outcomes : for_ScreenplayGenerator.given.a_gene
         Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
     }
 
+    [Theory]
+    [InlineData("abstract class when_the_query_is_performed")]
+    [InlineData("class when_the_query_is_performed<T>")]
+    void should_refuse_a_fixture_xunit_cannot_instantiate(string declaration)
+    {
+        var scenario = Scenario(KeyQuery, InvalidKey, Rejected).Replace(
+            "class when_the_query_is_performed", declaration, StringComparison.Ordinal);
+        Generate(_options, Sources(scenario));
+
+        AssertDocument();
+        BoundScenarios().ShouldBeEmpty();
+        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
+    }
+
     [Fact]
     void should_round_trip_the_stage_v18_lookup_specifications_together()
     {

@@ -146,11 +146,6 @@ public static class SpecificationMembers
     public static string? ScenarioWithoutCounterpart(INamedTypeSymbol type) =>
         Holds(type, WellKnownTypeNames.ReactorScenario)?.Name;
 
-    /// <summary>Determines whether a type holds a hosted query scenario.</summary>
-    /// <param name="type">The type to check.</param>
-    /// <returns>Whether the type declares or inherits a hosted query scenario member.</returns>
-    internal static bool HoldsQueryScenario(INamedTypeSymbol type) => Holds(type, RenderedQueryScenario.ScenarioType) is not null;
-
     /// <summary>
     /// Gets the scenario of a kind a type holds.
     /// </summary>

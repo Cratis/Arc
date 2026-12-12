@@ -23,6 +23,15 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
     readonly ScreenplayNaming _naming = new();
     readonly MappingSourceReader _sources = new(new ScreenplayDiagnostics());
 
+    /// <summary>Determines whether the fixture's action calls the hosted query API.</summary>
+    /// <param name="type">The fixture declaring the action.</param>
+    /// <returns>Whether a declared <c>Because</c> calls <c>QueryScenario.Perform</c>.</returns>
+    internal bool HasPerformAction(INamedTypeSymbol type) =>
+        type.GetMembers(SpecificationMembers.BecauseMethod).OfType<IMethodSymbol>()
+            .SelectMany(method => method.DeclaringSyntaxReferences)
+            .Any(reference => reference.GetSyntax() is MethodDeclarationSyntax because &&
+                models.For(because.SyntaxTree) is { } model && RenderedQueryScenario.HasPerformCall(because, model));
+
     /// <summary>Recovers a hosted query call and its exact expected outcome.</summary>
     /// <param name="type">The rendered scenario type.</param>
     /// <param name="slice">The namespace of the slice the scenario is placed in.</param>

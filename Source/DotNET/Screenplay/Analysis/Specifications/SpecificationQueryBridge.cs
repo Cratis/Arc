@@ -40,7 +40,7 @@ internal sealed class SpecificationQueryBridge(
     public bool TryRead(INamedTypeSymbol type, SpecificationPlacement placement, out (string Slice, SpecificationModel Specification)? read)
     {
         read = null;
-        if (SpecificationMembers.HoldsQueryScenario(type))
+        if (_hosted.HasPerformAction(type))
         {
             if (placement.SliceOf(type) is not { } hostedSlice)
             {

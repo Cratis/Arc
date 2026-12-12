@@ -23,6 +23,21 @@ internal sealed class EqualityQueryFilter(SemanticModel model, IParameterSymbol 
     internal bool Optional { get; private set; }
 
     /// <summary>
+    /// Gets whether the proved comparer lifts a required caller value to the nullable property type.
+    /// </summary>
+    internal bool LiftsInput { get; private set; }
+
+    /// <summary>
+    /// Tests whether the property can receive an exact nullable lift of the parameter type.
+    /// </summary>
+    /// <param name="input">The parameter type.</param>
+    /// <param name="property">The property type.</param>
+    /// <returns>Whether the types are exactly T and Nullable&lt;T&gt;.</returns>
+    internal static bool CanLift(ITypeSymbol input, ITypeSymbol property) =>
+        property is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var underlying] } &&
+        SymbolEqualityComparer.Default.Equals(input, underlying);
+
+    /// <summary>
     /// Proves one same-property equality in a predicate.
     /// </summary>
     /// <param name="lambda">The query predicate.</param>
@@ -64,6 +79,12 @@ internal sealed class EqualityQueryFilter(SemanticModel model, IParameterSymbol 
         receiver.IsStatic && string.Equals(receiver.Name, "Default", StringComparison.Ordinal) &&
         receiver.ContainingType.OriginalDefinition.Is("System.Collections.Generic.EqualityComparer`1") &&
         receiver.ContainingType.Locations.All(location => location.IsInMetadata);
+
+    static bool IsDefaultComparer(IPropertySymbol receiver, IMethodSymbol method, ITypeSymbol propertyType) =>
+        IsDefaultProperty(receiver) && string.Equals(method.Name, "Equals", StringComparison.Ordinal) &&
+        receiver.ContainingType is { TypeArguments: [var compared] } comparer &&
+        SymbolEqualityComparer.Default.Equals(comparer, method.ContainingType) &&
+        SymbolEqualityComparer.Default.Equals(compared, propertyType);
 
     bool IsFilter(ExpressionSyntax expression, IPropertySymbol property)
     {
@@ -115,15 +136,23 @@ internal sealed class EqualityQueryFilter(SemanticModel model, IParameterSymbol 
             Expression: MemberAccessExpressionSyntax { Expression: MemberAccessExpressionSyntax },
             ArgumentList.Arguments: [{ NameColon: null, Expression: var member }, { NameColon: null, Expression: var input }]
         } && AreOperands(member, input, property) &&
-        model.GetOperation(expression) is IInvocationOperation { Instance: IPropertyReferenceOperation receiver } invocation &&
-        IsDefaultComparer(receiver.Property, invocation.TargetMethod, property.Type);
+        model.GetOperation(expression) is IInvocationOperation
+        {
+            Instance: IPropertyReferenceOperation receiver,
+            Arguments: [_, { Value: var comparedInput }]
+        } invocation && IsDefaultComparer(receiver.Property, invocation.TargetMethod, property.Type) &&
+        AcceptInput(comparedInput, property.Type);
 
-    bool IsDefaultComparer(IPropertySymbol receiver, IMethodSymbol method, ITypeSymbol propertyType) =>
-        IsDefaultProperty(receiver) && string.Equals(method.Name, "Equals", StringComparison.Ordinal) &&
-        receiver.ContainingType is { TypeArguments: [var compared] } comparer &&
-        SymbolEqualityComparer.Default.Equals(comparer, method.ContainingType) &&
-        SymbolEqualityComparer.Default.Equals(compared, propertyType) &&
-        SymbolEqualityComparer.Default.Equals(compared, parameter.Type);
+    bool AcceptInput(IOperation input, ITypeSymbol propertyType)
+    {
+        if (SymbolEqualityComparer.Default.Equals(parameter.Type, propertyType))
+        {
+            return true;
+        }
+
+        LiftsInput = input is IConversionOperation { IsImplicit: true, Conversion.IsNullable: true } && CanLift(parameter.Type, propertyType);
+        return LiftsInput;
+    }
 
     bool AreOperands(ExpressionSyntax member, ExpressionSyntax input, IPropertySymbol property) =>
         IsParameter(QueryPredicates.Unwrap(input)) && IsProperty(QueryPredicates.Unwrap(member), property);

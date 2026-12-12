@@ -12,16 +12,22 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 /// </summary>
 internal static class RenderedQueryScenario
 {
-    /// <summary>Metadata name of the hosted query scenario.</summary>
-    internal const string ScenarioType = "Cratis.Arc.Testing.Queries.QueryScenario`1";
-
     /// <summary>Metadata name of the hosted query's argument dictionary.</summary>
     internal const string ArgumentsType = "Cratis.Arc.Queries.QueryArguments";
 
+    const string ScenarioType = "Cratis.Arc.Testing.Queries.QueryScenario`1";
     const string ResultType = "Cratis.Arc.Queries.QueryResult";
     const string ReadModelsType = "Cratis.Chronicle.ReadModels.IReadModels";
 
     static readonly MethodDeclarationSyntax _dispose = Method("public void Dispose() => _scenario.Dispose();");
+
+    /// <summary>Checks whether the action calls the hosted query API, independently of the exact rendered shape.</summary>
+    /// <param name="because">The action method.</param>
+    /// <param name="model">The model resolving calls.</param>
+    /// <returns>Whether the action contains a bound hosted query call.</returns>
+    internal static bool HasPerformCall(MethodDeclarationSyntax because, SemanticModel model) =>
+        because.DescendantNodes(node => node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
+            .OfType<InvocationExpressionSyntax>().Any(call => IsPerformCall(call, model));
 
     /// <summary>Gets the awaited query invocation from the scenario's only action.</summary>
     /// <param name="because">The action method.</param>
@@ -62,7 +68,7 @@ internal static class RenderedQueryScenario
         SemanticModel model,
         int assertions) =>
         declaration.AttributeLists.Count == 0 && declaration.Members.Count == assertions + 5 &&
-        model.GetDeclaredSymbol(declaration) is { ContainingType: null } type && type.BaseType.Is(WellKnownTypeNames.Specification) &&
+        model.GetDeclaredSymbol(declaration) is { ContainingType: null, IsAbstract: false, Arity: 0 } type && type.BaseType.Is(WellKnownTypeNames.Specification) &&
         HasFields(type, readModel) && HasEmptyStore(declaration, readModel, model) && DisposesScenario(declaration, model);
 
     /// <summary>Gets a uniquely declared method by name.</summary>
