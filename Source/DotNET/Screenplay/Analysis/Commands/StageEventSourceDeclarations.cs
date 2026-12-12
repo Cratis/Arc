@@ -39,6 +39,24 @@ internal static class StageEventSourceDeclarations
             .SelectMany(project => ReadProject(project.First, project.Second, whole)).ToArray();
     }
 
+    /// <summary>Reads the rendered declarations for a source from its own project metadata.</summary>
+    /// <param name="definition">The source owning the selected stream.</param>
+    /// <param name="compilation">The handler compilation carrying the rendered metadata.</param>
+    /// <param name="models">The models resolving source declarations.</param>
+    /// <param name="types">The type registry binding identity metadata.</param>
+    /// <returns>The source declaration or null when the metadata is missing or ambiguous.</returns>
+    internal static EventSourceDeclaration? ReadDefinition(INamedTypeSymbol definition, Compilation compilation, SemanticModels models, TypeRegistry types)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(definition.ContainingAssembly, compilation.Assembly) || definition.ContainingNamespace.Name != "EventSources")
+        {
+            return null;
+        }
+
+        var stored = EventSourceNames.StoredSource(definition);
+        var rows = ReadRows(compilation).ToLookup(row => row.Fields[0], StringComparer.Ordinal);
+        return rows.Contains(stored) ? ReadSource(definition, rows[stored], stored, models, types) : null;
+    }
+
     static IEnumerable<EventSourceDeclaration> ReadProject(Compilation compilation, ArtifactCatalog catalog, WholeApplication whole)
     {
         var metadata = ReadRows(compilation).ToLookup(row => row.Fields[0], StringComparer.Ordinal);
@@ -52,39 +70,39 @@ internal static class StageEventSourceDeclarations
             .ToLookup(EventSourceNames.StoredSource, StringComparer.Ordinal);
         foreach (var rows in metadata)
         {
-            if (definitions[rows.Key].ToList() is [var definition] && ReadSource(definition, rows, whole) is { } source)
+            if (definitions[rows.Key].ToList() is [var definition] && ReadSource(definition, rows, rows.Key, whole.Models, whole.Types) is { } source)
             {
                 yield return source;
             }
         }
     }
 
-    static EventSourceDeclaration? ReadSource(INamedTypeSymbol definition, IGrouping<string, Row> rows, WholeApplication whole)
+    static EventSourceDeclaration? ReadSource(INamedTypeSymbol definition, IEnumerable<Row> rows, string stored, SemanticModels models, TypeRegistry types)
     {
-        var source = EventSourceReader.SourceNameOf(definition, whole.Models);
-        if (!CanDeclareName(source, rows.Key, "Default"))
+        var source = EventSourceReader.SourceNameOf(definition, models);
+        if (!CanDeclareName(source, stored, "Default"))
         {
             return null;
         }
 
         var identifiers = rows.Where(row => row.Key == IdentifierKey).ToList();
-        var identifier = identifiers is [{ Fields: [_, var type] } identifierRow] ? Bind(type, identifierRow, whole.Types, streamId: false) : null;
+        var identifier = identifiers is [{ Fields: [_, var type] } identifierRow] ? Bind(type, identifierRow, types, streamId: false) : null;
         if (identifiers.Count > 0 && identifier is null)
         {
             return null;
         }
 
-        var streams = ReadStreams(definition, rows, whole);
-        return identifier is not null || streams.Any(HasDeclaredKey) ? new(new(source, null, rows.Key, null), identifier, streams) : null;
+        var streams = ReadStreams(definition, rows, models, types);
+        return identifier is not null || streams.Any(HasDeclaredKey) ? new(new(source, null, stored, null), identifier, streams) : null;
     }
 
-    static CommandRouteModel[] ReadStreams(INamedTypeSymbol definition, IEnumerable<Row> rows, WholeApplication whole)
+    static CommandRouteModel[] ReadStreams(INamedTypeSymbol definition, IEnumerable<Row> rows, SemanticModels models, TypeRegistry types)
     {
         var byStoredName = rows.Where(row => row.Key != IdentifierKey && row.Fields.Length >= 2).ToLookup(row => row.Fields[1], StringComparer.Ordinal);
 
         return definition.GetAttributes(WellKnownTypeNames.EventStreamDefinitionAttribute)
             .Select(attribute => attribute.GetArgument(0)).OfType<string>().Distinct(StringComparer.Ordinal)
-            .Select(stored => ReadStream(definition, stored, byStoredName[stored].ToArray(), whole)).OfType<CommandRouteModel>()
+            .Select(stored => ReadStream(definition, stored, byStoredName[stored].ToArray(), models, types)).OfType<CommandRouteModel>()
             .GroupBy(stream => stream.Stream, StringComparer.Ordinal).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
     }
 
@@ -93,9 +111,9 @@ internal static class StageEventSourceDeclarations
 
     static bool HasDeclaredKey(CommandRouteModel stream) => stream.StreamIdType is not null || stream.StreamIdParts.Count > 0;
 
-    static CommandRouteModel? ReadStream(INamedTypeSymbol definition, string stored, Row[] rows, WholeApplication whole)
+    static CommandRouteModel? ReadStream(INamedTypeSymbol definition, string stored, Row[] rows, SemanticModels models, TypeRegistry types)
     {
-        if (EventSourceReader.ReadStoredDefinition(definition, stored, whole.Models) is not { Stream: { } name } binding || !CanDeclareName(name, stored, "All"))
+        if (EventSourceReader.ReadStoredDefinition(definition, stored, models) is not { Stream: { } name } binding || !CanDeclareName(name, stored, "All"))
         {
             return null;
         }
@@ -107,10 +125,10 @@ internal static class StageEventSourceDeclarations
         }
         if (rows is [{ Fields: [_, _, var scalar] } row] && row.Key == StreamIdKey)
         {
-            return Bind(scalar, row, whole.Types, streamId: true) is { } type ? stream with { StreamIdType = type } : null;
+            return Bind(scalar, row, types, streamId: true) is { } type ? stream with { StreamIdType = type } : null;
         }
 
-        return ReadParts(rows, whole.Types) is { } parts ? stream with { StreamIdParts = parts } : null;
+        return ReadParts(rows, types) is { } parts ? stream with { StreamIdParts = parts } : null;
     }
 
     static List<CommandStreamIdPartModel>? ReadParts(Row[] rows, TypeRegistry types)

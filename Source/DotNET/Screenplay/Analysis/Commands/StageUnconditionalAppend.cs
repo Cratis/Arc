@@ -23,6 +23,26 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         node.Parent is IfStatementSyntax { Parent: BlockSyntax block } branch && branch.Statement == node && block == body &&
         new StageUnconditionalAppend(block, model).MatchesBody(creation, branch);
 
+    /// <summary>Proves the returned OneOf list and its guarded appends, leaving a prefix for route-check validation.</summary>
+    /// <param name="command">The command declaring the handler.</param>
+    /// <returns>The ordered event envelopes and the start of the list-building statements, or null.</returns>
+    internal (ExplicitEventDestination[] Events, int PrefixLength)? ReadCheckedList(INamedTypeSymbol command)
+    {
+        if (body.Statements.LastOrDefault() is not ReturnStatementSyntax { Expression: InvocationExpressionSyntax } || ReadTail() is not { } tail || ReadAppends(tail) is not { } items)
+        {
+            return null;
+        }
+
+        var conditions = new ProducesConditionResolver(new());
+        var scope = new ProducesScope(model, command, null, null);
+        if (tail.Branches.Any(branch => !IsTrueGuard(branch.Condition) && !IsRenderedCondition(branch.Condition, conditions, scope)))
+        {
+            return null;
+        }
+
+        return (items, tail.FirstGuard);
+    }
+
     static bool IsEventSequence(ITypeSymbol type) => type is INamedTypeSymbol sequence &&
         sequence.Is("System.Collections.Generic.IEnumerable`1") && sequence.TypeArguments[0].Is(EventWrapperType.MetadataName);
 
@@ -35,8 +55,15 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
     static VariableDeclaratorSyntax? DeclaredLocal(StatementSyntax statement) =>
         statement is LocalDeclarationStatementSyntax { Declaration.Variables: [var local] } ? local : null;
 
+    bool IsRenderedCondition(ExpressionSyntax guard, ProducesConditionResolver conditions, ProducesScope scope) =>
+        model.GetSymbolInfo(guard).Symbol is ILocalSymbol local && local.DeclaringSyntaxReferences is [var reference] &&
+        reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: ParenthesizedExpressionSyntax { Expression: InvocationExpressionSyntax equality } } &&
+        model.GetSymbolInfo(equality).Symbol is IMethodSymbol { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Object } method && method.Name == "Equals" &&
+        conditions.ReadGuard(guard, scope, string.Empty) is not null;
+
     bool MatchesBody(SyntaxNode creation, IfStatementSyntax branch) =>
-        IsTrueGuard(branch.Condition) && ReadTail() is { } tail && MatchesAppends(creation, branch, tail);
+        IsTrueGuard(branch.Condition) && ReadTail() is { } tail && ReadAppends(tail) is { } items &&
+        Array.IndexOf(tail.Branches, branch) is var index && index >= 0 && items[index].Event == creation;
 
     bool IsTrueGuard(ExpressionSyntax condition) =>
         condition is IdentifierNameSyntax && model.GetSymbolInfo(condition).Symbol is ILocalSymbol { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Boolean } guard &&
@@ -75,25 +102,23 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(listUse).Symbol, local) &&
         SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(initializer).Type, type) ? local : null;
 
-    bool MatchesAppends(SyntaxNode creation, IfStatementSyntax branch, ListTail tail)
+    ExplicitEventDestination[]? ReadAppends(ListTail tail)
     {
+        var items = new ExplicitEventDestination[tail.Branches.Length];
         var uses = new HashSet<SyntaxNode> { tail.ReturnUse };
         for (var index = 0; index < tail.Branches.Length; index++)
         {
             var append = tail.Branches[index];
-            if (!MatchesGuard(append, DeclaredLocal(body.Statements[tail.FirstGuard + index])))
+            if (!MatchesGuard(append, DeclaredLocal(body.Statements[tail.FirstGuard + index])) || ReadAppend(append, tail.List) is not { } addition)
             {
-                return false;
+                return null;
             }
-            if (ReadAppend(append, tail.List) is not { } addition || (append == branch && addition.Event != creation))
-            {
-                return false;
-            }
+            items[index] = addition.Item;
             uses.Add(addition.Receiver);
         }
 
-        return tail.Branches.Contains(branch) && body.DescendantNodes().OfType<IdentifierNameSyntax>().All(identifier =>
-            uses.Contains(identifier) || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, tail.List));
+        return body.DescendantNodes().OfType<IdentifierNameSyntax>().All(identifier =>
+            uses.Contains(identifier) || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, tail.List)) ? items : null;
     }
 
     bool MatchesGuard(IfStatementSyntax branch, VariableDeclaratorSyntax? declaration) =>
@@ -101,7 +126,7 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         model.GetDeclaredSymbol(declaration) is ILocalSymbol { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Boolean } guard &&
         SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(branch.Condition).Symbol, guard);
 
-    (IdentifierNameSyntax Receiver, BaseObjectCreationExpressionSyntax Event)? ReadAppend(IfStatementSyntax branch, ILocalSymbol list)
+    (IdentifierNameSyntax Receiver, ExplicitEventDestination Item)? ReadAppend(IfStatementSyntax branch, ILocalSymbol list)
     {
         if (branch is not { Else: null, Statement: BlockSyntax { Statements: [ExpressionStatementSyntax { Expression: InvocationExpressionSyntax call }] } })
         {
@@ -113,7 +138,7 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         }
 
         return call.ArgumentList.Arguments is [{ Expression: BaseObjectCreationExpressionSyntax wrapper }] &&
-            ExplicitEventDestination.Read(wrapper, model) is { } item ? (receiver, item.Event) : null;
+            ExplicitEventDestination.Read(wrapper, model) is { } item ? (receiver, item) : null;
     }
 
     bool IsListAdd(InvocationExpressionSyntax call, IdentifierNameSyntax receiver, ILocalSymbol list) =>
