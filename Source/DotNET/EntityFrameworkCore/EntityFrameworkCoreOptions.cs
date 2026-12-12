@@ -24,12 +24,12 @@ public class EntityFrameworkCoreOptions
     public bool AutoDiscoverDbContexts { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the connection string of the database Chronicle keeps the tombstones of read model instances a rehearsal
-    /// or branch removed in: the database of the event store namespace. <c>{namespace}</c> stands for the namespace.
+    /// Gets or sets the connection string of an event store namespace's database, where Chronicle keeps the tombstones of
+    /// read model instances a rehearsal or branch removed. <c>{namespace}</c> stands for the namespace.
     /// </summary>
     /// <remarks>
     /// A query in a rehearsal or branch hides the production rows the rehearsal or branch removed. Without this, they stay
-    /// visible in the rehearsal.
+    /// visible in the rehearsal. A rehearsal's own database is derived from it; see <see cref="Overlays.ChronicleTombstoneLocation"/>.
     /// </remarks>
     public string ReadModelTombstonesConnectionString { get; set; } = string.Empty;
 
