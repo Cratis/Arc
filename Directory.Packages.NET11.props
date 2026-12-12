@@ -13,7 +13,7 @@
         <PackageVersion Update="Microsoft.Extensions.Hosting" Version="11.0.0" />
         <PackageVersion Update="Microsoft.Extensions.Logging" Version="11.0.0" />
         <PackageVersion Update="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.DependencyModel" Version="11.0.0" />
+        <PackageVersion Update="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
         <PackageVersion Update="Microsoft.Extensions.Telemetry" Version="11.0.1" />
         <PackageVersion Update="Microsoft.Extensions.Resilience" Version="11.0.1" />
         <PackageVersion Update="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />

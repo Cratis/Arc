@@ -6,5 +6,7 @@
   href: selecting.md
 - name: Configuration per rehearsal
   href: configuration.md
+- name: Data in a rehearsal
+  href: data.md
 - name: Auditing switching
   href: auditing.md
