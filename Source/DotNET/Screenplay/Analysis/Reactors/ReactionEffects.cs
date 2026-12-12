@@ -40,6 +40,12 @@ internal static class ReactionEffects
 
     static ReactionEffect? ReadWrapper(BaseObjectCreationExpressionSyntax wrapper, SemanticModel model, IMethodSymbol handler)
     {
+        if (ExplicitEventDestination.Read(wrapper, model) is { } own && ReactionMappings.IsTriggerEventSource(own.Destination, model, handler))
+        {
+            return ReactionEnvelopeInitializers.IsRepresented(own, model, handler)
+                ? new(own.Event, own.EventType, own.WrapperType, null) { IsTriggerEventSource = true }
+                : null;
+        }
         if (ExplicitEventDestination.Read(wrapper, model) is not { } envelope ||
             ReactionMappings.Destination(envelope.Destination, model, handler) is not { } destination ||
             !ReactionEnvelopeInitializers.IsRepresented(envelope, model, handler))

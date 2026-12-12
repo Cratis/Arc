@@ -340,7 +340,7 @@ public class ReactionReader(SemanticModels models)
         return result is null ? null : (value, result, asynchronous);
     }
 
-    static bool InheritsContextRoute(ReactionEffect effect) => EventReader.IsEvent(effect.Type) && effect.Destination is null;
+    static bool InheritsContextRoute(ReactionEffect effect) => EventReader.IsEvent(effect.Type) && effect.Destination is null && !effect.IsTriggerEventSource;
 
     /// <summary>
     /// Reads one handler.
