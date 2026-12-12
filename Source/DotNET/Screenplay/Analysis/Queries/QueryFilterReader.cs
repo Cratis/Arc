@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Screenplay.Analysis.Types;
+using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Emission.Types;
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
@@ -17,29 +18,47 @@ namespace Cratis.Arc.Screenplay.Analysis.Queries;
 /// <param name="diagnostics">Where omitted parameters are reported.</param>
 internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? models, ScreenplayDiagnostics diagnostics)
 {
+    static readonly ScreenplayNaming _naming = new();
+
+    /// <summary>Finds the unique property with the same emitted name as an argument.</summary>
+    /// <param name="properties">The returned read model's declared properties.</param>
+    /// <param name="parameter">The caller parameter.</param>
+    /// <returns>The matching property, or null if there is no unique match.</returns>
+    internal static IPropertySymbol? PropertyFor(IEnumerable<IPropertySymbol> properties, IParameterSymbol parameter)
+    {
+        var name = _naming.ToPropertyName(parameter.Name);
+        return properties.Where(property => string.Equals(_naming.ToPropertyName(property.Name), name, StringComparison.Ordinal)).ToList()
+            is [var property] ? property : null;
+    }
+
     /// <summary>
-    /// Reads proven filters in caller parameter order.
+    /// Reads proven filters in caller parameter order, keeping the key unless a lifted filter takes its place.
     /// </summary>
     /// <param name="method">The query method.</param>
-    /// <param name="key">The existing by parameter, if any.</param>
+    /// <param name="key">The candidate by parameter, if any.</param>
     /// <param name="location">Where omissions are reported.</param>
-    /// <returns>The proven scalar equality filters.</returns>
-    internal IEnumerable<PropertyModel> Read(IMethodSymbol method, IParameterSymbol? key, string location)
+    /// <returns>The retained key and the proven scalar equality filters.</returns>
+    internal (IParameterSymbol? Key, List<PropertyModel> Filters) Read(IMethodSymbol method, IParameterSymbol? key, string location)
     {
         var collection = false;
         var returned = UnderlyingTypes.Of(QueryReturnTypes.Unwrap(method.ReturnType, ref collection));
         var evidence = EvidenceOf(method);
         var properties = collection ? returned.DeclaredProperties().ToList() : [];
         var ambiguousNames = AmbiguousNamesOf(method);
+        var filters = new List<PropertyModel>();
 
-        foreach (var parameter in method.Parameters.Where(QueryReader.IsInput).Where(parameter => !SymbolEqualityComparer.Default.Equals(parameter, key)))
+        foreach (var parameter in method.Parameters.Where(QueryReader.IsInput))
         {
-            var filter = ambiguousNames.Contains(parameter.Name) ? null : ReadParameter(parameter, properties, evidence);
+            var isKey = SymbolEqualityComparer.Default.Equals(parameter, key);
+            var filter = ambiguousNames.Contains(_naming.ToPropertyName(parameter.Name))
+                ? null
+                : ReadParameter(parameter, PropertyFor(properties, parameter), evidence, isKey);
             if (filter is not null)
             {
-                yield return filter;
+                filters.Add(filter);
+                key = isKey ? null : key;
             }
-            else
+            else if (!isKey)
             {
                 diagnostics.Information(
                     ScreenplayDiagnosticCodes.UnmappableQuery,
@@ -47,11 +66,13 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
                     location);
             }
         }
+
+        return (key, filters);
     }
 
     static HashSet<string> AmbiguousNamesOf(IMethodSymbol method) => method.Parameters.Where(QueryReader.IsInput)
-        .GroupBy(parameter => parameter.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1)
-        .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        .GroupBy(parameter => _naming.ToPropertyName(parameter.Name), StringComparer.Ordinal).Where(group => group.Count() > 1)
+        .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
 
     static bool HasNonNullDefault(IParameterSymbol parameter) => parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is not null;
 
@@ -89,6 +110,18 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
         return SameType(parameter.Type, property.Type);
     }
 
+    static EqualityQueryFilter? ProofOf(IParameterSymbol parameter, IPropertySymbol property, Evidence evidence)
+    {
+        if (!IsRepresentable(parameter, property))
+        {
+            return null;
+        }
+
+        var proofs = evidence.Predicates.Select(predicate => new EqualityQueryFilter(evidence.Model, parameter))
+            .Zip(evidence.Predicates, (proof, predicate) => proof.Matches(predicate, property) ? proof : null).OfType<EqualityQueryFilter>().ToList();
+        return proofs is [var proof] && proof.HasOnlyProvenUses(evidence.Declaration) ? proof : null;
+    }
+
     Evidence? EvidenceOf(IMethodSymbol method)
     {
         var declaration = method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault();
@@ -100,28 +133,22 @@ internal sealed class QueryFilterReader(TypeRegistry types, SemanticModels? mode
         return new(declaration, model, QueryPredicates.Of(declaration, model).ToList());
     }
 
-    PropertyModel? ReadParameter(IParameterSymbol parameter, IEnumerable<IPropertySymbol> properties, Evidence? evidence)
+    PropertyModel? ReadParameter(IParameterSymbol parameter, IPropertySymbol? property, Evidence? evidence, bool isKey)
     {
-        var matching = properties.Where(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        return matching.Count == 1 && evidence is not null ? Prove(parameter, matching[0], evidence) : null;
-    }
-
-    PropertyModel? Prove(IParameterSymbol parameter, IPropertySymbol property, Evidence evidence)
-    {
-        if (!IsRepresentable(parameter, property))
+        if (property is null || evidence is null)
         {
             return null;
         }
 
-        var proofs = evidence.Predicates.Select(predicate => new EqualityQueryFilter(evidence.Model, parameter))
-            .Zip(evidence.Predicates, (proof, predicate) => proof.Matches(predicate, property) ? proof : null).OfType<EqualityQueryFilter>().ToList();
-        if (proofs.Count != 1 || !proofs[0].HasOnlyProvenUses(evidence.Declaration))
+        if (isKey && !EqualityQueryFilter.CanLift(parameter.Type, property.Type))
         {
             return null;
         }
 
-        return new(property.Name, types.ResolveCarried(property.Type) with { IsOptional = proofs[0].Optional });
+        var proof = ProofOf(parameter, property, evidence);
+        return proof is not null && (!isKey || proof.LiftsInput)
+            ? new(property.Name, types.ResolveCarried(property.Type) with { IsOptional = proof.Optional })
+            : null;
     }
 
     sealed record Evidence(MethodDeclarationSyntax Declaration, SemanticModel Model, IReadOnlyList<LambdaExpressionSyntax> Predicates);

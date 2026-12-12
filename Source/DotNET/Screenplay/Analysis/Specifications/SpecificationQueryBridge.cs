@@ -26,6 +26,7 @@ internal sealed class SpecificationQueryBridge(
     IReadOnlyList<SpecificationQueryCatalog.Entry> queries,
     ScreenplayDiagnostics diagnostics)
 {
+    readonly QueryScenarioReader _hosted = new(models, queries);
     readonly SpecificationQueryReader _reader = new(models, queries);
     readonly ScreenplayNaming _naming = new();
 
@@ -39,6 +40,22 @@ internal sealed class SpecificationQueryBridge(
     public bool TryRead(INamedTypeSymbol type, SpecificationPlacement placement, out (string Slice, SpecificationModel Specification)? read)
     {
         read = null;
+        if (_hosted.HasPerformAction(type))
+        {
+            if (placement.SliceOf(type) is not { } hostedSlice)
+            {
+                return Refused(type, "no namespace above it declares a slice for it to specify");
+            }
+
+            if (_hosted.Read(type, hostedSlice, out var failure) is not { } query)
+            {
+                return Refused(type, failure);
+            }
+
+            read = (hostedSlice, new(SpecificationPlacement.NameOf(type, hostedSlice), [], null, [], []) { Read = query });
+            return true;
+        }
+
         if (!_reader.TryRead(type, out var evidence, out var reason) || evidence is null)
         {
             return Refused(type, reason);
