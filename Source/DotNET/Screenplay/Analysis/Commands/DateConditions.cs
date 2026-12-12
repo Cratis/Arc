@@ -39,17 +39,22 @@ internal static class DateConditions
     /// <returns>The condition, or null if the comparison is not admitted.</returns>
     internal static ComparisonCondition? ReadSnapshot(BinaryExpressionSyntax binary, DateConditionSite site)
     {
+        return ReadCompareTo(binary, site.Model) is { } operands && AreSnapshots(operands.Left, operands.Right, site.Model)
+            ? Read((operands.Left, operands.Right), operands.Comparison, site, binary) : null;
+    }
+
+    /// <summary>Recognizes Stage's typed <c>date.CompareTo(date) op 0</c> syntax before applying operand safety rules.</summary>
+    /// <param name="binary">The comparison with zero.</param>
+    /// <param name="model">The semantic model.</param>
+    /// <returns>The typed operands and operator, or null.</returns>
+    internal static (ExpressionSyntax Left, ExpressionSyntax Right, ComparisonKind Comparison)? ReadCompareTo(BinaryExpressionSyntax binary, SemanticModel model)
+    {
         if (binary is not { Right: LiteralExpressionSyntax { Token.Value: 0 }, Left: InvocationExpressionSyntax call } ||
             ComparisonKinds.Of(binary.Kind()) is not { } comparison)
         {
             return null;
         }
 
-        return ReadCompareToOperands(call, site.Model) is { } operands ? Read(operands, comparison, site, binary) : null;
-    }
-
-    static (ExpressionSyntax Left, ExpressionSyntax Right)? ReadCompareToOperands(InvocationExpressionSyntax call, SemanticModel model)
-    {
         if (call is not
             {
                 Expression: MemberAccessExpressionSyntax { Expression: var left },
@@ -59,7 +64,7 @@ internal static class DateConditions
             return null;
         }
 
-        return IsSnapshot(left, model) && IsSnapshot(right, model) ? (left, right) : null;
+        return (left, right, comparison);
     }
 
     static bool IsTypedCompareTo(InvocationExpressionSyntax call, (ExpressionSyntax Left, ExpressionSyntax Right) operands, SemanticModel model) =>
@@ -74,6 +79,8 @@ internal static class DateConditions
     static bool HaveMatchingTypes((ExpressionSyntax Left, ExpressionSyntax Right) operands, SemanticModel model, ITypeSymbol type) =>
         SymbolEqualityComparer.Default.Equals(type, model.GetTypeInfo(operands.Left).Type) &&
         SymbolEqualityComparer.Default.Equals(type, model.GetTypeInfo(operands.Right).Type);
+
+    static bool AreSnapshots(ExpressionSyntax left, ExpressionSyntax right, SemanticModel model) => IsSnapshot(left, model) && IsSnapshot(right, model);
 
     static bool IsSnapshot(ExpressionSyntax expression, SemanticModel model) =>
         ConditionReader.IsSnapshotProperty(expression, model) ||
