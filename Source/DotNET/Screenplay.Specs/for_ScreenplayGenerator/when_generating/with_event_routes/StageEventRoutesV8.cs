@@ -24,6 +24,8 @@ static class StageEventRoutesV8
     [
         ("Routes/ProjectUsings.cs", ProjectUsings),
         ("Routes/EventSources/AccountEventSource.cs", CompositeAccountEventSource),
+        ("Routes/EventSources/AccountEventSource.IdentityTypes.cs", CompositeIdentityTypes),
+        ("Routes/EventSources/AccountEventSource.StreamIdParts.cs", CompositePartNames),
         ("Routes/GeneratedEventSources/StreamIds.cs", StreamIds),
         ("Routes/M/F/S/S.cs", CompositeSlice)
     ];
@@ -425,6 +427,15 @@ static class StageEventRoutesV8
         }
         """;
 
+    const string CompositeIdentityTypes = """
+        [assembly: global::System.Reflection.AssemblyMetadataAttribute("Cratis.Screenplay.EventSourceIdentifierType", "Account|string")]
+        [assembly: global::System.Reflection.AssemblyMetadataAttribute("Cratis.Screenplay.StreamIdPartTypes", "Account|Ledger|global::System.Guid|string")]
+        """;
+
+    const string CompositePartNames = """
+        [assembly: global::System.Reflection.AssemblyMetadataAttribute("Cratis.Screenplay.StreamIdParts", "Account|Ledger|project|period")]
+        """;
+
     const string CompositeSlice = """
         using Cratis.Arc.Chronicle.Commands;
         using OneOf;
@@ -455,7 +466,7 @@ static class StageEventRoutesV8
             {
                 if (!StreamIds.TryText(Period, out var streamIdPart1))
                 {
-                    return OneOf<EventForEventSourceId, ValidationResult>.FromT1(ValidationResult.Error("Stream id property 'Period' must be nonempty, well-formed Unicode NFC text.", ["Period"]));
+                    return OneOf<EventForEventSourceId, ValidationResult>.FromT1(ValidationResult.Error(Period.Length == 0 ? "A stream id text literal cannot be empty." : "Stream id property 'Period' must be nonempty, well-formed Unicode NFC text.", ["Period"]));
                 }
                 return OneOf<EventForEventSourceId, ValidationResult>.FromT0(new EventForEventSourceId(Id, new Booked("other")) { EventStreamId = StreamIds.Composite(StreamIds.Uuid(Project), streamIdPart1) });
             }

@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Analysis.Commands;
 
-/// <summary>Inverts Stage's checked route overrides only when every returned envelope and every early exit is accounted for.</summary>
+/// <summary>Inverts Stage's checked routes only when every returned envelope and every early exit is accounted for.</summary>
 /// <param name="models">The models binding the source definitions.</param>
 /// <param name="types">The registry binding the declared types.</param>
 internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRegistry types)
@@ -34,14 +34,23 @@ internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRe
         }
 
         var (body, success, payload, model) = shape;
-        var list = ReadShape(body, payload, model, command);
-        if (list is not { PrefixLength: > 0 } effects || effects.Events.Length != request.Produces.Count)
+        var envelopes = ReadShape(body, payload, model, command);
+        if (envelopes is not { PrefixLength: > 0 } effects || effects.Events.Length != request.Produces.Count)
         {
             return null;
         }
 
         var declared = DeclaredStream(definition, fallback.Identity, model);
-        return declared is null ? null : new HandlerRoutes(command, identifier, success, model, this)
+        if (declared is null)
+        {
+            return null;
+        }
+        if (effects.Events.Length == 1 && !IsSingleComposite(command, declared, fallback))
+        {
+            return null;
+        }
+
+        return new HandlerRoutes(command, identifier, success, model, this)
             .Read(effects.Events.Zip(request.Produces), definition, declared, body.Statements.Take(effects.PrefixLength));
     }
 
@@ -53,10 +62,31 @@ internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRe
             ? command.GetAttribute(WellKnownTypeNames.ArcEventSourceAttributeOfT)?.AttributeClass?.TypeArguments.SingleOrDefault() as INamedTypeSymbol
             : null;
 
+    static bool IsSingleComposite(INamedTypeSymbol command, CommandRouteModel declared, CommandRouteModel fallback) =>
+        declared is { StreamIdParts.Count: > 0, IdentifierType: not null } && declared.IdentifierType == fallback.IdentifierType &&
+        command.FindInterface(WellKnownTypeNames.CanProvideEventSourceId) is not null &&
+        !command.HasAttribute(WellKnownTypeNames.EventSourceTypeAttribute) && !command.HasAttribute(WellKnownTypeNames.EventStreamTypeAttribute);
+
     static bool IsEventSequence(ITypeSymbol? type) => type is INamedTypeSymbol sequence &&
         sequence.Is("System.Collections.Generic.IEnumerable`1") && sequence.TypeArguments[0].Is(EventWrapperType.MetadataName);
 
     static (ExplicitEventDestination[] Events, int PrefixLength)? ReadShape(BlockSyntax body, ExpressionSyntax payload, SemanticModel model, INamedTypeSymbol command)
+    {
+        var type = model.GetTypeInfo(payload).ConvertedType;
+        if (type.Is(EventWrapperType.MetadataName))
+        {
+            return ReadSingleEnvelope(payload, model) is { } single ? ([single], body.Statements.Count - 1) : null;
+        }
+        return IsEventSequence(type) ? ReadSequence(body, payload, model, command) : null;
+    }
+
+    static ExplicitEventDestination? ReadSingleEnvelope(ExpressionSyntax payload, SemanticModel model) => payload is ObjectCreationExpressionSyntax
+    {
+        ArgumentList.Arguments: [{ NameColon: null, Expression: IdentifierNameSyntax }, { NameColon: null, Expression: ObjectCreationExpressionSyntax }],
+        Initializer.Expressions.Count: 1
+    } wrapper ? ExplicitEventDestination.Read(wrapper, model) : null;
+
+    static (ExplicitEventDestination[] Events, int PrefixLength)? ReadSequence(BlockSyntax body, ExpressionSyntax payload, SemanticModel model, INamedTypeSymbol command)
     {
         if (payload is not ArrayCreationExpressionSyntax array)
         {
@@ -80,9 +110,6 @@ internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRe
     static BlockSyntax? HandlerBody(IMethodSymbol handler) => handler.Parameters.Length == 0 &&
         HandlerBodies.Of(handler).SingleOrDefault() is BlockSyntax { Parent: MethodDeclarationSyntax } body ? body : null;
 
-    static ExpressionSyntax? SequencePayload(ReturnStatementSyntax success, SemanticModel model) => success.Expression is { } returned &&
-        StageStreamIdGuard.Payload(returned, "FromT0", model) is { } payload && IsEventSequence(model.GetTypeInfo(payload).ConvertedType) ? payload : null;
-
     (BlockSyntax Body, ReturnStatementSyntax Success, ExpressionSyntax Payload, SemanticModel Model)? ReadSuccess(IMethodSymbol handler)
     {
         var body = HandlerBody(handler);
@@ -90,8 +117,8 @@ internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRe
         {
             return null;
         }
-        return body.Statements.LastOrDefault() is ReturnStatementSyntax success && SequencePayload(success, model) is { } payload
-            ? (body, success, payload, model) : null;
+        return body.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } returned } success &&
+            StageStreamIdGuard.Payload(returned, "FromT0", model) is { } payload ? (body, success, payload, model) : null;
     }
 
     CommandRouteModel? DeclaredStream(INamedTypeSymbol definition, RouteIdentity identity, SemanticModel model)
@@ -129,9 +156,12 @@ internal sealed class StageCheckedProductionRoutes(SemanticModels models, TypeRe
                 recovered.Add(effect);
             }
 
-            return _defaultRoute is not null && recovered.Exists(production => production.Route is not null) && ChecksMatch(prefix)
+            return _defaultRoute is not null && HasExpectedRoutes(recovered) && ChecksMatch(prefix)
                 ? (_defaultRoute, [.. recovered]) : null;
         }
+
+        static bool HasExpectedRoutes(List<ProducesModel> recovered) =>
+            recovered.Count == 1 || recovered.Exists(production => production.Route is not null);
 
         static bool CanOverride(CommandRouteModel fallback, CommandRouteModel stream) => !HasKey(fallback) || HasKey(stream);
 
