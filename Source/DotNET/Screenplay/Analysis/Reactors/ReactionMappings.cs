@@ -233,6 +233,15 @@ public static class ReactionMappings
             return ConstantOf(expression, semanticModel, constant.Value);
         }
 
+        if (expression is IdentifierNameSyntax alias &&
+            semanticModel.GetSymbolInfo(alias).Symbol is ILocalSymbol local &&
+            ReactionLocalAliases.Read(local, semanticModel, trigger) is { } aliased &&
+            SymbolEqualityComparer.Default.Equals(local.Type, target) &&
+            trigger.Type.DeclaredProperties().Any(_ => string.Equals(_.Name, aliased.Name, StringComparison.Ordinal)))
+        {
+            return new PropertyPathSource(aliased.Name);
+        }
+
         if (expression is not MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member ||
             semanticModel.GetSymbolInfo(member).Symbol is not IPropertySymbol { IsStatic: false } property ||
             !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(member).Type, target))

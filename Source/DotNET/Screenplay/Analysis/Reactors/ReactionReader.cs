@@ -76,6 +76,8 @@ public class ReactionReader(SemanticModels models)
         ExpressionSyntax expression => expression,
         BlockSyntax { Statements: [ReturnStatementSyntax { Expression: { } expression }] } => expression,
         BlockSyntax block when block.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } expression } && ReturnedAccumulator.Read(expression, model) is not null => expression,
+        BlockSyntax block when block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
+            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
         _ => null
     };
 
