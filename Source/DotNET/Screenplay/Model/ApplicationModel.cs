@@ -61,4 +61,7 @@ public record ApplicationModel(
     /// Gets the application-wide producer census, retained when the model is scoped to one document.
     /// </summary>
     public IReadOnlyDictionary<string, int> EventProducerCounts { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>Gets event sources explicitly described by Stage metadata, independent of recovered command routes.</summary>
+    internal IReadOnlyList<Emission.EventSourceDeclaration> DeclaredEventSources { get; init; } = [];
 }

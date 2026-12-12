@@ -28,7 +28,7 @@ internal class EventSourceSyntaxBuilder(IScreenplayNaming naming)
     internal List<EventSourceSyntax> Build(ApplicationModel model, IEnumerable<SpecificationStateModel> occurrences, bool metadataEnabled)
     {
         var routes = model.Slices.SelectMany(slice => slice.Commands).SelectMany(Commands.ProductionRouteAdmission.Routes);
-        var declarations = EventSourceDeclarations.Resolve(routes.Concat(SpecificationRouteDeclarations.Read(model, occurrences)), EventSourceDeclarations.ObservedRoutes(model, metadataEnabled));
+        var declarations = EventSourceDeclarations.Resolve(routes.Concat(SpecificationRouteDeclarations.Read(model, occurrences)), model.DeclaredEventSources, EventSourceDeclarations.ObservedRoutes(model, metadataEnabled));
 
         return declarations.Sources.OrderBy(source => source.Identity.Source, StringComparer.Ordinal).Select(BuildSource).ToList();
     }
