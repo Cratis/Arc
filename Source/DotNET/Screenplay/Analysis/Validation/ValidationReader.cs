@@ -59,7 +59,14 @@ public class ValidationReader(SemanticModels models, ScreenplayDiagnostics diagn
     /// <param name="validator">The type declaring the validator.</param>
     /// <param name="location">Where the validator lives, for use in diagnostics.</param>
     /// <returns>The rules, in the order the source declares them.</returns>
-    public IEnumerable<ValidationRuleModel> Read(INamedTypeSymbol validator, string location)
+    public IEnumerable<ValidationRuleModel> Read(INamedTypeSymbol validator, string location) => Read(validator, location, null);
+
+    /// <summary>Reads property rules and optionally recovers exact whole-command requirements.</summary>
+    /// <param name="validator">The type declaring the validator.</param>
+    /// <param name="location">The diagnostic location.</param>
+    /// <param name="requirements">Where to collect whole-command requirements.</param>
+    /// <returns>The property validation rules.</returns>
+    internal IEnumerable<ValidationRuleModel> Read(INamedTypeSymbol validator, string location, List<CommandRequirementModel>? requirements)
     {
         var rules = new List<ValidationRuleModel>();
 
@@ -67,7 +74,7 @@ public class ValidationReader(SemanticModels models, ScreenplayDiagnostics diagn
         {
             foreach (var reference in constructor.DeclaringSyntaxReferences)
             {
-                ReadDeclaration(reference.GetSyntax(), location, rules);
+                ReadDeclaration(reference.GetSyntax(), location, rules, requirements);
             }
         }
 
@@ -91,26 +98,27 @@ public class ValidationReader(SemanticModels models, ScreenplayDiagnostics diagn
             ? new("Value", ValidationRuleKind.Rule, validator.Name, null) { SourceFilePath = path }
             : null;
 
+    static IEnumerable<ExpressionSyntax> Registrations(SyntaxNode declaration)
+    {
+        var statements = declaration.DescendantNodes().OfType<ExpressionStatementSyntax>().Select(statement => statement.Expression);
+        return declaration is ConstructorDeclarationSyntax { ExpressionBody.Expression: { } expression } ? statements.Prepend(expression) : statements;
+    }
+
     /// <summary>
     /// Reads every rule chain within one constructor declaration.
     /// </summary>
     /// <param name="declaration">The declaration to read.</param>
     /// <param name="location">Where the validator lives, for use in diagnostics.</param>
     /// <param name="rules">The rules collected so far.</param>
-    void ReadDeclaration(SyntaxNode declaration, string location, List<ValidationRuleModel> rules)
+    /// <param name="requirements">The whole-command requirements collected so far.</param>
+    void ReadDeclaration(SyntaxNode declaration, string location, List<ValidationRuleModel> rules, List<CommandRequirementModel>? requirements)
     {
         if (models.For(declaration.SyntaxTree) is not { } semanticModel)
         {
             return;
         }
 
-        var registrations = declaration.DescendantNodes().OfType<ExpressionStatementSyntax>().Select(statement => statement.Expression);
-        if (declaration is ConstructorDeclarationSyntax { ExpressionBody.Expression: { } expression })
-        {
-            registrations = registrations.Prepend(expression);
-        }
-
-        foreach (var registration in registrations)
+        foreach (var registration in Registrations(declaration))
         {
             var chain = InvocationChain.Unwind(registration);
             var forEach = chain is not null && string.Equals(chain.RootName, RuleForEach, StringComparison.Ordinal);
@@ -120,7 +128,21 @@ public class ValidationReader(SemanticModels models, ScreenplayDiagnostics diagn
                 continue;
             }
 
+            if (!forEach && ReadRequirement(chain, semanticModel, location, requirements))
+            {
+                continue;
+            }
             _chains.Read(chain, forEach, semanticModel, location, rules);
         }
+    }
+
+    bool ReadRequirement(InvocationChain chain, SemanticModel model, string location, List<CommandRequirementModel>? requirements)
+    {
+        if (requirements is null || RenderedCommandRequirement.Read(chain, model, location, diagnostics) is not { } requirement)
+        {
+            return false;
+        }
+        requirements.Add(requirement);
+        return true;
     }
 }
