@@ -122,7 +122,8 @@ public static class ReactionMappings
     /// <returns>True for <c>context.EventSourceId</c> of the handler's own context parameter.</returns>
     internal static bool IsTriggerEventSource(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler) =>
         handler.Parameters.Length > 1 &&
-        expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver, Name.Identifier.ValueText: "EventSourceId" } member &&
+        expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member &&
+        string.Equals(member.Name.Identifier.ValueText, "EventSourceId", StringComparison.Ordinal) &&
         SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, handler.Parameters[1]) &&
         model.GetSymbolInfo(member).Symbol is IPropertySymbol { IsStatic: false, IsIndexer: false };
 
