@@ -64,4 +64,7 @@ public record ApplicationModel(
 
     /// <summary>Gets event sources explicitly described by Stage metadata, independent of recovered command routes.</summary>
     internal IReadOnlyList<Emission.EventSourceDeclaration> DeclaredEventSources { get; init; } = [];
+
+    /// <summary>Gets the command read mode explicitly declared by the application.</summary>
+    internal Cratis.Screenplay.Syntax.CommandReadMode? DeclaredCommandReadMode { get; init; }
 }
