@@ -66,7 +66,7 @@ public class with_rendered_query_outcomes : for_ScreenplayGenerator.given.a_gene
     [InlineData("nameof(Invoice.Helper)", InvalidKey, Rejected)]
     [InlineData(KeyQuery, "new QueryArguments { [\"wrong\"] = new InvoiceNumber(\"A\") }", Rejected)]
     [InlineData(KeyQuery, "new QueryArguments { [\"number\"] = new InvoiceNumber(\"A\"), [\"number\"] = new InvoiceNumber(\"B\") }", Rejected)]
-    [InlineData(KeyQuery, InvalidKey, Accepted + "\n" + "[Fact] void should_also_check_validation() => _result.ValidationResults.ShouldNotBeEmpty();")]
+    [InlineData(KeyQuery, InvalidKey, Accepted + "\n[Fact] void should_also_check_validation() => _result.ValidationResults.ShouldNotBeEmpty();")]
     [InlineData(KeyQuery, InvalidKey, EmptyRows)]
     [InlineData(KeyQuery, null, Rejected)]
     void should_refuse_a_scenario_that_does_not_prove_the_query_and_outcome(string query, string? args, string assertions)

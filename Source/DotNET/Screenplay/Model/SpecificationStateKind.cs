@@ -21,5 +21,10 @@ public enum SpecificationStateKind
     /// <summary>
     /// A command, which is what the single <c>when</c> of a specification names.
     /// </summary>
-    Command = 2
+    Command = 2,
+
+    /// <summary>
+    /// A read model expected not to exist for the key carried in <see cref="SpecificationStateModel.For"/>.
+    /// </summary>
+    AbsentReadModel = 3
 }
