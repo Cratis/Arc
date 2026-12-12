@@ -3,7 +3,6 @@
 
 using Cratis.Arc.Screenplay.Analysis.Policies;
 using Cratis.Arc.Screenplay.Analysis.Types;
-using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
 
@@ -16,8 +15,8 @@ namespace Cratis.Arc.Screenplay.Analysis.Queries;
 /// <param name="diagnostics">The <see cref="ScreenplayDiagnostics"/> anything unmappable is reported to.</param>
 /// <remarks>
 /// A query returns one instance or many, however the signature dresses that up - awaited, streamed, observed or
-/// queryable. The first required parameter identifies an instance only when its emitted name matches a property
-/// of what the query returns; otherwise it narrows the result without claiming a key the read model does not hold.
+/// queryable. The first required parameter can identify an instance when its emitted name matches a property of
+/// what the query returns. A proven lifted equality can instead use that parameter as a filter on a collection.
 /// </remarks>
 public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
 {
@@ -31,8 +30,6 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
         WellKnownTypeNames.Paging,
         WellKnownTypeNames.Sorting
     ];
-
-    readonly ScreenplayNaming _naming = new();
 
     /// <summary>
     /// Gets the source paths used for performer references.
@@ -113,8 +110,8 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
 
         ReportHowItIsServed(method, location);
 
-        var filters = new QueryFilterReader(types, Models, diagnostics);
-        var (key, keyProperty) = KeyOf(method, filters);
+        var (candidate, keyProperty) = KeyOf(method);
+        var (key, filters) = new QueryFilterReader(types, Models, diagnostics).Read(method, candidate, location);
         var keyType = key?.Type;
         if (keyType.Is(WellKnownTypeNames.EventSourceId) && IsPrimitiveKeyType(keyProperty?.Type))
         {
@@ -125,7 +122,7 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
             method.Name,
             returnType,
             key is null ? null : ToParameter(key, keyType),
-            filters.Read(method, key, location).ToList(),
+            filters,
             AuthorizationReader.Read(method, declaring, IsReadModel(declaring) ? AnonymousPolicies : null),
             QueryReturnTypes.IsObservable(method.ReturnType))
         {
@@ -134,6 +131,19 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
             Availability = AvailabilityReader.Read(declaring),
             PerformerFile = new QueryImplementationReader(Paths, diagnostics).Read(method, location)
         };
+    }
+
+    static (IParameterSymbol? Parameter, IPropertySymbol? Property) KeyOf(IMethodSymbol method)
+    {
+        if (method.Parameters.FirstOrDefault(parameter => IsInput(parameter) && !parameter.HasExplicitDefaultValue) is not { } required)
+        {
+            return default;
+        }
+
+        var collection = false;
+        var returned = UnderlyingTypes.Of(QueryReturnTypes.Unwrap(method.ReturnType, ref collection));
+        var property = QueryFilterReader.PropertyFor(returned.DeclaredProperties(), required);
+        return property is null ? default : (required, property);
     }
 
     /// <summary>
@@ -162,25 +172,6 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
     /// <returns>True when the parameter is an input with a non-null explicit default.</returns>
     static bool HasNonNullDefaultInput(IParameterSymbol parameter) =>
         IsInput(parameter) && parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is not null;
-
-    (IParameterSymbol? Parameter, IPropertySymbol? Property) KeyOf(IMethodSymbol method, QueryFilterReader filters)
-    {
-        if (method.Parameters.FirstOrDefault(parameter => IsInput(parameter) && !parameter.HasExplicitDefaultValue) is not { } required)
-        {
-            return default;
-        }
-
-        var collection = false;
-        var returned = UnderlyingTypes.Of(QueryReturnTypes.Unwrap(method.ReturnType, ref collection));
-        var property = returned.DeclaredProperties().FirstOrDefault(property =>
-            string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(required.Name), StringComparison.Ordinal));
-        if (property is null || (collection && filters.ProvesLiftedComparer(method, required, property)))
-        {
-            return default;
-        }
-
-        return (required, property);
-    }
 
     /// <summary>
     /// Reports what a query says about how it is served, which the document does not describe.

@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Serialization;
+
 namespace Cratis.Arc.Screenplay.Model;
 
 /// <summary>
@@ -22,5 +24,6 @@ public record SpecificationQueryModel(
     /// <summary>
     /// Gets the explicit query outcome, or <see langword="null"/> for the legacy whole-result expectation.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SpecificationQueryOutcome? Outcome { get; init; }
 }

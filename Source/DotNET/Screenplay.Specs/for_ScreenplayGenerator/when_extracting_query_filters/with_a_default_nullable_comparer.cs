@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Screenplay.Model;
+using Cratis.Screenplay.Semantics;
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_extracting_query_filters;
 
@@ -25,15 +26,21 @@ public class with_a_default_nullable_comparer : given.a_generated_document
         }
         """;
 
-    [Fact]
-    void should_recover_the_implicitly_lifted_required_filter()
+    [Theory]
+    [InlineData("Flag", "flag", "flag")]
+    [InlineData("Is_Active", "isActive", "isActive")]
+    void should_recover_the_implicitly_lifted_required_filter(string property, string input, string emittedName)
     {
-        Generate((Analyzed.SlicePath, _source));
+        var source = _source.Replace("Flag", property, StringComparison.Ordinal).Replace("flag", input, StringComparison.Ordinal);
+        Generate((Analyzed.SlicePath, source));
 
         AssertDocument();
-        var filter = Filters().Single();
-        filter.Name.ShouldEqual("Flag");
-        filter.Type.ShouldEqual(new TypeReferenceModel("Bool", false, false));
+        var query = Bound.Value!.Model.Application.Modules.SelectMany(module => module.Features)
+            .SelectMany(feature => feature.Slices).SelectMany(slice => slice.Queries).Single();
+        query.Argument.ShouldBeNull();
+        var filter = query.Filters.Single();
+        filter.Name.ShouldEqual(emittedName);
+        filter.Type.ShouldEqual(SemanticTypeReference.ForPrimitive(SemanticPrimitiveType.Boolean));
     }
 
     [Theory]
