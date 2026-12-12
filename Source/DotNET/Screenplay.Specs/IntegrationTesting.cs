@@ -132,12 +132,18 @@ public static class IntegrationTesting
 
         namespace Cratis.Chronicle.Testing.ReadModels
         {
-            public class ReadModelScenario<TReadModel>
+            public class ReadModelScenario<TReadModel> : System.IDisposable
                 where TReadModel : class
             {
                 public TReadModel? Instance => null;
 
+                public System.Collections.Generic.IReadOnlyDictionary<EventSourceId, TReadModel> Instances => throw new System.NotSupportedException();
+
                 public ReadModelScenarioGivenBuilder<TReadModel> Given => new();
+
+                public TReadModel? InstanceForEventSourceId(EventSourceId eventSourceId) => null;
+
+                public void Dispose() { }
             }
 
             public class ReadModelScenarioGivenBuilder<TReadModel>

@@ -314,6 +314,7 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
             ReactionRefusalsEnabled = AtLeast(context.Options, SemanticVersion.V19),
             ReactionAtomicBatchesEnabled = AtLeast(context.Options, SemanticVersion.V22),
             ExecutableRoutes = AtLeast(context.Options, SemanticVersion.V8),
+            KeyedAbsenceEnabled = AtLeast(context.Options, SemanticVersion.V5),
             RoutedOccurrences = context.RoutedOccurrences
         };
 
