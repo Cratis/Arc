@@ -31,18 +31,34 @@ public class from_stage_rendered_conditional_productions : a_generated_document
                 AssertDocument();
             }
 
-            // The two unconditional productions still have Stage's `true` local; its existing warning is outside this slice.
-            Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction)
-                .ShouldEqual((isUpdate || string.Equals(command, "KeepWindow", StringComparison.Ordinal)) ? 1 : 0);
+            Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(0);
             Bound.Value!.Model.SemanticVersion.ShouldEqual((isUpdate || string.Equals(command, "FlagMember", StringComparison.Ordinal)) ? SemanticVersion.V28 : SemanticVersion.V26);
         }
     }
 
-    [Fact]
-    public void should_keep_the_first_window_production_unconditional()
+    [Theory]
+    [InlineData("KeepWindow", "WindowKept")]
+    [InlineData("Update", "Recorded")]
+    public void should_keep_the_first_production_unconditional_without_relying_on_local_names(string command, string produced)
     {
-        Generate(StageConditionalProductionSources.For("KeepWindow"));
-        Production("KeepWindow", "WindowKept").When.ShouldBeNull();
+        Generate(StageConditionalProductionSources.For(command, source => source
+            .Replace("stageProduces", "selected", StringComparison.Ordinal)
+            .Replace("stageEvents", "events", StringComparison.Ordinal)));
+        Production(command, produced).When.ShouldBeNull();
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(0);
+    }
+
+    [Theory]
+    [InlineData("stageProduces0 = true", "stageProduces0 = false")]
+    [InlineData("if (stageProduces0)", "stageProduces0 = false;\n        if (stageProduces0)")]
+    [InlineData("if (stageProduces0)", "if (!stageProduces0)")]
+    [InlineData("return stageEvents;", "return System.Linq.Enumerable.ToArray(stageEvents);")]
+    [InlineData("new List<EventForEventSourceId>()", "new List<EventForEventSourceId>(1)")]
+    public void should_keep_reporting_a_branch_outside_the_proven_unconditional_append_shape(string original, string replacement)
+    {
+        Generate(StageConditionalProductionSources.For("KeepWindow", source => source.Replace(original, replacement, StringComparison.Ordinal)));
+        AssertDocument();
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(1);
     }
 
     [Theory]

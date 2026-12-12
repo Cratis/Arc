@@ -28,7 +28,7 @@ public class from_stage_rendered_date_validations : a_generated_document
         AssertInstantRule("to", SemanticValidationRuleKind.GreaterThanOrEqual, null);
         Assert.Single(Command().Requirements).Message.ShouldBeNull();
         Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableValidationRule).ShouldEqual(0);
-        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(1);
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(0);
     }
 
     [Fact]
