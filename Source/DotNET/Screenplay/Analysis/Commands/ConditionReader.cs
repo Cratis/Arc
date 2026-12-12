@@ -74,6 +74,35 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
         }
     }
 
+    /// <summary>Proves that a direct property read observes the same stored value at the later branch.</summary>
+    /// <param name="expression">The input read.</param>
+    /// <param name="model">The source semantic model.</param>
+    /// <returns>True for non-virtual, get-only or init-only auto-properties on the current instance.</returns>
+    internal static bool IsSnapshotProperty(ExpressionSyntax expression, SemanticModel model) =>
+        IsCurrentInstanceAccess(expression) && IsStoredSnapshot(model.GetSymbolInfo(expression).Symbol);
+
+    /// <summary>Checks whether a property is non-virtual, stored and immutable after initialization.</summary>
+    /// <param name="symbol">The selected property.</param>
+    /// <returns>Whether a read returns a stored snapshot.</returns>
+    internal static bool IsStoredSnapshot(ISymbol? symbol) =>
+        symbol is IPropertySymbol { IsStatic: false, IsVirtual: false, IsOverride: false, IsAbstract: false, RefKind: RefKind.None, SetMethod: null or { IsInitOnly: true } } property &&
+        IsAutoProperty(property);
+
+    /// <summary>Reads Stage's comparison forms for a condition captured by an unchanged Boolean local.</summary>
+    /// <param name="initializer">The local's initializer.</param>
+    /// <param name="scope">The command and semantic model.</param>
+    /// <param name="location">Where the command lives, for use in diagnostics.</param>
+    /// <returns>The admitted comparison, or null.</returns>
+    internal ComparisonCondition? ReadSnapshot(ExpressionSyntax initializer, ProducesScope scope, string location) =>
+        WithoutParentheses(initializer) switch
+        {
+            BinaryExpressionSyntax binary => DateConditions.ReadSnapshot(binary, new(scope.SemanticModel, scope.Command, location, scope.Bindings, diagnostics)),
+            InvocationExpressionSyntax invocation => ReadUuidSnapshot(invocation, ComparisonKind.Equal, scope, location),
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } negation when WithoutParentheses(negation.Operand) is InvocationExpressionSyntax invocation =>
+                ReadUuidSnapshot(invocation, ComparisonKind.NotEqual, scope, location),
+            _ => null,
+        };
+
     /// <summary>Reads a built-in Equals call only when its operands have equality-operator semantics.</summary>
     /// <param name="invocation">The Equals call.</param>
     /// <param name="scope">The semantic model and command whose input may be compared.</param>
@@ -93,6 +122,19 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
 
         return ReadOperands(left, right, ComparisonKind.Equal, new(scope.SemanticModel, scope.Command, location, scope.Bindings));
     }
+
+    static bool IsCurrentInstanceAccess(ExpressionSyntax expression) =>
+        expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+
+    static bool IsAutoProperty(IPropertySymbol property) => (property.DeclaringSyntaxReferences is [var declaration] ? declaration.GetSyntax() : null) switch
+    {
+        ParameterSyntax { Parent.Parent: RecordDeclarationSyntax } => true,
+        PropertyDeclarationSyntax { AccessorList.Accessors: var accessors } => accessors.All(accessor => accessor.Body is null && accessor.ExpressionBody is null),
+        _ => false,
+    };
+
+    static ExpressionSyntax WithoutParentheses(ExpressionSyntax expression) => expression is ParenthesizedExpressionSyntax wrapper
+        ? WithoutParentheses(wrapper.Expression) : expression;
 
     /// <summary>
     /// Determines whether an operator combines two conditions.
@@ -204,6 +246,13 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
         var path = MappingSourceReader.ReadPath(expression, semanticModel, owner, bindings);
 
         return path is null ? null : new ComparisonCondition(path, ComparisonKind.Equal, new LiteralSource(true));
+    }
+
+    ComparisonCondition? ReadUuidSnapshot(InvocationExpressionSyntax invocation, ComparisonKind comparison, ProducesScope scope, string location)
+    {
+        var model = scope.SemanticModel;
+        var site = new UuidConditionSite(model, location, diagnostics, (operand, source) => MappingSourceReader.ReadPath(operand, source, scope.Command), null, scope.Bindings);
+        return UuidConditions.ReadRendered(invocation, comparison, site, IsSnapshotProperty);
     }
 
     /// <summary>

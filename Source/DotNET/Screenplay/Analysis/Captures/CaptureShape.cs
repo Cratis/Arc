@@ -26,4 +26,26 @@ public record CaptureShape(
     string Key,
     bool KeyIsEventSource,
     string AppendedType,
-    IReadOnlyList<CaptureArgument> Mappings);
+    IReadOnlyList<CaptureArgument> Mappings)
+{
+    readonly IReadOnlyList<CaptureSource>? _sources;
+    readonly IReadOnlyList<CaptureAppend>? _appends;
+
+    /// <summary>
+    /// Gets the foreign events handled, in handler order. Defaults to the one event of <see cref="Handler"/>.
+    /// </summary>
+    public IReadOnlyList<CaptureSource> Sources
+    {
+        get => _sources ?? [new(Handler, SourceType, SourceProperties)];
+        init => _sources = value;
+    }
+
+    /// <summary>
+    /// Gets the events appended for every handled event, in order. Defaults to the one unguarded append of <see cref="AppendedType"/>.
+    /// </summary>
+    public IReadOnlyList<CaptureAppend> Appends
+    {
+        get => _appends ?? [new(AppendedType, Mappings, null)];
+        init => _appends = value;
+    }
+}

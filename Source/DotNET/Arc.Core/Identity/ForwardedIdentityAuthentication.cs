@@ -4,6 +4,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.Http;
+using Cratis.Arc.Rehearsals;
 
 namespace Cratis.Arc.Identity;
 
@@ -48,6 +49,7 @@ internal static class ForwardedIdentityAuthentication
 
     static ForwardedIdentityAuthenticationResult AuthenticateLocked(IHttpRequestContext context, ArcOptions options, string authenticationType, string innerPath, TimeProvider time, ForwardedIdentityReplayCache replays, Cache cache)
     {
+        ForwardedRehearsalProof.Clear(context);
         if (context is not ICanReadForwardedIdentityRequest)
         {
             cache.Principal = null;
@@ -71,6 +73,7 @@ internal static class ForwardedIdentityAuthentication
         if (cache.Principal is not null && ReferenceEquals(cache.Configuration, configuration) && cache.RequestSnapshot == request.Snapshot &&
             cache.AuthenticationType == authenticationType && cache.InnerPath == innerPath && ReferenceEquals(cache.JsonOptions, options.JsonSerializerOptions) && now <= cache.Expires && envelope.Timestamp <= now + 30)
         {
+            ForwardedRehearsalProof.Record(context, envelope, request.Headers);
             return new(Clone(cache.Principal));
         }
         cache.Principal = null;
@@ -106,6 +109,7 @@ internal static class ForwardedIdentityAuthentication
         cache.InnerPath = innerPath;
         cache.JsonOptions = options.JsonSerializerOptions;
         cache.Expires = expires;
+        ForwardedRehearsalProof.Record(context, envelope, request.Headers);
         return new(Clone(cache.Principal));
     }
 

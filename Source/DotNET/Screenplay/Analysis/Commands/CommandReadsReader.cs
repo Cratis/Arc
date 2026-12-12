@@ -204,11 +204,11 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
                 guard.Statement.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(identifier => reads.Contains(guard.Model.GetSymbolInfo(identifier).Symbol!)));
         foreach (var guard in guards)
         {
-            if (guard.Message is not null && _conditions.Condition(guard.Statement.Condition, guard.Model, scope, true) is { } condition)
+            if (HandleRequirement(guard, scope, reads) is { } requirement)
             {
                 scope.Sources.ConsumeGuard(guard.Statement);
 
-                yield return new(condition, guard.Message);
+                yield return requirement;
             }
             else
             {
@@ -216,6 +216,11 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
             }
         }
     }
+
+    CommandRequirementModel? HandleRequirement(ReadGuard guard, ReadScope scope, IReadOnlySet<ISymbol> reads) =>
+        _conditions.RenderedRequirement(guard, scope, reads) ??
+        (guard.Message is not null && _conditions.Condition(guard.Statement.Condition, guard.Model, scope, true) is { } condition
+            ? new(condition, guard.Message) : null);
 
     void Refuse(bool isProtected, string failure, ReadScope scope)
     {

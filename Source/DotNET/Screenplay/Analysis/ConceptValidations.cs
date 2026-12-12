@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Screenplay.Analysis.Validation;
 using Cratis.Arc.Screenplay.Model;
 
 namespace Cratis.Arc.Screenplay.Analysis;
@@ -30,7 +31,7 @@ public static class ConceptValidations
                 continue;
             }
 
-            var rules = readers.Validators.For(type).ToList();
+            var rules = readers.Validators.For(type).Select(RenderedDefaultMessages.Without).ToList();
             readers.Types.AddValidations(type.Name, rules);
             var concept = declared[type.Name];
             if (!NeedsValidatorSource(concept, rules))

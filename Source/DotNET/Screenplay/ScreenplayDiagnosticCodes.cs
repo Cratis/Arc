@@ -546,7 +546,7 @@ public static class ScreenplayDiagnosticCodes
     public const string SpecificationRouteNotRepresentable = "SP0060";
 
     /// <summary>
-    /// A non-default encryption scope was not stated in executable-mode output.
+    /// No longer reported because ESM v13 supports stating non-default encryption scope.
     /// </summary>
     public const string EncryptionScopeNotRepresentable = "SP0061";
 

@@ -119,6 +119,46 @@ Replay detection is process-local: replicas and process restarts do not share hi
 
 For rotation, provision the new key to Arc first, switch the signer's active key, then retain the old key through the final old envelope's 60-second lifetime plus 30-second clock allowance. Remove it afterward. Unknown IDs never try a fallback key. Do not log secrets, envelopes, principal data, or request-cache snapshots; rejection reasons are fixed codes.
 
+## Wire contract v3
+
+v3 is v1 with three more covered headers, so a [rehearsal](../rehearsals/index.md) and availability overrides selected through AuthProxy reach Arc under the proof. The envelope grammar, key, MAC, freshness, replay and rotation rules are those of v1. Only these differ:
+
+- The envelope starts with `v3`: `v3.<kid>.<ts>.<nonce>.<mac>`.
+- The canonical bytes start with literal `Cratis.AuthProxy.ForwardedIdentity.v3\n`.
+- Besides the v1 headers, these headers are covered when present, framed and ordered exactly like the others:
+  - `x-cratis-rehearsal`: the confirmed rehearsal. Absent means production.
+  - `x-cratis-availability-overrides`: the caller's overrides, `v1.<manifestVersion>.<base64url bits>`.
+  - `x-cratis-availability-override-permission`: the confirmed permission, `none`, `narrow` or `widen`.
+
+A v3 proof proves absence as well: adding any of the three headers after signing changes the covered set and fails the MAC. A v1 proof never covers them, so behind AuthProxy Arc refuses a request with `x-cratis-rehearsal` under a v1 proof with `403 Forbidden` and drops its overrides. The `x-cratis-branch` header is never covered and never accepted from a caller.
+
+The v3 vector is the v1 base request below, in the rehearsal `Staging`, with the overrides `v1.0123456789abcdef.AQ` and the permission `narrow`. Its canonical input is:
+
+```text
+Cratis.AuthProxy.ForwardedIdentity.v3
+8:arc-test
+2:k1
+10:1700000000
+43:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+4:POST
+11:/base/a%2Fb
+1:6
+41:x-cratis-availability-override-permission
+6:narrow
+31:x-cratis-availability-overrides
+22:v1.0123456789abcdef.AQ
+18:x-cratis-rehearsal
+7:Staging
+21:x-ms-client-principal
+112:eyJpZGVudGl0eVByb3ZpZGVyIjoiYWFkIiwidXNlcklkIjoidSIsInVzZXJEZXRhaWxzIjoibiIsInVzZXJSb2xlcyI6W10sImNsYWltcyI6W119
+24:x-ms-client-principal-id
+1:u
+26:x-ms-client-principal-name
+1:n
+```
+
+Expected MAC: `sdCF7UST8_3nrcWko861IZSh0KWPNrCVyD8xTkJRD70`, envelope `v3.k1.1700000000.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.sdCF7UST8_3nrcWko861IZSh0KWPNrCVyD8xTkJRD70`.
+
 ## Interoperability vector
 
 All material in this section is **public test-only data**, never deployable configuration. The 32-byte key is hexadecimal `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`; audience `arc-test`, ID `k1`, verifier time `1700000000`. Principal JSON is exactly:

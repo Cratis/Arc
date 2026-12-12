@@ -48,7 +48,9 @@ public class ProducesConditionResolver(ScreenplayDiagnostics diagnostics)
 
         for (var node = creation; node is not null && node != body; node = node.Parent)
         {
-            var step = StepFor(node, scope, eventType, location);
+            var step = StageUnconditionalAppend.Matches(creation, node, body, scope.SemanticModel)
+                ? null
+                : StepFor(node, scope, eventType, location);
             if (step is not null)
             {
                 condition = condition is null ? step : new LogicalCondition(condition, false, step);
@@ -97,7 +99,14 @@ public class ProducesConditionResolver(ScreenplayDiagnostics diagnostics)
         {
             return null;
         }
-        return LocalValueOrigins.Values(local, scope.SemanticModel).ToArray() is [var initializer] ? ReadGuard(initializer, scope, location, visited) : null;
+        if (LocalValueOrigins.Values(local, scope.SemanticModel).ToArray() is not [var initializer])
+        {
+            return null;
+        }
+
+        // Ordinary methods cannot capture locals, and cannot assign to get-only or init-only properties.
+        var snapshot = body is MethodDeclarationSyntax ? _conditions.ReadSnapshot(initializer, scope, location) : null;
+        return snapshot ?? ReadGuard(initializer, scope, location, visited);
     }
 
     /// <summary>

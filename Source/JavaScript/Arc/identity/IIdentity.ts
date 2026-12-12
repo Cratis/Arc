@@ -4,6 +4,8 @@
 /**
  * Defines the context for identity.
  */
+import type { SwitchingStatus } from './SwitchingStatus.js';
+
 export interface IIdentity<TDetails = object> {
 
     /**
@@ -30,6 +32,16 @@ export interface IIdentity<TDetails = object> {
      * Whether the details are set.
      */
     isSet: boolean;
+
+    /**
+     * The rehearsal the application runs in for this caller, or undefined for production.
+     */
+    rehearsal?: string;
+
+    /**
+     * What the caller can switch. Nothing can be switched when the server does not report it.
+     */
+    switching?: SwitchingStatus;
 
     /**
      * Check if the identity is in a role.

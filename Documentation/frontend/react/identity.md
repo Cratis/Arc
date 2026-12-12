@@ -261,6 +261,25 @@ export const DataQuality = () => (
 
 The part is hidden and shown again as the server reports changes, without a reload.
 
+## The current rehearsal
+
+When the application runs in a [rehearsal](../../backend/csharp/rehearsals/index.md) for the caller, `/.cratis/me` says which one, and what the caller can switch. Read both with `useRehearsal()`:
+
+```tsx
+import { useRehearsal } from '@cratis/arc.react/identity';
+
+export const RehearsalBanner = () => {
+    const { rehearsal, isProduction, switching } = useRehearsal();
+
+    if (isProduction) return null;
+    return <div role="status">Rehearsal: {rehearsal} (overrides: {switching.overrides})</div>;
+};
+```
+
+`switching` holds `tenant`, `rehearsal` and `user`, each `selectable`, `fixed` or `not-allowed`, and `overrides`, which is `none`, `narrow` or `widen`. A server that does not report switching reads as everything `fixed` and overrides `none`.
+
+When a refreshed identity reports another rehearsal than before, the provider [reconnects the observable queries](./arc.md#reconnecting-queries), so every open query shows what the new rehearsal sees. The first identity is not a switch and reconnects nothing.
+
 ## Type-safe identity with complex types
 
 If details contain a type such as Fundamentals' `Guid`, configure `<Arc detailsType={...}>` to deserialize the payload into class instances. A TypeScript type argument alone describes the shape; it does not turn JSON into objects with methods.

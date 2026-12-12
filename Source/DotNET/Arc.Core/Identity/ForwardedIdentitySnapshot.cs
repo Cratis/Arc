@@ -38,9 +38,10 @@ internal sealed record ForwardedIdentitySnapshot(IReadOnlyDictionary<string, str
             return null;
         }
         var names = raw.HeaderNames.Where(name => name.Equals(ForwardedIdentityEnvelope.Header, StringComparison.OrdinalIgnoreCase) ||
-                ForwardedIdentityCanonicalization.IsCovered(name, options.Tenancy?.HttpHeader))
-            .Select(name => name.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Take(66).ToArray();
-        if (names.Length > 65)
+                ForwardedIdentityCanonicalization.IsCovered(name, options.Tenancy?.HttpHeader) ||
+                ForwardedIdentityCanonicalization.IsRehearsalHeader(name))
+            .Select(name => name.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Take(69).ToArray();
+        if (names.Length > 68)
         {
             return null;
         }

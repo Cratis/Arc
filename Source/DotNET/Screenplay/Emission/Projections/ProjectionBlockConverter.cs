@@ -94,13 +94,18 @@ public class ProjectionBlockConverter(
     /// </summary>
     /// <param name="from">The block to convert.</param>
     /// <returns>The <see cref="FromSyntax"/>.</returns>
-    FromSyntax ToFrom(ProjectionFromModel from) =>
-        new(
+    FromSyntax ToFrom(ProjectionFromModel from)
+    {
+        var mappings = from.SourcePropertyOrder is { } sourceOrder
+            ? _mappings.ConvertOrdered(sourceOrder.Select(property => KeyValuePair.Create(property, from.Properties[property])), ReservedWords.InFrom)
+            : _mappings.Convert(from.Properties, ReservedWords.InFrom);
+        return new(
             [.. from.EventTypes.Select(_ => new EventSpecSyntax(naming.ToDeclarationName(_), null, SourceLocation.Start))],
             ConvertKey(from.Key),
             ProjectionKeyConverter.ConvertParent(from.ParentKey),
-            _mappings.Convert(from.Properties, ReservedWords.InFrom),
+            mappings,
             SourceLocation.Start);
+    }
 
     /// <summary>
     /// Converts a key, reporting one that could not be expressed rather than silently falling back to the default.

@@ -14,6 +14,15 @@ public record AudienceSubject(string? Tenant, string? User, bool IsSystem = fals
     readonly string _systemClientId = string.Empty;
 
     /// <summary>
+    /// Gets the rehearsal the request runs in, or <see langword="null"/> for production.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="IAudienceSource"/> uses it to return the grants made at the rehearsal level for that rehearsal, and an
+    /// <see cref="Suspensions.ISuspensionSource"/> the suspensions made for it.
+    /// </remarks>
+    public string? Rehearsal { get; init; }
+
+    /// <summary>
     /// Gets the client id of the calling system, or an empty string when the caller names none.
     /// </summary>
     /// <remarks>

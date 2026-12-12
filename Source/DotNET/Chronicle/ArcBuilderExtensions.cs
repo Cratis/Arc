@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Auditing;
+using Cratis.Arc.Chronicle.Auditing;
 using Cratis.Arc.Chronicle.Identities;
 using Cratis.Arc.Chronicle.ReadModels;
 using Cratis.Arc.Chronicle.Tenancy;
@@ -12,6 +14,8 @@ using Cratis.Chronicle.Transactions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cratis.Arc;
 
@@ -85,6 +89,12 @@ public static class ArcBuilderExtensions
 
         // Register after Chronicle: its own IDecisionReads registration otherwise replaces the command-aware one.
         builder.Services.AddCommandAwareDecisionReads();
+
+        // Every audited action is also appended to the event log, on top of the default log and span event.
+        builder.Services.RemoveAll<IAudit>();
+        builder.Services.AddScoped<IAudit>(services => new ChronicleAudit(
+            new LoggingAudit(services.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance),
+            services.GetRequiredService<IEventStore>()));
 
         return builder;
     }

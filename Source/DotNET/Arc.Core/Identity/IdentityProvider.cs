@@ -5,6 +5,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Cratis.Arc.Http;
+using Cratis.Arc.Rehearsals;
+using Cratis.Arc.Switching;
 using Cratis.DependencyInjection;
 using Cratis.Traces;
 using Microsoft.Extensions.DependencyInjection;
@@ -88,7 +90,7 @@ public class IdentityProvider(
         ExpireLegacyCookie(context);
 
         var json = JsonSerializer.Serialize(result, TypeInfoFor<IdentityProviderResult>());
-        await context.Write(json);
+        await context.Write(await WithSwitching(context, json));
     }
 
     /// <inheritdoc/>
@@ -128,6 +130,30 @@ public class IdentityProvider(
         {
             context.RemoveCookie(LegacyIdentityCookieName);
         }
+    }
+
+    /// <summary>
+    /// Adds the current rehearsal and what the caller can switch to the identity, when the host offers it.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <param name="json">The serialized identity, a JSON object.</param>
+    /// <returns>The identity with <c>rehearsal</c> and <c>switching</c>, or as it was.</returns>
+    static async Task<string> WithSwitching(IHttpRequestContext context, string json)
+    {
+        if (context.RequestServices?.GetService(typeof(SwitchingDiscovery)) is not SwitchingDiscovery discovery ||
+            json.Length < 2 || json[^1] != '}')
+        {
+            return json;
+        }
+
+        var resolution = await RehearsalResolutions.For(context);
+        var status = await discovery.Describe(context.User);
+
+        // The rehearsal name and the switching values are restricted to letters, digits and dashes, so they need no escaping.
+        var rehearsal = resolution.Context?.Name is { } name ? $"\"{name.Value}\"" : "null";
+        var switching = $"{{\"tenant\":\"{status.Tenant}\",\"rehearsal\":\"{status.Rehearsal}\",\"user\":\"{status.User}\",\"overrides\":\"{status.Overrides}\"}}";
+        var separator = json.Length > 2 ? "," : string.Empty;
+        return $"{json[..^1]}{separator}\"rehearsal\":{rehearsal},\"switching\":{switching}}}";
     }
 
     async Task<IdentityProviderResult> CreateFromCurrentContext(IHttpRequestContext context)

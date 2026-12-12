@@ -109,18 +109,34 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
             return specification;
         }
 
-        var reactions = new DeclarativeReactions(naming, Application) { MetadataEnabled = ReactionMetadataEnabled, RefusalsEnabled = ReactionRefusalsEnabled, AtomicBatchesEnabled = ReactionAtomicBatchesEnabled };
-        var location = LocationOf(specification);
-        var reason = specification.Reactor is { } reactor
-            ? ReactorScenarioGap(specification, action, reactor, reactions)
-            : ActionScenarioGap(specification, action, reactions);
+        var reason = specification.Publication is { } publication
+            ? PublicationScenarioGap(specification, action, publication)
+            : DeclarativeReactionGap(specification, action);
         if (reason is null)
         {
             return specification;
         }
 
-        Diagnostics?.Warning(ScreenplayDiagnosticCodes.UnreadableSpecification, $"The scenario '{specification.Name}' was left out because {reason}", location);
+        Diagnostics?.Warning(ScreenplayDiagnosticCodes.UnreadableSpecification, $"The scenario '{specification.Name}' was left out because {reason}", LocationOf(specification));
         return null;
+    }
+
+    string? PublicationScenarioGap(SpecificationModel specification, SpecificationStateModel action, string publication)
+    {
+        var candidates = Application!.Slices.SelectMany(slice => slice.Publications).Where(model => model.Identifier == publication).ToList();
+        return candidates is [var model] && action.Kind == SpecificationStateKind.Event &&
+               model.Scope.From.Any(from => from.EventTypes.Contains(action.Name, StringComparer.Ordinal)) &&
+               specification.Then.ToList() is [{ Kind: SpecificationStateKind.Event } expected] && expected.Name == model.ReadModel
+            ? null
+            : $"the publication '{publication}' that the scenario runs is not recovered for '{action.Name}' and its expected outcome";
+    }
+
+    string? DeclarativeReactionGap(SpecificationModel specification, SpecificationStateModel action)
+    {
+        var reactions = new DeclarativeReactions(naming, Application!) { MetadataEnabled = ReactionMetadataEnabled, RefusalsEnabled = ReactionRefusalsEnabled, AtomicBatchesEnabled = ReactionAtomicBatchesEnabled };
+        return specification.Reactor is { } reactor
+            ? ReactorScenarioGap(specification, action, reactor, reactions)
+            : ActionScenarioGap(specification, action, reactions);
     }
 
     string? ActionScenarioGap(SpecificationModel specification, SpecificationStateModel action, DeclarativeReactions reactions)
@@ -178,7 +194,7 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
 
     SpecificationModel? WithFollowingAssertions(SpecificationModel specification)
     {
-        if (specification.When is not { Kind: SpecificationStateKind.Event } || specification.Reactor is not null)
+        if (specification is not { When.Kind: SpecificationStateKind.Event, Reactor: null, Publication: null })
         {
             return specification;
         }
@@ -361,7 +377,10 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
     IEnumerable<PropertyMappingSyntax> Values(SpecificationStateModel state) =>
         state.Values.Select(_ => new PropertyMappingSyntax(naming.ToPropertyName(_.Property), FixtureValue(_.Source), SourceLocation.Start));
 
-    ExpressionSyntax FixtureValue(MappingSourceModel source) => source is LiteralSource { Value: object?[] items }
-        ? new ListExpressionSyntax(items.Select(item => FixtureValue(new LiteralSource(item))), SourceLocation.Start)
-        : CaseValue(source);
+    ExpressionSyntax FixtureValue(MappingSourceModel source) => source switch
+    {
+        RenderedNumericLiteral number => new LiteralExpressionSyntax(number.Number, SourceLocation.Start),
+        LiteralSource { Value: object?[] items } => new ListExpressionSyntax(items.Select(item => FixtureValue(new LiteralSource(item))), SourceLocation.Start),
+        _ => CaseValue(source)
+    };
 }

@@ -6,7 +6,7 @@ using System.Globalization;
 namespace Cratis.Arc.Identity;
 
 /// <summary>
-/// Represents a strictly parsed v1 signature envelope.
+/// Represents a strictly parsed HMAC signature envelope: v1, or v3, which also covers the rehearsal headers.
 /// </summary>
 /// <param name="KeyId">The case-sensitive key identifier.</param>
 /// <param name="TimestampText">The canonical decimal timestamp.</param>
@@ -19,6 +19,26 @@ internal sealed record ForwardedIdentityEnvelope(string KeyId, string TimestampT
     /// The v1 signature header name.
     /// </summary>
     internal const string Header = "x-cratis-forwarded-identity-signature";
+
+    /// <summary>
+    /// The version that covers the identity headers only.
+    /// </summary>
+    internal const string V1 = "v1";
+
+    /// <summary>
+    /// The version that also covers the rehearsal and availability override headers.
+    /// </summary>
+    internal const string V3 = "v3";
+
+    /// <summary>
+    /// Gets the proof version, <see cref="V1"/> or <see cref="V3"/>.
+    /// </summary>
+    internal string Version { get; init; } = V1;
+
+    /// <summary>
+    /// Gets a value indicating whether the proof covers the rehearsal and availability override headers.
+    /// </summary>
+    internal bool CoversRehearsal => Version == V3;
 
     /// <summary>
     /// Validates a protocol key identifier.
@@ -40,7 +60,7 @@ internal sealed record ForwardedIdentityEnvelope(string KeyId, string TimestampT
             return null;
         }
         var parts = value.Split('.');
-        if (parts.Length != 5 || parts[0] != "v1" || !IsKeyId(parts[1]) ||
+        if (parts.Length != 5 || parts[0] is not (V1 or V3) || !IsKeyId(parts[1]) ||
             parts[2].Length is < 1 or > 19 || (parts[2].Length > 1 && parts[2][0] == '0') ||
             parts[2].Any(character => character is < '0' or > '9') ||
             !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var timestamp))
@@ -49,7 +69,7 @@ internal sealed record ForwardedIdentityEnvelope(string KeyId, string TimestampT
         }
         var nonce = Decode(parts[3]);
         var mac = Decode(parts[4]);
-        return nonce is null || mac is null ? null : new(parts[1], parts[2], timestamp, parts[3], mac);
+        return nonce is null || mac is null ? null : new(parts[1], parts[2], timestamp, parts[3], mac) { Version = parts[0] };
     }
 
     static byte[]? Decode(string value)

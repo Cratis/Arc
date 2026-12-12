@@ -36,7 +36,8 @@ public class ArtifactReaders
         ReactorReader reactors,
         ConstraintReader constraints,
         ReadModelReader readModels,
-        CaptureReader captures)
+        CaptureReader captures,
+        Publications.PublicationReader publications)
     {
         Types = types;
         AggregateRoots = aggregates;
@@ -52,6 +53,7 @@ public class ArtifactReaders
         Constraints = constraints;
         ReadModels = readModels;
         Captures = captures;
+        Publications = publications;
     }
 
     /// <summary>Gets the registry collecting the concepts every artifact refers to.</summary>
@@ -92,6 +94,9 @@ public class ArtifactReaders
 
     /// <summary>Gets the reader recovering stateful captures of foreign events from their reactors.</summary>
     public CaptureReader Captures { get; }
+
+    /// <summary>Gets the reader recovering publications of public events from their reactors.</summary>
+    public Publications.PublicationReader Publications { get; }
 
     /// <summary>Gets the reader declaring the shape of each read model.</summary>
     public ReadModelReader ReadModels { get; }
@@ -166,6 +171,7 @@ public class ArtifactReaders
             },
             new ConstraintReader(models, paths, diagnostics),
             new ReadModelReader(paths, whole.ReadModels),
-            new CaptureReader(models) { Diagnostics = diagnostics, MaximumExecutableModelVersion = whole.MaximumExecutableModelVersion });
+            new CaptureReader(models) { Diagnostics = diagnostics, MaximumExecutableModelVersion = whole.MaximumExecutableModelVersion },
+            new Publications.PublicationReader(models));
     }
 }

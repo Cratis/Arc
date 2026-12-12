@@ -5,3 +5,4 @@ export * from './IIdentityContext.js';
 export * from './IdentityProvider.js';
 export * from './RequireRole.js';
 export * from './useIdentity.js';
+export * from './useRehearsal.js';

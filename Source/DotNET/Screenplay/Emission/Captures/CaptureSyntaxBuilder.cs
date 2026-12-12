@@ -26,16 +26,14 @@ public class CaptureSyntaxBuilder(IScreenplayNaming naming)
         var settings = capture.SourceEvents
             .Select(_ => new CaptureSourceSettingSyntax(CaptureEventsSource.FromSetting, naming.ToDeclarationName(_), location))
             .ToList();
-        var mappings = capture.Mappings
-            .Select(_ => new PropertyMappingSyntax(naming.ToPropertyName(_.Property), new SourceItemExpressionSyntax(naming.ToPropertyName(_.Field), location), location))
-            .ToList();
+        var appends = capture.Appends.Any() ? capture.Appends : [new CaptureAppendModel(capture.AppendedEvent, capture.Mappings, null)];
 
         return new(
             naming.ToDeclarationName(capture.Name),
             new CaptureSourceSyntax(CaptureEventsSource.Kind, settings, location),
             naming.ToPropertyName(capture.Key),
             [],
-            [new CaptureAppendSyntax(naming.ToDeclarationName(capture.AppendedEvent), null, mappings, location)],
+            [.. appends.Select(append => BuildAppend(append, location))],
             [],
             [],
             location)
@@ -43,4 +41,20 @@ public class CaptureSyntaxBuilder(IScreenplayNaming naming)
             KeyIsEventSource = capture.KeyIsEventSource
         };
     }
+
+    CaptureAppendSyntax BuildAppend(CaptureAppendModel append, SourceLocation location)
+    {
+        var mappings = append.Mappings
+            .Select(_ => new PropertyMappingSyntax(naming.ToPropertyName(_.Property), new SourceItemExpressionSyntax(naming.ToPropertyName(_.Field), location), location))
+            .ToList();
+
+        return new(naming.ToDeclarationName(append.Event), append.When is { } when ? BuildWhen(when, location) : null, mappings, location);
+    }
+
+    CaptureWhenSyntax BuildWhen(CaptureWhenModel when, SourceLocation location) => when.Kind switch
+    {
+        CaptureConditionKind.Added => new(CaptureWhenKind.Added, [], null, null, null, location),
+        CaptureConditionKind.Changed => new(CaptureWhenKind.PropertyChanged, [naming.ToPropertyName(when.Field)], null, null, null, location),
+        _ => new(CaptureWhenKind.ValueTransition, [naming.ToPropertyName(when.Field)], when.From, when.To, null, location)
+    };
 }

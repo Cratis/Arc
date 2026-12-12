@@ -12,16 +12,25 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
 /// <summary>
-/// Proves the renderer's single enum-event scenario without aggregating independent witnesses.
+/// Proves a rendered single-event scenario without aggregating independent witnesses.
 /// </summary>
 /// <param name="name">The recovered authored name.</param>
-/// <param name="redundant">The assertion implied by the complete assertion.</param>
+/// <param name="redundant">The assertions implied by the complete expectation.</param>
 /// <param name="command">The exactly executed command.</param>
 /// <param name="fixture">The concrete fixture owning the rendered fields.</param>
-internal sealed class RenderedCommandSpecification(string name, InvocationExpressionSyntax redundant, INamedTypeSymbol command, INamedTypeSymbol fixture)
+/// <param name="numeric">The exact numeric fixture, when proved.</param>
+internal sealed partial class RenderedCommandSpecification(
+    string name,
+    IReadOnlyList<InvocationExpressionSyntax> redundant,
+    INamedTypeSymbol command,
+    INamedTypeSymbol fixture,
+    RenderedNumericEvent? numeric = null)
 {
     /// <summary>Gets the authored name.</summary>
     internal string Name { get; } = name;
+
+    /// <summary>Gets the proved numeric assertion values, when present.</summary>
+    internal RenderedNumericEvent? Numeric { get; } = numeric;
 
     /// <summary>
     /// Describes only the generated shape whose complete assertion implies its existence assertion.
@@ -47,20 +56,14 @@ internal sealed class RenderedCommandSpecification(string name, InvocationExpres
             .SelectMany(body => body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
                 .Where(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol method && SpecificationAssertions.AppendedEventOf(method) is not null)
                 .Select(call => (Call: call, Body: body))).ToList();
-        if (assertions is not [var first, var second] ||
-            !StepsTaken.AlwaysCompletesThrough(first.Call, first.Body) || !StepsTaken.AlwaysCompletesThrough(second.Call, second.Body) ||
-            !SameAssertion(first.Call, second.Call, scenario, command, model))
+        if (assertions.Exists(assertion => !StepsTaken.AlwaysCompletesThrough(assertion.Call, assertion.Body)))
         {
             return null;
         }
 
-        var firstPredicate = Predicate(first.Call, model);
-        var secondPredicate = Predicate(second.Call, model);
-        var redundant = IsTrue(firstPredicate) ? first.Call : IsTrue(secondPredicate) ? second.Call : null;
-        var complete = IsTrue(firstPredicate) ? secondPredicate : firstPredicate;
-        return redundant is not null && IsDirectEnumEquality(complete, type, model)
-            ? new(generatedName, redundant, command, type)
-            : null;
+        var calls = assertions.ConvertAll(assertion => assertion.Call);
+        var fixture = new Fixture(scenario, command, model);
+        return DescribeEnum(generatedName, calls, fixture) ?? DescribeNumeric(generatedName, calls, fixture);
     }
 
     /// <summary>Reads a rendered command argument through the normal typed literal reader.</summary>
@@ -107,16 +110,44 @@ internal sealed class RenderedCommandSpecification(string name, InvocationExpres
     internal ExpressionSyntax? EnumInitializer(ExpressionSyntax expression, ITypeSymbol expected, SemanticModel model) =>
         RenderedEnumInitializer.Read(expression, expected, fixture, model);
 
-    /// <summary>Determines whether this is the one redundant existence assertion.</summary>
+    /// <summary>Determines whether this assertion adds nothing to the proved event expectation.</summary>
     /// <param name="invocation">The assertion to check.</param>
     /// <returns>Whether the complete assertion implies this exact call.</returns>
     internal bool IsRedundant(InvocationExpressionSyntax invocation) =>
-        invocation.SyntaxTree == redundant.SyntaxTree && invocation.Span == redundant.Span;
+        redundant.Any(call => invocation.SyntaxTree == call.SyntaxTree && invocation.Span == call.Span);
+
+    /// <summary>Gets the exact reader for numeric inputs of the executed command.</summary>
+    /// <param name="type">The artifact receiving the value.</param>
+    /// <param name="propertyType">The command property's type.</param>
+    /// <returns>The fixture reader, or null for values outside this descriptor.</returns>
+    internal RenderedNumericValues? NumericInputsOf(ITypeSymbol type, ITypeSymbol propertyType) =>
+        IsCommand(type) && RenderedNumericValues.Supports(propertyType) ? Numeric?.Literals : null;
 
     /// <summary>Determines whether a value belongs to the exactly executed command.</summary>
     /// <param name="type">The artifact receiving the value.</param>
     /// <returns>Whether the artifact is the command.</returns>
     internal bool IsCommand(ITypeSymbol type) => SymbolEqualityComparer.Default.Equals(command, type);
+
+    static RenderedCommandSpecification? DescribeEnum(string name, List<InvocationExpressionSyntax> calls, Fixture fixture)
+    {
+        if (calls is not [var first, var second] ||
+            SameAssertion(first, second, fixture)?.DeclaredProperties().ToList() is not [{ Type.TypeKind: TypeKind.Enum }])
+        {
+            return null;
+        }
+
+        var (scenario, command, model) = fixture;
+        var firstPredicate = Predicate(first, model);
+        var secondPredicate = Predicate(second, model);
+        if (IsTrue(firstPredicate) && IsDirectEnumEquality(secondPredicate, scenario.ContainingType, model))
+        {
+            return new(name, [first], command, scenario.ContainingType);
+        }
+
+        return IsTrue(secondPredicate) && IsDirectEnumEquality(firstPredicate, scenario.ContainingType, model)
+            ? new(name, [second], command, scenario.ContainingType)
+            : null;
+    }
 
     static string? GeneratedName(INamedTypeSymbol type)
     {
@@ -183,8 +214,9 @@ internal sealed class RenderedCommandSpecification(string name, InvocationExpres
             SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(argument.Expression).Type, command);
     }
 
-    static bool SameAssertion(InvocationExpressionSyntax first, InvocationExpressionSyntax second, IFieldSymbol scenario, INamedTypeSymbol command, SemanticModel model)
+    static ITypeSymbol? SameAssertion(InvocationExpressionSyntax first, InvocationExpressionSyntax second, Fixture fixture)
     {
+        var (scenario, command, model) = fixture;
         if (model.GetSymbolInfo(first).Symbol is not IMethodSymbol firstMethod ||
             model.GetSymbolInfo(second).Symbol is not IMethodSymbol secondMethod ||
             firstMethod.TypeArguments is not [var firstCommand, var firstEvent] ||
@@ -192,21 +224,20 @@ internal sealed class RenderedCommandSpecification(string name, InvocationExpres
             !SymbolEqualityComparer.Default.Equals(firstCommand, command) ||
             !SymbolEqualityComparer.Default.Equals(secondCommand, command) ||
             !SymbolEqualityComparer.Default.Equals(firstEvent, secondEvent) ||
-            firstEvent.DeclaredProperties().ToList() is not [{ Type.TypeKind: TypeKind.Enum }] ||
             !OnScenario(first, scenario, model) || !OnScenario(second, scenario, model))
         {
-            return false;
+            return null;
         }
 
         var identifier = new CommandIdentifierReader(new([model.Compilation]), new ScreenplayDiagnostics()).Read(command, command.Name);
         if (command.DeclaredProperties().SingleOrDefault(property => property.Name == identifier) is not { Type: var expectedSourceType })
         {
-            return false;
+            return null;
         }
 
         var firstSource = ConcreteSource(first, firstMethod, scenario.ContainingType, expectedSourceType, model);
         var secondSource = ConcreteSource(second, secondMethod, scenario.ContainingType, expectedSourceType, model);
-        return firstSource is not null && Equals(firstSource, secondSource);
+        return firstSource is not null && Equals(firstSource, secondSource) ? firstEvent : null;
     }
 
     static LiteralSource? ConcreteSource(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol fixture, ITypeSymbol expected, SemanticModel model)
@@ -252,4 +283,6 @@ internal sealed class RenderedCommandSpecification(string name, InvocationExpres
             SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(equality.Right).Type, member.Type) &&
             (model.GetConstantValue(equality.Right).HasValue || RenderedEnumInitializer.Read(equality.Right, member.Type, fixture, model) is not null);
     }
+
+    sealed record Fixture(IFieldSymbol Scenario, INamedTypeSymbol Command, SemanticModel Model);
 }

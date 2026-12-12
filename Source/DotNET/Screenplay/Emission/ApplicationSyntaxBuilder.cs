@@ -174,10 +174,8 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
     void ReportRetainedConceptDiagnostics(ApplicationSyntax application, ScreenplayDiagnostics conceptDiagnostics)
     {
         var retainedPii = application.Concepts.Where(concept => concept.AttributeNames.Contains(ConceptAttributeSyntax.Pii)).Select(concept => concept.Name).ToHashSet(StringComparer.Ordinal);
-        var retainedSecrets = application.Concepts.Where(concept => concept.AttributeNames.Contains(ConceptAttributeSyntax.Sensitive)).Select(concept => concept.Name).ToHashSet(StringComparer.Ordinal);
         diagnostics.AddRange(conceptDiagnostics.All.Where(diagnostic =>
-            (diagnostic.Code != ScreenplayDiagnosticCodes.ConceptPiiPromotion || retainedPii.Contains(naming.ToDeclarationName(diagnostic.Location!))) &&
-            (diagnostic.Code != ScreenplayDiagnosticCodes.EncryptionScopeNotRepresentable || retainedSecrets.Contains(naming.ToDeclarationName(diagnostic.Location!)))));
+            diagnostic.Code != ScreenplayDiagnosticCodes.ConceptPiiPromotion || retainedPii.Contains(naming.ToDeclarationName(diagnostic.Location!))));
     }
 
     /// <summary>

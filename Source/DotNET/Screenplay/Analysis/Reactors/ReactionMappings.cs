@@ -113,6 +113,20 @@ public static class ReactionMappings
         return SupportedDestination(source);
     }
 
+    /// <summary>
+    /// Determines whether a destination is the event source identifier of the event being handled.
+    /// </summary>
+    /// <param name="expression">The destination expression.</param>
+    /// <param name="model">The semantic model resolving the value.</param>
+    /// <param name="handler">The handler supplying the context.</param>
+    /// <returns>True for <c>context.EventSourceId</c> of the handler's own context parameter.</returns>
+    internal static bool IsTriggerEventSource(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler) =>
+        handler.Parameters.Length > 1 &&
+        expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member &&
+        string.Equals(member.Name.Identifier.ValueText, "EventSourceId", StringComparison.Ordinal) &&
+        SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, handler.Parameters[1]) &&
+        model.GetSymbolInfo(member).Symbol is IPropertySymbol { IsStatic: false, IsIndexer: false };
+
     static bool RequiredScalar(ITypeSymbol type) => type.NullableAnnotation != NullableAnnotation.Annotated && Types.CollectionElements.ElementOf(type) is null;
 
     static MappingSourceModel? SupportedDestination(MappingSourceModel? source) => source switch
