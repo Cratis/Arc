@@ -38,6 +38,11 @@ public record SpecificationModel(
     public string? Reactor { get; init; }
 
     /// <summary>
+    /// Gets the name of the outbound publication whose delivery the scenario runs.
+    /// </summary>
+    public string? Publication { get; init; }
+
+    /// <summary>
     /// Gets whether the scenario expects an authorization denial instead of events or errors.
     /// </summary>
     public bool Denied { get; init; }
