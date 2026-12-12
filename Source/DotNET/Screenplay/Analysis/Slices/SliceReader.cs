@@ -54,7 +54,7 @@ public class SliceReader(
         return new(
             @namespace,
             NameOf(@namespace),
-            SliceKindInference.Infer(commands, reactors, content.HasAggregateRoot, content.Captures.Count > 0),
+            SliceKindInference.Infer(commands, reactors, content.HasAggregateRoot, content.Captures.Count > 0, content.Publications.Count > 0),
             null,
             commands,
             [.. content.Events.OrderBy(_ => _.Name, StringComparer.Ordinal)],
@@ -64,6 +64,7 @@ public class SliceReader(
             [.. content.Constraints.OrderBy(_ => _.Name, StringComparer.Ordinal)])
         {
             Captures = [.. content.Captures.OrderBy(_ => _.Name, StringComparer.Ordinal)],
+            Publications = [.. content.Publications.OrderBy(_ => _.Identifier, StringComparer.Ordinal)],
             Screens = [.. screens.Read(@namespace, types, queries, commands)]
         };
     }

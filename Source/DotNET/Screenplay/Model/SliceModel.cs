@@ -39,6 +39,14 @@ public record SliceModel(
     public IEnumerable<CaptureModel> Captures { get; init; } = [];
 
     /// <summary>
+    /// Gets the publications of public events the slice declares, each a projection whose target is the public event.
+    /// </summary>
+    /// <remarks>
+    /// The identifier of the projection is the name of the reactor Stage renders for the publication.
+    /// </remarks>
+    public IEnumerable<ProjectionModel> Publications { get; init; } = [];
+
+    /// <summary>
     /// Gets the screens the slice ends in.
     /// </summary>
     /// <remarks>
