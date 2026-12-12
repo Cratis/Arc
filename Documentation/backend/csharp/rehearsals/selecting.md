@@ -72,6 +72,6 @@ After a confirmed selection, AuthProxy writes `x-cratis-rehearsal`, `x-cratis-av
 
 ## Production safety
 
-A production host refuses to start when `Cratis:Arc:TrustForwardedIdentityHeaders` is on without a verified forwarded identity proof (`Cratis:Arc:ForwardedIdentity`). Trusting unsigned `x-ms-client-principal` headers would let anyone who reaches the host directly choose who they are, which is how tooling switches users in Development. This includes hosts behind an ingress that forwards unsigned identity headers, such as Azure App Service authentication: put such a host behind AuthProxy with a signed proof.
+Behind AuthProxy with a verified forwarded identity proof (`Cratis:Arc:ForwardedIdentity`), Arc accepts only the rehearsal and overrides the proof covers, since AuthProxy strips these headers from callers. Without a proof, a production host accepts a rehearsal only when `AllowRehearsalSwitching` is on and the switching policy allows the caller, the same trust as any other authorization in the application.
 
 Tooling endpoints under `/.cratis` follow the [introspection exposure](../introspection/index.md): open in Development and authenticated, with the introspection roles, elsewhere.
