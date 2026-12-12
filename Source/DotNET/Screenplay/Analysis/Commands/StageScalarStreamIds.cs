@@ -9,7 +9,10 @@ namespace Cratis.Arc.Screenplay.Analysis.Commands;
 /// <summary>
 /// Recovers the nominal input of Stage's scalar stream-id codecs, without interpreting formatted strings.
 /// </summary>
-internal static class StageScalarStreamIds
+/// <param name="model">The semantic model binding the handler.</param>
+/// <param name="command">The command owning the route input.</param>
+/// <param name="provenSuccess">The independently proven success return for a list append.</param>
+internal sealed class StageScalarStreamIds(SemanticModel model, INamedTypeSymbol command, ReturnStatementSyntax? provenSuccess = null)
 {
     /// <summary>
     /// Reads a bound Stage UUID call or the unchanged output of a rejecting Stage text or integer guard.
@@ -19,7 +22,14 @@ internal static class StageScalarStreamIds
     /// <param name="command">The command owning the route input.</param>
     /// <param name="definition">The event source definition selected by the wrapper.</param>
     /// <returns>The exact input property, or null when the renderer's shape is not proven.</returns>
-    internal static IPropertySymbol? Read(ExpressionSyntax key, SemanticModel model, INamedTypeSymbol command, INamedTypeSymbol? definition)
+    internal static IPropertySymbol? Read(ExpressionSyntax key, SemanticModel model, INamedTypeSymbol command, INamedTypeSymbol? definition) =>
+        new StageScalarStreamIds(model, command).ReadKey(key, definition);
+
+    /// <summary>Reads a rendered scalar key, with an optional independently proven list return.</summary>
+    /// <param name="key">The wrapper's stream id expression.</param>
+    /// <param name="definition">The event source definition selected by the wrapper.</param>
+    /// <returns>The exact input property if proven.</returns>
+    internal IPropertySymbol? ReadKey(ExpressionSyntax key, INamedTypeSymbol? definition)
     {
         if (definition?.ContainingNamespace is not { Name: "EventSources" } sources ||
             key.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault() is not { } handler)
@@ -27,7 +37,7 @@ internal static class StageScalarStreamIds
             return null;
         }
 
-        var call = key as InvocationExpressionSyntax ?? StageStreamIdGuard.Find(key, handler, model);
+        var call = key as InvocationExpressionSyntax ?? StageStreamIdGuard.Find(key, handler, model, provenSuccess);
         if (call is not { Expression: MemberAccessExpressionSyntax } || Codec(call, model, command, sources) is not { } codec)
         {
             return null;
@@ -38,8 +48,11 @@ internal static class StageScalarStreamIds
             return null;
         }
 
-        return key == call ? (codec == "Uuid" ? input : null) :
-            StageStreamIdGuard.Rejects(call, codec, input.Name, model) ? input : null;
+        if (key == call)
+        {
+            return codec == "Uuid" ? input : null;
+        }
+        return new StageStreamIdGuard(model, provenSuccess is not null).Rejects(call, codec, input.Name) ? input : null;
     }
 
     static string? Codec(InvocationExpressionSyntax call, SemanticModel model, INamedTypeSymbol command, INamespaceSymbol sources) =>

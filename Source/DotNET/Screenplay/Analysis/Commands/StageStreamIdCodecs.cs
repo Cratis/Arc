@@ -46,6 +46,9 @@ internal static class StageStreamIdCodecs
     static readonly MethodDeclarationSyntax _uuid = Parse(
         "internal static string Uuid(Guid value) => value.ToString(\"D\", CultureInfo.InvariantCulture);");
 
+    static readonly MethodDeclarationSyntax _composite = Parse(
+        "internal static string Composite(params string[] parts) => string.Join('|', Enumerable.Select(parts, part => part.Replace(\"%\", \"%25\", StringComparison.Ordinal).Replace(\"|\", \"%7C\", StringComparison.Ordinal)));");
+
     /// <summary>
     /// Proves that the call binds to Stage's scalar codec in this application's generated namespace.
     /// </summary>
@@ -72,6 +75,7 @@ internal static class StageStreamIdCodecs
             "TryText" => _text,
             "TryInteger" => _integer,
             "Uuid" => _uuid,
+            "Composite" => _composite,
             _ => null
         };
         return expected is not null && SyntaxFactory.AreEquivalent(expected, new FrameworkNames().Visit(declaration)) &&
@@ -95,11 +99,12 @@ internal static class StageStreamIdCodecs
         declaration.DescendantNodes().OfType<MemberAccessExpressionSyntax>().All(member => IsFrameworkValue(member, model));
 
     static bool IsFrameworkCall(ISymbol? symbol) => symbol is IMethodSymbol { ContainingType: { } owner } &&
-        (owner.SpecialType is SpecialType.System_String or SpecialType.System_Char or SpecialType.System_Int64 || owner.Is("System.Guid"));
+        (owner.SpecialType is SpecialType.System_String or SpecialType.System_Char or SpecialType.System_Int64 || owner.Is("System.Guid") || owner.Is("System.Linq.Enumerable"));
 
     static bool IsFrameworkValue(MemberAccessExpressionSyntax member, SemanticModel model) => member.Name.Identifier.ValueText switch
     {
         "FormC" => model.GetSymbolInfo(member).Symbol?.ContainingType.Is("System.Text.NormalizationForm") == true,
+        "Ordinal" => model.GetSymbolInfo(member).Symbol?.ContainingType.Is("System.StringComparison") == true,
         "InvariantCulture" => model.GetSymbolInfo(member).Symbol?.ContainingType.Is("System.Globalization.CultureInfo") == true,
         _ => true
     };
@@ -114,7 +119,7 @@ internal static class StageStreamIdCodecs
 
         public override SyntaxNode? VisitMemberAccessExpression(MemberAccessExpressionSyntax node) => node.ToString() switch
         {
-            "global::System.Text.NormalizationForm" or "global::System.Globalization.CultureInfo" => node.Name,
+            "global::System.Text.NormalizationForm" or "global::System.Globalization.CultureInfo" or "global::System.Linq.Enumerable" or "global::System.StringComparison" => node.Name,
             _ => base.VisitMemberAccessExpression(node)
         };
     }
