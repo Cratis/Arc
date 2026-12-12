@@ -103,9 +103,14 @@ public class SliceArtifactReader(ArtifactReaders readers, ScreenplayDiagnostics 
         }
 
         var capture = readers.Captures.Read(type);
+        var publication = capture is null ? readers.Publications.Read(type) : null;
         if (capture is not null)
         {
             content.Captures.Add(capture);
+        }
+        else if (publication is not null)
+        {
+            content.Publications.Add(publication);
         }
         else if (ReactorReader.IsReactor(type))
         {

@@ -83,7 +83,7 @@ public class SliceSyntaxBuilder(
         return new(
             SliceTypes.Convert(slice.Kind),
             GetName(slice),
-            [.. slice.Events.Where(_ => InlineEvents?.Contains(_) != true || !inlineNames.Contains(naming.ToDeclarationName(_.Name))).Select(_ => ForeignOrigin(events.Build(_, slice.Namespace), _, slice)).OrderBy(_ => _.Name, StringComparer.Ordinal)],
+            [.. slice.Events.Where(_ => InlineEvents?.Contains(_) != true || !inlineNames.Contains(naming.ToDeclarationName(_.Name))).Select(_ => Published(ForeignOrigin(events.Build(_, slice.Namespace), _, slice), _, slice)).OrderBy(_ => _.Name, StringComparer.Ordinal)],
             commandDeclarations,
             [.. slice.Queries.Select(queries.Build).OrderBy(_ => _.Name, StringComparer.Ordinal)],
             BuildProjections(slice),
@@ -110,9 +110,19 @@ public class SliceSyntaxBuilder(
             naming.ToStringLiteral(slice.Description),
             ReadModels: [.. BuildReadModels(slice)])
         {
-            Direction = slice.Captures.Any() ? TranslationDirection.Inbound : null
+            Direction = slice.Captures.Any() ? TranslationDirection.Inbound : slice.Publications.Any() ? TranslationDirection.Outbound : null
         };
     }
+
+    /// <summary>
+    /// Marks the event a recognised publication publishes as public, since the slice is an outbound translation.
+    /// </summary>
+    /// <param name="declaration">The built declaration of the event.</param>
+    /// <param name="event">The event the declaration was built for.</param>
+    /// <param name="slice">The slice declaring the event.</param>
+    /// <returns>The declaration, public when a publication of the slice targets it.</returns>
+    internal static EventSyntax Published(EventSyntax declaration, EventModel @event, SliceModel slice) =>
+        slice.Publications.Any(publication => string.Equals(publication.ReadModel, @event.Name, StringComparison.Ordinal)) ? declaration with { Visibility = EventVisibility.Public } : declaration;
 
     /// <summary>
     /// Marks an event read from another event store as public, but only in a slice that captures events - a slice
@@ -196,7 +206,7 @@ public class SliceSyntaxBuilder(
     /// </remarks>
     IEnumerable<ProjectionSyntax> BuildProjections(SliceModel slice) =>
     [
-        .. slice.Projections
+        .. slice.Projections.Concat(slice.Publications)
             .Select(_ => projections.Build(_, slice.Namespace))
             .OfType<ProjectionSyntax>()
             .OrderBy(_ => _.Name, StringComparer.Ordinal)

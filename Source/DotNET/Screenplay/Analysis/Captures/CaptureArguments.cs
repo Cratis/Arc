@@ -49,7 +49,13 @@ internal static class CaptureArguments
         return (constructor.ContainingType, arguments);
     }
 
-    static IPropertySymbol? PropertyOf(IParameterSymbol parameter, INamedTypeSymbol type) =>
+    /// <summary>
+    /// Finds the public property of a record a constructor parameter declares.
+    /// </summary>
+    /// <param name="parameter">The constructor parameter.</param>
+    /// <param name="type">The record type.</param>
+    /// <returns>The property, or <see langword="null"/> when the parameter does not declare one.</returns>
+    internal static IPropertySymbol? PropertyOf(IParameterSymbol parameter, INamedTypeSymbol type) =>
         type.GetMembers(parameter.Name).OfType<IPropertySymbol>().FirstOrDefault(property =>
             property.DeclaredAccessibility == Accessibility.Public &&
             SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type) &&

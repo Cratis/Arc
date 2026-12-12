@@ -36,6 +36,11 @@ public class SliceContents
     public IList<CaptureModel> Captures { get; } = [];
 
     /// <summary>
+    /// Gets the publications of public events the slice declares.
+    /// </summary>
+    public IList<ProjectionModel> Publications { get; } = [];
+
+    /// <summary>
     /// Gets the constraints the slice declares.
     /// </summary>
     public IList<ConstraintModel> Constraints { get; } = [];
@@ -67,6 +72,7 @@ public class SliceContents
         Queries.Count +
         Reactors.Count +
         Captures.Count +
+        Publications.Count +
         Constraints.Count +
         Projections.Count;
 
