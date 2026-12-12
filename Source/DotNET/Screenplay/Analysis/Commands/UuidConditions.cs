@@ -44,6 +44,29 @@ internal static class UuidConditions
         SnapshotOperand(operands.Left, site.Model) is { } first && SnapshotOperand(operands.Right, site.Model) is { } second
             ? Read((first, second), comparison, site, invocation) : null;
 
+    /// <summary>Admits the operands of a proven Uuid comparison.</summary>
+    /// <param name="operands">The operands before any concept unwrapping.</param>
+    /// <param name="comparison">The equality operator.</param>
+    /// <param name="site">Where the operands are read.</param>
+    /// <param name="diagnosticExpression">The expression to name in diagnostics.</param>
+    /// <returns>The comparison, or null if not admitted.</returns>
+    internal static ComparisonCondition? Read((ExpressionSyntax Left, ExpressionSyntax Right) operands, ComparisonKind comparison, UuidConditionSite site, SyntaxNode diagnosticExpression)
+    {
+        var boundLeft = UuidBoundOperand.Resolve(operands.Left, site.Model, site.Bindings);
+        var boundRight = UuidBoundOperand.Resolve(operands.Right, site.Model, site.Bindings);
+        var left = Operand(boundLeft?.Value ?? new(operands.Left, site.Model), site);
+        var right = Operand(boundRight?.Value ?? new(operands.Right, site.Model), site);
+        var reason = Failure(boundLeft, boundRight, comparison) ?? Shape(left, right);
+        if (reason is not null)
+        {
+            site.Diagnostics.Warning(ScreenplayDiagnosticCodes.UnmappableCommandProduction, $"The Uuid comparison on '{Named(left, right, diagnosticExpression)}' was left in code: {reason}", site.Location);
+
+            return null;
+        }
+
+        return left.Path is not null ? new(left.Path, comparison, right.Source!) : new(right.Path!, comparison, left.Source!);
+    }
+
     static ExpressionSyntax? SnapshotOperand(ExpressionSyntax expression, SemanticModel model)
     {
         if (!model.GetTypeInfo(expression).Type.Is("System.Guid"))
@@ -79,23 +102,6 @@ internal static class UuidConditions
     static bool IsGuidConcept(INamedTypeSymbol? conceptBase) =>
         conceptBase is { TypeArguments: [var underlying] } && underlying.Is("System.Guid") &&
         string.Equals(conceptBase.ContainingAssembly.Name, "Cratis.Fundamentals", StringComparison.Ordinal);
-
-    static ComparisonCondition? Read((ExpressionSyntax Left, ExpressionSyntax Right) operands, ComparisonKind comparison, UuidConditionSite site, SyntaxNode diagnosticExpression)
-    {
-        var boundLeft = UuidBoundOperand.Resolve(operands.Left, site.Model, site.Bindings);
-        var boundRight = UuidBoundOperand.Resolve(operands.Right, site.Model, site.Bindings);
-        var left = Operand(boundLeft?.Value ?? new(operands.Left, site.Model), site);
-        var right = Operand(boundRight?.Value ?? new(operands.Right, site.Model), site);
-        var reason = Failure(boundLeft, boundRight, comparison) ?? Shape(left, right);
-        if (reason is not null)
-        {
-            site.Diagnostics.Warning(ScreenplayDiagnosticCodes.UnmappableCommandProduction, $"The Uuid comparison on '{Named(left, right, diagnosticExpression)}' was left in code: {reason}", site.Location);
-
-            return null;
-        }
-
-        return left.Path is not null ? new(left.Path, comparison, right.Source!) : new(right.Path!, comparison, left.Source!);
-    }
 
     static (string? Path, MappingSourceModel? Source, ExpressionSyntax Expression) Operand(BoundArgument argument, UuidConditionSite site)
     {

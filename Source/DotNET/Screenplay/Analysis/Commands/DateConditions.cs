@@ -39,28 +39,42 @@ internal static class DateConditions
     /// <returns>The condition, or null if the comparison is not admitted.</returns>
     internal static ComparisonCondition? ReadSnapshot(BinaryExpressionSyntax binary, DateConditionSite site)
     {
-        if (binary is not { Right: LiteralExpressionSyntax { Token.Value: 0 }, Left: InvocationExpressionSyntax call } ||
-            ComparisonKinds.Of(binary.Kind()) is not { } comparison)
+        if (ReadCompareTo(binary, site.Model) is { } operands && AreSnapshots(operands.Left, operands.Right, site.Model))
+        {
+            return Read((operands.Left, operands.Right), operands.Comparison, site, binary);
+        }
+
+        return null;
+    }
+
+    /// <summary>Matches a framework date comparison against literal zero, without assuming an operand origin.</summary>
+    /// <param name="binary">The candidate comparison.</param>
+    /// <param name="model">The semantic model.</param>
+    /// <returns>The typed operands and operator, or null.</returns>
+    internal static (ExpressionSyntax Left, ExpressionSyntax Right, ComparisonKind Comparison)? ReadCompareTo(BinaryExpressionSyntax binary, SemanticModel model)
+    {
+        if (ComparisonKinds.Of(binary.Kind()) is not { } comparison)
         {
             return null;
         }
-
-        return ReadCompareToOperands(call, site.Model) is { } operands ? Read(operands, comparison, site, binary) : null;
-    }
-
-    static (ExpressionSyntax Left, ExpressionSyntax Right)? ReadCompareToOperands(InvocationExpressionSyntax call, SemanticModel model)
-    {
-        if (call is not
+        if (binary is not
             {
-                Expression: MemberAccessExpressionSyntax { Expression: var left },
-                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: var right }],
+                Right: LiteralExpressionSyntax { Token.Value: 0 },
+                Left: InvocationExpressionSyntax
+                {
+                    Expression: MemberAccessExpressionSyntax { Expression: var left },
+                    ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: var right }]
+                } call
             } || !IsTypedCompareTo(call, (left, right), model))
         {
             return null;
         }
 
-        return IsSnapshot(left, model) && IsSnapshot(right, model) ? (left, right) : null;
+        return (left, right, comparison);
     }
+
+    static bool AreSnapshots(ExpressionSyntax left, ExpressionSyntax right, SemanticModel model) =>
+        IsSnapshot(left, model) && IsSnapshot(right, model);
 
     static bool IsTypedCompareTo(InvocationExpressionSyntax call, (ExpressionSyntax Left, ExpressionSyntax Right) operands, SemanticModel model) =>
         model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: false, Parameters: [{ Type: var type }] } method &&

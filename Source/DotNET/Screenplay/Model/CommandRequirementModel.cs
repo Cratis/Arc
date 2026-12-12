@@ -3,7 +3,11 @@
 
 namespace Cratis.Arc.Screenplay.Model;
 
-/// <summary>Represents an acceptance condition recovered from a provisioning guard.</summary>
+/// <summary>Represents a recovered command acceptance condition.</summary>
 /// <param name="Condition">The condition that must hold.</param>
 /// <param name="Message">The literal rejection message.</param>
-public record CommandRequirementModel(ConditionModel Condition, string Message);
+public record CommandRequirementModel(ConditionModel Condition, string Message)
+{
+    /// <summary>Gets whether the requirement was proven from an unconditional command validator registration.</summary>
+    internal bool FromValidator { get; init; }
+}
