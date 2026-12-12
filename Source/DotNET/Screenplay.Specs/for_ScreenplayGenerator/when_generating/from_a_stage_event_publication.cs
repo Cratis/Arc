@@ -25,6 +25,12 @@ public class from_a_stage_event_publication : a_generated_document
         Result.Source.ShouldNotContain("OrderShippedPublisher.cs");
         Result.Diagnostics.Where(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.DocumentDidNotBind).ShouldBeEmpty();
         AssertDocument();
+
+        var slice = Bound.Value!.Model.Application.Modules.Single().Features.Single().Slices.Single(slice => slice.Name == "PublishOrderShipped");
+        var @event = slice.Events.Single();
+        slice.Projections.Single().Scope!.From.Single().Mappings
+            .Select(mapping => @event.Properties.Single(property => property.Id == mapping.Target.Single()).Name)
+            .ShouldEqual(["status", "carrier"]);
     }
 
     [Fact]
