@@ -77,6 +77,7 @@ public class SliceSyntaxBuilder(
     public SliceSyntax Build(SliceModel slice)
     {
         var commandDeclarations = slice.Commands.Select(_ => commands.Build(_, slice.Namespace)).OrderBy(_ => _.Name, StringComparer.Ordinal).ToList();
+        var queryDeclarations = slice.Queries.Select(queries.Build).OrderBy(query => query.Name, StringComparer.Ordinal).ToList();
         var inlineNames = commandDeclarations.SelectMany(_ => _.Produces).Select(_ => _.InlineEvent).OfType<EventSyntax>()
             .Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
 
@@ -85,7 +86,7 @@ public class SliceSyntaxBuilder(
             GetName(slice),
             [.. slice.Events.Where(_ => InlineEvents?.Contains(_) != true || !inlineNames.Contains(naming.ToDeclarationName(_.Name))).Select(_ => ForeignOrigin(events.Build(_, slice.Namespace), _, slice)).OrderBy(_ => _.Name, StringComparer.Ordinal)],
             commandDeclarations,
-            [.. slice.Queries.Select(queries.Build).OrderBy(_ => _.Name, StringComparer.Ordinal)],
+            queryDeclarations,
             BuildProjections(slice),
             [.. slice.Captures.Select(captures.Build).OrderBy(_ => _.Name, StringComparer.Ordinal)],
             [
@@ -105,7 +106,7 @@ public class SliceSyntaxBuilder(
                     .Select(_ => constraints.Build(_, slice.Namespace))
                     .OrderBy(_ => _.Name, StringComparer.Ordinal)
             ],
-            [.. specifications.Build(slice.Specifications)],
+            [.. specifications.BuildWithQueries(slice, queryDeclarations)],
             SourceLocation.Start,
             naming.ToStringLiteral(slice.Description),
             ReadModels: [.. BuildReadModels(slice)])

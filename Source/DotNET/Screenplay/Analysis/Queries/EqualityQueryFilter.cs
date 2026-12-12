@@ -4,6 +4,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.Arc.Screenplay.Analysis.Queries;
 
@@ -59,6 +60,11 @@ internal sealed class EqualityQueryFilter(SemanticModel model, IParameterSymbol 
         var single => [single]
     };
 
+    static bool IsDefaultProperty(IPropertySymbol receiver) =>
+        receiver.IsStatic && string.Equals(receiver.Name, "Default", StringComparison.Ordinal) &&
+        receiver.ContainingType.OriginalDefinition.Is("System.Collections.Generic.EqualityComparer`1") &&
+        receiver.ContainingType.Locations.All(location => location.IsInMetadata);
+
     bool IsFilter(ExpressionSyntax expression, IPropertySymbol property)
     {
         expression = QueryPredicates.Unwrap(expression);
@@ -99,8 +105,25 @@ internal sealed class EqualityQueryFilter(SemanticModel model, IParameterSymbol 
     };
 
     bool IsEquality(ExpressionSyntax expression, IPropertySymbol property) =>
-        expression is BinaryExpressionSyntax equality && equality.IsKind(SyntaxKind.EqualsExpression) &&
-        (AreOperands(equality.Left, equality.Right, property) || AreOperands(equality.Right, equality.Left, property));
+        expression is BinaryExpressionSyntax equality && equality.IsKind(SyntaxKind.EqualsExpression)
+            ? AreOperands(equality.Left, equality.Right, property) || AreOperands(equality.Right, equality.Left, property)
+            : IsDefaultComparerEquality(expression, property);
+
+    bool IsDefaultComparerEquality(ExpressionSyntax expression, IPropertySymbol property) =>
+        expression is InvocationExpressionSyntax
+        {
+            Expression: MemberAccessExpressionSyntax { Expression: MemberAccessExpressionSyntax },
+            ArgumentList.Arguments: [{ NameColon: null, Expression: var member }, { NameColon: null, Expression: var input }]
+        } && AreOperands(member, input, property) &&
+        model.GetOperation(expression) is IInvocationOperation { Instance: IPropertyReferenceOperation receiver } invocation &&
+        IsDefaultComparer(receiver.Property, invocation.TargetMethod, property.Type);
+
+    bool IsDefaultComparer(IPropertySymbol receiver, IMethodSymbol method, ITypeSymbol propertyType) =>
+        IsDefaultProperty(receiver) && string.Equals(method.Name, "Equals", StringComparison.Ordinal) &&
+        receiver.ContainingType is { TypeArguments: [var compared] } comparer &&
+        SymbolEqualityComparer.Default.Equals(comparer, method.ContainingType) &&
+        SymbolEqualityComparer.Default.Equals(compared, propertyType) &&
+        SymbolEqualityComparer.Default.Equals(compared, parameter.Type);
 
     bool AreOperands(ExpressionSyntax member, ExpressionSyntax input, IPropertySymbol property) =>
         IsParameter(QueryPredicates.Unwrap(input)) && IsProperty(QueryPredicates.Unwrap(member), property);

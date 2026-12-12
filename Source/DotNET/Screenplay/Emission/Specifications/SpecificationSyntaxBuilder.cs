@@ -225,7 +225,7 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
             [.. Events(specification.Given)],
             When(specification),
             [.. Events(specification.Then, expected: true)],
-            [.. specification.Errors.Select(_ => new SpecificationErrorSyntax(naming.ToStringLiteral(_), SourceLocation.Start))],
+            [.. Errors(specification)],
             SourceLocation.Start,
             [.. ReadModels(specification.Given)],
             [.. ReadModels(specification.Then)])
@@ -236,6 +236,8 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
         GivenCaller = Caller(specification.Caller),
         ThenReturns = Returns(specification.Returns),
         ThenQueries = [.. Queries(specification.Read)],
+        WhenQuery = PerformedQuery(specification.Read),
+        ThenNoResult = specification.Read?.Outcome is SpecificationQueryOutcome.NoResult ? new(SourceLocation.Start) : null,
         ThenDenied = specification.Denied ? new(SourceLocation.Start) : null,
         Parameters = CaseParameters(specification),
         Cases = CaseRows(specification)

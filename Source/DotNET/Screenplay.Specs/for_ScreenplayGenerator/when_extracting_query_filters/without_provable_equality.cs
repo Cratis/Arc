@@ -20,6 +20,12 @@ public class without_provable_equality : given.a_generated_document
     [InlineData("string? name", "x.Name == name || x.Id == id")]
     [InlineData("string? name", "!(x.Name != name)")]
     [InlineData("string? name", "x.Name == name && x.Category.Value == name")]
+    [InlineData("string? name", "StringComparer.OrdinalIgnoreCase.Equals(x.Name, name)")]
+    [InlineData("string? name", "EqualityComparer<object?>.Default.Equals(x.Name, name)")]
+    [InlineData("string? name", "EqualityComparer<string?>.Default.Equals(name, x.Name)")]
+    [InlineData("string? name", "EqualityComparer<string?>.Default.Equals(x.Name, name!.Trim())")]
+    [InlineData("string? name", "EqualityComparer<string?>.Create((_, _) => true).Equals(x.Name, name)")]
+    [InlineData("string? name", "EqualityComparer<string?>.Default.Equals(x.Name, y: name)")]
     [InlineData("long count", "x.Count == count")]
     [InlineData("string? name = \"default\"", "name is null || x.Name == name")]
     public void should_withhold_and_diagnose_unproven_parameters(string input, string predicate)
