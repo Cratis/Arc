@@ -71,7 +71,7 @@ internal static class ReactionLocalAliases
             }
 
             var parent = use.Parent;
-            if (parent is AssignmentExpressionSyntax assignment && assignment.Left == use ||
+            if ((parent is AssignmentExpressionSyntax assignment && assignment.Left == use) ||
                 parent is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } ||
                 parent is PostfixUnaryExpressionSyntax ||
                 parent is ArgumentSyntax { RefKindKeyword.RawKind: not 0 } ||
