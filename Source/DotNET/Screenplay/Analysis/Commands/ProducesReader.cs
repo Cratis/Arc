@@ -235,7 +235,8 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
     (CommandRouteModel Route, ProducesModel[] Productions)? RecoverStageRoutes(
         ProducesReadRequest request, IMethodSymbol handler, string? identifier, CommandRouteModel? fallback) =>
         (identifier, fallback, Types) is ({ } input, { } route, { } types)
-            ? new StageCheckedProductionRoutes(models, types).Read(request, input, handler, route)
+            ? new StageCheckedProductionRoutes(models, types).Read(request, input, handler, route) ??
+                new StageScalarCommandRoutes(models, types).Read(request, input, handler, route)
             : null;
 
     /// <summary>
