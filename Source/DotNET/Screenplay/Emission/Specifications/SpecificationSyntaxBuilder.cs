@@ -361,7 +361,10 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
     IEnumerable<PropertyMappingSyntax> Values(SpecificationStateModel state) =>
         state.Values.Select(_ => new PropertyMappingSyntax(naming.ToPropertyName(_.Property), FixtureValue(_.Source), SourceLocation.Start));
 
-    ExpressionSyntax FixtureValue(MappingSourceModel source) => source is LiteralSource { Value: object?[] items }
-        ? new ListExpressionSyntax(items.Select(item => FixtureValue(new LiteralSource(item))), SourceLocation.Start)
-        : CaseValue(source);
+    ExpressionSyntax FixtureValue(MappingSourceModel source) => source switch
+    {
+        RenderedNumericLiteral number => new LiteralExpressionSyntax(number.Number, SourceLocation.Start),
+        LiteralSource { Value: object?[] items } => new ListExpressionSyntax(items.Select(item => FixtureValue(new LiteralSource(item))), SourceLocation.Start),
+        _ => CaseValue(source)
+    };
 }
