@@ -14,4 +14,10 @@ public record ProjectionFromModel(
     IEnumerable<string> EventTypes,
     string? Key,
     string? ParentKey,
-    IReadOnlyDictionary<string, string> Properties);
+    IReadOnlyDictionary<string, string> Properties)
+{
+    /// <summary>
+    /// Gets the order of properties when their mappings were recovered from publication constructor arguments.
+    /// </summary>
+    internal IReadOnlyList<string>? SourcePropertyOrder { get; init; }
+}

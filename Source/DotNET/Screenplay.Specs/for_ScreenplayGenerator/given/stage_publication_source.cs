@@ -20,7 +20,7 @@ public static class stage_publication_source
     /// Builds the files of the reduced application.
     /// </summary>
     /// <param name="mutate">Optionally changes the reactor text, to prove a near miss is refused.</param>
-    /// <param name="status">The expression of the second argument of the public event.</param>
+    /// <param name="status">The expression of the public event's status argument.</param>
     /// <param name="local">Whether a local command shares the namespace of the publication.</param>
     /// <returns>The source files.</returns>
     public static (string Path, string Text)[] Files(Func<string, string>? mutate = null, string status = "new global::Library.Shipping.OrderStatus(\"packed\")", bool local = false)
@@ -43,7 +43,7 @@ public static class stage_publication_source
     /// <summary>
     /// Gets the text of the publication reactor.
     /// </summary>
-    /// <param name="status">The expression of the second argument of the public event.</param>
+    /// <param name="status">The expression of the public event's status argument.</param>
     /// <returns>The reactor source.</returns>
     public static string Reactor(string status) =>
         $$"""
@@ -59,7 +59,7 @@ public static class stage_publication_source
                 var outbox = eventStore.GetEventSequence(global::Cratis.Chronicle.EventSequences.EventSequenceId.Outbox);
                 var history = await outbox.GetForEventSourceIdAndEventTypes(context.EventSourceId, filterEventTypes: [eventStore.EventTypes.GetEventTypeFor(typeof(global::Library.Shipping.PublishOrderShipped.OrderShipped))]);
                 var previous = history.OrderBy(fact => fact.Context.SequenceNumber.Value).LastOrDefault()?.Content as global::Library.Shipping.PublishOrderShipped.OrderShipped;
-                var published = new global::Library.Shipping.PublishOrderShipped.OrderShipped(@event.Carrier, {{status}});
+                var published = new global::Library.Shipping.PublishOrderShipped.OrderShipped({{status}}, @event.Carrier);
                 if (previous is null || !SamePublicValue(previous, published))
                 {
                     var result = await outbox.Append(context.EventSourceId, published);
@@ -107,7 +107,7 @@ public static class stage_publication_source
         namespace Library.Shipping.PublishOrderShipped;
 
         [global::Cratis.Chronicle.Events.EventTypeAttribute]
-        public record OrderShipped(string Carrier, global::Library.Shipping.OrderStatus Status);
+        public record OrderShipped(global::Library.Shipping.OrderStatus Status, string Carrier);
         """;
 
     const string Local = """

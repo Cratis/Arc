@@ -79,6 +79,11 @@ public class CommandReader(
         var handlers = Handlers(type);
         var identifier = identifiers?.Read(type, location);
         var authoring = Authoring?.Read(type, handlers, identifier, location);
+        if (validators.RequirementsFor(type) is { Count: > 0 } requirements)
+        {
+            authoring ??= new();
+            authoring = authoring with { Requirements = [.. requirements, .. authoring.Requirements] };
+        }
 
         return new(
             type.Name,

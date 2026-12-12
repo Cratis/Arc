@@ -139,7 +139,7 @@ public class ExecutableCommandValues(ScreenplayDiagnostics diagnostics)
             Operations = authoringOnlyConstructs ? authoring.Operations : [],
             Route = RetainedRoute(context),
             Reads = authoringOnlyConstructs ? authoring.Reads : authoring.Reads.Where(read => read.Protected).ToList(),
-            Requirements = authoringOnlyConstructs ? authoring.Requirements : authoring.Requirements.Where(requirement => ReadsProtected(requirement.Condition, authoring)).ToList()
+            Requirements = authoringOnlyConstructs ? authoring.Requirements : authoring.Requirements.Where(requirement => requirement.FromValidator || ReadsProtected(requirement.Condition, authoring)).ToList()
         };
     }
 

@@ -22,13 +22,13 @@ public class from_stage_rendered_date_validations : a_generated_document
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void should_recover_an_instant_rule_without_its_default_message_or_a_whole_command_requirement(bool authoring)
+    public void should_recover_an_instant_rule_and_the_whole_command_requirement_without_their_default_messages(bool authoring)
     {
         Generate(new ScreenplayOptions { AuthoringOnlyConstructs = authoring }, StageDateValidationSources.For("KeepWindow"));
         AssertInstantRule("to", SemanticValidationRuleKind.GreaterThanOrEqual, null);
-        Command().Requirements.ShouldBeEmpty();
-        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableValidationRule).ShouldEqual(1);
-        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(1);
+        Assert.Single(Command().Requirements).Message.ShouldBeNull();
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableValidationRule).ShouldEqual(0);
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(0);
     }
 
     [Fact]

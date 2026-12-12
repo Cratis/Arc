@@ -16,6 +16,7 @@ namespace Cratis.Arc.Screenplay.Analysis.Validation;
 public class ValidatorCatalog
 {
     readonly Dictionary<string, List<ValidationRuleModel>> _rules = new(StringComparer.Ordinal);
+    readonly Dictionary<string, List<CommandRequirementModel>> _requirements = new(StringComparer.Ordinal);
     readonly HashSet<string> _incomplete = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<ValidationRuleModel>> _sources = new(StringComparer.Ordinal);
 
@@ -36,7 +37,7 @@ public class ValidatorCatalog
                 continue;
             }
 
-            validators.Add(validated, reader.Read(type, type.Namespace()));
+            validators.ReadRules(type, validated, reader);
             if (reader.SourceReference(type) is { } reference)
             {
                 var key = KeyFor(validated);
@@ -77,12 +78,35 @@ public class ValidatorCatalog
     /// <returns>The source attachments.</returns>
     internal IEnumerable<ValidationRuleModel> SourcesFor(ITypeSymbol type) => _sources.GetValueOrDefault(KeyFor(type)) ?? [];
 
+    /// <summary>Gets the command requirements declared by the type's validators.</summary>
+    /// <param name="type">The validated command type.</param>
+    /// <returns>The recovered requirements in registration order.</returns>
+    internal IReadOnlyList<CommandRequirementModel> RequirementsFor(ITypeSymbol type) =>
+        _requirements.GetValueOrDefault(KeyFor(type)) ?? [];
+
     /// <summary>
     /// Gets the key a type is looked up by.
     /// </summary>
     /// <param name="type">The type to key.</param>
     /// <returns>The key.</returns>
     static string KeyFor(ITypeSymbol type) => type.ToDisplayString();
+
+    void ReadRules(INamedTypeSymbol validator, ITypeSymbol validated, ValidationReader reader)
+    {
+        var requirements = new List<CommandRequirementModel>();
+        Add(validated, reader.Read(validator, validator.Namespace(), requirements));
+        if (requirements.Count == 0)
+        {
+            return;
+        }
+
+        var key = KeyFor(validated);
+        if (!_requirements.TryGetValue(key, out var declared))
+        {
+            _requirements[key] = declared = [];
+        }
+        declared.AddRange(requirements);
+    }
 
     /// <summary>
     /// Adds the rules a validator declares.

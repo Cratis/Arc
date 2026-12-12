@@ -20,7 +20,7 @@ internal static class SpecificationCaseComparison
     internal static bool Matches(SpecificationModel expected, SpecificationModel actual, IReadOnlyDictionary<string, MappingSourceModel>? values = null) =>
         States(expected.Given, actual.Given, values) && State(expected.When, actual.When, values) &&
         States(expected.Then, actual.Then, values) && expected.Errors.SequenceEqual(actual.Errors, StringComparer.Ordinal) &&
-        expected.Reactor == actual.Reactor && expected.Denied == actual.Denied && expected.AssertsResponse == actual.AssertsResponse &&
+        expected.Reactor == actual.Reactor && expected.Publication == actual.Publication && expected.Denied == actual.Denied && expected.AssertsResponse == actual.AssertsResponse &&
         Returns(expected.Returns, actual.Returns, values) && Mappings(expected.GeneratedValues, actual.GeneratedValues, values) &&
         expected.GenerationFailure == actual.GenerationFailure && expected.CallerFailure == actual.CallerFailure &&
         Caller(expected.Caller, actual.Caller);

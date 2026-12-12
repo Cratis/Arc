@@ -48,7 +48,9 @@ public class ProducesConditionResolver(ScreenplayDiagnostics diagnostics)
 
         for (var node = creation; node is not null && node != body; node = node.Parent)
         {
-            var step = StepFor(node, scope, eventType, location);
+            var step = StageUnconditionalAppend.Matches(creation, node, body, scope.SemanticModel)
+                ? null
+                : StepFor(node, scope, eventType, location);
             if (step is not null)
             {
                 condition = condition is null ? step : new LogicalCondition(condition, false, step);
