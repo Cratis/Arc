@@ -97,7 +97,14 @@ public class ProducesConditionResolver(ScreenplayDiagnostics diagnostics)
         {
             return null;
         }
-        return LocalValueOrigins.Values(local, scope.SemanticModel).ToArray() is [var initializer] ? ReadGuard(initializer, scope, location, visited) : null;
+        if (LocalValueOrigins.Values(local, scope.SemanticModel).ToArray() is not [var initializer])
+        {
+            return null;
+        }
+
+        // Ordinary methods cannot capture locals, and cannot assign to get-only or init-only properties.
+        var snapshot = body is MethodDeclarationSyntax ? _conditions.ReadSnapshot(initializer, scope, location) : null;
+        return snapshot ?? ReadGuard(initializer, scope, location, visited);
     }
 
     /// <summary>

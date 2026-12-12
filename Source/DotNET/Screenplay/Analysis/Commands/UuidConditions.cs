@@ -31,16 +31,65 @@ internal static class UuidConditions
     /// <param name="comparison">The operator.</param>
     /// <param name="site">Where the comparison is read.</param>
     /// <returns>The condition with the property or read path on the left, or null.</returns>
-    internal static ComparisonCondition? Read(BinaryExpressionSyntax binary, ComparisonKind comparison, UuidConditionSite site)
+    internal static ComparisonCondition? Read(BinaryExpressionSyntax binary, ComparisonKind comparison, UuidConditionSite site) =>
+        Read((binary.Left, binary.Right), comparison, site, binary);
+
+    /// <summary>Reads the two Guid values boxed by Stage's static <c>object.Equals</c>.</summary>
+    /// <param name="operands">The two Guid expressions.</param>
+    /// <param name="comparison">The equality operator.</param>
+    /// <param name="site">Where the predicate is read.</param>
+    /// <param name="invocation">The expression to name in diagnostics.</param>
+    /// <returns>The condition, or null if either operand is not admitted.</returns>
+    internal static ComparisonCondition? ReadSnapshot((ExpressionSyntax Left, ExpressionSyntax Right) operands, ComparisonKind comparison, UuidConditionSite site, InvocationExpressionSyntax invocation) =>
+        SnapshotOperand(operands.Left, site.Model) is { } first && SnapshotOperand(operands.Right, site.Model) is { } second
+            ? Read((first, second), comparison, site, invocation) : null;
+
+    static ExpressionSyntax? SnapshotOperand(ExpressionSyntax expression, SemanticModel model)
     {
-        var boundLeft = UuidBoundOperand.Resolve(binary.Left, site.Model, site.Bindings);
-        var boundRight = UuidBoundOperand.Resolve(binary.Right, site.Model, site.Bindings);
-        var left = Operand(boundLeft?.Value ?? new(binary.Left, site.Model), site);
-        var right = Operand(boundRight?.Value ?? new(binary.Right, site.Model), site);
+        if (!model.GetTypeInfo(expression).Type.Is("System.Guid"))
+        {
+            return null;
+        }
+        if (expression is InvocationExpressionSyntax { ArgumentList.Arguments: [{ Expression: LiteralExpressionSyntax { Token.Value: string } }] } &&
+            UuidComparisonOperands.Literal(expression, model) is not null)
+        {
+            return expression;
+        }
+        return ConditionReader.IsSnapshotProperty(expression, model) ? expression : ConceptReceiver(expression, model);
+    }
+
+    static ExpressionSyntax? ConceptReceiver(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Value", Expression: var receiver } ||
+            !ConditionReader.IsSnapshotProperty(receiver, model))
+        {
+            return null;
+        }
+        var conceptBase = model.GetTypeInfo(receiver).Type.FindBase(WellKnownTypeNames.ConceptAs);
+        if (!IsGuidConcept(conceptBase))
+        {
+            return null;
+        }
+
+        var value = model.GetSymbolInfo(expression).Symbol as IPropertySymbol;
+        return value is { IsVirtual: false, IsOverride: false, RefKind: RefKind.None, SetMethod: null or { IsInitOnly: true } } &&
+            SymbolEqualityComparer.Default.Equals(value.ContainingType, conceptBase) ? receiver : null;
+    }
+
+    static bool IsGuidConcept(INamedTypeSymbol? conceptBase) =>
+        conceptBase is { TypeArguments: [var underlying] } && underlying.Is("System.Guid") &&
+        string.Equals(conceptBase.ContainingAssembly.Name, "Cratis.Fundamentals", StringComparison.Ordinal);
+
+    static ComparisonCondition? Read((ExpressionSyntax Left, ExpressionSyntax Right) operands, ComparisonKind comparison, UuidConditionSite site, SyntaxNode diagnosticExpression)
+    {
+        var boundLeft = UuidBoundOperand.Resolve(operands.Left, site.Model, site.Bindings);
+        var boundRight = UuidBoundOperand.Resolve(operands.Right, site.Model, site.Bindings);
+        var left = Operand(boundLeft?.Value ?? new(operands.Left, site.Model), site);
+        var right = Operand(boundRight?.Value ?? new(operands.Right, site.Model), site);
         var reason = Failure(boundLeft, boundRight, comparison) ?? Shape(left, right);
         if (reason is not null)
         {
-            site.Diagnostics.Warning(ScreenplayDiagnosticCodes.UnmappableCommandProduction, $"The Uuid comparison on '{Named(left, right, binary)}' was left in code: {reason}", site.Location);
+            site.Diagnostics.Warning(ScreenplayDiagnosticCodes.UnmappableCommandProduction, $"The Uuid comparison on '{Named(left, right, diagnosticExpression)}' was left in code: {reason}", site.Location);
 
             return null;
         }
@@ -109,5 +158,5 @@ internal static class UuidConditions
     static string Named(
         (string? Path, MappingSourceModel? Source, ExpressionSyntax Expression) left,
         (string? Path, MappingSourceModel? Source, ExpressionSyntax Expression) right,
-        BinaryExpressionSyntax binary) => left.Path ?? right.Path ?? binary.ToString();
+        SyntaxNode diagnosticExpression) => left.Path ?? right.Path ?? diagnosticExpression.ToString();
 }
