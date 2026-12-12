@@ -40,18 +40,13 @@ public class PublicationReader(SemanticModels models)
     /// </summary>
     /// <param name="type">The reactor type.</param>
     /// <returns>The publication as a projection targeting the public event, or <see langword="null"/> when the reactor is not exactly a publication.</returns>
-    public ProjectionModel? Read(INamedTypeSymbol type)
-    {
-        var declaration = Claims(type) && type.DeclaringSyntaxReferences.Length == 1 ? type.DeclaringSyntaxReferences[0].GetSyntax() as ClassDeclarationSyntax : null;
-        var shape = declaration is null ? null : ShapeOf(type, declaration);
+    public ProjectionModel? Read(INamedTypeSymbol type) =>
+        Verify(type) is { } verified ? ModelOf(type, verified.Shape, verified.From) : null;
 
-        if (shape is null || !QualifiedTokens.Of(declaration!, models.For(declaration!.SyntaxTree)).SequenceEqual(QualifiedTokens.Of(Rendered(shape.Value.Shape), null)))
-        {
-            return null;
-        }
-
-        return ModelOf(type, shape.Value.Shape, shape.Value.From);
-    }
+    /// <summary>Gets the shape only when the reactor exactly matches the publication renderer.</summary>
+    /// <param name="type">The reactor type.</param>
+    /// <returns>The verified shape, or null when the reactor is not recovered.</returns>
+    internal PublicationShape? VerifiedShape(INamedTypeSymbol type) => Verify(type)?.Shape;
 
     static ClassDeclarationSyntax Rendered(PublicationShape shape) =>
         CSharpSyntaxTree.ParseText(PublicationTemplate.Render(shape)).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().First();
@@ -84,6 +79,19 @@ public class PublicationReader(SemanticModels models)
 
     static bool IsTextConcept(ITypeSymbol type) =>
         type.FindBase(WellKnownTypeNames.ConceptAs) is { TypeArguments: [{ SpecialType: SpecialType.System_String }] };
+
+    (PublicationShape Shape, List<ProjectionFromModel> From)? Verify(INamedTypeSymbol type)
+    {
+        var declaration = Claims(type) && type.DeclaringSyntaxReferences.Length == 1 ? type.DeclaringSyntaxReferences[0].GetSyntax() as ClassDeclarationSyntax : null;
+        var shape = declaration is null ? null : ShapeOf(type, declaration);
+
+        if (shape is null || !QualifiedTokens.Of(declaration!, models.For(declaration!.SyntaxTree)).SequenceEqual(QualifiedTokens.Of(Rendered(shape.Value.Shape), null)))
+        {
+            return null;
+        }
+
+        return shape;
+    }
 
     (PublicationShape Shape, List<ProjectionFromModel> From)? ShapeOf(INamedTypeSymbol type, ClassDeclarationSyntax declaration)
     {

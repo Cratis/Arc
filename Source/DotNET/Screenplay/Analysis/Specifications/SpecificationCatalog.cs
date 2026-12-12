@@ -77,10 +77,20 @@ public class SpecificationCatalog
         var theories = new SpecificationTheories(models, diagnostics);
         var placement = new SpecificationPlacement(slices);
         var bySlice = new Dictionary<string, List<SpecificationModel>>(StringComparer.Ordinal);
-        var literalRows = new SpecificationLiteralRows(models, diagnostics, heldValues).Read(catalog.Types, placement);
+        var renderedPublications = RenderedPublicationSpecification.Read(catalog.Types, placement, models, diagnostics);
+        var remaining = catalog.Types.Where(type => !renderedPublications.ContainsKey(type)).ToArray();
+        var literalRows = new SpecificationLiteralRows(models, diagnostics, heldValues).Read(remaining, placement);
+        var renderedRemovals = RenderedReadModelAbsence.Read(remaining, placement, models, reader, diagnostics);
 
-        var renderedRemovals = RenderedReadModelAbsence.Read(catalog.Types, placement, models, reader, diagnostics);
-        foreach (var type in catalog.Types.Where(type => !theories.Report(type, reader.IsSpecification(type))))
+        foreach (var (type, publication) in renderedPublications)
+        {
+            if (publication is not null && placement.SliceOf(type) is { } publicationSlice)
+            {
+                Add(bySlice, publicationSlice, publication);
+            }
+        }
+
+        foreach (var type in remaining.Where(type => !theories.Report(type, reader.IsSpecification(type))))
         {
             if (renderedRemovals.TryGetValue(type, out var removal))
             {
