@@ -11,9 +11,8 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_recovering_concept_
 /// Recovers the generation strategies and validations rendered for the GenerationSupport V21 concepts.
 /// </summary>
 /// <remarks>
-/// The input follows the Stage renderer's concept shapes (SemanticCommonArtifactRenderer, SemanticGenerationRendering and
-/// SemanticValidationRendering); no rendered V21 output exists in the Stage analysis evidence, so this is authored from
-/// the renderer source, not from a fresh Stage render.
+/// The input follows the Stage renderer at d4f1b1349 (SemanticCommonArtifactRenderer, SemanticGenerationRendering
+/// and SemanticValidationRendering), including the message it writes when the checksum has no authored message.
 /// </remarks>
 public class from_generation_support_v21 : a_generated_document
 {
@@ -38,7 +37,7 @@ public class from_generation_support_v21 : a_generated_document
         {
             public InvoiceRefValidator()
             {
-                RuleFor(_ => _.Value).Must(value => value is null || GenerateValue.HasValidChecksum(value, Checksum.Luhn));
+                RuleFor(_ => _.Value).Must(value => value is null || GenerateValue.HasValidChecksum(value, Checksum.Luhn)).WithMessage("A value must end in the exact 'luhn' check digits.");
             }
         }
 
@@ -94,7 +93,9 @@ public class from_generation_support_v21 : a_generated_document
         var rule = Assert.Single(Concept("InvoiceRef").Validations);
         rule.Kind.ShouldEqual(ValidationRuleKind.Checksum);
         rule.Value.ShouldEqual("luhn");
+        rule.Message.ShouldBeNull();
         Result.Source.ShouldContain("validate");
+        Result.Source.ShouldNotContain("check digits");
     }
 
     [Fact]
