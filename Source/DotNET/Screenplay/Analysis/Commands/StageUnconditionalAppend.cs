@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Analysis.Commands;
 
-/// <summary>Recognizes the literal-true slot of Stage's guarded, returned event list without inferring any destination.</summary>
+/// <summary>Proves Stage's guarded, returned event list and its explicitly wrapped effects.</summary>
 /// <param name="body">The complete handler body.</param>
 /// <param name="model">The semantic model of the handler.</param>
 internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel model)
@@ -43,6 +43,21 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         return (items, tail.FirstGuard);
     }
 
+    /// <summary>Proves that the guarded list returns only envelopes for the command's stored identifier.</summary>
+    /// <param name="envelope">The event envelope under analysis.</param>
+    /// <param name="scope">The command and already recovered read guards.</param>
+    /// <param name="identifier">The independently proven command identifier.</param>
+    /// <returns>Whether the envelope uses the same destination as the command.</returns>
+    internal bool CarriesCommandDestination(ExplicitEventDestination envelope, ProducesScope scope, string identifier)
+    {
+        if (ReadTail(minimumBranches: 1) is not { } tail || !HasProvenPrefix(tail, scope.ConsumedGuards))
+        {
+            return false;
+        }
+
+        return ReturnsOnlyCommandDestinations(envelope, tail, scope.Command, identifier) && HaveKnownConditions(tail, scope);
+    }
+
     static bool IsEventSequence(ITypeSymbol type) => type is INamedTypeSymbol sequence &&
         sequence.Is("System.Collections.Generic.IEnumerable`1") && sequence.TypeArguments[0].Is(EventWrapperType.MetadataName);
 
@@ -54,6 +69,9 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
 
     static VariableDeclaratorSyntax? DeclaredLocal(StatementSyntax statement) =>
         statement is LocalDeclarationStatementSyntax { Declaration.Variables: [var local] } ? local : null;
+
+    static bool IsKnownGuard(ExpressionSyntax condition, StatementSyntax declaration, ProducesConditionResolver conditions, ProducesScope scope) =>
+        DeclaredLocal(declaration)?.Initializer?.Value is ParenthesizedExpressionSyntax && conditions.ReadGuard(condition, scope, string.Empty) is not null;
 
     bool IsRenderedCondition(ExpressionSyntax guard, ProducesConditionResolver conditions, ProducesScope scope) =>
         model.GetSymbolInfo(guard).Symbol is ILocalSymbol local && local.DeclaringSyntaxReferences is [var reference] &&
@@ -70,7 +88,25 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         guard.DeclaringSyntaxReferences is [var reference] && reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: LiteralExpressionSyntax literal } &&
         literal.IsKind(SyntaxKind.TrueLiteralExpression) && CommandAuthoringReader.IsUnchanged(guard, body, model);
 
-    ListTail? ReadTail()
+    bool ReturnsOnlyCommandDestinations(ExplicitEventDestination envelope, ListTail tail, ITypeSymbol command, string identifier) =>
+        ReadAppends(tail) is { } items && items.Contains(envelope) && items.All(item => AddressesIdentifier(item, command, identifier));
+
+    bool HaveKnownConditions(ListTail tail, ProducesScope scope)
+    {
+        var conditions = new ProducesConditionResolver(new());
+        return tail.Branches.Select((branch, index) => (branch.Condition, Declaration: body.Statements[tail.FirstGuard + index]))
+            .All(slot => IsTrueGuard(slot.Condition) || IsKnownGuard(slot.Condition, slot.Declaration, conditions, scope));
+    }
+
+    bool HasProvenPrefix(ListTail tail, IReadOnlySet<SyntaxNode>? guards) => tail.FirstGuard == 0 ||
+        (tail.ReturnUse.Parent is ArgumentSyntax && guards is not null && body.Statements.Take(tail.FirstGuard).All(guards.Contains));
+
+    bool AddressesIdentifier(ExplicitEventDestination envelope, ITypeSymbol command, string identifier) =>
+        envelope.Wrapper.Initializer is null && envelope.Destination is IdentifierNameSyntax &&
+        model.GetSymbolInfo(envelope.Destination).Symbol is IPropertySymbol property && property.Name == identifier &&
+        SymbolEqualityComparer.Default.Equals(property.ContainingType, command) && ConditionReader.IsSnapshotProperty(envelope.Destination, model);
+
+    ListTail? ReadTail(int minimumBranches = 2)
     {
         if (body.Statements.LastOrDefault() is not ReturnStatementSyntax { Expression: { } returned } || ReturnedList(returned) is not { } listUse)
         {
@@ -81,7 +117,7 @@ internal sealed class StageUnconditionalAppend(BlockSyntax body, SemanticModel m
         var branches = body.Statements.Reverse().Skip(1).TakeWhile(statement => statement is IfStatementSyntax).Cast<IfStatementSyntax>().Reverse().ToArray();
         var listIndex = body.Statements.Count - branches.Length - 2;
         var firstGuard = listIndex - branches.Length;
-        return branches.Length >= 2 && firstGuard >= 0 && ReadEmptyList(listIndex, listUse) is { } list
+        return branches.Length >= minimumBranches && firstGuard >= 0 && ReadEmptyList(listIndex, listUse) is { } list
             ? new(list, listUse, firstGuard, branches)
             : null;
     }
