@@ -84,6 +84,8 @@ public class ReactorSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagnostic
 
         return new(name, triggers, SourceLocation.Start)
         {
+            Where = triggers.Count == 1 && declarative?.For(reactor, reactor.ObservedEvents.First(_ => naming.ToDeclarationName(_) == ((NamedTriggerSourceSyntax)triggers[0].Source).Name))?.Guard is { } guard
+                ? new ConditionConverter(naming).Convert(guard) : null,
             From = metadata.FilterOf(reactor),
             RunsAs = MetadataEnabled && ReactionMetadataAdmission.ValidIdentity(reactor) && reactor.SystemRoles is { } roles
                 ? new("system", roles, SourceLocation.Start) : null

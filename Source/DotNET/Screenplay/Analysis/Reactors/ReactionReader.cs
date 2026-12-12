@@ -76,8 +76,7 @@ public class ReactionReader(SemanticModels models)
         ExpressionSyntax expression => expression,
         BlockSyntax { Statements: [ReturnStatementSyntax { Expression: { } expression }] } => expression,
         BlockSyntax block when block.Statements.LastOrDefault() is ReturnStatementSyntax { Expression: { } expression } && ReturnedAccumulator.Read(expression, model) is not null => expression,
-        BlockSyntax block when block.Statements.Count > 1 && block.Statements[^1] is ReturnStatementSyntax { Expression: { } } &&
-            block.Statements.Take(block.Statements.Count - 1).All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
+        BlockSyntax block when HasReactionPrologue(block, model) => ((ReturnStatementSyntax)block.Statements[^1]).Expression,
         _ => null
     };
 
@@ -292,6 +291,18 @@ public class ReactionReader(SemanticModels models)
 
     static bool IsEventEffect(ITypeSymbol type) => EventReader.IsEvent(type) || type.Is(EventWrapperType.MetadataName);
 
+    static bool HasReactionPrologue(BlockSyntax block, SemanticModel model)
+    {
+        if (block.Statements.Count < 2 || block.Statements[^1] is not ReturnStatementSyntax { Expression: not null })
+        {
+            return false;
+        }
+        var prologue = block.Statements.Take(block.Statements.Count - 1).ToList();
+
+        return prologue.TrueForAll(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
+            (prologue.Count(ReactionGuards.IsGuard) == 1 && prologue.TrueForAll(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)));
+    }
+
     static bool IsHandedOverSequence(ITypeSymbol result, bool events)
     {
         var element = ElementOf(result);
@@ -349,6 +360,21 @@ public class ReactionReader(SemanticModels models)
     }
 
     ReactionModel? ReadBody(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)
+    {
+        var guard = body is BlockSyntax block ? block.Statements.OfType<IfStatementSyntax>().FirstOrDefault(ReactionGuards.IsGuard) : null;
+        if (guard is null)
+        {
+            return ReadEffectsOf(handler, body, semanticModel, routesAppends);
+        }
+
+        return !handler.IsAsync && handler.ReturnType.Name is not ("Task" or "ValueTask") &&
+            ReactionGuards.Read(guard, semanticModel, handler.Parameters[0]) is { } condition &&
+            ReadEffectsOf(handler, body, semanticModel, routesAppends) is { } reaction
+            ? reaction with { Guard = condition }
+            : null;
+    }
+
+    ReactionModel? ReadEffectsOf(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)
     {
         if (ReadValue(handler, body, semanticModel) is not { } returned)
         {

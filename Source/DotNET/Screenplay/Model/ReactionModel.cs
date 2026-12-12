@@ -20,4 +20,9 @@ public record ReactionModel(string EventName, IEnumerable<ProducesModel> Produce
     /// Gets why the returned batch cannot be proven equivalent to per-fact reaction appends.
     /// </summary>
     internal ReactionBatchGap? UnprovenBatch { get; init; }
+
+    /// <summary>
+    /// Gets the condition a leading guard of the handler requires for the reaction to run, when it is expressible.
+    /// </summary>
+    internal ConditionModel? Guard { get; init; }
 }
