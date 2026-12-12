@@ -10,4 +10,7 @@ public record CommandRequirementModel(ConditionModel Condition, string Message)
 {
     /// <summary>Gets whether the requirement was proven from an unconditional command validator registration.</summary>
     internal bool FromValidator { get; init; }
+
+    /// <summary>Gets whether the requirement was proven from a Stage-rendered protected read guard.</summary>
+    internal bool FromRenderedReadGuard { get; init; }
 }

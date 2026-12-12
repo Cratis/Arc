@@ -54,7 +54,7 @@ public class CommandAuthoringSyntaxBuilder(IScreenplayNaming naming, TypeReferen
 
     RequirementSyntax Requirement(CommandRequirementModel requirement)
     {
-        var message = requirement.FromValidator && string.Equals(requirement.Message, SemanticRequirement.DefaultMessage, StringComparison.Ordinal)
+        var message = (requirement.FromValidator || requirement.FromRenderedReadGuard) && string.Equals(requirement.Message, SemanticRequirement.DefaultMessage, StringComparison.Ordinal)
             ? null : naming.ToStringLiteral(requirement.Message);
         return new(_conditions.Convert(requirement.Condition)!, message, SourceLocation.Start);
     }

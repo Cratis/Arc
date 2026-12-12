@@ -25,6 +25,14 @@ internal sealed class ReadConditions(ScreenplayDiagnostics diagnostics)
         [SyntaxKind.GreaterThanOrEqualExpression] = (ComparisonKind.GreaterThanOrEqual, ComparisonKind.LessThan)
     };
 
+    /// <summary>Reads an exact Stage-rendered Uuid requirement over a protected read.</summary>
+    /// <param name="guard">The leading rejecting guard.</param>
+    /// <param name="scope">The command being read.</param>
+    /// <param name="protectedReads">The admitted protected parameters.</param>
+    /// <returns>The requirement, or null when it was not proven.</returns>
+    internal CommandRequirementModel? RenderedRequirement(ReadGuard guard, ReadScope scope, IReadOnlySet<ISymbol> protectedReads) =>
+        new RenderedReadRequirement(guard.Model, scope, protectedReads, diagnostics).Read(guard.Statement);
+
     /// <summary>
     /// Reads a guard condition as a comparison over command input or a read.
     /// </summary>

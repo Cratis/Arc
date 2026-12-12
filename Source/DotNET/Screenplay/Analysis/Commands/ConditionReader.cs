@@ -136,9 +136,6 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
     static ExpressionSyntax WithoutParentheses(ExpressionSyntax expression) => expression is ParenthesizedExpressionSyntax wrapper
         ? WithoutParentheses(wrapper.Expression) : expression;
 
-    static bool IsStaticObjectMethod(InvocationExpressionSyntax invocation, SemanticModel model) =>
-        model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Object };
-
     /// <summary>
     /// Determines whether an operator combines two conditions.
     /// </summary>
@@ -254,14 +251,8 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
     ComparisonCondition? ReadUuidSnapshot(InvocationExpressionSyntax invocation, ComparisonKind comparison, ProducesScope scope, string location)
     {
         var model = scope.SemanticModel;
-        if (!IsStaticObjectMethod(invocation, model))
-        {
-            return null;
-        }
-
-        var (left, right) = EqualityOperands(invocation, model);
         var site = new UuidConditionSite(model, location, diagnostics, (operand, source) => MappingSourceReader.ReadPath(operand, source, scope.Command), null, scope.Bindings);
-        return left is not null && right is not null ? UuidConditions.ReadSnapshot((left, right), comparison, site, invocation) : null;
+        return UuidConditions.ReadRendered(invocation, comparison, site, IsSnapshotProperty);
     }
 
     /// <summary>
