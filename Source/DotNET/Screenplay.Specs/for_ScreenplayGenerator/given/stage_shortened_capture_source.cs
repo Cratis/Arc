@@ -58,7 +58,7 @@ public static class stage_shortened_capture_source
         .. additional
     ];
 
-    static string Shorten(string source)
+    internal static string Shorten(string source)
     {
         var shortened = source
             .Replace("EventStoreAttribute(", "EventStore(", StringComparison.Ordinal)
