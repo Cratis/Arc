@@ -82,6 +82,13 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
     static SpecificationStateModel? ActionToAccountFor(SpecificationModel specification) =>
         specification.Errors.Any() || specification.Denied ? null : specification.When;
 
+    /// <summary>Numbers the outcomes for the printer's source-order merge.</summary>
+    /// <param name="index">The position in the model's outcomes.</param>
+    /// <returns>A position distinct from a generated node's default source line.</returns>
+    static SourceLocation AssertionLocation(int index) => new(index + 2, 1);
+
+    static bool IsAbsentReadModel(SpecificationStateModel state) => state.Kind == SpecificationStateKind.AbsentReadModel;
+
     /// <summary>
     /// Keeps a scenario only when what it says follows its action accounts for the declarative reactions it sets off.
     /// </summary>
@@ -228,7 +235,7 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
             [.. specification.Errors.Select(_ => new SpecificationErrorSyntax(naming.ToStringLiteral(_), SourceLocation.Start))],
             SourceLocation.Start,
             [.. ReadModels(specification.Given)],
-            [.. ReadModels(specification.Then)])
+            [.. ReadModels(specification.Then, numbered: specification.Then.Any(IsAbsentReadModel))])
     {
         WhenAppended = specification.When is { Kind: SpecificationStateKind.Event } appended
                 ? Event(appended)
@@ -236,6 +243,7 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
         GivenCaller = Caller(specification.Caller),
         ThenReturns = Returns(specification.Returns),
         ThenQueries = [.. Queries(specification.Read)],
+        ThenAbsentReadModels = [.. AbsentReadModels(specification.Then)],
         ThenDenied = specification.Denied ? new(SourceLocation.Start) : null,
         Parameters = CaseParameters(specification),
         Cases = CaseRows(specification)
@@ -321,11 +329,20 @@ public partial class SpecificationSyntaxBuilder(IScreenplayNaming naming)
     /// Builds the states of a step that name a read model.
     /// </summary>
     /// <param name="states">The states to build from.</param>
+    /// <param name="numbered">Whether the printer needs ordering across positive and negative assertions.</param>
     /// <returns>The read models.</returns>
-    IEnumerable<SpecificationReadModelSyntax> ReadModels(IEnumerable<SpecificationStateModel> states) =>
-        states
-            .Where(_ => _.Kind == SpecificationStateKind.ReadModel)
-            .Select(_ => new SpecificationReadModelSyntax(naming.ToDeclarationName(_.Name), [.. Values(_)], SourceLocation.Start));
+    IEnumerable<SpecificationReadModelSyntax> ReadModels(IEnumerable<SpecificationStateModel> states, bool numbered = false) =>
+        states.Select((state, index) => (State: state, Index: index))
+            .Where(item => item.State.Kind == SpecificationStateKind.ReadModel)
+            .Select(item => new SpecificationReadModelSyntax(
+                naming.ToDeclarationName(item.State.Name),
+                [.. Values(item.State)],
+                numbered ? AssertionLocation(item.Index) : SourceLocation.Start));
+
+    IEnumerable<SpecificationAbsentReadModelSyntax> AbsentReadModels(IEnumerable<SpecificationStateModel> states) =>
+        states.Select((state, index) => (State: state, Index: index))
+            .Where(item => IsAbsentReadModel(item.State))
+            .Select(item => new SpecificationAbsentReadModelSyntax(naming.ToDeclarationName(item.State.Name), SourceOf(item.State)!, AssertionLocation(item.Index)));
 
     /// <summary>
     /// Builds the concrete occurrence source, separately from payload values.

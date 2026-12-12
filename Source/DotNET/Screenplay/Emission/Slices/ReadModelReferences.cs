@@ -68,7 +68,7 @@ internal static class ReadModelReferences
             Screens = screens,
             Projections = slice.Projections.Where(projection => Keep(projection.ReadModel, $"Projection '{projection.Identifier}'")).ToList(),
             Specifications = slice.Specifications.Where(specification => specification.Given.Concat(specification.Then)
-                .Where(state => state.Kind == SpecificationStateKind.ReadModel)
+                .Where(state => state.Kind is SpecificationStateKind.ReadModel or SpecificationStateKind.AbsentReadModel)
                 .All(state => Keep(state.Name, $"Specification '{specification.Name}'"))).ToList()
         };
     }

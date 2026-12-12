@@ -71,5 +71,5 @@ internal class SpecificationGenerationPins(ScreenplayDiagnostics? diagnostics)
     }
 
     static List<SpecificationStateModel> ImplicitSources(IEnumerable<SpecificationStateModel> states, LiteralSource pin) =>
-        states.Select(state => Equals(state.For, pin) ? state with { For = null } : state).ToList();
+        states.Select(state => state.Kind != SpecificationStateKind.AbsentReadModel && Equals(state.For, pin) ? state with { For = null } : state).ToList();
 }
