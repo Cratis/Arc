@@ -3,6 +3,8 @@
 
 #pragma warning disable MA0136 // Raw String contains an implicit end of line character; the text is compared token by token
 
+using Cratis.Arc.Screenplay.Model;
+
 namespace Cratis.Arc.Screenplay.Analysis.Captures;
 
 /// <summary>
@@ -44,8 +46,9 @@ public static class CaptureTemplate
     {
         var key = Literal(shape.Key);
         var pascalKey = Pascal(shape.Key);
-        var observed = string.Join(", ", shape.SourceProperties.Select(property => $"[{Literal(Camel(property))}] = @event.{property}"));
-        var arguments = string.Join(", ", shape.Mappings.Select(mapping => $"Field<{mapping.Type}>(current, {Literal(mapping.Field)}, required: true)"));
+        var handlers = string.Join('\n', shape.Sources.Select(source => Handler(shape, source, pascalKey)));
+        var observe = string.Join('\n', shape.Sources.Select(source => $"{source.Type} @event => new() {{ {string.Join(", ", source.Properties.Select(property => $"[{Literal(Camel(property))}] = @event.{property}"))} }},"));
+        var eventTypes = string.Join(", ", shape.Sources.Select(source => $"eventStore.EventTypes.GetEventTypeFor(typeof({source.Type}))"));
         var keyCheck = shape.KeyIsEventSource
             ? $"if (!global::System.String.Equals(global::System.Convert.ToString(ConceptValue(key) ?? key, {Invariant}), context.EventSourceId.Value, global::System.StringComparison.Ordinal)) throw new CaptureKeyIsNotTheEventSource();"
             : string.Empty;
@@ -60,16 +63,7 @@ public static class CaptureTemplate
             [global::Cratis.Chronicle.Reactors.OnceOnlyAttribute]
             public class {{shape.TypeName}}(global::Cratis.Chronicle.IEventStore eventStore) : global::Cratis.Chronicle.Reactors.IReactor
             {
-                public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IEnumerable<object>> {{shape.Handler}}({{shape.SourceType}} @event, global::Cratis.Chronicle.Events.EventContext context, global::Cratis.Chronicle.Reactors.ReactorDelivery delivery)
-                {
-                    var effects = new global::System.Collections.Generic.List<object>();
-                    var observed = Observe(@event)!;
-                    var previous = await Previous(observed, context);
-                    var current = Overlay(previous, observed);
-                    if (previous is not null && SameState(previous, current)) return effects;
-                    effects.Add(new global::Cratis.Chronicle.EventSequences.EventForEventSourceId(@event.{{pascalKey}}, new {{shape.AppendedType}}({{arguments}})) { IdempotencyKey = delivery.IdempotencyKeyFor({{Literal($"{shape.Identity}/0")}}) });
-                    return effects;
-                }
+                {{handlers}}
 
                 async global::System.Threading.Tasks.Task<{{Record}}?> Previous({{Record}} observed, global::Cratis.Chronicle.Events.EventContext context)
                 {
@@ -77,7 +71,7 @@ public static class CaptureTemplate
                     if (key is null || (ConceptValue(key) ?? key) is string text && string.IsNullOrWhiteSpace(text)) throw new EmptyCaptureKey();
                     {{keyCheck}}
                     var inbox = eventStore.GetEventSequence(global::Cratis.Chronicle.Reactors.ReactorTypeExtensions.GetEventSequenceId(typeof({{shape.TypeName}})));
-                    var history = await inbox.GetFromSequenceNumber(global::Cratis.Chronicle.Events.EventSequenceNumber.First, {{sourceFilter}}filterEventTypes: [eventStore.EventTypes.GetEventTypeFor(typeof({{shape.SourceType}}))]);
+                    var history = await inbox.GetFromSequenceNumber(global::Cratis.Chronicle.Events.EventSequenceNumber.First, {{sourceFilter}}filterEventTypes: [{{eventTypes}}]);
                     {{Record}}? previous = null;
                     foreach (var fact in history.Where(fact => fact.Context.SequenceNumber.Value < context.SequenceNumber.Value).OrderBy(fact => fact.Context.SequenceNumber.Value))
                     {
@@ -88,7 +82,7 @@ public static class CaptureTemplate
 
                 static {{Record}}? Observe(object content) => content switch
                 {
-                    {{shape.SourceType}} @event => new() { {{observed}} },
+                    {{observe}}
                     _ => null
                 };
 
@@ -100,6 +94,39 @@ public static class CaptureTemplate
             }
             """;
     }
+
+    static string Handler(CaptureShape shape, CaptureSource source, string pascalKey)
+    {
+        var appends = string.Join('\n', shape.Appends.Select((append, index) => Append(shape, append, index, pascalKey)));
+
+        return $$"""
+            public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IEnumerable<object>> {{source.Handler}}({{source.Type}} @event, global::Cratis.Chronicle.Events.EventContext context, global::Cratis.Chronicle.Reactors.ReactorDelivery delivery)
+            {
+                var effects = new global::System.Collections.Generic.List<object>();
+                var observed = Observe(@event)!;
+                var previous = await Previous(observed, context);
+                var current = Overlay(previous, observed);
+                if (previous is not null && SameState(previous, current)) return effects;
+                {{appends}}
+                return effects;
+            }
+            """;
+    }
+
+    static string Append(CaptureShape shape, CaptureAppend append, int index, string pascalKey)
+    {
+        var arguments = string.Join(", ", append.Mappings.Select(mapping => $"Field<{mapping.Type}>(current, {Literal(mapping.Field)}, required: true)"));
+        var effect = $"effects.Add(new global::Cratis.Chronicle.EventSequences.EventForEventSourceId(@event.{pascalKey}, new {append.Type}({arguments})) {{ IdempotencyKey = delivery.IdempotencyKeyFor({Literal($"{shape.Identity}/{index}")}) }});";
+
+        return append.When is { } when ? $"if ({Guard(when)}) {{ {effect} }}" : effect;
+    }
+
+    static string Guard(CaptureWhenModel when) => when.Kind switch
+    {
+        CaptureConditionKind.Added => "previous is null",
+        CaptureConditionKind.Changed => $"previous is not null && (Changed(previous, current, {Literal(when.Field)}))",
+        _ => $"previous is not null && Text(previous.GetValueOrDefault({Literal(when.Field)})) == {Literal(when.From ?? string.Empty)} && Text(current.GetValueOrDefault({Literal(when.Field)})) == {Literal(when.To ?? string.Empty)}"
+    };
 
     static string Literal(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 

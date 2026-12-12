@@ -78,11 +78,18 @@ public class CaptureReader(SemanticModels models)
 
     static CaptureModel ModelOf(CaptureShape shape, INamedTypeSymbol reactor)
     {
-        var sourceName = shape.SourceType[(shape.SourceType.LastIndexOf('.') + 1)..];
-        var appendedName = shape.AppendedType[(shape.AppendedType.LastIndexOf('.') + 1)..];
+        var appends = shape.Appends.Select(append => new CaptureAppendModel(
+            NameOf(append.Type),
+            [.. append.Mappings.Select(mapping => new CaptureMappingModel(mapping.Property, mapping.Field))],
+            append.When)).ToList();
 
-        return new(reactor.Name, shape.Key, shape.KeyIsEventSource, [sourceName], appendedName, [.. shape.Mappings.Select(mapping => new CaptureMappingModel(mapping.Property, mapping.Field))]);
+        return new(reactor.Name, shape.Key, shape.KeyIsEventSource, [.. shape.Sources.Select(source => NameOf(source.Type))], appends[0].Event, appends[0].Mappings)
+        {
+            Appends = appends
+        };
     }
+
+    static string NameOf(string qualified) => qualified[(qualified.LastIndexOf('.') + 1)..];
 
     static bool FromOrigin(INamedTypeSymbol source, INamedTypeSymbol reactor)
     {
@@ -97,7 +104,8 @@ public class CaptureReader(SemanticModels models)
     }
 
     static bool KeyedByIdentity(INamedTypeSymbol source, string key) =>
-        source.GetMembers().OfType<IPropertySymbol>().FirstOrDefault(property => property.Name.Equals(key, StringComparison.OrdinalIgnoreCase))?.Type.FindBase(WellKnownTypeNames.EventSourceIdOfT) is not null;
+        source.GetMembers().OfType<IPropertySymbol>().FirstOrDefault(property => property.Name.Equals(key, StringComparison.OrdinalIgnoreCase))?.Type is { } type &&
+        (type.SpecialType == SpecialType.System_String || type.FindBase(WellKnownTypeNames.EventSourceIdOfT) is not null);
 
     static List<string>? PropertiesOf(INamedTypeSymbol source)
     {
@@ -108,65 +116,100 @@ public class CaptureReader(SemanticModels models)
             : [.. properties.Select(property => property.Name)];
     }
 
-    static CaptureShape ShapeOf(INamedTypeSymbol type, (string Name, INamedTypeSymbol Source) handler, (List<string> Properties, string Key) captured, (INamedTypeSymbol Type, List<CaptureArgument> Arguments) appended) =>
+    static CaptureShape ShapeOf(INamedTypeSymbol type, List<CaptureSource> sources, (string Key, List<CaptureAppend> Appends) captured) =>
         new(
             type.Name,
             (string)type.GetAttribute(WellKnownTypeNames.EventStoreAttribute)!.GetArgument(0)!,
             type.GetAttribute(WellKnownTypeNames.ReactorAttribute)!.GetArgument(0) as string ?? string.Empty,
-            handler.Name,
-            handler.Source.ToDisplayString(_qualified),
-            captured.Properties,
+            sources[0].Handler,
+            sources[0].Type,
+            sources[0].Properties,
             captured.Key,
             type.GetMembers("CaptureKeyIsNotTheEventSource").Length > 0,
-            appended.Type.ToDisplayString(_qualified),
-            appended.Arguments);
+            captured.Appends[0].Type,
+            captured.Appends[0].Mappings)
+        {
+            Sources = sources,
+            Appends = captured.Appends
+        };
 
     static string? KeyOf(ClassDeclarationSyntax declaration) =>
         declaration.Members.OfType<MethodDeclarationSyntax>().FirstOrDefault(method => method.Identifier.Text == "Previous")?
             .DescendantNodes().OfType<LiteralExpressionSyntax>().FirstOrDefault(literal => literal.IsKind(SyntaxKind.StringLiteralExpression))?.Token.ValueText;
 
-    static ObjectCreationExpressionSyntax? AppendedBy(ClassDeclarationSyntax declaration, string handler)
-    {
-        var append = declaration.Members.OfType<MethodDeclarationSyntax>().FirstOrDefault(method => method.Identifier.Text == handler)?
-            .DescendantNodes().OfType<ObjectCreationExpressionSyntax>().FirstOrDefault(creation => creation.Type.ToString().EndsWith("EventForEventSourceId", StringComparison.Ordinal));
+    static List<ObjectCreationExpressionSyntax> AppendsOf(ClassDeclarationSyntax declaration, string handler) =>
+        [.. declaration.Members.OfType<MethodDeclarationSyntax>().FirstOrDefault(method => method.Identifier.Text == handler)?
+            .DescendantNodes().OfType<ObjectCreationExpressionSyntax>().Where(creation => creation.Type.ToString().EndsWith("EventForEventSourceId", StringComparison.Ordinal)) ?? []];
 
-        return append?.ArgumentList?.Arguments.Count == 2 ? append.ArgumentList.Arguments[1].Expression as ObjectCreationExpressionSyntax : null;
+    /// <summary>
+    /// Reads the guard Stage renders for an append: the literals of the condition are its parameters and the template proves the rest.
+    /// </summary>
+    /// <param name="creation">The append the guard is read for.</param>
+    /// <returns>Whether the guard is one of Stage's, and its condition when there is one.</returns>
+    static (bool Recognised, CaptureWhenModel? When) WhenOf(ObjectCreationExpressionSyntax creation)
+    {
+        if (creation.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault() is not { } guard)
+        {
+            return (true, null);
+        }
+
+        var condition = guard.Condition;
+        var literals = condition.DescendantNodes().OfType<LiteralExpressionSyntax>().Where(literal => literal.IsKind(SyntaxKind.StringLiteralExpression)).Select(literal => literal.Token.ValueText).ToList();
+        var calls = condition.DescendantNodes().OfType<InvocationExpressionSyntax>().Select(call => (call.Expression as IdentifierNameSyntax)?.Identifier.Text).OfType<string>().ToList();
+
+        return (condition, literals, calls) switch
+        {
+            (IsPatternExpressionSyntax, [], []) => (true, new CaptureWhenModel(CaptureConditionKind.Added, string.Empty)),
+            (_, [var field], ["Changed"]) => (true, new CaptureWhenModel(CaptureConditionKind.Changed, field)),
+            (_, [var field, var from, _, var to], ["Text", "Text"]) => (true, new CaptureWhenModel(CaptureConditionKind.Transition, field, from, to)),
+            _ => (false, null)
+        };
     }
 
-    static IMethodSymbol? HandlerOf(INamedTypeSymbol type)
+    static List<IMethodSymbol>? HandlersOf(INamedTypeSymbol type)
     {
         var handlers = type.GetMembers().OfType<IMethodSymbol>().Where(method => method.MethodKind == MethodKind.Ordinary && method.DeclaredAccessibility == Accessibility.Public).ToList();
 
-        return handlers is [{ Parameters: [{ Type: INamedTypeSymbol source }, _, _] } handler] && FromOrigin(source, type)
-            ? handler : null;
+        return handlers.Count > 0 && handlers.TrueForAll(handler => handler.Parameters is [{ Type: INamedTypeSymbol source }, _, _] && FromOrigin(source, type))
+            ? handlers
+            : null;
     }
 
     CaptureShape? ShapeOf(INamedTypeSymbol type, ClassDeclarationSyntax declaration)
     {
-        var handler = HandlerOf(type);
-        if (handler is null)
-        {
-            return null;
-        }
-
-        var source = (INamedTypeSymbol)handler.Parameters[0].Type;
+        var handlers = HandlersOf(type);
         var key = KeyOf(declaration);
-        var appended = AppendedBy(declaration, handler.Name);
-        var properties = PropertiesOf(source);
-        var constructed = appended is null ? null : CaptureArguments.Read(models.For(declaration.SyntaxTree), appended);
-
-        if (key is null)
+        if (handlers is null || key is null)
         {
             return null;
         }
 
-        if (properties is null || !KeyedByIdentity(source, key))
+        var sources = new List<CaptureSource>();
+        foreach (var handler in handlers)
         {
-            return null;
+            var source = (INamedTypeSymbol)handler.Parameters[0].Type;
+            var properties = PropertiesOf(source);
+            if (properties is null || !KeyedByIdentity(source, key))
+            {
+                return null;
+            }
+
+            sources.Add(new(handler.Name, source.ToDisplayString(_qualified), properties));
         }
 
-        return constructed is { } value
-            ? ShapeOf(type, (handler.Name, source), (properties, key), value)
+        var appends = AppendsOf(declaration, sources[0].Handler).ConvertAll(creation => AppendOf(declaration, creation));
+
+        return appends.Count > 0 && appends.TrueForAll(append => append is not null)
+            ? ShapeOf(type, sources, (key, [.. appends.Select(append => append!)]))
             : null;
+    }
+
+    CaptureAppend? AppendOf(ClassDeclarationSyntax declaration, ObjectCreationExpressionSyntax creation)
+    {
+        var (recognised, when) = WhenOf(creation);
+        var appended = creation.ArgumentList?.Arguments.Count == 2 ? creation.ArgumentList.Arguments[1].Expression as ObjectCreationExpressionSyntax : null;
+        var constructed = appended is null || !recognised ? null : CaptureArguments.Read(models.For(declaration.SyntaxTree), appended);
+
+        return constructed is { } value ? new CaptureAppend(value.Type.ToDisplayString(_qualified), value.Arguments, when) : null;
     }
 }

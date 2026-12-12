@@ -18,4 +18,10 @@ public record CaptureModel(
     bool KeyIsEventSource,
     IEnumerable<string> SourceEvents,
     string AppendedEvent,
-    IEnumerable<CaptureMappingModel> Mappings);
+    IEnumerable<CaptureMappingModel> Mappings)
+{
+    /// <summary>
+    /// Gets every event the capture appends, in order; the first is also <see cref="AppendedEvent"/> with its <see cref="Mappings"/>.
+    /// </summary>
+    public IEnumerable<CaptureAppendModel> Appends { get; init; } = [];
+}
