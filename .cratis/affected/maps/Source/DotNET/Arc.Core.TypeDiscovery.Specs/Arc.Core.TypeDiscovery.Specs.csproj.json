@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "206a000742586f0fdd2c846532f50715324bd294",
+  "builtAt": "b7f0b4dd0150d35dd48e5366050b80ffac050369",
   "project": "Source/DotNET/Arc.Core.TypeDiscovery.Specs/Arc.Core.TypeDiscovery.Specs.csproj",
   "granularity": "class",
   "files": [
