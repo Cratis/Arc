@@ -16,7 +16,7 @@ namespace Cratis.Arc.Screenplay.Model;
 public record SpecificationStateModel(string Name, SpecificationStateKind Kind, IEnumerable<PropertyMappingModel> Values)
 {
     /// <summary>
-    /// Gets the concrete event occurrence source, separately from its payload.
+    /// Gets the concrete event occurrence source or the key of an absent read model, separately from payload values.
     /// </summary>
     public LiteralSource? For { get; init; }
 

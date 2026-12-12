@@ -39,7 +39,10 @@ public class with_read_model_absence : a_generated_document
             public void Define(IProjectionBuilderFor<InvoiceView> builder)
             {
                 builder.NoAutoMap();
-                builder.RemovedWith<InvoiceRemoved>(removed => removed.UsingKey(evt => evt.InvoiceId));
+                builder.RemovedWith<InvoiceRemoved>(removed =>
+                {
+                    removed.UsingKey(evt => evt.InvoiceId);
+                });
             }
         }
         """;
@@ -83,7 +86,8 @@ public class with_read_model_absence : a_generated_document
         var expected = new ScreenplayCompiler().Compile(Play);
         expected.Success.ShouldBeTrue();
         var printer = new ScreenplayPrinter();
-        printer.Print(Scenarios(RoundTrip.Verification.Application!).Single()).ShouldEqual(printer.Print(Scenarios(expected.Value!).Single()));
+        var actual = Assert.Single(Scenarios(RoundTrip.Verification.Application!));
+        printer.Print(actual).ShouldEqual(printer.Print(Assert.Single(Scenarios(expected.Value!))));
         Bound.Value!.Model.SemanticVersion.ShouldEqual(SemanticVersion.V5);
     }
 
@@ -98,17 +102,11 @@ public class with_read_model_absence : a_generated_document
     [InlineData("new InvoiceRemoved(_invoiceId)", "new InvoiceRemoved(_invoiceId2)")]
     [InlineData("ForEventSource(_invoiceId2).ReadModel", "ForEventSource(_invoiceId).ReadModel")]
     [InlineData("ContainsKey(_invoiceId).ShouldBeFalse()", "ContainsKey(_invoiceId).ShouldBeTrue()")]
-    [InlineData("=> _scenario.Instances", "{ if (_invoiceId.Length > 0) return; _scenario.Instances", true)]
-    public void should_refuse_a_companion_that_does_not_match(string original, string replacement, bool block = false)
-    {
-        var absence = Scenario(Without, AbsentFact).Replace(original, replacement, StringComparison.Ordinal);
-        if (block)
-        {
-            absence = absence.Replace(".ShouldBeFalse();", ".ShouldBeFalse(); }", StringComparison.Ordinal);
-        }
-
-        AssertRefused(Scenario(Projected, PresentFact), absence);
-    }
+    [InlineData("=> _scenario.Instances.ContainsKey(_invoiceId).ShouldBeFalse();", "{ if (_invoiceId.Length > 0) return; _scenario.Instances.ContainsKey(_invoiceId).ShouldBeFalse(); }")]
+    [InlineData("_invoiceId2 = \"second\"", "_invoiceId2 = \"other\"")]
+    public void should_refuse_a_companion_that_does_not_match(string original, string replacement) => AssertRefused(
+        Scenario(Projected, PresentFact),
+        Scenario(Without, AbsentFact).Replace(original, replacement, StringComparison.Ordinal));
 
     [Theory]
     [InlineData("ForEventSource(\"not-the-marker\")")]
@@ -117,6 +115,15 @@ public class with_read_model_absence : a_generated_document
     public void should_not_infer_the_append_without_the_literal_marker(string expression) => AssertRefused(
         Scenario(Projected, PresentFact).Replace(AppendMarker, expression, StringComparison.Ordinal),
         Scenario(Without, AbsentFact).Replace(AppendMarker, expression, StringComparison.Ordinal));
+
+    [Fact]
+    void should_omit_the_whole_scenario_when_capped_below_v5() => AssertRefused(
+        Scenario(Projected, PresentFact), Scenario(Without, AbsentFact), new() { MaximumExecutableModelVersion = SemanticVersion.V4 });
+
+    [Fact]
+    void should_refuse_keys_that_cannot_be_printed_exactly() => AssertRefused(
+        Scenario(Projected, PresentFact).Replace("\"second\"", "\"second\\\"invoice\"", StringComparison.Ordinal),
+        Scenario(Without, AbsentFact).Replace("\"second\"", "\"second\\\"invoice\"", StringComparison.Ordinal));
 
     static string Scenario(string name, string assertion) => $$"""
         using System;
@@ -146,17 +153,22 @@ public class with_read_model_absence : a_generated_document
         """;
 
     static IEnumerable<SpecificationSyntax> Scenarios(ApplicationSyntax application) =>
-        application.Modules.SelectMany(module => module.Features).SelectMany(feature => feature.Slices).SelectMany(slice => slice.Specifications);
+        application.Modules.SelectMany(module => module.Features).SelectMany(Scenarios);
 
-    void GenerateWith(string present, string absent) => Generate(
+    static IEnumerable<SpecificationSyntax> Scenarios(FeatureSyntax feature) =>
+        feature.Slices.SelectMany(slice => slice.Specifications).Concat(feature.Features.SelectMany(Scenarios));
+
+    void GenerateWith(string present, string absent, ScreenplayOptions? options = null) => Generate(
+        options ?? new(),
         ("Library/Billing/Invoices/InvoiceLookup/InvoiceLookup.cs", Source),
         ($"Library/Billing/Invoices/InvoiceLookup/{Projected}.cs", present),
         ($"Library/Billing/Invoices/InvoiceLookup/{Without}.cs", absent),
-        (IntegrationTesting.Path, IntegrationTesting.Source));
+        (IntegrationTesting.Path, IntegrationTesting.Source),
+        ("Library/Authorization.cs", "namespace Microsoft.AspNetCore.Authorization; public sealed class AllowAnonymousAttribute : System.Attribute;"));
 
-    void AssertRefused(string present, string absent)
+    void AssertRefused(string present, string absent, ScreenplayOptions? options = null)
     {
-        GenerateWith(present, absent);
+        GenerateWith(present, absent, options);
         AssertPartialDocument();
         Scenarios(RoundTrip.Verification.Application!).ShouldBeEmpty();
         Result.Diagnostics.Any(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification).ShouldBeTrue();

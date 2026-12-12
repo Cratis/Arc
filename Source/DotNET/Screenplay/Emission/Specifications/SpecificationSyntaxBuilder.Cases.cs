@@ -12,14 +12,34 @@ namespace Cratis.Arc.Screenplay.Emission.Specifications;
 
 public partial class SpecificationSyntaxBuilder
 {
+    /// <summary>Gets a value indicating whether the executable model cap admits keyed read-model absence.</summary>
+    internal bool KeyedAbsenceEnabled { get; init; } = true;
+
     SpecificationModel? Prepare(SpecificationModel specification)
     {
+        if (specification.Then.Any(IsAbsentReadModel) && !CanStateAbsence(specification))
+        {
+            Diagnostics?.Warning(
+                ScreenplayDiagnosticCodes.UnreadableSpecification,
+                $"The scenario '{specification.Name}' was left out because keyed read-model absence needs exact string fixtures and executable model version 5",
+                LocationOf(specification));
+            return null;
+        }
+
         var caller = WithRepresentableCaller(specification);
         var sources = caller is null ? null : WithRepresentableSources(caller);
         var reactions = sources is null ? null : WithReactionsAccountedFor(sources);
 
         return reactions is null ? null : WithFollowingAssertions(reactions);
     }
+
+    bool CanStateAbsence(SpecificationModel specification) =>
+        KeyedAbsenceEnabled && specification.Then.Where(IsAbsentReadModel)
+            .All(state => state.For?.Value is string key && CanPrintExactly(key) && !state.Values.Any() && state.Route is null) &&
+        specification.Given.Concat(specification.Then).Concat(specification.When is { } action ? [action] : [])
+            .SelectMany(state => state.Values).All(value => value.Source is not LiteralSource { Value: string text } || CanPrintExactly(text));
+
+    bool CanPrintExactly(string text) => text == (naming.ToStringLiteral(text) ?? string.Empty);
 
     (SpecificationModel Original, SpecificationModel? Prepared, SpecificationSyntax? Syntax) PrepareAndBuild(SpecificationModel original)
     {

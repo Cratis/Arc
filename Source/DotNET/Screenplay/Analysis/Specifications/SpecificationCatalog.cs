@@ -79,8 +79,19 @@ public class SpecificationCatalog
         var bySlice = new Dictionary<string, List<SpecificationModel>>(StringComparer.Ordinal);
         var literalRows = new SpecificationLiteralRows(models, diagnostics, heldValues).Read(catalog.Types, placement);
 
+        var renderedRemovals = RenderedReadModelAbsence.Read(catalog.Types, placement, models, reader, diagnostics);
         foreach (var type in catalog.Types.Where(type => !theories.Report(type, reader.IsSpecification(type))))
         {
+            if (renderedRemovals.TryGetValue(type, out var removal))
+            {
+                if (removal is not null && placement.SliceOf(type) is { } renderedSlice)
+                {
+                    Add(bySlice, renderedSlice, removal);
+                }
+
+                continue;
+            }
+
             if (!reader.IsSpecification(type))
             {
                 ReadOtherScenario(type, (reader, reactors, queryScenarios), (placement, bySlice, diagnostics));
