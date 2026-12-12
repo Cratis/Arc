@@ -54,7 +54,7 @@ public class CaptureReader(SemanticModels models)
         var declaration = Claims(type) && type.DeclaringSyntaxReferences.Length == 1 ? type.DeclaringSyntaxReferences[0].GetSyntax() as ClassDeclarationSyntax : null;
         var shape = declaration is null ? null : ShapeOf(type, declaration);
 
-        if (shape is null || !Tokens(declaration!).SequenceEqual(Tokens(Rendered(shape))))
+        if (shape is null || !QualifiedTokens.Of(declaration!, models.For(declaration!.SyntaxTree)).SequenceEqual(QualifiedTokens.Of(Rendered(shape), null)))
         {
             return null;
         }
@@ -72,8 +72,6 @@ public class CaptureReader(SemanticModels models)
 
         return ModelOf(shape, type);
     }
-
-    static List<string> Tokens(SyntaxNode node) => [.. node.DescendantTokens().Select(token => token.Text)];
 
     static ClassDeclarationSyntax Rendered(CaptureShape shape) =>
         CSharpSyntaxTree.ParseText(CaptureTemplate.Render(shape)).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().First();
