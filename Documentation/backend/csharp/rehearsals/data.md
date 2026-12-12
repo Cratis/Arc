@@ -90,7 +90,17 @@ An observable query in a rehearsal watches production's collection, the rehearsa
 
 With Entity Framework Core, every query of a `DbContext` Arc registers runs against a derived table for each read model table it reads: the rehearsal's rows, then production's rows the rehearsal has no row for (`UNION ALL ... NOT EXISTS`), less those the rehearsal removed. Chronicle names the rehearsal's table like the collection, `Accounts~staging`, and creates it the first time it projects into it; until then the query reads production. Statements that write are left alone. An observable query also listens for changes to the rehearsal's table.
 
-Chronicle records what a rehearsal removed in the `branch-tombstones` collection of the namespace's event store database, `{database}+es+{namespace}`, where `{database}` is the configured MongoDB database. Register your own `IMongoDBReadModelTombstones` when your Chronicle names its databases differently. For Entity Framework Core it keeps them in the `BranchTombstones` table of the namespace's database; set `ReadModelTombstonesConnectionString` on the Entity Framework Core options to its connection string, with `{namespace}` standing for the namespace, or register your own `IEntityFrameworkCoreReadModelTombstones`. Without either, the rows a rehearsal removed stay visible in it.
+Chronicle records what a rehearsal or branch removed with its event store data, and Arc reads it from there:
+
+| | MongoDB | Entity Framework Core |
+| --- | --- | --- |
+| Rehearsal | `branch-tombstones` in the rehearsal's own database, `{database}+es+{namespace}~{rehearsal}` | `BranchTombstones` in the rehearsal's own database |
+| Branch of production | `branch-tombstones~{branch}` in `{database}+es+{namespace}` | `BranchTombstones~{branch}` in the namespace's database |
+| Branch of a rehearsal | `branch-tombstones~{branch}` in the rehearsal's database | `BranchTombstones~{branch}` in the rehearsal's database |
+
+`{database}` is the configured MongoDB database, `{rehearsal}` the rehearsal's lowercased name and `{branch}` the branch's suffix. Register your own `IMongoDBReadModelTombstones` when your Chronicle names its databases differently.
+
+For Entity Framework Core, set `ReadModelTombstonesConnectionString` on the Entity Framework Core options to the connection string of a namespace's event store database, with `{namespace}` standing for the namespace, for example `Host=db;Database=chronicle+es+bank+{namespace}`. A rehearsal's database is that name followed by `~{rehearsal}`. When the name is too long for the database (63 bytes for PostgreSQL, 128 characters for SQL Server), Arc shortens it the way Chronicle does: the name is clipped and followed by a hash and the whole suffix. With SQLite the file name gets the suffix before its extension. Until Chronicle has prepared a rehearsal's or branch's database, nothing is hidden. Register your own `IEntityFrameworkCoreReadModelTombstones` to read them from somewhere else. Without either, the rows a rehearsal removed stay visible in it.
 
 ## Branches
 

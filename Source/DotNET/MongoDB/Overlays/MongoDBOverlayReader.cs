@@ -34,7 +34,7 @@ public class MongoDBOverlayReader<T>(IMongoCollection<T> collection, ReadModelOv
     /// </summary>
     public IReadOnlyList<CollectionNamespace> Namespaces =>
     [
-        .. overlay.Suffixes.Select((_, layer) => new CollectionNamespace(collection.CollectionNamespace.DatabaseNamespace, overlay.Apply(collection.CollectionNamespace.CollectionName, layer))),
+        .. overlay.Layers.Select((_, layer) => new CollectionNamespace(collection.CollectionNamespace.DatabaseNamespace, overlay.Apply(collection.CollectionNamespace.CollectionName, layer))),
         collection.CollectionNamespace
     ];
 
@@ -187,10 +187,10 @@ public class MongoDBOverlayReader<T>(IMongoCollection<T> collection, ReadModelOv
     async Task<List<BsonDocument>> Stages(CancellationToken cancellationToken)
     {
         var name = collection.CollectionNamespace.CollectionName;
-        var removed = new List<IReadOnlyCollection<BsonValue>>(overlay.Suffixes.Count);
-        foreach (var suffix in overlay.Suffixes)
+        var removed = new List<IReadOnlyCollection<BsonValue>>(overlay.Layers.Count);
+        foreach (var layer in overlay.Layers)
         {
-            var keys = await tombstones.GetRemoved(collection.Database, suffix, name, cancellationToken);
+            var keys = await tombstones.GetRemoved(collection.Database, layer, name, cancellationToken);
             removed.Add(MongoDBOverlayKeys.ToIds(typeof(T), keys));
         }
 

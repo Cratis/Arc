@@ -12,8 +12,8 @@ namespace Cratis.Arc.MongoDB.Overlays;
 /// branch every collection the overlay reads from and the tombstones of the overlay.
 /// </summary>
 /// <param name="InDatabase">The watched collections in the database of the observed collection.</param>
-/// <param name="Tombstones">The collection the tombstones are kept in, if the overlay reads any.</param>
-public sealed record ObservedCollections(IReadOnlyList<CollectionNamespace> InDatabase, CollectionNamespace? Tombstones)
+/// <param name="Tombstones">The collections the tombstones of the layers are kept in; a rehearsal keeps them in a database of its own.</param>
+public sealed record ObservedCollections(IReadOnlyList<CollectionNamespace> InDatabase, IReadOnlyList<CollectionNamespace> Tombstones)
 {
     /// <summary>
     /// Get the collections an observation watches.
@@ -28,15 +28,18 @@ public sealed record ObservedCollections(IReadOnlyList<CollectionNamespace> InDa
         var observed = collection.CollectionNamespace;
         if (overlay.IsProduction)
         {
-            return new([observed], null);
+            return new([observed], []);
         }
 
         IReadOnlyList<CollectionNamespace> layers =
         [
-            .. overlay.Suffixes.Select((_, layer) => new CollectionNamespace(observed.DatabaseNamespace, overlay.Apply(observed.CollectionName, layer))),
+            .. overlay.Layers.Select((_, layer) => new CollectionNamespace(observed.DatabaseNamespace, overlay.Apply(observed.CollectionName, layer))),
             observed
         ];
-        return new(layers, tombstones?.GetLocation(collection.Database));
+        IReadOnlyList<CollectionNamespace> removed = tombstones is null
+            ? []
+            : [.. overlay.Layers.Select(layer => tombstones.GetLocation(collection.Database, layer)).OfType<CollectionNamespace>().Distinct()];
+        return new(layers, removed);
     }
 
     /// <summary>

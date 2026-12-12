@@ -26,7 +26,7 @@ public class a_reader_in_a_rehearsal : Specification
         _collection.Database.Returns(Substitute.For<IMongoDatabase>());
 
         _tombstones = Substitute.For<IMongoDBReadModelTombstones>();
-        _tombstones.GetRemoved(Arg.Any<IMongoDatabase>(), "staging", "accounts", Arg.Any<CancellationToken>())
+        _tombstones.GetRemoved(Arg.Any<IMongoDatabase>(), ReadModelOverlayLayer.ForRehearsal(new RehearsalName("Staging")), "accounts", Arg.Any<CancellationToken>())
             .Returns(["removed-account"]);
 
         _collection.AggregateAsync(Arg.Any<PipelineDefinition<BsonDocument, BsonDocument>>(), Arg.Any<AggregateOptions>(), Arg.Any<CancellationToken>())

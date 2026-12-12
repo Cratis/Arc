@@ -44,7 +44,7 @@ public static class MongoDBOverlayPipeline
     /// <returns>The stages, to be followed by those of the query.</returns>
     public static IReadOnlyList<BsonDocument> For(string collection, ReadModelOverlay overlay, IReadOnlyList<IReadOnlyCollection<BsonValue>> removed)
     {
-        var layers = overlay.Suffixes.Count;
+        var layers = overlay.Layers.Count;
         var stages = new List<BsonDocument>();
         stages.AddRange(Without(removed.Take(layers).SelectMany(_ => _)));
         if (overlay.ForkPoint is { } forkPoint)

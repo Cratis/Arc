@@ -138,7 +138,7 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
         }
 
         var databaseType = context.Database.GetDatabaseType();
-        var layerNames = referenced.ToDictionary(table => table, table => overlay.Suffixes.Select(suffix => OverlayTableNames.For(table.Name, suffix, databaseType)).ToArray());
+        var layerNames = referenced.ToDictionary(table => table, table => overlay.Layers.Select(layer => OverlayTableNames.For(table.Name, layer.Suffix, databaseType)).ToArray());
         var existing = await ExistingTables(command, databaseType, [.. layerNames.Values.SelectMany(_ => _).Distinct(StringComparer.Ordinal)], cancellationToken);
 
         var derived = new Dictionary<OverlayTable, string>();
@@ -146,9 +146,9 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
         {
             var layers = layerNames[table].Select(name => existing.Contains(name) ? name : null).ToArray();
             var removed = new List<IReadOnlyCollection<string>>();
-            foreach (var suffix in overlay.Suffixes)
+            foreach (var layer in overlay.Layers)
             {
-                var keys = await tombstones.GetRemoved(command.Connection, suffix, table.Name, cancellationToken);
+                var keys = await tombstones.GetRemoved(command.Connection, layer, table.Name, cancellationToken);
                 removed.Add([.. keys.Select(table.KeyLiteral).OfType<string>()]);
             }
 

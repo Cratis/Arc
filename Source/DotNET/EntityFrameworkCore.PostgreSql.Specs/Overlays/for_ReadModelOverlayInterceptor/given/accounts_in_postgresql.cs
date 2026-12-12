@@ -31,7 +31,7 @@ public class accounts_in_postgresql(PostgreSqlFixture fixture) : Specification
         var overlays = Substitute.For<IReadModelOverlays>();
         overlays.Current.Returns(ReadModelOverlay.ForRehearsal(new RehearsalName("Staging")));
         var tombstones = Substitute.For<IEntityFrameworkCoreReadModelTombstones>();
-        tombstones.GetRemoved(Arg.Any<DbConnection>(), "staging", "Accounts", Arg.Any<CancellationToken>()).Returns([Ids.Charlie.ToString()]);
+        tombstones.GetRemoved(Arg.Any<DbConnection>(), ReadModelOverlayLayer.ForRehearsal(new RehearsalName("Staging")), "Accounts", Arg.Any<CancellationToken>()).Returns([Ids.Charlie.ToString()]);
 
         var options = new DbContextOptionsBuilder<AccountsDbContext>()
             .UseNpgsql(_connectionString)

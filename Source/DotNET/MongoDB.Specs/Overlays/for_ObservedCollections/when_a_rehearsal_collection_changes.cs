@@ -19,7 +19,7 @@ public class when_a_rehearsal_collection_changes : Specification
         var collection = Substitute.For<IMongoCollection<BsonDocument>>();
         collection.CollectionNamespace.Returns(new CollectionNamespace("bank", "accounts"));
         var tombstones = Substitute.For<IMongoDBReadModelTombstones>();
-        tombstones.GetLocation(Arg.Any<IMongoDatabase>()).Returns(new CollectionNamespace("bank+es+Default", "branch-tombstones"));
+        tombstones.GetLocation(Arg.Any<IMongoDatabase>(), Arg.Any<ReadModelOverlayLayer>()).Returns(new CollectionNamespace("bank+es+Default~staging", "branch-tombstones"));
         _observed = ObservedCollections.For(collection, ReadModelOverlay.ForRehearsal(new RehearsalName("Staging")), tombstones);
     }
 
@@ -30,7 +30,7 @@ public class when_a_rehearsal_collection_changes : Specification
     }
 
     [Fact] void should_watch_the_rehearsal_and_production() => _observed.InDatabase.Select(_ => _.CollectionName).ShouldContainOnly(["accounts~staging", "accounts"]);
-    [Fact] void should_watch_the_tombstones() => _observed.Tombstones!.CollectionName.ShouldEqual("branch-tombstones");
+    [Fact] void should_watch_the_tombstones() => _observed.Tombstones.Select(_ => _.FullName).ShouldContainOnly(["bank+es+Default~staging.branch-tombstones"]);
     [Fact] void should_apply_a_change_of_the_rehearsal() => _rehearsalChangeIsRelevant.ShouldBeTrue();
     [Fact] void should_ignore_a_change_of_another_rehearsal() => _otherChangeIsRelevant.ShouldBeFalse();
 

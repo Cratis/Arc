@@ -40,7 +40,7 @@ public class an_adapter : Specification
 
         _overlays = Substitute.For<IReadModelOverlays>();
         var tombstones = Substitute.For<IMongoDBReadModelTombstones>();
-        tombstones.GetRemoved(Arg.Any<IMongoDatabase>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        tombstones.GetRemoved(Arg.Any<IMongoDatabase>(), Arg.Any<ReadModelOverlayLayer>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
         _adapter = new(database, databases, _overlays, tombstones);
     }
 

@@ -28,7 +28,7 @@ public class accounts_in_production_and_a_rehearsal : Specification
         _overlays = Substitute.For<IReadModelOverlays>();
         _overlays.Current.Returns(ReadModelOverlay.ForRehearsal(new RehearsalName("Staging")));
         _tombstones = Substitute.For<IEntityFrameworkCoreReadModelTombstones>();
-        _tombstones.GetRemoved(Arg.Any<DbConnection>(), "staging", "Accounts", Arg.Any<CancellationToken>()).Returns(["a3"]);
+        _tombstones.GetRemoved(Arg.Any<DbConnection>(), ReadModelOverlayLayer.ForRehearsal(new RehearsalName("Staging")), "Accounts", Arg.Any<CancellationToken>()).Returns(["a3"]);
 
         var options = new DbContextOptionsBuilder<AccountsDbContext>()
             .UseSqlite(_connection)

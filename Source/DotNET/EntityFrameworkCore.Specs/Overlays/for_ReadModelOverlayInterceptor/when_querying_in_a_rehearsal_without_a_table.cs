@@ -15,7 +15,7 @@ public class when_querying_in_a_rehearsal_without_a_table : given.accounts_in_pr
     void Establish()
     {
         _overlays.Current.Returns(ReadModelOverlay.ForRehearsal(new RehearsalName("Demo")));
-        _tombstones.GetRemoved(Arg.Any<DbConnection>(), "demo", "Accounts", Arg.Any<CancellationToken>()).Returns([]);
+        _tombstones.GetRemoved(Arg.Any<DbConnection>(), ReadModelOverlayLayer.ForRehearsal(new RehearsalName("Demo")), "Accounts", Arg.Any<CancellationToken>()).Returns([]);
     }
 
     async Task Because() => _count = await _context.Accounts.CountAsync();

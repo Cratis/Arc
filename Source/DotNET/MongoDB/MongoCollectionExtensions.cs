@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Reactive.Disposables;
 using System.Reactive.Subjects;
 using System.Reflection;
 using Cratis.Arc;
@@ -362,16 +363,20 @@ public static class MongoCollectionExtensions
                     changes.Complete,
                     () => changes.Complete());
                 using var interest = MongoDBDatabaseWatch.TrackInterestIn(databaseChanges, watched.InDatabase);
-                using var tombstoneSubscription = watched.Tombstones is { } tombstones
-                    ? watcher.GetChanges(collection.Database.Client.GetDatabase(tombstones.DatabaseNamespace.DatabaseName)).Subscribe(
+
+                // A rehearsal keeps its tombstones in a database of its own, so a branch of it watches two databases.
+                var tombstoneSubscriptions = watched.Tombstones
+                    .GroupBy(_ => _.DatabaseNamespace.DatabaseName, StringComparer.Ordinal)
+                    .Select(tombstones => watcher.GetChanges(collection.Database.Client.GetDatabase(tombstones.Key)).Subscribe(
                         change =>
                         {
-                            if (tombstones.Equals(change.CollectionNamespace) || change.OperationType is ChangeStreamOperationType.Invalidate or ChangeStreamOperationType.DropDatabase)
+                            if (tombstones.Any(_ => _.Equals(change.CollectionNamespace)) || change.OperationType is ChangeStreamOperationType.Invalidate or ChangeStreamOperationType.DropDatabase)
                             {
                                 changes.Add(change, requiresReadingAgain: true);
                             }
-                        })
-                    : null;
+                        }))
+                    .ToList();
+                using var tombstoneSubscription = new CompositeDisposable(tombstoneSubscriptions);
 
                 // Subscribing alone does not mean WatchAsync has returned a cursor. Writes before it opens
                 // must be included in the snapshot, since the stream cannot deliver them afterward.

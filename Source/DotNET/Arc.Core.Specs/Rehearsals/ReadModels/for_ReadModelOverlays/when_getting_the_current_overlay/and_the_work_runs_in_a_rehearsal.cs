@@ -20,5 +20,5 @@ public class and_the_work_runs_in_a_rehearsal : Specification
 
     void Because() => _overlay = _overlays.Current;
 
-    [Fact] void should_read_the_rehearsal_on_top_of_production() => _overlay.ShouldEqual(new ReadModelOverlay(["staging"], null));
+    [Fact] void should_read_the_rehearsal_on_top_of_production() => _overlay.ShouldEqual(new ReadModelOverlay([new ReadModelOverlayLayer("staging", null)], null));
 }

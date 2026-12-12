@@ -12,7 +12,8 @@ namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 /// <remarks>
 /// The table of a rehearsal or branch is the production table's name followed by <c>~</c> and the suffix. A name that
 /// does not fit the provider's limit (63 bytes for PostgreSQL, 128 characters otherwise) is clipped and keeps the first
-/// 16 hex digits of the SHA-256 of the full name before the suffix: <c>{clipped}~{hash}~{suffix}</c>.
+/// 16 hex digits of the SHA-256 of the full name before the suffix: <c>{clipped}~{hash}~{suffix}</c>. This is Chronicle's
+/// <c>DatabaseName.WithSuffix</c>, which names a rehearsal's own database the same way.
 /// </remarks>
 public static class OverlayTableNames
 {

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Data.Common;
+using Cratis.Arc.Rehearsals.ReadModels;
 
 namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 
@@ -16,12 +17,12 @@ namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 public interface IEntityFrameworkCoreReadModelTombstones
 {
     /// <summary>
-    /// Get the canonical keys of the instances a rehearsal or branch removed from a table.
+    /// Get the canonical keys of the instances a layer removed from a table.
     /// </summary>
     /// <param name="readModels">The open <see cref="DbConnection"/> to the read model database.</param>
-    /// <param name="suffix">The suffix of the rehearsal or branch.</param>
+    /// <param name="layer">The <see cref="ReadModelOverlayLayer"/> of the rehearsal or branch.</param>
     /// <param name="table">The name production has for the table.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/>.</param>
     /// <returns>The canonical keys: the key as invariant text, such as a lowercase GUID.</returns>
-    Task<IReadOnlyCollection<string>> GetRemoved(DbConnection readModels, string suffix, string table, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<string>> GetRemoved(DbConnection readModels, ReadModelOverlayLayer layer, string table, CancellationToken cancellationToken = default);
 }
