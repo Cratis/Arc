@@ -195,7 +195,7 @@ public class MappingSourceReader(ScreenplayDiagnostics diagnostics)
     /// <param name="backing">The exact backing type in the specification compilation.</param>
     /// <param name="sourceBacking">The corresponding application-declared backing type.</param>
     /// <returns>The exact backing expression, or <see langword="null"/> when the expression is not a direct Stage concept construction.</returns>
-    static ExpressionSyntax? ConceptValueOf(
+    internal static ExpressionSyntax? ConceptValueOf(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
         INamedTypeSymbol expectedType,
