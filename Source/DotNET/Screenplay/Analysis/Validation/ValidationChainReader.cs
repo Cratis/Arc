@@ -86,6 +86,14 @@ public class ValidationChainReader(ScreenplayDiagnostics diagnostics, SourcePath
         var subject = DateValidationRules.Subject(chain.Root, semanticModel);
         var site = new DateRuleSite(semanticModel, location, diagnostics);
         var scope = ValidationConditions.ScopeOf(chain, semanticModel);
+        if (RenderedInstantValidation.Read(chain, scope, semanticModel) is { } rendered)
+        {
+            DateComparisonOperands.ReportInputBinding(rendered.Property, location, diagnostics);
+            rules.Add(rendered);
+
+            return;
+        }
+
         var conditional = scope is not null || chain.Calls.Any(call => _conditions.Contains(InvocationChain.NameOf(call)));
 
         foreach (var call in chain.Calls)

@@ -81,6 +81,13 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
     internal static bool IsSnapshotProperty(ExpressionSyntax expression, SemanticModel model) =>
         IsCurrentInstanceAccess(expression) && IsStoredSnapshot(model.GetSymbolInfo(expression).Symbol);
 
+    /// <summary>Checks whether a property is non-virtual, stored and immutable after initialization.</summary>
+    /// <param name="symbol">The selected property.</param>
+    /// <returns>Whether a read returns a stored snapshot.</returns>
+    internal static bool IsStoredSnapshot(ISymbol? symbol) =>
+        symbol is IPropertySymbol { IsStatic: false, IsVirtual: false, IsOverride: false, IsAbstract: false, RefKind: RefKind.None, SetMethod: null or { IsInitOnly: true } } property &&
+        IsAutoProperty(property);
+
     /// <summary>Reads Stage's comparison forms for a condition captured by an unchanged Boolean local.</summary>
     /// <param name="initializer">The local's initializer.</param>
     /// <param name="scope">The command and semantic model.</param>
@@ -118,10 +125,6 @@ public class ConditionReader(ScreenplayDiagnostics diagnostics)
 
     static bool IsCurrentInstanceAccess(ExpressionSyntax expression) =>
         expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
-
-    static bool IsStoredSnapshot(ISymbol? symbol) =>
-        symbol is IPropertySymbol { IsStatic: false, IsVirtual: false, IsOverride: false, IsAbstract: false, RefKind: RefKind.None, SetMethod: null or { IsInitOnly: true } } property &&
-        IsAutoProperty(property);
 
     static bool IsAutoProperty(IPropertySymbol property) => (property.DeclaringSyntaxReferences is [var declaration] ? declaration.GetSyntax() : null) switch
     {
