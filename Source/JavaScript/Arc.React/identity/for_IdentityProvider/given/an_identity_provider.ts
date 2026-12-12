@@ -21,6 +21,7 @@ export class an_identity_provider {
     private originalConsoleError?: typeof console.error;
     fetchHelper: ReturnType<typeof createFetchHelper>;
     fetchStub!: sinon.SinonStub;
+    reconnectQueries = sinon.stub();
 
     constructor() {
         this.originalApiBasePath = RootIdentityProvider.apiBasePath;
@@ -47,11 +48,18 @@ export class an_identity_provider {
      * Points the already stubbed fetch at a different identity, so a refresh can bring back something
      * other than what the initial load did.
      */
-    answerFetchWith(id: string, name: string, details: object = {}, roles: string[] = []) {
+    answerFetchWith(id: string, name: string, details: object = {}, roles: string[] = [], extra: object = {}) {
         this.fetchStub.resolves({
             ok: true,
-            json: async () => ({ id, name, roles, details })
+            json: async () => ({ id, name, roles, details, ...extra })
         } as Response);
+    }
+
+    /**
+     * Answers fetches with an identity that runs in a rehearsal, or in production when none is given.
+     */
+    answerFetchInRehearsal(rehearsal: string | null, switching?: object) {
+        this.answerFetchWith('user-123', 'John Doe', {}, [], { rehearsal, ...(switching ? { switching } : {}) });
     }
 
     /**
@@ -91,7 +99,8 @@ export class an_identity_provider {
         const arcContext = {
             microservice: 'test-microservice',
             apiBasePath: '/api',
-            origin: 'http://localhost'
+            origin: 'http://localhost',
+            reconnectQueries: this.reconnectQueries
         };
 
         const TestComponent = this.createTestComponent();

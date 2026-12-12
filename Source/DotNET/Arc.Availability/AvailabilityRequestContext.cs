@@ -4,6 +4,7 @@
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Availability.Audiences;
 using Cratis.Arc.Availability.Context;
+using Cratis.Arc.Availability.Overrides;
 using Cratis.Arc.Availability.Suspensions;
 using Cratis.DependencyInjection;
 
@@ -16,8 +17,9 @@ namespace Cratis.Arc.Availability;
 /// <param name="catalog">The <see cref="ContextValueCatalog"/> of the application.</param>
 /// <param name="audienceResolver">The <see cref="IAudienceResolver"/>.</param>
 /// <param name="subjectProvider">The <see cref="IAvailabilitySubjectProvider"/>.</param>
+/// <param name="layers">What the rehearsal preset and the caller's overrides layer on top of production, if anything.</param>
 [IgnoreConvention]
-public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceResolver audienceResolver, IAvailabilitySubjectProvider subjectProvider)
+public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceResolver audienceResolver, IAvailabilitySubjectProvider subjectProvider, AvailabilityLayers? layers = null)
 {
     readonly Dictionary<string, ContextValueResolver> _resolvers = [];
     readonly Lock _lock = new();
@@ -31,6 +33,11 @@ public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceRe
     /// Gets the subject of the request.
     /// </summary>
     public AudienceSubject Subject => _subject ??= subjectProvider.GetSubject();
+
+    /// <summary>
+    /// Gets what the rehearsal preset and the caller's overrides layer on top of production for the request.
+    /// </summary>
+    public AvailabilityLayers Layers => layers ?? AvailabilityLayers.None;
 
     /// <summary>
     /// Gets what is suspended for the subject of the request, resolved once per request.
@@ -93,10 +100,13 @@ public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceRe
     /// <param name="invocation">The identity shared by that invocation's gate and value readers.</param>
     /// <returns>An execution context that does not share metadata or another invocation's resolved values.</returns>
     internal AvailabilityRequestContext ForInvocation(AvailabilityInvocation invocation) =>
-        _invocations.GetValue(invocation, key => new(catalog, audienceResolver, subjectProvider) { _invocation = key });
+        _invocations.GetValue(invocation, key => new(catalog, audienceResolver, subjectProvider, layers) { _invocation = key });
 
     static async Task<SuspendedParts> ResolveSuspended(ISuspensionSource source, AudienceSubject subject, CancellationToken cancellationToken) =>
         SuspendedParts.From(await source.GetDecisions(subject, cancellationToken));
+
+    async Task<EffectiveAudiences> ResolveLayered(CancellationToken cancellationToken) =>
+        Layers.ApplyTo(await audienceResolver.Resolve(Subject, cancellationToken));
 
     Dictionary<string, object?> CreateAmbientValues()
     {
@@ -125,7 +135,7 @@ public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceRe
             // A cancelled first caller must not poison the resolution for the rest of the request.
             if (_audiences is not { IsCanceled: false, IsFaulted: false })
             {
-                _audiences = audienceResolver.Resolve(Subject, cancellationToken).AsTask();
+                _audiences = ResolveLayered(cancellationToken);
             }
 
             return _audiences;

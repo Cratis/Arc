@@ -173,9 +173,50 @@ The levels are the slice location the proxies carry: a feature with sub-features
 
 The manifest file describes the audiences, blocks, conditions, gates, context values, parts and suspendable parts in one format that every Arc implementation reads and writes, with test vectors any engine can run. See [The availability manifest file](availability-engine/manifest-file.md).
 
+## Rehearsal presets and availability overrides
+
+What a request sees is layered, and each layer is applied on top of the one before:
+
+1. The gates and the grants the caller really holds.
+2. The preset of the [rehearsal](rehearsals/index.md) the request runs in: the audiences it grants and the parts it suspends.
+3. The availability overrides the caller sends with the request.
+
+Suspensions are never overridable. A part suspended for the tenant, the user, the system or by the rehearsal preset stays suspended whatever the overrides say. An audience source and a suspension source can also grant and suspend for one rehearsal with `AudienceLevel.Rehearsal`; `AudienceSubject.Rehearsal` names it.
+
+Overrides belong to one caller and travel with every request in the `x-cratis-availability-overrides` header. Arc never keeps them and they never change what anyone else sees. How far they may change anything is the caller's override permission:
+
+| Permission | Effect |
+| --- | --- |
+| `none` | Overrides are dropped |
+| `narrow` | Audiences and parts can be switched off, never on |
+| `widen` | Audiences and parts can be switched on and off |
+
+In Development a caller may widen; elsewhere the [switching settings](rehearsals/selecting.md#switching-settings) decide, and behind AuthProxy the permission AuthProxy confirmed and signed. Overrides that cannot be decoded, are encoded against another manifest version, or exceed the permission are dropped and logged; they never fail the request.
+
+### The override encoding
+
+Overrides are encoded against the entries of the application, which `GET /.cratis/availability/model` reports with their version:
+
+```json
+{
+  "manifestVersion": "69cd5d8b63aa83f5",
+  "entries": ["audience:Plus", "audience:Preview", "part:Fleet", "part:Fleet/Billing"]
+}
+```
+
+The entries are the declared audiences sorted ordinal and prefixed `audience:`, followed by every module, feature and slice path sorted ordinal and prefixed `part:`. The version is the first 16 lowercase hexadecimal characters of the SHA-256 of the entries joined by a line feed, encoded as UTF-8.
+
+The header value is `v1.<manifestVersion>.<bits>`. Every entry gets two bits in entry order, packed least significant bit first into bytes: `00` none, `01` on, `10` off, `11` reserved. The bytes are base64url encoded without padding, and trailing zero bytes may be left out. Switching `Plus` on and `Fleet/Billing` off for the entries above gives the byte `0x81`:
+
+```text
+x-cratis-availability-overrides: v1.69cd5d8b63aa83f5.gQ
+```
+
+A path covers everything beneath it, and off wins over on.
+
 ## Explore availability while developing
 
-In a local or test environment (`Development`, `Local`, `Test` or `Testing`, the same environments that allow `GrantAllDeclaredAudiences`) Arc maps two developer endpoints, so a tool such as Lens can switch availability live and the open sessions of your application re-render. Anywhere else they are not mapped, and the overrides are never applied. They follow the [discovery access rules](introspection/index.md#production-access) and apply to the whole host, not to one caller.
+In a local or test environment a tool such as Lens reads the shape and the declarations of the application from two discovery endpoints, and switches availability for its own requests by sending overrides. They follow the [discovery access rules](introspection/index.md#production-access).
 
 `GET /.cratis/structure` reports the shape of the application. Each module, feature, sub-feature and slice has a `path` of its names joined by `/`.
 
@@ -198,22 +239,9 @@ In a local or test environment (`Development`, `Local`, `Test` or `Testing`, the
 }
 ```
 
-`GET /.cratis/availability/model` reports what the application declares: audiences, and, when the host registers an `IAvailabilityManifest`, the reusable definitions, the gates, the context values and the personas. It carries the overrides in force.
+`GET /.cratis/availability/model` reports what the application declares: audiences, and, when the host registers an `IAvailabilityManifest`, the reusable definitions, the gates, the context values and the personas. It also reports `manifestVersion` and `entries`, which overrides are encoded against, and the overrides of the request as far as the caller may apply them.
 
-`POST /.cratis/availability/overrides` replaces the overrides. Every list is a set of names or paths, and the lists are all optional.
-
-```json
-{
-  "enabledAudiences": ["Preview"],
-  "disabledAudiences": ["Plus"],
-  "enabledPaths": ["Fleet/Billing"],
-  "disabledPaths": ["Fleet/DataQuality/QualityScores"]
-}
-```
-
-- An enabled audience is held by every caller; a disabled one by none. Disabled wins.
-- An enabled path is available whatever its gates say; a disabled path is not available. A path covers everything beneath it. Disabled wins.
-- Every open `/.cratis/availability` session decides again when the overrides change, so [React clients](../../frontend/react/availability.md) update without a reload.
+Earlier versions switched overrides for the whole host with `POST /.cratis/availability/overrides`. That endpoint is gone: send the overrides with each request instead.
 
 ## MCP tools
 

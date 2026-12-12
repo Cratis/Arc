@@ -36,6 +36,8 @@
   href: identity/toc.yml
 - name: Tenancy
   href: tenancy/toc.yml
+- name: Rehearsals
+  href: rehearsals/toc.yml
 - name: Application calendar
   href: application-calendar.md
 - name: MongoDB

@@ -17,5 +17,5 @@ internal static class UnauthorizedCause
     /// <param name="exception">The exception to inspect.</param>
     /// <returns>True when the operation must be rejected as unauthorized.</returns>
     internal static bool IsCauseOf(Exception? exception) =>
-        TenantMembershipDenied.IsCauseOf(exception) || OperationSnapshotUnavailable.IsCauseOf(exception);
+        TenantMembershipDenied.IsCauseOf(exception) || OperationSnapshotUnavailable.IsCauseOf(exception) || Rehearsals.RehearsalNotAllowed.IsCauseOf(exception);
 }

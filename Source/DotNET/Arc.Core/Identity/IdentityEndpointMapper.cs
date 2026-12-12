@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using Cratis.Arc.Http;
 using Cratis.Arc.Introspection;
+using Cratis.Arc.Rehearsals;
 using Cratis.Arc.Tenancy;
 using Cratis.Types;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,7 @@ public static class IdentityEndpointMapper
         var serviceProviderIsService = serviceProvider.GetService<IServiceProviderIsService>();
         var hasIdentityDetailsProvider = serviceProviderIsService?.IsService(typeof(IProvideIdentityDetails)) == true;
         MapDiscoveryEndpoints(mapper, serviceProvider);
+        mapper.MapRehearsalSelectionEndpoint(serviceProvider);
 
         if (!hasIdentityDetailsProvider)
         {

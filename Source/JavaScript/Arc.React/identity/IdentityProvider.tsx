@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import React from 'react';
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useRef } from 'react';
 import { Constructor } from '@cratis/fundamentals';
 import { IIdentity } from '@cratis/arc/identity';
 import { IdentityProvider as RootIdentityProvider, type ScopedIdentityProvider } from '@cratis/arc/identity';
@@ -171,6 +171,18 @@ export const IdentityProvider = (props: IdentityProviderProps) => {
         detailsConstructor: props.detailsType,
         isLoading: true,
     });
+
+    // A switch of rehearsal changes what every query sees, so the observable queries opened in the old one are
+    // reconnected. The first identity is not a switch: the queries were opened in the rehearsal it reports.
+    const rehearsal = identityState.identity.isSet ? identityState.identity.rehearsal ?? null : undefined;
+    const previousRehearsal = useRef<string | null | undefined>(undefined);
+    useEffect(() => {
+        if (rehearsal === undefined) return;
+        if (previousRehearsal.current !== undefined && previousRehearsal.current !== rehearsal) {
+            arc.reconnectQueries?.();
+        }
+        previousRehearsal.current = rehearsal;
+    }, [rehearsal]);
 
     useEffect(() => {
         fetchIdentity().catch(error => {

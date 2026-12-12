@@ -4,6 +4,7 @@
 using System.Security.Claims;
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Availability.Audiences;
+using Cratis.Arc.Rehearsals;
 using Cratis.Arc.Tenancy;
 using Cratis.DependencyInjection;
 
@@ -15,8 +16,9 @@ namespace Cratis.Arc.Availability;
 /// </summary>
 /// <param name="tenantIdAccessor">The <see cref="ITenantIdAccessor"/>.</param>
 /// <param name="principalAccessor">The <see cref="ICurrentPrincipalAccessor"/>.</param>
+/// <param name="rehearsals">The <see cref="IRehearsalAccessor"/> giving the rehearsal the request runs in, if any.</param>
 [IgnoreConvention]
-public class AvailabilitySubjectProvider(ITenantIdAccessor tenantIdAccessor, ICurrentPrincipalAccessor principalAccessor) : IAvailabilitySubjectProvider
+public class AvailabilitySubjectProvider(ITenantIdAccessor tenantIdAccessor, ICurrentPrincipalAccessor principalAccessor, IRehearsalAccessor? rehearsals = null) : IAvailabilitySubjectProvider
 {
     /// <summary>
     /// The claim a client-credentials token carries for the client that obtained it.
@@ -40,7 +42,8 @@ public class AvailabilitySubjectProvider(ITenantIdAccessor tenantIdAccessor, ICu
 
         return new AudienceSubject(tenant == TenantId.NotSet ? null : tenant.Value, user, isSystem)
         {
-            SystemClientId = isSystem ? GetClientId(principal!) : string.Empty
+            SystemClientId = isSystem ? GetClientId(principal!) : string.Empty,
+            Rehearsal = rehearsals?.Current.Name?.Value
         };
     }
 

@@ -8,8 +8,12 @@ using System.Text;
 namespace Cratis.Arc.Identity;
 
 /// <summary>
-/// Builds the byte-exact v1 MAC input from unflattened transport fields.
+/// Builds the byte-exact v1 or v3 MAC input from unflattened transport fields.
 /// </summary>
+/// <remarks>
+/// v3 is v1 with a different domain line and three more covered headers: the rehearsal, the availability overrides and the
+/// availability override permission. A v1 proof never covers them, so they are left out of its input.
+/// </remarks>
 internal static class ForwardedIdentityCanonicalization
 {
     /// <summary>
@@ -35,6 +39,26 @@ internal static class ForwardedIdentityCanonicalization
         name.Equals("x-cratis-microservice", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("service-id", StringComparison.OrdinalIgnoreCase) ||
         name.Equals(tenantHeader, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Determines whether a header is one only a v3 proof covers.
+    /// </summary>
+    /// <param name="name">The header name.</param>
+    /// <returns>Whether the name is a rehearsal header.</returns>
+    internal static bool IsRehearsalHeader(string name) =>
+        name.Equals(Rehearsals.RehearsalHeaders.Rehearsal, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(Rehearsals.RehearsalHeaders.AvailabilityOverrides, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(Rehearsals.RehearsalHeaders.AvailabilityOverridePermission, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Determines whether a header belongs to the signed set of a proof version.
+    /// </summary>
+    /// <param name="name">The header name.</param>
+    /// <param name="tenantHeader">The configured tenancy header.</param>
+    /// <param name="envelope">The envelope whose version decides the set.</param>
+    /// <returns>Whether the name is covered.</returns>
+    internal static bool IsCovered(string name, string? tenantHeader, ForwardedIdentityEnvelope envelope) =>
+        IsCovered(name, tenantHeader) || (envelope.CoversRehearsal && IsRehearsalHeader(name));
 
     /// <summary>
     /// Extracts the escaped path, normalizing only percent-triplet hex case.
@@ -78,13 +102,14 @@ internal static class ForwardedIdentityCanonicalization
         {
             return null;
         }
-        var names = observed.Headers.Keys.Where(name => !name.Equals(ForwardedIdentityEnvelope.Header, StringComparison.OrdinalIgnoreCase))
+        var names = observed.Headers.Keys.Where(name => !name.Equals(ForwardedIdentityEnvelope.Header, StringComparison.OrdinalIgnoreCase) &&
+                IsCovered(name, options.Tenancy?.HttpHeader, envelope))
             .Order(StringComparer.Ordinal).ToArray();
         if (names.Length > 64)
         {
             return null;
         }
-        var canonical = new StringBuilder("Cratis.AuthProxy.ForwardedIdentity.v1\n");
+        var canonical = new StringBuilder($"Cratis.AuthProxy.ForwardedIdentity.{envelope.Version}\n");
         foreach (var value in new[] { options.ForwardedIdentity.Audience, envelope.KeyId, envelope.TimestampText, envelope.Nonce, observed.Method, path, names.Length.ToString(CultureInfo.InvariantCulture) })
         {
             canonical.Append(Frame(value));

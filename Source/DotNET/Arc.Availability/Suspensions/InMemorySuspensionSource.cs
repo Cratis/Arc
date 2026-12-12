@@ -66,6 +66,7 @@ public class InMemorySuspensionSource : ISuspensionSource
         AudienceLevel.Tenant => subject.Tenant is not null && subject.Tenant == key,
         AudienceLevel.User => subject.User is not null && subject.User == key,
         AudienceLevel.System => subject.IsSystem,
+        AudienceLevel.Rehearsal => subject.Rehearsal is not null && string.Equals(subject.Rehearsal, key, StringComparison.OrdinalIgnoreCase),
         _ => false
     };
 
