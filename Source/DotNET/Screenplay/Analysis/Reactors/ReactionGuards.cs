@@ -23,7 +23,7 @@ internal static class ReactionGuards
     /// Determines whether a statement has the shape of a guard, whatever its condition says.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    /// <returns>True when the statement is an <c>if</c> without <c>else</c> that only returns <see langword="null"/>.</returns>
+    /// <returns>True when the statement is an <see langword="if"/> without <see langword="else"/> that only returns <see langword="null"/>.</returns>
     internal static bool IsGuard(StatementSyntax statement) =>
         statement is IfStatementSyntax { Else: null } guard && ReturnsNull(guard.Statement);
 
@@ -49,7 +49,11 @@ internal static class ReactionGuards
         _ => false
     };
 
-    // Screenplay prints no parentheses, so only one kind of operator in a left leaning tree survives a round trip.
+    /// <summary>
+    /// Determines whether a condition survives a round trip: Screenplay prints no parentheses, so only one kind of operator in a left leaning tree does.
+    /// </summary>
+    /// <param name="condition">The condition.</param>
+    /// <returns>True when the condition is flat.</returns>
     static bool IsFlat(ConditionModel condition)
     {
         bool? isOr = null;

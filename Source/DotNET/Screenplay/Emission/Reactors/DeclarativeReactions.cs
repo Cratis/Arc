@@ -142,7 +142,7 @@ public class DeclarativeReactions(IScreenplayNaming naming, ApplicationModel app
             case ComparisonCondition comparison:
                 var events = application.Slices.SelectMany(_ => _.Events).Where(_ => naming.ToDeclarationName(_.Name) == @event).ToList();
 
-                return events.Count > 0 && events.All(_ => _.Properties.Any(property => property.Name == comparison.Left)) && RoundTrips(comparison.Right);
+                return events.Count > 0 && events.TrueForAll(_ => _.Properties.Any(property => property.Name == comparison.Left)) && RoundTrips(comparison.Right);
 
             default:
                 return false;

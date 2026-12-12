@@ -80,18 +80,6 @@ public class ReactionReader(SemanticModels models)
         _ => null
     };
 
-    static bool HasReactionPrologue(BlockSyntax block, SemanticModel model)
-    {
-        if (block.Statements.Count < 2 || block.Statements[^1] is not ReturnStatementSyntax { Expression: not null })
-        {
-            return false;
-        }
-        var prologue = block.Statements.Take(block.Statements.Count - 1).ToList();
-
-        return prologue.All(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
-            (prologue.Count(ReactionGuards.IsGuard) == 1 && prologue.All(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)));
-    }
-
     /// <summary>
     /// Gets the items of a literal collection.
     /// </summary>
@@ -302,6 +290,18 @@ public class ReactionReader(SemanticModels models)
     }
 
     static bool IsEventEffect(ITypeSymbol type) => EventReader.IsEvent(type) || type.Is(EventWrapperType.MetadataName);
+
+    static bool HasReactionPrologue(BlockSyntax block, SemanticModel model)
+    {
+        if (block.Statements.Count < 2 || block.Statements[^1] is not ReturnStatementSyntax { Expression: not null })
+        {
+            return false;
+        }
+        var prologue = block.Statements.Take(block.Statements.Count - 1).ToList();
+
+        return prologue.TrueForAll(statement => ReactionLocalAliases.IsAliasDeclaration(statement, model)) ||
+            (prologue.Count(ReactionGuards.IsGuard) == 1 && prologue.TrueForAll(statement => ReactionGuards.IsGuard(statement) || ReactionLocalAliases.IsAliasDeclaration(statement, model)));
+    }
 
     static bool IsHandedOverSequence(ITypeSymbol result, bool events)
     {
