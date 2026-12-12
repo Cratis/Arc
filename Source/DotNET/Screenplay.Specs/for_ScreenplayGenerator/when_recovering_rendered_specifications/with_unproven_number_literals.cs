@@ -20,7 +20,7 @@ public class with_unproven_number_literals : for_ScreenplayGenerator.given.a_gen
             RenderedNumberLiteralSources.Sources(inputValues: RenderedNumberLiteralSources.InputValues.Replace(original, replacement, StringComparison.Ordinal)));
 
         AssertDocument();
-        Result.Diagnostics.Where(diagnostic => diagnostic.Code == "SP0039").Count().ShouldEqual(1);
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == "SP0039").ShouldEqual(1);
         Result.Model.Slices.SelectMany(slice => slice.Specifications).Single().Name.ShouldEqual("LiteralValues");
     }
 
@@ -34,7 +34,7 @@ public class with_unproven_number_literals : for_ScreenplayGenerator.given.a_gen
                 "public NumbersRecorded[] Handle() => [new(Largest, 1L, Whole, Fraction), new(1L, Smallest, Whole, Fraction)];",
                 StringComparison.Ordinal)));
 
-        Result.Diagnostics.Where(diagnostic => diagnostic.Code == "SP0039").Count().ShouldEqual(1);
+        Result.Diagnostics.Count(diagnostic => diagnostic.Code == "SP0039").ShouldEqual(1);
         Result.Model.Slices.SelectMany(slice => slice.Specifications).Single().Name.ShouldEqual("LiteralValues");
     }
 }
