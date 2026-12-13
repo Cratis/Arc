@@ -8,4 +8,14 @@ namespace Cratis.Arc.Identity;
 /// </summary>
 /// <param name="IsUserAuthorized">Whether or not the user is authorized.</param>
 /// <param name="Details">The actual details.</param>
-public record IdentityDetails(bool IsUserAuthorized, object Details);
+public record IdentityDetails(bool IsUserAuthorized, object Details)
+{
+    /// <summary>
+    /// Gets the roles the details provider grants the user, in addition to the roles the principal already holds.
+    /// </summary>
+    /// <remarks>
+    /// The <c>/.cratis/me</c> response unions these with the principal's roles. They describe the user to the client;
+    /// they do not change the principal that commands and queries are authorized against.
+    /// </remarks>
+    public IReadOnlyList<string> Roles { get; init; } = [];
+}
