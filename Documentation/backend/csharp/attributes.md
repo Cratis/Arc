@@ -79,6 +79,7 @@ keep their existing behavior.
 | `[Authorize]` | class, method | Requires an authenticated caller, optionally satisfying a policy. |
 | `[Roles]` | class, method | Requires **at least one** of the listed roles. |
 | `[AllowAnonymous]` | class, method | Opens a specific artifact or operation back up. |
+| `[DeclareRole]` | assembly | Declares a role for the [authorization manifest](declaring-roles.md); it protects nothing by itself. |
 
 These attributes are in `Cratis.Arc.Authorization`. Apply them at class level
 for a shared declaration; an explicit method declaration replaces the class

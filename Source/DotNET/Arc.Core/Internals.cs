@@ -45,6 +45,11 @@ internal static class Internals
     }
 
     /// <summary>
+    /// Gets the types or default if not configured.
+    /// </summary>
+    internal static ITypes? TypesOrDefault => _types;
+
+    /// <summary>
     /// Internal: The derived types.
     /// </summary>
     /// <exception cref="DerivedTypesSystemNotConfigured">Thrown if the derived types system has not been configured.</exception>

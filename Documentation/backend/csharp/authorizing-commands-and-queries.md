@@ -86,5 +86,6 @@ Before you deploy, go through this list:
 ## See also
 
 - [Identity](./identity/) — authentication, identity details, and local-dev principals.
+- [Declaring roles](./declaring-roles.md) — describe the application's roles and read what every command and query requires.
 - [Tenancy](./tenancy/index.md) — isolating data per tenant.
 - [Commands](./commands/) and [Queries](./queries/) — the full model.

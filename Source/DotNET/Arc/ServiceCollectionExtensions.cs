@@ -107,6 +107,9 @@ public static class ServiceCollectionExtensions
         // Register the command validation route convention
         services.AddSingleton<IApplicationModelProvider, CommandValidationRouteConvention>();
 
+        // Controller-based commands are not command handlers, so the authorization manifest reads them from MVC.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Cratis.Arc.Authorization.IOperationAuthorizationSource, ControllerCommandAuthorizationSource>());
+
         var controllerBuilder = services
             .AddControllers(options =>
             {

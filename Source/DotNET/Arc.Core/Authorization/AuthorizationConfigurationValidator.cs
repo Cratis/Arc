@@ -23,7 +23,7 @@ public class AuthorizationConfigurationValidator(
     /// </summary>
     /// <param name="cancellationToken">Startup cancellation token.</param>
     /// <returns>The validation operation.</returns>
-    /// <exception cref="InvalidAuthorizationConfiguration">A discovered declaration cannot be validated safely.</exception>
+    /// <exception cref="InvalidAuthorizationConfiguration">A discovered declaration cannot be validated safely, or a role declaration is invalid.</exception>
     public async Task Validate(CancellationToken cancellationToken = default)
     {
         using var scope = scopeFactory.CreateScope();
@@ -63,5 +63,8 @@ public class AuthorizationConfigurationValidator(
             };
             await runtime.Validate(declaration.Requirements, scope.ServiceProvider, cancellationToken);
         }
+
+        // Building the manifest validates the role declarations, so an invalid one stops the host before it accepts traffic.
+        _ = scope.ServiceProvider.GetService<IAuthorizationManifest>()?.Current;
     }
 }
