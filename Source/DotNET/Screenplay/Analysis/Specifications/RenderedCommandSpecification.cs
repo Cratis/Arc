@@ -20,13 +20,15 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 /// <param name="fixture">The concrete fixture owning the rendered fields.</param>
 /// <param name="numeric">The exact numeric fixture, when proved.</param>
 /// <param name="failure">The exact rendered failure, when proved.</param>
+/// <param name="append">The exact rendered append outcome, when proved.</param>
 internal sealed partial class RenderedCommandSpecification(
     string name,
     IReadOnlyList<InvocationExpressionSyntax> redundant,
     INamedTypeSymbol command,
     INamedTypeSymbol fixture,
     RenderedNumericEvent? numeric = null,
-    RenderedCommandFailure? failure = null)
+    RenderedCommandFailure? failure = null,
+    StageAppendOutcome? append = null)
 {
     /// <summary>Gets the authored name.</summary>
     internal string Name { get; } = name;
@@ -36,6 +38,9 @@ internal sealed partial class RenderedCommandSpecification(
 
     /// <summary>Gets the proved failure outcome, when present.</summary>
     internal RenderedCommandFailure? Failure { get; } = failure;
+
+    /// <summary>Gets the proved Stage event expectations, when present.</summary>
+    internal StageAppendOutcome? Append { get; } = append;
 
     /// <summary>
     /// Describes only a supported generated shape.
@@ -58,6 +63,11 @@ internal sealed partial class RenderedCommandSpecification(
         if (RenderedCommandFailure.Describe(declaration, command, model) is { } failed)
         {
             return new(generatedName, [], command, type, failure: failed);
+        }
+
+        if (new StageAppendScenario(model, scenario, command, models).Read(declaration) is { } outcome)
+        {
+            return new(generatedName, [], command, type, append: outcome);
         }
 
         if (!HasOnlyRenderedCalls(declaration, model) || !ExecutesOnce(type, scenario, command, model))

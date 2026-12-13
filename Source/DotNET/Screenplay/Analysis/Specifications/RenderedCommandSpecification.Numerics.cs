@@ -11,6 +11,22 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
 internal sealed partial class RenderedCommandSpecification
 {
+    /// <summary>Checks that a handler expression reads the command's synthesized positional property.</summary>
+    /// <param name="expression">The expression under proof.</param>
+    /// <param name="command">The positional command.</param>
+    /// <param name="model">The model binding the handler.</param>
+    /// <returns>Whether the expression reads a positional property.</returns>
+    internal static bool IsCommandParameterProperty(ExpressionSyntax expression, INamedTypeSymbol command, SemanticModel model)
+    {
+        if (expression is not IdentifierNameSyntax || model.GetSymbolInfo(expression).Symbol is not IPropertySymbol property)
+        {
+            return false;
+        }
+
+        return SymbolEqualityComparer.Default.Equals(property.ContainingType, command) &&
+            property.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).ToList() is [ParameterSyntax];
+    }
+
     static RenderedCommandSpecification? DescribeNumeric(string name, List<InvocationExpressionSyntax> calls, Fixture fixture)
     {
         var (scenario, command, model) = fixture;
@@ -127,16 +143,5 @@ internal sealed partial class RenderedCommandSpecification
         }
 
         return RenderedNumericValues.DirectNumber(expression, valueType, model) is not null || IsCommandParameterProperty(expression, command, model);
-    }
-
-    static bool IsCommandParameterProperty(ExpressionSyntax expression, INamedTypeSymbol command, SemanticModel model)
-    {
-        if (expression is not IdentifierNameSyntax || model.GetSymbolInfo(expression).Symbol is not IPropertySymbol property)
-        {
-            return false;
-        }
-
-        return SymbolEqualityComparer.Default.Equals(property.ContainingType, command) &&
-            property.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).ToList() is [ParameterSyntax];
     }
 }
