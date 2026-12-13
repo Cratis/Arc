@@ -21,6 +21,13 @@ internal class ReturnedProductionRoutes(SemanticModels models, TypeRegistry type
     /// </summary>
     internal IReadOnlyList<INamedTypeSymbol> Definitions { get; init; } = [];
 
+    /// <summary>Checks for route declarations even when their metadata could not be recovered.</summary>
+    /// <param name="command">The command to inspect.</param>
+    /// <returns>Whether a named source or stream may govern its productions.</returns>
+    internal static bool DeclaresRoute(INamedTypeSymbol command) => command.HasAttribute(WellKnownTypeNames.ArcEventSourceAttributeOfT) ||
+        command.HasAttribute(WellKnownTypeNames.EventSourceTypeAttribute) || command.HasAttribute(WellKnownTypeNames.EventStreamTypeAttribute) ||
+        command.HasAttribute(WellKnownTypeNames.EventStreamIdAttribute) || command.FindInterface(WellKnownTypeNames.CanProvideEventStreamId) is not null;
+
     /// <summary>
     /// Attaches a proven destination and complete route without replacing unknown routing with command context.
     /// </summary>
@@ -49,6 +56,18 @@ internal class ReturnedProductionRoutes(SemanticModels models, TypeRegistry type
         }
 
         return (ApplyTuple(production, context), false);
+    }
+
+    static bool IsStageCommandDestination(ExplicitEventDestination envelope, RouteContext context)
+    {
+        if (context is not { Identifier: { } identifier, Fallback: null, GeneratedIdentity: false, Body: BlockSyntax body } ||
+            DeclaresRoute(context.Command))
+        {
+            return false;
+        }
+
+        var scope = new ProducesScope(context.Model, context.Command, null, null) { ConsumedGuards = context.Sources?.ConsumedGuards };
+        return new StageUnconditionalAppend(body, context.Model).CarriesCommandDestination(envelope, scope, identifier);
     }
 
     static bool HasUnknownDestination(ProducesModel production) => !production.UsesCommandContext && production.Destination is null &&
@@ -97,10 +116,13 @@ internal class ReturnedProductionRoutes(SemanticModels models, TypeRegistry type
     {
         var usesCommandContext = production.UsesCommandContext;
         production = WithDestinationDependencies(production, wrapper, context);
-        if (ExplicitEventDestination.Read(wrapper, context.Model) is not { } envelope || envelope.Event != context.Creation ||
-            !ReturnedProductionShape.Reaches(wrapper, context.Body, context.Model))
+        if (ExplicitEventDestination.Read(wrapper, context.Model) is not { } envelope || envelope.Event != context.Creation)
         {
             return (production, false);
+        }
+        if (!ReturnedProductionShape.Reaches(wrapper, context.Body, context.Model))
+        {
+            return (IsStageCommandDestination(envelope, context) ? production with { UsesCommandContext = true } : production, false);
         }
         var recovered = RecoverDestination(production, envelope, usesCommandContext, context);
 

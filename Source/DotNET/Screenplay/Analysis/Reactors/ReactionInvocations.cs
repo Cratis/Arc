@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Constraints;
+using Cratis.Arc.Screenplay.Analysis.Events;
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -19,6 +20,16 @@ internal class ReactionInvocations(SemanticModels models, ConstraintCoverage? co
 {
     const string InvocationType = "Cratis.Arc.Chronicle.Reactors.CommandInvocation";
     const string InvokeType = "Cratis.Arc.Chronicle.Reactors.Invoke";
+
+    /// <summary>
+    /// Reads a bare command from Stage's conditional list of effects.
+    /// </summary>
+    /// <param name="effect">The returned construction.</param>
+    /// <param name="model">The model resolving the command's values.</param>
+    /// <param name="handler">The reactor handler.</param>
+    /// <returns>The command invocation, or null when the effect is not exclusively a command.</returns>
+    internal static InvocationModel? ReadAccumulatorCommand(ReactionEffect effect, SemanticModel model, IMethodSymbol handler) =>
+        EventReader.IsEvent(effect.Type) ? null : ReadCommand(effect, model, handler);
 
     /// <summary>
     /// Reads a whole returned invocation or literal invocation collection.
@@ -41,27 +52,15 @@ internal class ReactionInvocations(SemanticModels models, ConstraintCoverage? co
             new(handler.Parameters[0].Type.Name, [], invocations.OfType<InvocationModel>().ToList());
     }
 
-    static bool IsCommand(IMethodSymbol method, Compilation compilation) => method is { IsStatic: true, Parameters.Length: 1 } &&
-        string.Equals(method.Name, "Command", StringComparison.Ordinal) &&
-        SymbolEqualityComparer.Default.Equals(method.ContainingType, compilation.GetTypeByMetadataName(InvokeType)) &&
-        SymbolEqualityComparer.Default.Equals(method.ReturnType, compilation.GetTypeByMetadataName(InvocationType));
-
-    static ExpressionSyntax? Argument(IInvocationOperation operation, int ordinal) =>
-        (operation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == ordinal)?.Syntax as ArgumentSyntax)?.Expression;
-
-    static InvocationModel? ReadCommand(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler)
-    {
-        if (ReactionEffects.Read(expression, model, handler) is not { } effect || !CommandReader.IsCommand(effect.Type))
-        {
-            return null;
-        }
-        var context = handler.Parameters.Length > 1 ? handler.Parameters[1] : null;
-        var mappings = ReactionMappings.Read(effect.Creation, model, effect.Type, handler.Parameters[0], context);
-
-        return mappings is null ? null : new(effect.Type.Name, mappings);
-    }
-
-    InvocationModel? ReadInvocation(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler, bool routesAppends)
+    /// <summary>
+    /// Reads one returned invocation chain.
+    /// </summary>
+    /// <param name="expression">The returned invocation expression.</param>
+    /// <param name="model">The model resolving the command's values.</param>
+    /// <param name="handler">The reactor handler.</param>
+    /// <param name="routesAppends">Whether bare branch events inherit unsupported append routing.</param>
+    /// <returns>The command and its refusal branches, or null when any part is code.</returns>
+    internal InvocationModel? ReadInvocation(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler, bool routesAppends)
     {
         while (expression is ParenthesizedExpressionSyntax parentheses)
         {
@@ -89,4 +88,27 @@ internal class ReactionInvocations(SemanticModels models, ConstraintCoverage? co
             OnRefused = [.. invocation.OnRefused, branch]
         };
     }
+
+    static InvocationModel? ReadCommand(ExpressionSyntax expression, SemanticModel model, IMethodSymbol handler) =>
+        ReactionEffects.Read(expression, model, handler) is { } effect ? ReadCommand(effect, model, handler) : null;
+
+    static InvocationModel? ReadCommand(ReactionEffect effect, SemanticModel model, IMethodSymbol handler)
+    {
+        if (!CommandReader.IsCommand(effect.Type))
+        {
+            return null;
+        }
+        var context = handler.Parameters.Length > 1 ? handler.Parameters[1] : null;
+        var mappings = ReactionMappings.Read(effect.Creation, model, effect.Type, handler.Parameters[0], context);
+
+        return mappings is null ? null : new(effect.Type.Name, mappings);
+    }
+
+    static bool IsCommand(IMethodSymbol method, Compilation compilation) => method is { IsStatic: true, Parameters.Length: 1 } &&
+        string.Equals(method.Name, "Command", StringComparison.Ordinal) &&
+        SymbolEqualityComparer.Default.Equals(method.ContainingType, compilation.GetTypeByMetadataName(InvokeType)) &&
+        SymbolEqualityComparer.Default.Equals(method.ReturnType, compilation.GetTypeByMetadataName(InvocationType));
+
+    static ExpressionSyntax? Argument(IInvocationOperation operation, int ordinal) =>
+        (operation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == ordinal)?.Syntax as ArgumentSyntax)?.Expression;
 }

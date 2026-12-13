@@ -77,7 +77,7 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
             }
         }
 
-        return (request.Produces.Count > 0 ? Deduplicate(request.Produces) : withholding.ReadSignature(handlers, request.Location), null);
+        return (ReadProductions(request, handlers, fallback, identifier) ?? withholding.ReadSignature(handlers, request.Location), null);
     }
 
     /// <summary>Reads an action with only its classified request-body parameter admitted as command input.</summary>
@@ -232,10 +232,24 @@ public class ProducesReader(SemanticModels models, AggregateRootCatalog aggregat
         return null;
     }
 
+    IReadOnlyList<ProducesModel>? ReadProductions(ProducesReadRequest request, IReadOnlyList<IMethodSymbol> handlers, CommandRouteModel? fallback, string? identifier)
+    {
+        if (request.Produces.Count == 0)
+        {
+            return null;
+        }
+
+        var productions = Deduplicate(request.Produces);
+        return (Types, fallback) is ({ }, null)
+            ? StageCollectionDestinations.Read(models, request with { Produces = productions }, handlers, identifier) ?? productions
+            : productions;
+    }
+
     (CommandRouteModel Route, ProducesModel[] Productions)? RecoverStageRoutes(
         ProducesReadRequest request, IMethodSymbol handler, string? identifier, CommandRouteModel? fallback) =>
         (identifier, fallback, Types) is ({ } input, { } route, { } types)
-            ? new StageCheckedProductionRoutes(models, types).Read(request, input, handler, route)
+            ? new StageCheckedProductionRoutes(models, types).Read(request, input, handler, route) ??
+                new StageScalarCommandRoutes(models, types).Read(request, input, handler, route)
             : null;
 
     /// <summary>

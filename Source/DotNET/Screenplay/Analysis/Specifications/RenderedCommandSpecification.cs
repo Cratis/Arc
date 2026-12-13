@@ -12,19 +12,23 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
 /// <summary>
-/// Proves a rendered single-event scenario without aggregating independent witnesses.
+/// Proves a rendered command scenario without aggregating independent witnesses.
 /// </summary>
 /// <param name="name">The recovered authored name.</param>
 /// <param name="redundant">The assertions implied by the complete expectation.</param>
 /// <param name="command">The exactly executed command.</param>
 /// <param name="fixture">The concrete fixture owning the rendered fields.</param>
 /// <param name="numeric">The exact numeric fixture, when proved.</param>
+/// <param name="failure">The exact rendered failure, when proved.</param>
+/// <param name="append">The exact rendered append outcome, when proved.</param>
 internal sealed partial class RenderedCommandSpecification(
     string name,
     IReadOnlyList<InvocationExpressionSyntax> redundant,
     INamedTypeSymbol command,
     INamedTypeSymbol fixture,
-    RenderedNumericEvent? numeric = null)
+    RenderedNumericEvent? numeric = null,
+    RenderedCommandFailure? failure = null,
+    StageAppendOutcome? append = null)
 {
     /// <summary>Gets the authored name.</summary>
     internal string Name { get; } = name;
@@ -32,8 +36,14 @@ internal sealed partial class RenderedCommandSpecification(
     /// <summary>Gets the proved numeric assertion values, when present.</summary>
     internal RenderedNumericEvent? Numeric { get; } = numeric;
 
+    /// <summary>Gets the proved failure outcome, when present.</summary>
+    internal RenderedCommandFailure? Failure { get; } = failure;
+
+    /// <summary>Gets the proved Stage event expectations, when present.</summary>
+    internal StageAppendOutcome? Append { get; } = append;
+
     /// <summary>
-    /// Describes only the generated shape whose complete assertion implies its existence assertion.
+    /// Describes only a supported generated shape.
     /// </summary>
     /// <param name="type">The concrete scenario type.</param>
     /// <param name="models">The analyzed source models.</param>
@@ -45,9 +55,22 @@ internal sealed partial class RenderedCommandSpecification(
             type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).ToList() is not [TypeDeclarationSyntax declaration] ||
             models.For(declaration.SyntaxTree) is not { } model ||
             ScenarioField(type, model.Compilation) is not { Type: INamedTypeSymbol { TypeArguments: [INamedTypeSymbol command] } } scenario ||
-            !CommandReader.IsCommand(command) ||
-            !HasOnlyRenderedCalls(declaration, model) ||
-            !ExecutesOnce(type, scenario, command, model))
+            !CommandReader.IsCommand(command))
+        {
+            return null;
+        }
+
+        if (RenderedCommandFailure.Describe(declaration, command, model) is { } failed)
+        {
+            return new(generatedName, [], command, type, failure: failed);
+        }
+
+        if (new StageAppendScenario(model, scenario, command, models).Read(declaration) is { } outcome)
+        {
+            return new(generatedName, [], command, type, append: outcome);
+        }
+
+        if (!HasOnlyRenderedCalls(declaration, model) || !ExecutesOnce(type, scenario, command, model))
         {
             return null;
         }
@@ -74,6 +97,11 @@ internal sealed partial class RenderedCommandSpecification(
     /// <returns>The proven literal, or null.</returns>
     internal LiteralSource? ReadLiteral(ExpressionSyntax expression, ITypeSymbol expected, MappingSourceReader sources, SemanticModel model)
     {
+        if (Failure?.IntegralValue(expression) is { } integer)
+        {
+            return integer;
+        }
+
         var value = EnumInitializer(expression, expected, model) ?? UuidConstruction(expression, model, expected);
         return value is null ? null : sources.ReadQueryLiteral(value, model, expected, expected);
     }

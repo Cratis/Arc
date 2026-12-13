@@ -37,6 +37,49 @@ public class from_stage_rendered_conditional_productions : a_generated_document
     }
 
     [Theory]
+    [InlineData("KeepDate", 1)]
+    [InlineData("KeepWindow", 2)]
+    [InlineData("FlagMember", 1)]
+    [InlineData("Update", 2)]
+    public void should_recover_the_shared_command_destination(string name, int productionCount)
+    {
+        var sources = StageConditionalProductionSources.For(name);
+        if (name == "Update")
+        {
+            sources = [.. sources, ("Library/ReadProtection.AssemblyInfo.g.cs", "[assembly: Cratis.Arc.Commands.ReadProtection(Cratis.Arc.Commands.ReadProtectionMode.On)]")];
+        }
+        Generate(sources);
+        AssertDocument();
+        var command = Command();
+        var identifier = command.Properties.Single(property => property.Name == "id");
+        identifier.IsIdentifier.ShouldBeTrue();
+        command.Destination.ShouldNotBeNull();
+        command.Produces.Length.ShouldEqual(productionCount);
+        foreach (var production in command.Produces)
+        {
+            Assert.IsType<SemanticResolvedExpression>(production.Destination).Target.ShouldEqual(identifier.Id);
+        }
+        Result.Diagnostics.Any(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnrepresentableProductionDestination).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("new List<EventForEventSourceId>()", "new List<EventForEventSourceId>(1)")]
+    [InlineData("new EventForEventSourceId(Id, new WindowDated())", "new EventForEventSourceId(\"other\", new WindowDated())")]
+    [InlineData("var stageProduces0 = true;", "System.Console.WriteLine(Id); var stageProduces0 = true;")]
+    [InlineData("return stageEvents;", "return System.Linq.Enumerable.ToArray(stageEvents);")]
+    public void should_withhold_the_destination_when_the_list_is_not_proven(string original, string replacement)
+    {
+        Generate(StageConditionalProductionSources.For("KeepWindow", source => source.Replace(original, replacement, StringComparison.Ordinal)));
+        AssertPartialDocument();
+        var command = Command();
+        command.Properties.Any(property => property.IsIdentifier).ShouldBeFalse();
+        command.Destination.ShouldBeNull();
+        command.Produces.Length.ShouldEqual(2);
+        command.Produces.All(production => production.Destination is null).ShouldBeTrue();
+        Result.Diagnostics.Any(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnrepresentableProductionDestination).ShouldBeTrue();
+    }
+
+    [Theory]
     [InlineData("KeepWindow", "WindowKept")]
     [InlineData("Update", "Recorded")]
     public void should_keep_the_first_production_unconditional_without_relying_on_local_names(string command, string produced)
@@ -126,6 +169,11 @@ public class from_stage_rendered_conditional_productions : a_generated_document
         Result.Diagnostics.Any(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldBeTrue();
         AssertPartialDocument();
     }
+
+    static IEnumerable<SemanticCommand> Commands(SemanticFeature feature) =>
+        feature.Slices.SelectMany(slice => slice.Commands).Concat(feature.Features.SelectMany(Commands));
+
+    SemanticCommand Command() => Bound.Value!.Model.Application.Modules.SelectMany(module => module.Features).SelectMany(Commands).Single();
 
     ProducesModel Production(string command, string produced) => Result.Model.Slices.SelectMany(slice => slice.Commands).Single(candidate => candidate.Name == command)
         .Produces.Single(production => production.EventName == produced);

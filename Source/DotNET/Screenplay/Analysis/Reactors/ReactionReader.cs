@@ -27,9 +27,9 @@ namespace Cratis.Arc.Screenplay.Analysis.Reactors;
 ///   commands returned through a <see cref="System.Threading.Tasks.Task{TResult}"/>, is executed through the command
 ///   pipeline with no caller, in order, stopping at the first that fails - what <c>invokes</c> says.</item>
 /// </list>
-/// The handler has to return one construction or one literal collection of constructions unconditionally, taking
-/// nothing but the event and its context, and every value it gives them has to be a property of the triggering event,
-/// the time it occurred, or a constant. Anything else is code, and the reaction keeps pointing at its file.
+/// The handler takes nothing but the event and its context. Its effects must be handed back directly or through a
+/// proven accumulator, and each value has to be a property of the triggering event, the time it occurred, or a
+/// constant. Anything else is code, and the reaction keeps pointing at its file.
 /// <para>
 /// Observation and returned-command identity are recovered separately from the body. Tag and non-event-log
 /// observation still prevent declarative recovery. A two-argument <c>EventForEventSourceId</c> wrapper preserves its
@@ -291,6 +291,22 @@ public class ReactionReader(SemanticModels models)
 
     static bool IsEventEffect(ITypeSymbol type) => EventReader.IsEvent(type) || type.Is(EventWrapperType.MetadataName);
 
+    static bool IsUnambiguousEvent(ITypeSymbol type) => EventReader.IsEvent(type) && !CommandReader.IsCommand(type);
+
+    /// <summary>
+    /// Keeps refusal-produced events separate from direct appends so their delivery keys do not collide.
+    /// </summary>
+    /// <param name="events">The direct appends.</param>
+    /// <param name="commands">The returned invocations.</param>
+    /// <param name="routesAppends">Whether bare appends inherit unsupported routing.</param>
+    /// <returns>Whether the batch has representable routing and delivery keys.</returns>
+    static bool CanReadConditionalBatch(List<ReactionEffect> events, List<InvocationModel> commands, bool routesAppends) =>
+        events.Count == 0 || (!HasUnsupportedRouting(events, routesAppends) && !commands.Exists(ProducesOnRefusal));
+
+    static bool HasUnsupportedRouting(List<ReactionEffect> events, bool routesAppends) => routesAppends && events.Exists(InheritsContextRoute);
+
+    static bool ProducesOnRefusal(InvocationModel command) => command.OnRefused.Any(branch => branch.Produces.Count > 0);
+
     static bool HasReactionPrologue(BlockSyntax block, SemanticModel model)
     {
         if (block.Statements.Count < 2 || block.Statements[^1] is not ReturnStatementSyntax { Expression: not null })
@@ -361,6 +377,11 @@ public class ReactionReader(SemanticModels models)
 
     ReactionModel? ReadBody(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)
     {
+        if (body is BlockSyntax conditional && ReturnedAccumulator.ReadConditional(conditional, semanticModel) is { } accumulator)
+        {
+            return ReadConditionalEffects(handler, accumulator, semanticModel, routesAppends);
+        }
+
         var guard = body is BlockSyntax block ? block.Statements.OfType<IfStatementSyntax>().FirstOrDefault(ReactionGuards.IsGuard) : null;
         if (guard is null)
         {
@@ -372,6 +393,49 @@ public class ReactionReader(SemanticModels models)
             ReadEffectsOf(handler, body, semanticModel, routesAppends) is { } reaction
             ? reaction with { Guard = condition }
             : null;
+    }
+
+    ReactionModel? ReadConditionalEffects(
+        IMethodSymbol handler,
+        (ExpressionSyntax Condition, IReadOnlyList<ExpressionSyntax> Items) accumulator,
+        SemanticModel model,
+        bool routesAppends)
+    {
+        if (handler.IsAsync || ElementOf(handler.ReturnType)?.SpecialType != SpecialType.System_Object ||
+            ReactionGuards.ReadConditional(accumulator.Condition, model, handler.Parameters[0]) is not { } guard)
+        {
+            return null;
+        }
+
+        return ReadConditionalBatch(handler, accumulator.Items, model, routesAppends) is { } reaction
+            ? reaction with { Guard = guard } : null;
+    }
+
+    ReactionModel? ReadConditionalBatch(IMethodSymbol handler, IReadOnlyList<ExpressionSyntax> items, SemanticModel model, bool routesAppends)
+    {
+        var events = new List<ReactionEffect>();
+        var commands = new List<InvocationModel>();
+        var invocationReader = new ReactionInvocations(models, Constraints);
+        foreach (var item in items)
+        {
+            var effect = ReactionEffects.Read(item, model, handler);
+            if (effect is not null && IsUnambiguousEvent(effect.Type))
+            {
+                events.Add(effect);
+                continue;
+            }
+
+            var command = effect is null ? invocationReader.ReadInvocation(item, model, handler, routesAppends) :
+                ReactionInvocations.ReadAccumulatorCommand(effect, model, handler);
+            if (command is null)
+            {
+                return null;
+            }
+            commands.Add(command);
+        }
+
+        return CanReadConditionalBatch(events, commands, routesAppends) && BuildReaction(handler, events, model) is { } reaction
+            ? reaction with { Invokes = commands } : null;
     }
 
     ReactionModel? ReadEffectsOf(IMethodSymbol handler, SyntaxNode body, SemanticModel semanticModel, bool routesAppends)

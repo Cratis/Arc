@@ -37,4 +37,7 @@ internal sealed record SpecificationScenarioEvidence(
     /// Gets whether an explicit occurrence source was not provably the issued command's own source.
     /// </summary>
     public bool HasUnresolvedCommandSources { get; init; }
+
+    /// <summary>Gets whether an exact Stage append shape proved the occurrence routes and sources as rendered.</summary>
+    internal bool HasRenderedAppendOutcome { get; init; }
 }

@@ -140,7 +140,8 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
             {
                 CommandIdentifier = draft.EventSources.CommandIdentifier,
                 HasExplicitCommandSources = draft.EventSources.HasExplicitCommandSources,
-                HasUnresolvedCommandSources = draft.EventSources.HasUnresolvedCommandSources
+                HasUnresolvedCommandSources = draft.EventSources.HasUnresolvedCommandSources,
+                HasRenderedAppendOutcome = draft.RenderedCommand?.Append is not null
             });
 
     /// <summary>
@@ -251,6 +252,24 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         var reader = new SpecificationStepReader(models, values, _held);
         reader.ReadWhen(steps, draft, name, location);
         reader.ReadGiven(steps, draft, name, location, alsoWhereTheActionIs: SpecificationMembers.ReadModelOf(steps) is not null);
+        if (draft.RenderedCommand?.Failure is { } failure && draft.When is not null)
+        {
+            if (failure.Denied && new SpecificationCommandDenialReader(models).Failure(draft) is { } reason)
+            {
+                draft.CannotRead(reason);
+                return;
+            }
+
+            failure.ReadOutcome(draft);
+            return;
+        }
+
+        if (draft.RenderedCommand?.Append is { } append)
+        {
+            append.ReadOutcome(draft);
+            return;
+        }
+
         new SpecificationOutcomeReader(models, stated).Read(type, draft, name, location);
     }
 
@@ -262,7 +281,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
     /// <returns>The recovered caller, or why it could not be recovered; empty when the scenario issues no command.</returns>
     SpecificationCallerRecovery ReadCaller(SpecificationDraft draft, INamedTypeSymbol steps) =>
         draft.When?.Kind == SpecificationStateKind.Command
-            ? new SpecificationCallerReader(models, _held).Read(steps)
+            ? draft.RenderedCommand?.Failure?.Caller ?? new SpecificationCallerReader(models, _held).Read(steps)
             : new SpecificationCallerRecovery(null, null);
 
     /// <summary>

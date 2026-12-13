@@ -195,7 +195,7 @@ public class MappingSourceReader(ScreenplayDiagnostics diagnostics)
     /// <param name="backing">The exact backing type in the specification compilation.</param>
     /// <param name="sourceBacking">The corresponding application-declared backing type.</param>
     /// <returns>The exact backing expression, or <see langword="null"/> when the expression is not a direct Stage concept construction.</returns>
-    static ExpressionSyntax? ConceptValueOf(
+    internal static ExpressionSyntax? ConceptValueOf(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
         INamedTypeSymbol expectedType,
@@ -220,6 +220,35 @@ public class MappingSourceReader(ScreenplayDiagnostics diagnostics)
         }
 
         return argument.Expression;
+    }
+
+    /// <summary>Proves Stage's exact generated concept shape and its primary constructor.</summary>
+    /// <param name="type">The candidate concept.</param>
+    /// <param name="backing">The exact backing type.</param>
+    /// <param name="primaryConstructor">The primary constructor, when proved.</param>
+    /// <returns>Whether the declaration is renderer-equivalent.</returns>
+    internal static bool IsExactStageConcept(INamedTypeSymbol type, ITypeSymbol backing, out IMethodSymbol primaryConstructor)
+    {
+        primaryConstructor = null!;
+        if (!type.IsRecord ||
+            type.BaseType is not { TypeArguments: [var directBacking] } directBase ||
+            directBase.OriginalDefinition.FullMetadataName() is not (WellKnownTypeNames.ConceptAs or WellKnownTypeNames.EventSourceIdOfT) ||
+            !SymbolEqualityComparer.IncludeNullability.Equals(directBacking, backing) ||
+            type.InstanceConstructors.SingleOrDefault(IsPrimaryRecordConstructor) is not { Parameters: [var parameter] } found ||
+            !SymbolEqualityComparer.IncludeNullability.Equals(parameter.Type, backing) ||
+            found.DeclaringSyntaxReferences.Select(_ => _.GetSyntax()).OfType<RecordDeclarationSyntax>().SingleOrDefault() is not { } declaration ||
+            declaration.BaseList?.Types.OfType<PrimaryConstructorBaseTypeSyntax>().SingleOrDefault() is not
+            {
+                ArgumentList.Arguments: [var baseArgument]
+            } ||
+            baseArgument.Expression is not IdentifierNameSyntax identifier ||
+            !string.Equals(identifier.Identifier.ValueText, parameter.Name, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        primaryConstructor = found;
+        return true;
     }
 
     /// <summary>
@@ -349,30 +378,6 @@ public class MappingSourceReader(ScreenplayDiagnostics diagnostics)
         type.NullableAnnotation != NullableAnnotation.Annotated &&
         type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } &&
         CollectionElements.ElementOf(type) is null;
-
-    static bool IsExactStageConcept(INamedTypeSymbol type, ITypeSymbol backing, out IMethodSymbol primaryConstructor)
-    {
-        primaryConstructor = null!;
-        if (!type.IsRecord ||
-            type.BaseType is not { TypeArguments: [var directBacking] } directBase ||
-            directBase.OriginalDefinition.FullMetadataName() is not (WellKnownTypeNames.ConceptAs or WellKnownTypeNames.EventSourceIdOfT) ||
-            !SymbolEqualityComparer.IncludeNullability.Equals(directBacking, backing) ||
-            type.InstanceConstructors.SingleOrDefault(IsPrimaryRecordConstructor) is not { Parameters: [var parameter] } found ||
-            !SymbolEqualityComparer.IncludeNullability.Equals(parameter.Type, backing) ||
-            found.DeclaringSyntaxReferences.Select(_ => _.GetSyntax()).OfType<RecordDeclarationSyntax>().SingleOrDefault() is not { } declaration ||
-            declaration.BaseList?.Types.OfType<PrimaryConstructorBaseTypeSyntax>().SingleOrDefault() is not
-            {
-                ArgumentList.Arguments: [var baseArgument]
-            } ||
-            baseArgument.Expression is not IdentifierNameSyntax identifier ||
-            !string.Equals(identifier.Identifier.ValueText, parameter.Name, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        primaryConstructor = found;
-        return true;
-    }
 
     static bool IsPrimaryRecordConstructor(IMethodSymbol constructor) =>
         constructor.DeclaringSyntaxReferences.Any(_ => _.GetSyntax() is RecordDeclarationSyntax { ParameterList: not null });
