@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "b7f0b4dd0150d35dd48e5366050b80ffac050369",
+  "builtAt": "4fc50b958d8198a94fa395df05a3dfa0f08bcbd4",
   "project": "Source/DotNET/EntityFrameworkCore.SqlServer.Specs/EntityFrameworkCore.SqlServer.Specs.csproj",
   "granularity": "class",
   "files": [
@@ -17,6 +17,7 @@
     "Source/DotNET/Arc.Core/Queries/QueryContext.cs",
     "Source/DotNET/Arc.Core/Queries/SortField.cs",
     "Source/DotNET/Arc.Core/Queries/Sorting.cs",
+    "Source/DotNET/Arc.Core/Rehearsals/ReadModels/ReadModelOverlay.cs",
     "Source/DotNET/Arc.Core/Slices/FeatureName.cs",
     "Source/DotNET/Arc.Core/Slices/ModuleName.cs",
     "Source/DotNET/Arc.Core/Slices/SliceLocation.cs",
@@ -60,20 +61,20 @@
     "Source/DotNET/EntityFrameworkCore/Observe/SqlServerChangeNotifier.cs"
   ],
   "units": [
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_database_has_entities","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[25]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_delete_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[26]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_insert_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[27]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[28]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.with_filter_expression","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[29]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_by_id.and_entity_with_id_exists","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[30]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_by_id.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[31]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_single.and_entity_exists","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[32]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_single.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[33]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_external_insert_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[34]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_two_schemas_are_segregated","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,42,45,46,47,48,49,50,51,52,53],"declaredIn":[35]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_inserting_with_native_upsert","covers":[17,18,19,20,36,37,38,39,40,41,43,44],"declaredIn":[38]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_updating_with_native_upsert","covers":[17,18,19,20,36,37,38,39,40,41,43,44],"declaredIn":[39]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_upserting_concurrently","covers":[17,18,19,20,36,37,38,39,40,41,43,44],"declaredIn":[40]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_upserting_only_a_key","covers":[17,18,19,20,36,37,38,39,40,41,43,44],"declaredIn":[41]}
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_database_has_entities","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[26]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_delete_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[27]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_insert_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[28]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[29]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing.with_filter_expression","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[30]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_by_id.and_entity_with_id_exists","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[31]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_by_id.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[32]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_single.and_entity_exists","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[33]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_single.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[34]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_external_insert_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[35]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_two_schemas_are_segregated","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,43,46,47,48,49,50,51,52,53,54],"declaredIn":[36]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_inserting_with_native_upsert","covers":[18,19,20,21,37,38,39,40,41,42,44,45],"declaredIn":[39]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_updating_with_native_upsert","covers":[18,19,20,21,37,38,39,40,41,42,44,45],"declaredIn":[40]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_upserting_concurrently","covers":[18,19,20,21,37,38,39,40,41,42,44,45],"declaredIn":[41]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.SqlServer.for_DbSetExtensions.when_upserting_only_a_key","covers":[18,19,20,21,37,38,39,40,41,42,44,45],"declaredIn":[42]}
   ]
 }
