@@ -4,6 +4,7 @@
 using System.Diagnostics.Metrics;
 using Cratis.Arc;
 using Cratis.Arc.MongoDB;
+using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Metrics;
 using Microsoft.Extensions.Configuration;
@@ -126,6 +127,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMongoDBSinks, MongoDBSinks>();
         services.AddScoped<IMongoDBReadModelDatabases, MongoDBReadModelDatabases>();
 
+        // In a rehearsal or branch, collections read the rehearsal's or branch's documents on top of production's.
+        services.TryAddSingleton<IMongoDBReadModelTombstones, ChronicleMongoDBReadModelTombstones>();
         services.AddScoped(typeof(IMongoCollection<>), typeof(MongoCollectionAdapter<>));
 
         AddReadModelCommandResolution(services);

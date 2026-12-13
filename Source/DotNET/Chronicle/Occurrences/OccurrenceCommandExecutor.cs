@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Chronicle.Commands;
+using Cratis.Arc.Chronicle.Rehearsals;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Tenancy;
 using Cratis.Chronicle;
@@ -45,7 +46,9 @@ public class OccurrenceCommandExecutor(
         var commandName = command.GetType().Name;
         var namespaceName = occurrence.Namespace ?? EventStoreNamespaceName.Default;
 
-        using var tenant = tenantScope.Begin(namespaceName == EventStoreNamespaceName.Default ? TenantId.Default : new TenantId(namespaceName.Value));
+        // A rehearsal or branch belongs to the tenant of its production namespace; the delivery already runs in the rehearsal.
+        var production = RehearsalNamespaces.ProductionOf(namespaceName);
+        using var tenant = tenantScope.Begin(production == EventStoreNamespaceName.Default ? TenantId.Default : new TenantId(production.Value));
         using var scope = serviceScopeFactory.CreateScope();
         var services = scope.ServiceProvider;
         var eventStore = services.GetRequiredService<IEventStore>();

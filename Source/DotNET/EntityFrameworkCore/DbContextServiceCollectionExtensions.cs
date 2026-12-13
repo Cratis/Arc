@@ -7,6 +7,7 @@ using Cratis.Arc.EntityFrameworkCore.Concepts;
 using Cratis.Arc.EntityFrameworkCore.Connections;
 using Cratis.Arc.EntityFrameworkCore.Mapping;
 using Cratis.Arc.EntityFrameworkCore.Observe;
+using Cratis.Arc.EntityFrameworkCore.Overlays;
 using Cratis.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -36,6 +37,8 @@ public static class DbContextServiceCollectionExtensions
         // Register required application services for BaseDbContext
         services.TryAddSingleton<IEntityTypeRegistrar, EntityTypeRegistrar>();
 
+        services.AddReadModelOverlays();
+
         services.AddPooledDbContextFactory<TDbContext>((serviceProvider, options) =>
         {
             options.UseDatabaseFromConnectionString(connectionString);
@@ -57,6 +60,9 @@ public static class DbContextServiceCollectionExtensions
             {
                 options.AddInterceptors(connectionResolution);
             }
+
+            // In a rehearsal or branch, queries read its rows on top of production's.
+            options.AddReadModelOverlays(serviceProvider);
         });
 
         services.AddScoped(serviceProvider =>

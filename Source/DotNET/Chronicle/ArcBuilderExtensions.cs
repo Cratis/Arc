@@ -5,6 +5,7 @@ using Cratis.Arc.Auditing;
 using Cratis.Arc.Chronicle.Auditing;
 using Cratis.Arc.Chronicle.Identities;
 using Cratis.Arc.Chronicle.ReadModels;
+using Cratis.Arc.Chronicle.Rehearsals;
 using Cratis.Arc.Chronicle.Tenancy;
 using Cratis.Arc.Http;
 using Cratis.Chronicle;
@@ -94,7 +95,10 @@ public static class ArcBuilderExtensions
         builder.Services.RemoveAll<IAudit>();
         builder.Services.AddScoped<IAudit>(services => new ChronicleAudit(
             new LoggingAudit(services.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance),
-            services.GetRequiredService<IEventStore>()));
+            services.GetProductionEventStore));
+
+        // Work in a rehearsal appends to the rehearsal's event store, and deliveries run in the rehearsal of their events.
+        builder.Services.AddChronicleRehearsals();
 
         return builder;
     }

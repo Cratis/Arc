@@ -32,6 +32,8 @@ Every request span is also tagged:
 
 The Arc Chronicle package (`WithChronicle`) also appends an event for every audited action to the event log, named like the action, with the caller as the event source. Each event carries the tenant, the rehearsal and the detail of the action.
 
+The trail belongs to production: an action audited while a request runs in a rehearsal is appended to the event log of the tenant's production namespace, not to the rehearsal's, so it stays when the rehearsal is merged or reset.
+
 ## Your own audit
 
 Register your own `IAudit` to send the records somewhere else. To keep the default as well, call `LoggingAudit` from yours.

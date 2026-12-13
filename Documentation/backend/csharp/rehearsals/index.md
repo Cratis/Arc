@@ -43,5 +43,6 @@ public class PartnerGateway(IRehearsalAccessor rehearsals)
 - [Declare the rehearsals](declaring.md) your application offers.
 - [Let callers select a rehearsal](selecting.md) and see what AuthProxy and tooling are told.
 - [Give integrations their own configuration](configuration.md) in a rehearsal.
+- [Keep the rehearsal's data apart](data.md) with Chronicle.
 - [See how switching is audited](auditing.md).
 - [Shape availability](../availability.md#rehearsal-presets-and-availability-overrides) with rehearsal presets and per-request overrides.
