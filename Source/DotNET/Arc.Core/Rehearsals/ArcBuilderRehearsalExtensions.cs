@@ -15,11 +15,20 @@ public static class ArcBuilderRehearsalExtensions
     /// </summary>
     /// <param name="builder">The <see cref="IArcBuilder"/>.</param>
     /// <param name="name">The name of the rehearsal.</param>
-    /// <param name="configure">Optional configuration of its description, availability preset and Chronicle settings.</param>
+    /// <param name="configure">Optional configuration of its description, who may select it, overrides, availability preset and Chronicle settings.</param>
     /// <returns>The <see cref="IArcBuilder"/> for continuation.</returns>
+    /// <remarks>
+    /// Outside Development nobody may select a rehearsal that declares neither availability nor an authorization policy.
+    /// </remarks>
     /// <example>
     /// <code>
-    /// builder.WithRehearsal("Staging", r => r.Grants("Preview").Suspends("Payments/Settlement").Chronicle(c => c.AllowMerge()));
+    /// builder.WithRehearsal("Staging", r => r
+    ///     .AvailableFor&lt;Rehearsers&gt;()
+    ///     .Authorize("RehearsalUsers")
+    ///     .AllowsOverrides(AvailabilityOverridePermission.Narrow, o => o.AvailableFor&lt;Testers&gt;().Authorize("RehearsalUsers"))
+    ///     .Grants("Preview")
+    ///     .Suspends("Payments/Settlement")
+    ///     .Chronicle(c => c.AllowMerge()));
     /// </code>
     /// </example>
     /// <exception cref="InvalidRehearsalName">The name cannot name a rehearsal.</exception>

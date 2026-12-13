@@ -2,7 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Security.Claims;
-using Cratis.Arc.Switching;
 
 namespace Cratis.Arc.Rehearsals.for_RehearsalResolver.when_resolving;
 
@@ -12,7 +11,7 @@ public class directly_in_production_when_the_policy_refuses_the_caller : given.a
     {
         _options.Switching.AllowRehearsalSwitching = true;
         _headers[RehearsalHeaders.Rehearsal] = "Staging";
-        _policy.CanSelectRehearsal(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>()).Returns(false);
+        _policy.AccessTo(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>(), Arg.Any<CancellationToken>()).Returns(RehearsalAccess.Forbidden);
     }
 
     async Task Because() => await Resolve();

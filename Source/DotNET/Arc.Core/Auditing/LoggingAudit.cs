@@ -18,12 +18,12 @@ public class LoggingAudit(ILoggerFactory loggerFactory) : IAudit
     /// <summary>
     /// The message template of an audit entry.
     /// </summary>
-    public const string MessageTemplate = "Audit {Action}: subject '{Subject}', tenant '{Tenant}', rehearsal '{Rehearsal}', {Detail}";
+    public const string MessageTemplate = "Audit {Action}: subject '{Subject}', tenant '{Tenant}', rehearsal '{Rehearsal}', refusal '{Refusal}', {Detail}";
 
-    static readonly Dictionary<AuditAction, Action<ILogger, AuditAction, string?, string?, string?, string?, Exception?>> _entries =
+    static readonly Dictionary<AuditAction, Action<ILogger, AuditAction, string?, string?, string?, string?, string?, Exception?>> _entries =
         Enum.GetValues<AuditAction>().ToDictionary(
             action => action,
-            action => LoggerMessage.Define<AuditAction, string?, string?, string?, string?>(
+            action => LoggerMessage.Define<AuditAction, string?, string?, string?, string?, string?>(
                 LogLevel.Information,
                 new EventId((int)action, action.ToString()),
                 MessageTemplate));
@@ -35,7 +35,7 @@ public class LoggingAudit(ILoggerFactory loggerFactory) : IAudit
     {
         if (_entries.TryGetValue(record.Action, out var write))
         {
-            write(_logger, record.Action, record.Subject, record.Tenant, record.Rehearsal, record.Detail, null);
+            write(_logger, record.Action, record.Subject, record.Tenant, record.Rehearsal, record.Refusal, record.Detail, null);
         }
 
         Activity.Current?.AddEvent(new ActivityEvent(
@@ -44,7 +44,8 @@ public class LoggingAudit(ILoggerFactory loggerFactory) : IAudit
             {
                 [AuditTelemetry.Action] = record.Action.ToString(),
                 [AuditTelemetry.Tenant] = record.Tenant,
-                [AuditTelemetry.Rehearsal] = record.Rehearsal
+                [AuditTelemetry.Rehearsal] = record.Rehearsal,
+                [AuditTelemetry.Refusal] = record.Refusal
             }));
         return ValueTask.CompletedTask;
     }

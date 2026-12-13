@@ -11,7 +11,8 @@ namespace Cratis.Arc.Rehearsals;
 /// Maps <c>GET /.cratis/rehearsals</c>, which lists the declared rehearsals and their presets for tooling.
 /// </summary>
 /// <remarks>
-/// It is a discovery endpoint: anonymous in Development and authenticated, with the introspection roles, elsewhere.
+/// It is a discovery endpoint: anonymous in Development and authenticated, with the introspection roles, elsewhere. Each
+/// rehearsal carries the caller's <c>access</c>: <c>selectable</c>, <c>not-available</c> or <c>forbidden</c>.
 /// </remarks>
 public class RehearsalDiscoveryEndpoints : IDiscoveryEndpointContributor
 {
@@ -36,9 +37,18 @@ public class RehearsalDiscoveryEndpoints : IDiscoveryEndpointContributor
             {
                 context.SetNoStoreResponseHeaders();
                 var rehearsals = context.RequestServices.GetService<IRehearsals>()?.All ?? [];
-                var models = rehearsals.Select(RehearsalModel.From).ToArray();
-                await context.WriteResponseAsJson(models, typeof(RehearsalModel[]), context.RequestAborted);
+                var selection = context.RequestServices.GetService<RehearsalSelection>();
+                var models = new List<RehearsalModel>();
+                foreach (var rehearsal in rehearsals)
+                {
+                    var access = selection is null
+                        ? RehearsalAccess.Forbidden
+                        : await selection.AccessTo(context.User, rehearsal, context.RequestAborted);
+                    models.Add(RehearsalModel.From(rehearsal, access));
+                }
+
+                await context.WriteResponseAsJson(models.ToArray(), typeof(RehearsalModel[]), context.RequestAborted);
             },
-            metadata.For(EndpointName, "List the rehearsals the application declares and their presets", "Cratis Rehearsals", typeof(RehearsalModel[])));
+            metadata.For(EndpointName, "List the rehearsals the application declares, their presets and whether the caller may select them", "Cratis Rehearsals", typeof(RehearsalModel[])));
     }
 }

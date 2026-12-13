@@ -1,39 +1,51 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Security.Claims;
 using Cratis.Arc.Rehearsals;
-using Microsoft.Extensions.Options;
+using Cratis.Arc.Switching.for_SwitchingPolicy.given;
+using Microsoft.Extensions.Hosting;
 
 namespace Cratis.Arc.Switching.for_SwitchingPolicy;
 
 public class when_deciding_for_a_caller
 {
-    static readonly RehearsalDefinition _staging = new("Staging", string.Empty, [], [], RehearsalChronicleSettings.Default);
-
     [Theory]
-    [InlineData(false, null, true, null, false)]
-    [InlineData(true, null, true, null, true)]
-    [InlineData(true, null, false, null, false)]
-    [InlineData(true, "Tester", true, "Tester", true)]
-    [InlineData(true, "Tester, Operator", true, "Operator", true)]
-    [InlineData(true, "Tester", true, "Reader", false)]
-    public async Task should_let_only_authenticated_callers_in_the_roles_select_a_rehearsal(bool allowed, string? roles, bool authenticated, string? role, bool expected) =>
-        (await PolicyWith(new() { AllowRehearsalSwitching = allowed, RehearsalRoles = roles }).CanSelectRehearsal(Caller(authenticated, role), _staging)).ShouldEqual(expected);
+    [InlineData(false, false, true, true, true, RehearsalAccess.Forbidden)]
+    [InlineData(true, false, true, true, true, RehearsalAccess.Selectable)]
+    [InlineData(true, false, false, true, true, RehearsalAccess.NotAvailable)]
+    [InlineData(false, true, true, true, true, RehearsalAccess.Selectable)]
+    [InlineData(false, true, true, false, true, RehearsalAccess.Forbidden)]
+    [InlineData(true, true, true, true, true, RehearsalAccess.Selectable)]
+    [InlineData(true, true, false, false, true, RehearsalAccess.NotAvailable)]
+    [InlineData(true, true, true, false, true, RehearsalAccess.Forbidden)]
+    [InlineData(true, false, true, true, false, RehearsalAccess.Forbidden)]
+    [InlineData(false, true, true, true, false, RehearsalAccess.Forbidden)]
+    public async Task should_check_availability_first_then_authorization(bool availability, bool policy, bool available, bool authorized, bool authenticated, RehearsalAccess expected) =>
+        (await a_switching_policy.With(available, authorized).AccessTo(a_switching_policy.Caller(authenticated), a_switching_policy.Rehearsal(availability, policy), TestContext.Current.CancellationToken)).ShouldEqual(expected);
 
-    [Theory]
-    [InlineData(AvailabilityOverridePermission.Narrow, null, true, null, AvailabilityOverridePermission.Narrow)]
-    [InlineData(AvailabilityOverridePermission.Widen, "Tester", true, "Tester", AvailabilityOverridePermission.Widen)]
-    [InlineData(AvailabilityOverridePermission.Widen, "Tester", true, "Reader", AvailabilityOverridePermission.None)]
-    [InlineData(AvailabilityOverridePermission.Widen, null, false, null, AvailabilityOverridePermission.None)]
-    public async Task should_give_the_override_permission_only_to_authenticated_callers_in_the_roles(AvailabilityOverridePermission configured, string? roles, bool authenticated, string? role, AvailabilityOverridePermission expected) =>
-        (await PolicyWith(new() { OverridePermission = configured, OverrideRoles = roles }).OverridePermissionFor(Caller(authenticated, role))).ShouldEqual(expected);
+    [Fact]
+    public async Task should_let_everyone_select_any_rehearsal_on_a_development_host() =>
+        (await a_switching_policy.With(false, false, Environments.Development).AccessTo(a_switching_policy.Caller(false), a_switching_policy.Rehearsal(false, false), TestContext.Current.CancellationToken)).ShouldEqual(RehearsalAccess.Selectable);
 
-    static SwitchingPolicy PolicyWith(SwitchingOptions switching) => new(Options.Create(new ArcOptions { Switching = switching }));
-
-    static ClaimsPrincipal Caller(bool authenticated, string? role)
+    [Fact]
+    public async Task should_evaluate_the_gates_as_in_production()
     {
-        var claims = role is null ? [] : new[] { new Claim(ClaimTypes.Role, role) };
-        return new(authenticated ? new ClaimsIdentity(claims, "specs") : new ClaimsIdentity(claims));
+        var policy = a_switching_policy.With(true, true, Environments.Production, out var rehearsals);
+        await policy.AccessTo(a_switching_policy.Caller(true), a_switching_policy.Rehearsal(true, true), TestContext.Current.CancellationToken);
+        rehearsals.Received(1).Enter(null);
     }
+
+    [Theory]
+    [InlineData(AvailabilityOverridePermission.Narrow, true, false, true, true, AvailabilityOverridePermission.Narrow)]
+    [InlineData(AvailabilityOverridePermission.Widen, true, true, true, true, AvailabilityOverridePermission.Widen)]
+    [InlineData(AvailabilityOverridePermission.Widen, true, false, false, true, AvailabilityOverridePermission.None)]
+    [InlineData(AvailabilityOverridePermission.Widen, false, true, true, false, AvailabilityOverridePermission.None)]
+    [InlineData(AvailabilityOverridePermission.Widen, false, false, true, true, AvailabilityOverridePermission.None)]
+    [InlineData(AvailabilityOverridePermission.None, true, true, true, true, AvailabilityOverridePermission.None)]
+    public async Task should_give_the_override_permission_only_to_callers_passing_the_overrides_gates(AvailabilityOverridePermission declared, bool availability, bool policy, bool available, bool authorized, AvailabilityOverridePermission expected) =>
+        (await a_switching_policy.With(available, authorized).OverridePermissionFor(a_switching_policy.Caller(true), a_switching_policy.Rehearsal(true, true, declared, availability, policy), TestContext.Current.CancellationToken)).ShouldEqual(expected);
+
+    [Fact]
+    public async Task should_let_everyone_override_both_ways_on_a_development_host() =>
+        (await a_switching_policy.With(false, false, Environments.Development).OverridePermissionFor(a_switching_policy.Caller(false), a_switching_policy.Rehearsal(false, false), TestContext.Current.CancellationToken)).ShouldEqual(AvailabilityOverridePermission.Widen);
 }

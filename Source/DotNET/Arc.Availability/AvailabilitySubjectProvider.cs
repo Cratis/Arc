@@ -31,10 +31,17 @@ public class AvailabilitySubjectProvider(ITenantIdAccessor tenantIdAccessor, ICu
     public const string AuthorizedPartyClaim = "azp";
 
     /// <inheritdoc/>
-    public AudienceSubject GetSubject()
+    public AudienceSubject GetSubject() =>
+        SubjectFor(tenantIdAccessor.Current, principalAccessor.Current) with { Rehearsal = rehearsals?.Current.Name?.Value };
+
+    /// <summary>
+    /// Gets the subject of a caller in a tenant, as in production: without a rehearsal.
+    /// </summary>
+    /// <param name="tenant">The <see cref="TenantId"/>, <see cref="TenantId.NotSet"/> when there is none.</param>
+    /// <param name="principal">The caller, if any.</param>
+    /// <returns>The <see cref="AudienceSubject"/>.</returns>
+    internal static AudienceSubject SubjectFor(TenantId tenant, ClaimsPrincipal? principal)
     {
-        var tenant = tenantIdAccessor.Current;
-        var principal = principalAccessor.Current;
         var isSystem = principal?.Identity?.AuthenticationType == SystemPrincipal.AuthenticationType;
         var user = principal is { Identity.IsAuthenticated: true } && !isSystem
             ? principal.FindFirst("sub")?.Value ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? principal.Identity.Name
@@ -42,8 +49,7 @@ public class AvailabilitySubjectProvider(ITenantIdAccessor tenantIdAccessor, ICu
 
         return new AudienceSubject(tenant == TenantId.NotSet ? null : tenant.Value, user, isSystem)
         {
-            SystemClientId = isSystem ? GetClientId(principal!) : string.Empty,
-            Rehearsal = rehearsals?.Current.Name?.Value
+            SystemClientId = isSystem ? GetClientId(principal!) : string.Empty
         };
     }
 

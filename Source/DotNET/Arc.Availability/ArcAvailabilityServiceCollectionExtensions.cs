@@ -4,6 +4,7 @@
 using Cratis.Arc.Availability;
 using Cratis.Arc.Availability.Audiences;
 using Cratis.Arc.Availability.Overrides;
+using Cratis.Arc.Availability.Rehearsals;
 using Cratis.Arc.Availability.Suspensions;
 using Cratis.Arc.Contexts;
 using Cratis.Arc.Introspection;
@@ -78,6 +79,7 @@ public static class ArcAvailabilityServiceCollectionExtensions
         services.TryAddScoped<IAvailabilitySubjectProvider, AvailabilitySubjectProvider>();
         services.TryAddScoped<IContextValueSource, AvailabilityContextValueSource>();
         services.TryAddScoped<IUnavailableParts, UnavailableParts>();
+        services.TryAddScoped<IRehearsalAvailability, RehearsalAvailability>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AvailabilityStartupValidation>());
         services.TryAddSingleton<AvailabilityOverrideManifests>();
         services.TryAddScoped(serviceProvider => serviceProvider.GetService<IRehearsalAccessor>() is { } rehearsals

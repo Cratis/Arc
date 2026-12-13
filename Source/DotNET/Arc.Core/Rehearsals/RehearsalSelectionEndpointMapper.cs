@@ -22,13 +22,14 @@ public static class RehearsalSelectionEndpointMapper
     const string EndpointName = "GetSelectableRehearsals";
 
     /// <summary>
-    /// Maps the confirmation endpoint when rehearsal switching or availability overrides are configured.
+    /// Maps the confirmation endpoint when rehearsal switching is allowed.
     /// </summary>
     /// <param name="mapper">The <see cref="IEndpointMapper"/>.</param>
     /// <param name="serviceProvider">The <see cref="IServiceProvider"/>.</param>
     /// <remarks>
     /// The endpoint requires an authenticated caller. <c>purpose</c> is <c>select</c> or <c>revalidate</c>, so only real changes are
-    /// audited; <c>rehearsal</c> names the rehearsal being selected or revalidated.
+    /// audited; <c>rehearsal</c> names the rehearsal being selected or revalidated. The override permission is the one inside
+    /// that rehearsal, and when the caller may not select it the answer carries the <c>refusal</c>.
     /// </remarks>
     public static void MapRehearsalSelectionEndpoint(this IEndpointMapper mapper, IServiceProvider serviceProvider)
     {
@@ -78,7 +79,8 @@ public static class RehearsalSelectionEndpointMapper
         {
             // Only a valid name is recorded, so a caller cannot write arbitrary text into the audit trail.
             var name = RehearsalName.IsValid(rehearsal) ? rehearsal : null;
-            await RequestAudit.Record(context, new(audited, RequestAudit.SubjectOf(context.User), RequestAudit.TenantOf(context), name, selectable.OverridePermission));
+            var refusal = confirmed ? null : selectable.Refusal ?? RehearsalWireForms.Forbidden;
+            await RequestAudit.Record(context, new(audited, RequestAudit.SubjectOf(context.User), RequestAudit.TenantOf(context), name, selectable.OverridePermission, refusal));
         }
     }
 
@@ -92,7 +94,8 @@ public static class RehearsalSelectionEndpointMapper
         }
 
         var selection = context.RequestServices.GetRequiredService<RehearsalSelection>();
-        var selectable = await selection.For(context.User);
+        context.Query.TryGetValue("rehearsal", out var requested);
+        var selectable = await selection.For(context.User, requested, context.RequestAborted);
         await Audit(context, purpose, selectable);
         await context.WriteResponseAsJson(selectable, typeof(SelectableRehearsals), context.RequestAborted);
     }

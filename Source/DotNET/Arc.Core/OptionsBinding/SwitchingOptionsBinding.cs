@@ -18,9 +18,6 @@ internal static class SwitchingOptionsBinding
     static Member[] Members() =>
     [
         Member.Of<SwitchingOptions, bool>("AllowTenantSwitching", Leaves.Bool, static _ => _.AllowTenantSwitching, static (o, v) => o.AllowTenantSwitching = v),
-        Member.Of<SwitchingOptions, bool>("AllowRehearsalSwitching", Leaves.Bool, static _ => _.AllowRehearsalSwitching, static (o, v) => o.AllowRehearsalSwitching = v),
-        Member.Of<SwitchingOptions, string?>("RehearsalRoles", Leaves.String, static _ => _.RehearsalRoles, static (o, v) => o.RehearsalRoles = v),
-        Member.Of<SwitchingOptions, AvailabilityOverridePermission>("OverridePermission", Leaves.AvailabilityOverridePermission, static _ => _.OverridePermission, static (o, v) => o.OverridePermission = v),
-        Member.Of<SwitchingOptions, string?>("OverrideRoles", Leaves.String, static _ => _.OverrideRoles, static (o, v) => o.OverrideRoles = v)
+        Member.Of<SwitchingOptions, bool>("AllowRehearsalSwitching", Leaves.Bool, static _ => _.AllowRehearsalSwitching, static (o, v) => o.AllowRehearsalSwitching = v)
     ];
 }

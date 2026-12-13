@@ -12,11 +12,15 @@ public class directly_in_production_when_the_policy_allows_the_caller : given.a_
     {
         _options.Switching.AllowRehearsalSwitching = true;
         _headers[RehearsalHeaders.Rehearsal] = "Staging";
-        _policy.CanSelectRehearsal(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>()).Returns(true);
+        _headers[RehearsalHeaders.AvailabilityOverrides] = "v1.0123456789abcdef.AQ";
+        _policy.AccessTo(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>(), Arg.Any<CancellationToken>()).Returns(RehearsalAccess.Selectable);
+        _policy.OverridePermissionFor(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>(), Arg.Any<CancellationToken>()).Returns(AvailabilityOverridePermission.Narrow);
     }
 
     async Task Because() => await Resolve();
 
     [Fact] void should_run_in_the_rehearsal() => _result.Context.Name.ShouldEqual(new RehearsalName("Staging"));
     [Fact] void should_trust_the_policy() => _result.Context.Trust.ShouldEqual(RehearsalTrust.Policy);
+    [Fact] void should_keep_the_overrides() => _result.Context.AvailabilityOverrides.ShouldEqual("v1.0123456789abcdef.AQ");
+    [Fact] void should_use_the_permission_the_policy_gives_inside_the_rehearsal() => _result.Context.OverridePermission.ShouldEqual(AvailabilityOverridePermission.Narrow);
 }

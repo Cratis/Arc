@@ -41,6 +41,11 @@ public static class AuditTelemetry
     public const string Action = "cratis.audit.action";
 
     /// <summary>
+    /// The span event attribute naming why a selection was refused, such as <c>not-available</c> or <c>forbidden</c>.
+    /// </summary>
+    public const string Refusal = "cratis.audit.refusal";
+
+    /// <summary>
     /// Tags a request span with its tenant, its rehearsal and whether its selection is elevated.
     /// </summary>
     /// <param name="activity">The span of the request, if any.</param>
