@@ -42,6 +42,16 @@ internal static class ReactionGuards
         return condition is not null && IsFlat(condition) ? condition : null;
     }
 
+    /// <summary>
+    /// Reads a condition that encloses the effects, rather than skipping them.
+    /// </summary>
+    /// <param name="expression">The enclosing condition.</param>
+    /// <param name="model">The semantic model resolving the condition.</param>
+    /// <param name="trigger">The parameter carrying the triggering event.</param>
+    /// <returns>The non-inverted condition, or null when the condition is code.</returns>
+    internal static ConditionModel? ReadConditional(ExpressionSyntax expression, SemanticModel model, IParameterSymbol trigger) =>
+        ReadCondition(expression, model, trigger) is { } condition && IsFlat(condition) ? condition : null;
+
     static bool ReturnsNull(StatementSyntax statement) => statement switch
     {
         ReturnStatementSyntax { Expression: LiteralExpressionSyntax literal } => literal.IsKind(SyntaxKind.NullLiteralExpression),
