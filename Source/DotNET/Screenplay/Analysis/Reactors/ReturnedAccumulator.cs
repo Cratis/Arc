@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Cratis.Arc.Screenplay.Analysis.Reactors;
 
 /// <summary>
-/// Proves a local list is only populated by unconditional additions and returned.
+/// Proves a local list is only populated by additions and returned.
 /// </summary>
 internal static class ReturnedAccumulator
 {
@@ -31,7 +31,42 @@ internal static class ReturnedAccumulator
         {
             return null;
         }
-        var items = block.Statements.Skip(1).SkipLast(1).Select(statement => Addition(statement, local, model)).ToList();
+        return Additions(block.Statements.Skip(1).SkipLast(1), local, model);
+    }
+
+    /// <summary>
+    /// Reads Stage's modeled reaction with exactly one block of conditional additions.
+    /// </summary>
+    /// <param name="body">The handler body.</param>
+    /// <param name="model">The semantic model resolving the list and its uses.</param>
+    /// <returns>The condition and its additions, or null for any other shape.</returns>
+    internal static (ExpressionSyntax Condition, IReadOnlyList<ExpressionSyntax> Items)? ReadConditional(BlockSyntax body, SemanticModel model)
+    {
+        if (body.Statements is not
+            [LocalDeclarationStatementSyntax
+            {
+                Declaration:
+                {
+                    Type.IsVar: true,
+                    Variables: [{ Identifier.ValueText: "effects", Initializer.Value: ObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: 0, Initializer: null } }]
+                }
+            }, IfStatementSyntax { Else: null, Statement: BlockSyntax { Statements.Count: > 0 } additions } conditional,
+            ReturnStatementSyntax { Expression: IdentifierNameSyntax returned }])
+        {
+            return null;
+        }
+        if (InitialLocal(body, model) is not { Type: INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } } local ||
+            !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(returned).Symbol, local))
+        {
+            return null;
+        }
+
+        return Additions(additions.Statements, local, model) is { } items ? (conditional.Condition, items) : null;
+    }
+
+    static List<ExpressionSyntax>? Additions(IEnumerable<StatementSyntax> statements, ILocalSymbol local, SemanticModel model)
+    {
+        var items = statements.Select(statement => Addition(statement, local, model)).ToList();
 
         return items.Exists(item => item is null) ? null : items.OfType<ExpressionSyntax>().ToList();
     }

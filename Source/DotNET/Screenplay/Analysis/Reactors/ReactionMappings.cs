@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Analysis.Reactors;
@@ -201,7 +202,8 @@ public static class ReactionMappings
         IParameterSymbol? refusal,
         bool constraint)
     {
-        if (mapped.ContainsKey(property.Name) || SourceOf(expression, semanticModel, property.Type, trigger, context, refusal, constraint) is not { } source)
+        var (value, type) = ImmutablePayloadOf(expression, semanticModel, property.Type) ?? (expression, property.Type);
+        if (mapped.ContainsKey(property.Name) || SourceOf(value, semanticModel, type, trigger, context, refusal, constraint) is not { } source)
         {
             return false;
         }
@@ -210,6 +212,40 @@ public static class ReactionMappings
 
         return true;
     }
+
+    static (ExpressionSyntax Value, ITypeSymbol Type)? ImmutablePayloadOf(ExpressionSyntax expression, SemanticModel model, ITypeSymbol target)
+    {
+        if (expression is not InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax,
+                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: var value }]
+            } ||
+            ImmutableArrayElement(expression, model) is not { } element)
+        {
+            return null;
+        }
+
+        // The portable mapping keeps the elements, not the concrete CLR collection type.
+        return model.GetTypeInfo(value).Type is { } sourceType &&
+            HasCollectionElement(sourceType, element) && HasCollectionElement(target, element) && PreservesCollection(expression, value, model)
+            ? (value, sourceType) : null;
+    }
+
+    static ITypeSymbol? ImmutableArrayElement(ExpressionSyntax expression, SemanticModel model) =>
+        model.GetSymbolInfo(expression).Symbol is IMethodSymbol
+        {
+            IsStatic: true,
+            ReducedFrom: null,
+            TypeArguments: [var element]
+        } method && string.Equals(method.Name, "ToImmutableArray", StringComparison.Ordinal) &&
+            string.Equals(method.ContainingAssembly.Name, "System.Collections.Immutable", StringComparison.Ordinal) &&
+            method.ContainingType.Is("System.Collections.Immutable.ImmutableArray") ? element : null;
+
+    static bool HasCollectionElement(ITypeSymbol type, ITypeSymbol element) =>
+        SymbolEqualityComparer.Default.Equals(Types.CollectionElements.ElementOf(type), element);
+
+    static bool PreservesCollection(ExpressionSyntax collection, ExpressionSyntax value, SemanticModel model) =>
+        !model.GetConversion(collection).IsUserDefined && !model.GetConversion(value).IsUserDefined;
 
     /// <summary>
     /// Reads where one value comes from.
