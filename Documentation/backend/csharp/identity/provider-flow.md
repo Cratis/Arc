@@ -33,6 +33,25 @@ public class IdentityDetailsProvider : IProvideIdentityDetails
 
 If application entry depends on membership, consult authoritative membership data and return `IdentityDetails` with `IsUserAuthorized` set to the result. A false result makes `/.cratis/me` return 403. It does not add claims to the principal or protect individual commands and queries; enforce those permissions with [pipeline authorization](../core/authorization.md).
 
+### Report roles the application grants
+
+When the application keeps role assignments that the authentication provider does not know about, the provider can report them through `IdentityDetails.Roles`. Arc unions them with the principal's roles in the `roles` of `/.cratis/me`:
+
+```csharp
+using Cratis.Arc.Identity;
+
+public class IdentityDetailsProvider(IRoleAssignments assignments) : IProvideIdentityDetails
+{
+    public async Task<IdentityDetails> Provide(IdentityProviderContext context) =>
+        new(true, new { DisplayName = context.Name })
+        {
+            Roles = await assignments.RolesFor(context.Id)
+        };
+}
+```
+
+`IRoleAssignments` stands for the application's own lookup. For a principal holding `Reader` and a provider granting `Maintainer` and `Reader`, the response holds `"roles": ["Maintainer", "Reader"]`. The roles only describe the user to the frontend; to make them count for `[Roles]` on commands and queries, the principal itself must carry them, for example through the ingress that authenticates the caller.
+
 ## Request flow and frontend integration
 
 ```mermaid

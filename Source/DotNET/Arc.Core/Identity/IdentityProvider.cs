@@ -156,6 +156,19 @@ public class IdentityProvider(
         return $"{json[..^1]}{separator}\"rehearsal\":{rehearsal},\"switching\":{switching}}}";
     }
 
+    /// <summary>
+    /// Unions the roles the principal holds with the roles the identity details provider grants.
+    /// </summary>
+    /// <param name="principalRoles">The roles the principal holds.</param>
+    /// <param name="detailsRoles">The roles the identity details provider grants, if any.</param>
+    /// <returns>Every distinct, non-blank role, ordinally ordered.</returns>
+    static string[] UnionOf(IEnumerable<string> principalRoles, IReadOnlyList<string>? detailsRoles) =>
+        [.. principalRoles
+            .Concat(detailsRoles ?? [])
+            .Where(role => !string.IsNullOrWhiteSpace(role))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+
     async Task<IdentityProviderResult> CreateFromCurrentContext(IHttpRequestContext context)
     {
         if (!context.User?.Identity?.IsAuthenticated ?? true)
@@ -175,7 +188,7 @@ public class IdentityProvider(
 
         if (details.IsUserAuthorized)
         {
-            return new IdentityProviderResult(providerContext.Id, providerContext.Name, true, true, roles, details.Details);
+            return new IdentityProviderResult(providerContext.Id, providerContext.Name, true, true, UnionOf(roles, details.Roles), details.Details);
         }
 
         return IdentityProviderResult.Unauthorized;

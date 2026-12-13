@@ -128,6 +128,10 @@ public static class HostBuilderExtensions
         services.AddTransient<AuthorizationEvaluation>();
         services.AddTransient<AuthorizationPrincipalScope>();
         services.AddSingleton<AuthorizationConfigurationValidator>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOperationAuthorizationSource, CommandAndQueryAuthorizationSource>());
+        services.TryAddSingleton<IAuthorizationManifest>(sp => new AuthorizationManifestProvider(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetServices<RoleDeclarationRegistration>()));
 
         services.AddSingleton<ITenantIdResolver>(sp =>
         {
