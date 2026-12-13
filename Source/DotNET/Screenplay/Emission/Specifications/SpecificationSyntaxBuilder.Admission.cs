@@ -156,9 +156,11 @@ public partial class SpecificationSyntaxBuilder
     SpecificationModel? ApplyGenerationPins(SpecificationModel specification, AdmissionContext context) =>
         new SpecificationGenerationPins(Diagnostics).Apply(specification, context.Command, context.Location);
 
+    bool ShouldInferRoutes(AdmissionContext context) => EventRoutes && context.Evidence?.HasRenderedAppendOutcome != true;
+
     SpecificationModel? ApplyProductionRoutes(SpecificationModel specification, AdmissionContext context)
     {
-        if (!EventRoutes || !HasRoutedProductions(context.Command, specification))
+        if (!ShouldInferRoutes(context) || !HasRoutedProductions(context.Command, specification))
         {
             return specification;
         }
@@ -174,7 +176,7 @@ public partial class SpecificationSyntaxBuilder
 
     SpecificationModel? InferCommandStream(SpecificationModel specification, AdmissionContext context)
     {
-        if (!EventRoutes || ContextStreamRoute(context.Command) is not { } commandRoute)
+        if (!ShouldInferRoutes(context) || ContextStreamRoute(context.Command) is not { } commandRoute)
         {
             return specification;
         }

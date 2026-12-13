@@ -273,13 +273,14 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     (LiteralSource? Literal, bool Refused) ReadLiteral(ExpressionSyntax expression, string property, SpecificationValueContext context)
     {
         var localProperty = DeclaredProperty(context.Type, property);
-        var sourceProperty = DeclaredProperty(context.SourceType, property);
         if (context.QueryValues)
         {
-            var queryLiteral = localProperty is not null && sourceProperty is not null
-                ? _sources.ReadQueryLiteral(expression, context.SemanticModel, localProperty.Type, sourceProperty.Type)
-                : null;
-            return (queryLiteral, false);
+            return (ReadQueryLiteral(expression, property, localProperty, context), false);
+        }
+
+        if (context.Draft.RenderedCommand is { Append: { } append } rendered && rendered.IsCommand(context.Type))
+        {
+            return (append.ValueAt(expression), false);
         }
 
         if (localProperty is not null && context.Draft.RenderedCommand?.NumericInputsOf(context.Type, localProperty.Type) is { } numeric)
@@ -295,6 +296,11 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
 
         return ReadSourceLiteral(expression, property, localProperty, context);
     }
+
+    LiteralSource? ReadQueryLiteral(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context) =>
+        localProperty is not null && DeclaredProperty(context.SourceType, property) is { } sourceProperty
+            ? _sources.ReadQueryLiteral(expression, context.SemanticModel, localProperty.Type, sourceProperty.Type)
+            : null;
 
     (LiteralSource? Literal, bool Refused) ReadSourceLiteral(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
     {

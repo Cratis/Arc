@@ -140,7 +140,8 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
             {
                 CommandIdentifier = draft.EventSources.CommandIdentifier,
                 HasExplicitCommandSources = draft.EventSources.HasExplicitCommandSources,
-                HasUnresolvedCommandSources = draft.EventSources.HasUnresolvedCommandSources
+                HasUnresolvedCommandSources = draft.EventSources.HasUnresolvedCommandSources,
+                HasRenderedAppendOutcome = draft.RenderedCommand?.Append is not null
             });
 
     /// <summary>
@@ -260,6 +261,12 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
             }
 
             failure.ReadOutcome(draft);
+            return;
+        }
+
+        if (draft.RenderedCommand?.Append is { } append)
+        {
+            append.ReadOutcome(draft);
             return;
         }
 
