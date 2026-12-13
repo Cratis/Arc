@@ -18,16 +18,19 @@ namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 /// </summary>
 /// <param name="options">The <see cref="EntityFrameworkCoreOptions"/> holding <see cref="EntityFrameworkCoreOptions.ReadModelTombstonesConnectionString"/>.</param>
 /// <param name="tenants">The <see cref="ITenantIdAccessor"/> giving the tenant, and with it the namespace.</param>
+/// <param name="chronicle">The <see cref="ChronicleStorageConfiguration"/>, when the application uses Chronicle.</param>
 /// <remarks>
 /// Chronicle keeps the tombstones with the event store data of a rehearsal or branch, not in the read model database; see
 /// <see cref="ChronicleTombstoneLocation"/>. The connection string of a namespace's event store database is
 /// <see cref="EntityFrameworkCoreOptions.ReadModelTombstonesConnectionString"/>, where <c>{namespace}</c> stands for the
-/// namespace: the tenant, or <c>Default</c>. Without it, no instance is hidden. Chronicle creates the database and table
-/// of a rehearsal or branch when it is registered or started; until then nothing has been removed.
+/// namespace: the tenant, or <c>Default</c>. Without it, it is derived from Chronicle's storage configuration when the
+/// application has it (<see cref="ChronicleTombstoneLocation.TemplateFrom"/>). Without either, no instance is hidden.
+/// Chronicle creates the database and table of a rehearsal or branch when it is registered or started; until then nothing
+/// has been removed.
 /// </remarks>
 [IgnoreConvention]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL is constant apart from the quoting of the provider and the table name derived from the branch suffix; the values are parameters.")]
-public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<EntityFrameworkCoreOptions> options, ITenantIdAccessor tenants) : IEntityFrameworkCoreReadModelTombstones
+public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<EntityFrameworkCoreOptions> options, ITenantIdAccessor tenants, ChronicleStorageConfiguration? chronicle = null) : IEntityFrameworkCoreReadModelTombstones
 {
     /// <summary>
     /// The name of the table Chronicle keeps the tombstones in.
@@ -49,6 +52,11 @@ public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<Ent
     public async Task<IReadOnlyCollection<string>> GetRemoved(DbConnection readModels, ReadModelOverlayLayer layer, string table, CancellationToken cancellationToken = default)
     {
         var template = options.CurrentValue.ReadModelTombstonesConnectionString;
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            template = ChronicleTombstoneLocation.TemplateFrom(chronicle?.ConnectionDetails, chronicle?.EventStore);
+        }
+
         if (string.IsNullOrWhiteSpace(template))
         {
             return [];

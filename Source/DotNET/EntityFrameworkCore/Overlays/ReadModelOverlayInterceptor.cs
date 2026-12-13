@@ -5,7 +5,6 @@ using System.Data.Common;
 using System.Text.RegularExpressions;
 using Cratis.Arc.Rehearsals.ReadModels;
 using Cratis.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -27,6 +26,15 @@ namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 /// <para>
 /// Chronicle creates the table of a rehearsal or branch the first time it projects into it. Before each query in a
 /// rehearsal or branch the interceptor asks the database which of the tables exist, and reads only those.
+/// </para>
+/// <para>
+/// The instances a rehearsal or branch removed are hidden by their key. Chronicle records the key of an instance with a
+/// composite key in its canonical encoding, which it also keeps in the <see cref="OverlaySql.CompositeKeyColumn"/>
+/// column of the row; when every table read has that column, such an instance is matched on it.
+/// </para>
+/// <para>
+/// Only LINQ queries are overlaid. SQL the application writes itself, such as <c>FromSql</c>, <c>Database.SqlQuery</c> or
+/// a command on the connection, is not: it reads production's tables as written.
 /// </para>
 /// </remarks>
 [IgnoreConvention]
@@ -61,35 +69,68 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
     /// <inheritdoc/>
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
-        Rewrite(command, eventData.Context, CancellationToken.None).GetAwaiter().GetResult();
+        Rewrite(command, eventData, CancellationToken.None).GetAwaiter().GetResult();
         return result;
     }
 
     /// <inheritdoc/>
     public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
     {
-        await Rewrite(command, eventData.Context, cancellationToken);
+        await Rewrite(command, eventData, cancellationToken);
         return result;
     }
 
     /// <inheritdoc/>
     public override InterceptionResult<object> ScalarExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
     {
-        Rewrite(command, eventData.Context, CancellationToken.None).GetAwaiter().GetResult();
+        Rewrite(command, eventData, CancellationToken.None).GetAwaiter().GetResult();
         return result;
     }
 
     /// <inheritdoc/>
     public override async ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken = default)
     {
-        await Rewrite(command, eventData.Context, cancellationToken);
+        await Rewrite(command, eventData, cancellationToken);
         return result;
     }
 
     [GeneratedRegex(@"^\s*(?:SELECT|WITH)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex QueryStart();
 
-    static async Task<HashSet<string>> ExistingTables(DbCommand command, DatabaseType databaseType, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
+    static Task<HashSet<string>> ExistingTables(DbCommand command, DatabaseType databaseType, IReadOnlyCollection<string> names, CancellationToken cancellationToken) =>
+        TablesWhere(
+            command,
+            names,
+            list => databaseType == DatabaseType.Sqlite
+                ? $"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ({list})"
+                : $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ({list})",
+            cancellationToken);
+
+    static Task<HashSet<string>> TablesWithCompositeKeys(DbCommand command, DatabaseType databaseType, IReadOnlyCollection<string> names, CancellationToken cancellationToken) =>
+        TablesWhere(
+            command,
+            names,
+            list => databaseType == DatabaseType.Sqlite
+                ? $"SELECT m.name FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS c WHERE m.type = 'table' AND c.name = '{OverlaySql.CompositeKeyColumn}' AND m.name IN ({list})"
+                : $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE COLUMN_NAME = '{OverlaySql.CompositeKeyColumn}' AND TABLE_NAME IN ({list})",
+            cancellationToken);
+
+    static OverlayRemovedKey? RemovedKeyFor(OverlayTable table, string key, bool matchesCompositeKeys, Func<string, string> stringLiteral)
+    {
+        if (matchesCompositeKeys && ReadModelOverlayKeys.IsCompositeKey(key))
+        {
+            return new(OverlaySql.CompositeKeyColumn, stringLiteral(key));
+        }
+
+        if (table.KeyColumns.Count != 1 || table.KeyLiteral(key) is not { } literal)
+        {
+            return null;
+        }
+
+        return new(table.KeyColumns[0], literal);
+    }
+
+    static async Task<HashSet<string>> TablesWhere(DbCommand command, IReadOnlyCollection<string> names, Func<string, string> query, CancellationToken cancellationToken)
     {
         await using var lookup = command.Connection!.CreateCommand();
         lookup.Transaction = command.Transaction;
@@ -103,10 +144,7 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
             parameters.Add(parameter.ParameterName);
         }
 
-        var list = string.Join(", ", parameters);
-        lookup.CommandText = databaseType == DatabaseType.Sqlite
-            ? $"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ({list})"
-            : $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ({list})";
+        lookup.CommandText = query(string.Join(", ", parameters));
 
         var existing = new HashSet<string>(StringComparer.Ordinal);
         await using var reader = await lookup.ExecuteReaderAsync(cancellationToken);
@@ -118,10 +156,11 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
         return existing;
     }
 
-    async Task Rewrite(DbCommand command, DbContext? context, CancellationToken cancellationToken)
+    async Task Rewrite(DbCommand command, CommandEventData eventData, CancellationToken cancellationToken)
     {
         var overlay = overlays.Current;
-        if (overlay.IsProduction || context is null || command.Connection is null || !IsQuery(command.CommandText))
+        var context = eventData.Context;
+        if (overlay.IsProduction || context is null || command.Connection is null || eventData.CommandSource != CommandSource.LinqQuery || !IsQuery(command.CommandText))
         {
             return;
         }
@@ -141,16 +180,33 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
         var layerNames = referenced.ToDictionary(table => table, table => overlay.Layers.Select(layer => OverlayTableNames.For(table.Name, layer.Suffix, databaseType)).ToArray());
         var existing = await ExistingTables(command, databaseType, [.. layerNames.Values.SelectMany(_ => _).Distinct(StringComparer.Ordinal)], cancellationToken);
 
+        var removedKeys = new Dictionary<OverlayTable, IReadOnlyCollection<string>[]>();
+        foreach (var table in referenced)
+        {
+            var keys = new IReadOnlyCollection<string>[overlay.Layers.Count];
+            for (var layer = 0; layer < overlay.Layers.Count; layer++)
+            {
+                keys[layer] = await tombstones.GetRemoved(command.Connection, overlay.Layers[layer], table.Name, cancellationToken);
+            }
+
+            removedKeys[table] = keys;
+        }
+
+        // A composite key is matched on the column Chronicle keeps its encoding in, which only its tables have.
+        var compositeKeyTables = removedKeys.Values.Any(_ => _.Any(keys => keys.Any(ReadModelOverlayKeys.IsCompositeKey)))
+            ? await TablesWithCompositeKeys(command, databaseType, [.. referenced.Select(_ => _.Name), .. existing], cancellationToken)
+            : [];
+        var stringMapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(string))!;
+        string StringLiteral(string value) => stringMapping.GenerateSqlLiteral(value);
+
         var derived = new Dictionary<OverlayTable, string>();
         foreach (var table in referenced)
         {
             var layers = layerNames[table].Select(name => existing.Contains(name) ? name : null).ToArray();
-            var removed = new List<IReadOnlyCollection<string>>();
-            foreach (var layer in overlay.Layers)
-            {
-                var keys = await tombstones.GetRemoved(command.Connection, layer, table.Name, cancellationToken);
-                removed.Add([.. keys.Select(table.KeyLiteral).OfType<string>()]);
-            }
+            var matchesCompositeKeys = compositeKeyTables.Contains(table.Name) && layers.OfType<string>().All(compositeKeyTables.Contains);
+            var removed = removedKeys[table]
+                .Select(keys => (IReadOnlyCollection<OverlayRemovedKey>)[.. keys.Select(key => RemovedKeyFor(table, key, matchesCompositeKeys, StringLiteral)).OfType<OverlayRemovedKey>()])
+                .ToList();
 
             if (Array.TrueForAll(layers, _ => _ is null) && removed.TrueForAll(_ => _.Count == 0) && overlay.ForkPoint is null)
             {
