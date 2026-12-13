@@ -19,11 +19,10 @@ public class with_switching_offered_by_the_host : given.an_identity_provider_res
         var staging = new RehearsalDefinition("Staging", string.Empty, [], [], RehearsalChronicleSettings.Default);
         var rehearsals = new DeclaredRehearsals([staging]);
         var policy = Substitute.For<ISwitchingPolicy>();
-        policy.OverridePermissionFor(Arg.Any<ClaimsPrincipal>()).Returns(AvailabilityOverridePermission.Narrow);
         var options = Options.Create(new ArcOptions());
         var environment = Substitute.For<IHostEnvironment>();
         environment.EnvironmentName.Returns(Environments.Production);
-        var discovery = new SwitchingDiscovery(new RehearsalSelection(rehearsals, policy, options), rehearsals, policy, options, environment);
+        var discovery = new SwitchingDiscovery(new RehearsalSelection(rehearsals, policy, options, environment), rehearsals, options, environment);
         var resolver = Substitute.For<IRehearsalResolver>();
         resolver.Resolve(Arg.Any<IHttpRequestContext>()).Returns(RehearsalResolution.Accepted(new(staging, null, AvailabilityOverridePermission.Narrow, RehearsalTrust.Proof)));
         _requestServices.GetService(typeof(SwitchingDiscovery)).Returns(discovery);

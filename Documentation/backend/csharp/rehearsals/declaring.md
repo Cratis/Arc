@@ -1,6 +1,6 @@
 ---
 title: Declaring rehearsals
-description: Declare the rehearsals an Arc application offers, with the audiences they grant, the parts they suspend and whether Chronicle may merge them.
+description: Declare the rehearsals an Arc application offers, who may select them, the audiences they grant, the parts they suspend and whether Chronicle may merge them.
 ---
 
 Declare each rehearsal when you add Arc:
@@ -9,6 +9,8 @@ Declare each rehearsal when you add Arc:
 builder.AddCratisArc(configureBuilder: arc => arc
     .WithRehearsal("Staging", r => r
         .Description("Against partners' test systems")
+        .AvailableFor<Rehearsers>()
+        .Authorize("RehearsalUsers")
         .Grants("Preview")
         .Suspends("Payments/Settlement")
         .Chronicle(c => c.AllowMerge())));
@@ -20,15 +22,20 @@ Without the Arc builder, declare it on the service collection with `services.Add
 | --- | --- |
 | Name | Starts with a letter, followed by up to 31 letters, digits or dashes. Unique without regard to case. `Production` and `Main` are reserved |
 | `Description` | What the rehearsal is for, shown by tooling |
+| `AvailableFor<TAudience>()`, `Available<TBlock>()`, `AvailableWhen<TCondition>()` | Whom the rehearsal is available for. The caller's audiences are evaluated as in production. See [who may select a rehearsal](selecting.md#who-may-select-a-rehearsal) |
+| `Authorize("Policy")` | The authorization policy a caller must satisfy to select the rehearsal |
+| `AllowsOverrides(permission, o => ...)` | Lets callers inside the rehearsal override availability, `Narrow` or `Widen`, when they pass the gates declared in `o`. See [who may override availability](selecting.md#who-may-override-availability) |
 | `Grants` | Audiences every caller holds while in the rehearsal, on top of their real grants |
 | `Suspends` | Module, feature or slice paths that are suspended in the rehearsal. A suspension can never be overridden |
 | `Chronicle(c => c.AllowMerge())` | Lets Chronicle merge the rehearsal's events into production. Off by default; merging deletes the rehearsal |
+
+A rehearsal that declares neither availability nor `Authorize` cannot be selected outside Development.
 
 Arc refuses an invalid or reserved name with `InvalidRehearsalName`, and a second rehearsal with the same name with `DuplicateRehearsal`, when the rehearsal is declared.
 
 ## Listing the declared rehearsals
 
-`GET /.cratis/rehearsals` lists the declared rehearsals for tooling:
+`GET /.cratis/rehearsals` lists the declared rehearsals for tooling, with whether the caller may select each:
 
 ```json
 [
@@ -36,9 +43,12 @@ Arc refuses an invalid or reserved name with `InvalidRehearsalName`, and a secon
     "name": "Staging",
     "description": "Against partners' test systems",
     "grants": ["Preview"],
-    "suspends": ["Payments/Settlement"]
+    "suspends": ["Payments/Settlement"],
+    "access": "not-available"
   }
 ]
 ```
+
+`access` is `selectable`, `not-available` (ask the operator to grant the audience) or `forbidden` (ask the application owner). A closed application lock reads as `forbidden`, and every rehearsal is `selectable` in Development.
 
 It is a discovery endpoint, exposed like the other [introspection endpoints](../introspection/index.md): anonymous in Development and authenticated, with the introspection roles, elsewhere.

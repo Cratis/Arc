@@ -16,4 +16,18 @@ public record RehearsalDefinition(
     string Description,
     IReadOnlyList<string> Grants,
     IReadOnlyList<string> Suspends,
-    RehearsalChronicleSettings Chronicle);
+    RehearsalChronicleSettings Chronicle)
+{
+    /// <summary>
+    /// Gets the gates a caller passes to select the rehearsal: availability first, then authorization.
+    /// </summary>
+    /// <remarks>
+    /// With no gate declared, nobody may select the rehearsal outside Development.
+    /// </remarks>
+    public RehearsalGates Access { get; init; } = RehearsalGates.None;
+
+    /// <summary>
+    /// Gets how far callers inside the rehearsal may override availability, and who may.
+    /// </summary>
+    public RehearsalOverrides Overrides { get; init; } = RehearsalOverrides.None;
+}

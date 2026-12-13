@@ -11,6 +11,7 @@ public class when_admitting_a_request_for_a_rehearsal_it_may_not_run_in : Specif
     IHttpRequestContext _request;
     IRehearsalResolver _resolver;
     bool _admitted;
+    object? _body;
 
     void Establish()
     {
@@ -22,12 +23,16 @@ public class when_admitting_a_request_for_a_rehearsal_it_may_not_run_in : Specif
         _request.Items.Returns(new Dictionary<object, object?>());
         _request.RequestServices.Returns(services);
         _request.Path.Returns("/api/things");
+        _request
+            .When(_ => _.WriteResponseAsJson(Arg.Any<object?>(), Arg.Any<Type>(), Arg.Any<CancellationToken>()))
+            .Do(call => _body = call.ArgAt<object?>(0));
     }
 
     async Task Because() => _admitted = await RehearsalAdmission.Admit(_request);
 
     [Fact] void should_not_let_the_request_continue() => _admitted.ShouldBeFalse();
     [Fact] void should_refuse_it_as_forbidden() => _request.Received(1).SetStatusCode(HttpStatusCode.Forbidden);
+    [Fact] void should_tell_why_it_was_refused() => _body.ShouldEqual(new RehearsalRefusalResponse("not-proven"));
     [Fact] void should_make_the_rehearsal_accessor_refuse_as_well() => Catch.Exception(() => _ = AccessorFor(_request).Current).ShouldBeOfExactType<RehearsalNotAllowed>();
 
     static RehearsalAccessor AccessorFor(IHttpRequestContext request)

@@ -28,8 +28,10 @@ public class EntityFrameworkCoreOptions
     /// read model instances a rehearsal or branch removed. <c>{namespace}</c> stands for the namespace.
     /// </summary>
     /// <remarks>
-    /// A query in a rehearsal or branch hides the production rows the rehearsal or branch removed. Without this, they stay
-    /// visible in the rehearsal. A rehearsal's own database is derived from it; see <see cref="Overlays.ChronicleTombstoneLocation"/>.
+    /// A query in a rehearsal or branch hides the production rows the rehearsal or branch removed. When empty, it is derived
+    /// from Chronicle's storage configuration, <c>Cratis:Chronicle:Storage:ConnectionDetails</c>, when the application has it;
+    /// set it to override that. Without either, the rows stay visible in the rehearsal. A rehearsal's own database is derived
+    /// from it; see <see cref="Overlays.ChronicleTombstoneLocation"/>.
     /// </remarks>
     public string ReadModelTombstonesConnectionString { get; set; } = string.Empty;
 

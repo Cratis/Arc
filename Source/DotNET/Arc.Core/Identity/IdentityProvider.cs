@@ -147,7 +147,7 @@ public class IdentityProvider(
         }
 
         var resolution = await RehearsalResolutions.For(context);
-        var status = await discovery.Describe(context.User);
+        var status = await discovery.Describe(context.User, resolution.Context);
 
         // The rehearsal name and the switching values are restricted to letters, digits and dashes, so they need no escaping.
         var rehearsal = resolution.Context?.Name is { } name ? $"\"{name.Value}\"" : "null";

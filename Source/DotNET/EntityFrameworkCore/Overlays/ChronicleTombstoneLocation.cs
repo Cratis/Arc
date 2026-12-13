@@ -37,6 +37,57 @@ public static class ChronicleTombstoneLocation
     public const string NamespacePlaceholder = "{namespace}";
 
     /// <summary>
+    /// Derive the connection string of a namespace's event store database from Chronicle's storage configuration.
+    /// </summary>
+    /// <param name="connectionDetails">The connection details Chronicle stores its data with, <c>Cratis:Chronicle:Storage:ConnectionDetails</c>.</param>
+    /// <param name="eventStore">The name of the event store.</param>
+    /// <returns>The connection string with <see cref="NamespacePlaceholder"/> for the namespace, or <see langword="null"/> when
+    /// Chronicle does not store its data in a relational database.</returns>
+    /// <remarks>
+    /// Chronicle names a namespace's database after the configured database: <c>{database}+es+{event store}+{namespace}</c>.
+    /// With SQLite the file name gets the same suffix before its extension.
+    /// </remarks>
+    public static string? TemplateFrom(string? connectionDetails, string? eventStore)
+    {
+        if (string.IsNullOrWhiteSpace(connectionDetails) || string.IsNullOrWhiteSpace(eventStore))
+        {
+            return null;
+        }
+
+        DatabaseType databaseType;
+        try
+        {
+            databaseType = connectionDetails.GetDatabaseType();
+        }
+        catch (UnsupportedDatabaseType)
+        {
+            return null;
+        }
+
+        var suffix = $"+es+{eventStore}+{NamespacePlaceholder}";
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionDetails };
+        if (databaseType == DatabaseType.Sqlite)
+        {
+            var key = builder.ContainsKey("Data Source") ? "Data Source" : "Filename";
+            if (builder.TryGetValue(key, out var file) && file?.ToString() is { Length: > 0 } path)
+            {
+                var name = $"{Path.GetFileNameWithoutExtension(path)}{suffix}{Path.GetExtension(path)}";
+                builder[key] = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, name);
+            }
+
+            return builder.ConnectionString;
+        }
+
+        var databaseKey = databaseType == DatabaseType.SqlServer && builder.ContainsKey("Initial Catalog") ? "Initial Catalog" : "Database";
+        if (builder.TryGetValue(databaseKey, out var database) && database?.ToString() is { Length: > 0 } databaseName)
+        {
+            builder[databaseKey] = $"{databaseName}{suffix}";
+        }
+
+        return builder.ConnectionString;
+    }
+
+    /// <summary>
     /// Get the connection string of the database holding the tombstones of a layer.
     /// </summary>
     /// <param name="template">The connection string of a namespace's event store database, with <see cref="NamespacePlaceholder"/> for the namespace.</param>

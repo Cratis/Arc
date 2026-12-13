@@ -57,7 +57,7 @@ public static class RehearsalServiceCollectionExtensions
     public static IServiceCollection AddRehearsalServices(this IServiceCollection services)
     {
         services.TryAddSingleton<IRehearsals, DeclaredRehearsals>();
-        services.TryAddSingleton<ISwitchingPolicy, SwitchingPolicy>();
+        services.TryAddScoped<ISwitchingPolicy, SwitchingPolicy>();
         services.TryAddSingleton<IRehearsalAccessor, RehearsalAccessor>();
         services.TryAddSingleton<IReadModelOverlays, ReadModelOverlays>();
         services.TryAddScoped<IRehearsalResolver, RehearsalResolver>();

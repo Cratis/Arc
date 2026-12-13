@@ -5,6 +5,7 @@ using Cratis.Arc.Rehearsals;
 using Cratis.Chronicle;
 using Cratis.Chronicle.Branches;
 using Cratis.Chronicle.Observation;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,11 @@ internal static class RehearsalServiceCollectionExtensions
             () => serviceProvider.GetRequiredService<IOptions<ChronicleClientOptions>>().Value.EventStore));
 
         DecorateEventStoreAccessor(services);
+
+        // Read model stores read what a rehearsal or branch removed from where Chronicle stores its data.
+        services.TryAddSingleton(serviceProvider => ChronicleStorage.ConfigurationFor(
+            serviceProvider.GetService<IConfiguration>(),
+            serviceProvider.GetRequiredService<IOptions<ChronicleClientOptions>>().Value.EventStore.Value));
 
         services.RemoveArcServiceBindingsFor(typeof(IBranches));
         services.TryAddScoped<IBranches>(serviceProvider => new RehearsalBranches(

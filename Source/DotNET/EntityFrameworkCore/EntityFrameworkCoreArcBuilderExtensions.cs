@@ -67,6 +67,13 @@ public static class EntityFrameworkCoreArcBuilderExtensions
 
         AddConnectionResolution(arcBuilder.Services, builder.Options.ConnectionResolution);
 
+        // The tombstones are read when a query runs, through the options the container holds.
+        var tombstones = builder.Options.ReadModelTombstonesConnectionString;
+        if (!string.IsNullOrWhiteSpace(tombstones))
+        {
+            arcBuilder.Services.Configure<EntityFrameworkCoreOptions>(options => options.ReadModelTombstonesConnectionString = tombstones);
+        }
+
         // Auto-discover and register DbContext types if enabled
         if (builder.Options.AutoDiscoverDbContexts && !string.IsNullOrEmpty(builder.Options.ConnectionString))
         {
@@ -81,6 +88,7 @@ public static class EntityFrameworkCoreArcBuilderExtensions
         // Bound property by property: JsonConverters holds converter instances, which configuration cannot describe.
         options.ConnectionString = section.GetValue(nameof(EntityFrameworkCoreOptions.ConnectionString), options.ConnectionString);
         options.AutoDiscoverDbContexts = section.GetValue(nameof(EntityFrameworkCoreOptions.AutoDiscoverDbContexts), options.AutoDiscoverDbContexts);
+        options.ReadModelTombstonesConnectionString = section.GetValue(nameof(EntityFrameworkCoreOptions.ReadModelTombstonesConnectionString), options.ReadModelTombstonesConnectionString) ?? string.Empty;
         section.GetSection(nameof(EntityFrameworkCoreOptions.ConnectionResolution)).Bind(options.ConnectionResolution);
     }
 

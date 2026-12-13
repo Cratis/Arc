@@ -1,9 +1,16 @@
 ---
 title: Selecting a rehearsal
-description: Decide who may select a rehearsal and override availability, how AuthProxy confirms a selection, and what /.cratis/me reports.
+description: Decide who may select a rehearsal and override availability inside it, how AuthProxy confirms a selection, why a selection is refused and what /.cratis/me reports.
 ---
 
-Switching is off by default, so production is safe until the application opens it. Two locks must both be open behind AuthProxy: the operator setting `Rehearsals:Selection:Enabled` in AuthProxy, and the application's own settings below.
+Switching is off by default, so production is safe until the application opens it. Selecting a rehearsal takes all of these:
+
+1. The application allows rehearsal switching (`AllowRehearsalSwitching`).
+2. Behind AuthProxy, the operator lock `Rehearsals:Selection:Enabled` is open.
+3. The rehearsal is available to the caller.
+4. The caller satisfies the rehearsal's authorization policy.
+
+A Development host is always open: every rehearsal is selectable and every caller may override availability both ways.
 
 ## Switching settings
 
@@ -13,25 +20,80 @@ Configure switching under `Cratis:Arc:Switching`, or in code with `AddCratis(opt
 | --- | --- | --- |
 | `AllowTenantSwitching` | `false` | Callers may switch between the tenants they belong to |
 | `AllowRehearsalSwitching` | `false` | Callers may select a declared rehearsal |
-| `RehearsalRoles` | empty | Comma-separated roles a caller needs to select a rehearsal. Empty lets every authenticated caller select one |
-| `OverridePermission` | `None` | How far callers may override availability: `None`, `Narrow` (switch off only) or `Widen` (switch on and off) |
-| `OverrideRoles` | empty | Comma-separated roles a caller needs to get `OverridePermission`. Empty gives it to every authenticated caller |
 
 ```json
 {
   "Cratis": {
     "Arc": {
       "Switching": {
-        "AllowRehearsalSwitching": true,
-        "RehearsalRoles": "Tester",
-        "OverridePermission": "Narrow"
+        "AllowRehearsalSwitching": true
       }
     }
   }
 }
 ```
 
-For a decision the settings cannot express, register your own `ISwitchingPolicy`. Arc asks it whether a caller may select a given rehearsal and how far the caller may override availability. The application lock, `AllowRehearsalSwitching`, is checked before the policy is asked.
+## Who may select a rehearsal
+
+Each rehearsal declares who may select it, the same way commands and queries are gated: availability first ("is it there for you"), then authorization ("are you allowed"):
+
+```csharp
+public class Rehearsers : Audience;
+public class Testers : Audience;
+
+builder.AddCratisArc(configureBuilder: arc => arc
+    .WithAvailability()
+    .WithRehearsal("Staging", r => r
+        .AvailableFor<Rehearsers>()
+        .Authorize("RehearsalUsers")
+        .AllowsOverrides(AvailabilityOverridePermission.Narrow, o => o
+            .AvailableFor<Testers>()
+            .Authorize("RehearsalUsers"))));
+```
+
+| Declaration | Meaning |
+| --- | --- |
+| `AvailableFor<TAudience>()` | The caller holds the audience. With two or three audiences, it holds any of them |
+| `Available<TBlock>()` | The [availability block](../availability.md) holds for the caller: any combination of audiences, exclusions and conditions |
+| `AvailableWhen<TCondition>()` | The condition holds |
+| `Authorize("Policy")` | The caller satisfies the authorization policy: an ASP.NET Core policy, or an Arc policy on a host without ASP.NET Core |
+
+Each availability call adds a gate, and every gate must hold. The rules are:
+
+- The caller's audiences are evaluated as in production: tenant, user and system grants only. Neither the rehearsal's own preset (`Grants`) nor grants made at the rehearsal level count, so a rehearsal can never make itself available.
+- A rehearsal that declares neither availability nor a policy cannot be selected outside Development.
+- When only one of them is declared, that one decides. Availability alone still requires an authenticated caller.
+- The availability gates need the availability engine (`WithAvailability()`). Without it, a rehearsal that declares them is available to nobody, and a warning is logged.
+
+For a decision the declarations cannot express, register your own `ISwitchingPolicy`. Arc asks it whether a caller may select a rehearsal (`AccessTo`) and how far the caller may override availability inside it (`OverridePermissionFor`). The application lock, `AllowRehearsalSwitching`, is checked before the policy is asked.
+
+## Who may override availability
+
+Outside Development, availability overrides are only possible inside a rehearsal that declares `AllowsOverrides`, for callers who pass its gates. Production always runs as declared: overrides sent with a production request are dropped.
+
+The permission is `Narrow`, switching parts and audiences off only, or `Widen`, switching them on and off. Suspensions are never overridable. The overrides gates follow the same rules as the rehearsal's own: with none declared, nobody gets the permission outside Development.
+
+## Why a selection is refused
+
+A refusal tells the caller who to ask:
+
+| Refusal | Meaning |
+| --- | --- |
+| `not-available` | The rehearsal is not available to the caller. Ask the operator to grant the audience |
+| `forbidden` | The caller does not satisfy the policy, or the rehearsal declares no gate. Ask the application owner |
+| `switching-not-allowed` | The application does not allow rehearsal switching |
+| `undeclared` | The application declares no such rehearsal, or the name is not a valid rehearsal name |
+| `not-proven` | Behind AuthProxy, the forwarded identity proof does not cover the rehearsal header |
+
+A request with `x-cratis-rehearsal` that is refused is answered with `403 Forbidden` and the refusal:
+
+```json
+{ "refusal": "not-available" }
+```
+
+`GET /.cratis/rehearsals` lists, for every declared rehearsal, the caller's `access`: `selectable`, `not-available` or `forbidden`. A closed application lock reads as `forbidden`. See [declaring rehearsals](declaring.md#listing-the-declared-rehearsals).
+
+Refused selections are [audited](auditing.md) as `RehearsalSelectionRefused`, with the refusal.
 
 ## Confirming a selection for AuthProxy
 
@@ -42,10 +104,16 @@ GET /.cratis/rehearsals/selectable?purpose=select&rehearsal=Staging
 ```
 
 ```json
-{ "rehearsals": ["Staging"], "overridePermission": "narrow" }
+{ "rehearsals": ["Staging"], "overridePermission": "narrow", "refusal": null }
 ```
 
-`purpose` is `select` when the caller selects a rehearsal now and `revalidate` when AuthProxy checks that an earlier selection still holds, so only real changes are audited. The endpoint requires an authenticated caller and is mapped only when `AllowRehearsalSwitching` is on or `OverridePermission` is not `None`.
+| Field | Meaning |
+| --- | --- |
+| `rehearsals` | The rehearsals the caller may select |
+| `overridePermission` | How far the caller may override availability inside the asked rehearsal: `none`, `narrow` or `widen`. `none` without a rehearsal, since production runs as declared |
+| `refusal` | Why the caller may not select the asked rehearsal, or `null` |
+
+`purpose` is `select` when the caller selects a rehearsal now and `revalidate` when AuthProxy checks that an earlier selection still holds, so only real changes are audited. The endpoint requires an authenticated caller and is mapped only when `AllowRehearsalSwitching` is on.
 
 After a confirmed selection, AuthProxy writes `x-cratis-rehearsal`, `x-cratis-availability-overrides` and `x-cratis-availability-override-permission` itself and covers them with a [v3 forwarded identity proof](../asp-net-core/signed-forwarded-identity.md#wire-contract-v3). Behind AuthProxy, Arc trusts these headers only under that proof.
 
@@ -68,10 +136,10 @@ After a confirmed selection, AuthProxy writes `x-cratis-rehearsal`, `x-cratis-av
 | `switching.tenant` | `selectable` in Development or with `AllowTenantSwitching`, otherwise `fixed` |
 | `switching.rehearsal` | `fixed` when no rehearsal is declared, `selectable` when the caller may select one (always in Development), otherwise `not-allowed` |
 | `switching.user` | `selectable` in Development only. User switching is never possible elsewhere |
-| `switching.overrides` | The caller's override permission: `none`, `narrow` or `widen` (always `widen` in Development) |
+| `switching.overrides` | The override permission the request runs with: `none`, `narrow` or `widen`. Always `widen` in Development, and `none` in production elsewhere |
 
 ## Production safety
 
-Behind AuthProxy with a verified forwarded identity proof (`Cratis:Arc:ForwardedIdentity`), Arc accepts only the rehearsal and overrides the proof covers, since AuthProxy strips these headers from callers. Without a proof, a production host accepts a rehearsal only when `AllowRehearsalSwitching` is on and the switching policy allows the caller, the same trust as any other authorization in the application.
+Behind AuthProxy with a verified forwarded identity proof (`Cratis:Arc:ForwardedIdentity`), Arc accepts only the rehearsal and overrides the proof covers, since AuthProxy strips these headers from callers. Without a proof, a production host accepts a rehearsal only when `AllowRehearsalSwitching` is on and the caller passes the rehearsal's gates, the same trust as any other authorization in the application.
 
 Tooling endpoints under `/.cratis` follow the [introspection exposure](../introspection/index.md): open in Development and authenticated, with the introspection roles, elsewhere.

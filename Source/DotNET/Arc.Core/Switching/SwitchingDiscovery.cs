@@ -15,11 +15,10 @@ namespace Cratis.Arc.Switching;
 /// </summary>
 /// <param name="selection">The <see cref="RehearsalSelection"/> deciding what the caller may select.</param>
 /// <param name="rehearsals">The declared <see cref="IRehearsals"/>.</param>
-/// <param name="policy">The <see cref="ISwitchingPolicy"/>.</param>
 /// <param name="options">The <see cref="ArcOptions"/>.</param>
 /// <param name="environment">The host environment, if any; without one the process environment decides.</param>
 [IgnoreConvention]
-public class SwitchingDiscovery(RehearsalSelection selection, IRehearsals rehearsals, ISwitchingPolicy policy, IOptions<ArcOptions> options, IHostEnvironment? environment = null)
+public class SwitchingDiscovery(RehearsalSelection selection, IRehearsals rehearsals, IOptions<ArcOptions> options, IHostEnvironment? environment = null)
 {
     readonly bool _isDevelopment = environment?.IsDevelopment() ?? RuntimeEnvironment.IsDevelopment;
 
@@ -27,8 +26,10 @@ public class SwitchingDiscovery(RehearsalSelection selection, IRehearsals rehear
     /// Describes what a caller can switch.
     /// </summary>
     /// <param name="principal">The caller.</param>
+    /// <param name="current">The <see cref="RehearsalContext"/> of the request, if it was admitted. Outside Development, overrides are
+    /// only possible inside a rehearsal, with the permission the request runs with.</param>
     /// <returns>The <see cref="SwitchingStatus"/>.</returns>
-    public async ValueTask<SwitchingStatus> Describe(ClaimsPrincipal principal)
+    public async ValueTask<SwitchingStatus> Describe(ClaimsPrincipal principal, RehearsalContext? current = null)
     {
         var switching = options.Value.Switching;
         var tenant = _isDevelopment || switching.AllowTenantSwitching ? SwitchingStates.Selectable : SwitchingStates.Fixed;
@@ -47,7 +48,7 @@ public class SwitchingDiscovery(RehearsalSelection selection, IRehearsals rehear
             rehearsal = rehearsals.All.Count == 0
                 ? SwitchingStates.Fixed
                 : selectable.Rehearsals.Count > 0 ? SwitchingStates.Selectable : SwitchingStates.NotAllowed;
-            overrides = principal.Identity?.IsAuthenticated == true ? await policy.OverridePermissionFor(principal) : AvailabilityOverridePermission.None;
+            overrides = current?.Rehearsal is not null ? current.OverridePermission : AvailabilityOverridePermission.None;
         }
 
         return new(tenant, rehearsal, user, overrides.ToWire());

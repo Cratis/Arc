@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Switching;
+
 namespace Cratis.Arc.Rehearsals;
 
 /// <summary>
@@ -12,6 +14,8 @@ public class RehearsalBuilder(RehearsalName name)
     readonly List<string> _grants = [];
     readonly List<string> _suspends = [];
     readonly RehearsalChronicleBuilder _chronicle = new();
+    readonly RehearsalGatesCollector _access = new();
+    RehearsalOverrides _overrides = RehearsalOverrides.None;
     string _description = string.Empty;
 
     /// <summary>
@@ -48,6 +52,52 @@ public class RehearsalBuilder(RehearsalName name)
     }
 
     /// <summary>
+    /// Adds an availability gate a caller must pass to select the rehearsal. Every gate added must hold.
+    /// </summary>
+    /// <param name="gate">The <see cref="RehearsalAvailabilityGate"/>.</param>
+    /// <returns>The builder for continuation.</returns>
+    /// <remarks>
+    /// The caller's audiences are evaluated as in production, never with the rehearsal's own grants. The availability engine
+    /// adds <c>AvailableFor&lt;TAudience&gt;()</c>, <c>Available&lt;TBlock&gt;()</c> and <c>AvailableWhen&lt;TCondition&gt;()</c>,
+    /// which call this. Without any gate or policy, nobody may select the rehearsal outside Development.
+    /// </remarks>
+    public RehearsalBuilder Available(RehearsalAvailabilityGate gate)
+    {
+        _access.Add(gate);
+        return this;
+    }
+
+    /// <summary>
+    /// Requires a caller to satisfy an authorization policy to select the rehearsal.
+    /// </summary>
+    /// <param name="policy">The name of the policy: an ASP.NET Core authorization policy, or an Arc policy on a host without ASP.NET Core.</param>
+    /// <returns>The builder for continuation.</returns>
+    public RehearsalBuilder Authorize(string policy)
+    {
+        _access.Authorize(policy);
+        return this;
+    }
+
+    /// <summary>
+    /// Allows callers inside the rehearsal to override availability for their own requests.
+    /// </summary>
+    /// <param name="permission">How far they may: <see cref="AvailabilityOverridePermission.Narrow"/> switches off only, <see cref="AvailabilityOverridePermission.Widen"/> on and off.</param>
+    /// <param name="configure">The callback declaring who may, through the <see cref="RehearsalOverridesBuilder"/>.</param>
+    /// <returns>The builder for continuation.</returns>
+    /// <remarks>
+    /// Outside Development, overrides are only possible inside a rehearsal that allows them; production always runs as declared.
+    /// Suspensions are never overridable.
+    /// </remarks>
+    public RehearsalBuilder AllowsOverrides(AvailabilityOverridePermission permission, Action<RehearsalOverridesBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new RehearsalOverridesBuilder();
+        configure(builder);
+        _overrides = new(permission, builder.Build());
+        return this;
+    }
+
+    /// <summary>
     /// Configures how Chronicle treats the rehearsal.
     /// </summary>
     /// <param name="configure">The callback configuring the <see cref="RehearsalChronicleBuilder"/>.</param>
@@ -67,5 +117,9 @@ public class RehearsalBuilder(RehearsalName name)
         _description,
         [.. _grants.Distinct(StringComparer.Ordinal)],
         [.. _suspends.Distinct(StringComparer.Ordinal)],
-        _chronicle.Build());
+        _chronicle.Build())
+    {
+        Access = _access.Build(),
+        Overrides = _overrides
+    };
 }

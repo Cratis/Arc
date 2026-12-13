@@ -15,6 +15,22 @@ namespace Cratis.Arc.Rehearsals.ReadModels;
 public static class ReadModelOverlayKeys
 {
     /// <summary>
+    /// The marker, and version, Chronicle starts the canonical encoding of a composite key with.
+    /// </summary>
+    public const string CompositeKeyPrefix = "~k1:";
+
+    /// <summary>
+    /// Check whether a canonical key is the encoding of a composite key.
+    /// </summary>
+    /// <param name="key">The canonical key.</param>
+    /// <returns>True for the encoding of a composite key.</returns>
+    /// <remarks>
+    /// Chronicle encodes a composite key as <see cref="CompositeKeyPrefix"/> followed by its parts. It keeps the same encoding
+    /// with the instance, so a removed instance with a composite key is matched on that encoding, never on its parts.
+    /// </remarks>
+    public static bool IsCompositeKey(string key) => key.StartsWith(CompositeKeyPrefix, StringComparison.Ordinal);
+
+    /// <summary>
     /// Parse a canonical key into a value of the type of a key member.
     /// </summary>
     /// <param name="key">The canonical key.</param>

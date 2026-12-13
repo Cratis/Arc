@@ -4,12 +4,14 @@
 namespace Cratis.Arc.Switching;
 
 /// <summary>
-/// Represents what an application lets its callers switch: the tenant, the rehearsal and availability overrides.
+/// Represents what an application lets its callers switch: the tenant and the rehearsal.
 /// </summary>
 /// <remarks>
 /// Everything is off by default, so production is safe until the application opens a lock. Behind AuthProxy the operator
-/// setting <c>Rehearsals:Selection:Enabled</c> must be open as well. A Development host is always open: tooling such as Lens
-/// may select a rehearsal and send overrides directly. Bound from <c>Cratis:Arc:Switching</c>.
+/// setting <c>Rehearsals:Selection:Enabled</c> must be open as well. Who may select a rehearsal, and who may override
+/// availability inside it, is declared on the rehearsal itself (<c>AvailableFor</c>, <c>Authorize</c>, <c>AllowsOverrides</c>).
+/// A Development host is always open: tooling such as Lens may select a rehearsal and send overrides directly. Bound from
+/// <c>Cratis:Arc:Switching</c>.
 /// </remarks>
 public class SwitchingOptions
 {
@@ -22,19 +24,4 @@ public class SwitchingOptions
     /// Gets or sets a value indicating whether callers may select a declared rehearsal.
     /// </summary>
     public bool AllowRehearsalSwitching { get; set; }
-
-    /// <summary>
-    /// Gets or sets the comma-separated roles a caller needs to select a rehearsal. Empty lets every authenticated caller select one.
-    /// </summary>
-    public string? RehearsalRoles { get; set; }
-
-    /// <summary>
-    /// Gets or sets how far callers may override availability for their own requests. Defaults to <see cref="AvailabilityOverridePermission.None"/>.
-    /// </summary>
-    public AvailabilityOverridePermission OverridePermission { get; set; }
-
-    /// <summary>
-    /// Gets or sets the comma-separated roles a caller needs to be given <see cref="OverridePermission"/>. Empty gives it to every authenticated caller.
-    /// </summary>
-    public string? OverrideRoles { get; set; }
 }

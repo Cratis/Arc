@@ -25,9 +25,9 @@ A request asks for a rehearsal with the `x-cratis-rehearsal` header. Arc resolve
 | --- | --- |
 | Behind AuthProxy | Only what the forwarded identity proof covers. AuthProxy writes the header itself after confirming the selection with Arc |
 | Development, reached directly | The header as sent, so tooling such as Lens can select a rehearsal |
-| Any other host, reached directly | The header when the application allows rehearsal switching and its switching policy allows the caller |
+| Any other host, reached directly | The header when the application allows rehearsal switching and the caller passes the rehearsal's availability and authorization gates |
 
-A request that asks for a rehearsal it may not use is refused with `403 Forbidden`. It is never silently run in production instead. The `x-cratis-branch` header is never accepted from a caller.
+A request that asks for a rehearsal it may not use is refused with `403 Forbidden` and the [refusal](selecting.md#why-a-selection-is-refused), such as `{"refusal": "not-available"}`. It is never silently run in production instead. The `x-cratis-branch` header is never accepted from a caller.
 
 Code reads the current rehearsal from `IRehearsalAccessor`:
 

@@ -9,7 +9,8 @@ namespace Cratis.Arc.Rehearsals;
 public enum RehearsalRefusal
 {
     /// <summary>
-    /// The rehearsal header is malformed, for example sent more than once or not a valid name.
+    /// The rehearsal header is malformed, for example sent more than once or not a valid name. A name that is not valid
+    /// cannot be declared, so its wire form is <c>undeclared</c>.
     /// </summary>
     Malformed = 0,
 
@@ -29,7 +30,13 @@ public enum RehearsalRefusal
     SwitchingNotAllowed = 3,
 
     /// <summary>
-    /// The switching policy does not allow the caller to select the rehearsal.
+    /// The caller is not permitted to select the rehearsal: it does not satisfy the rehearsal's authorization policy, or the
+    /// rehearsal declares no gate at all. Its wire form is <c>forbidden</c>.
     /// </summary>
-    NotPermitted = 4
+    NotPermitted = 4,
+
+    /// <summary>
+    /// The rehearsal is not available to the caller: it holds none of the audiences the rehearsal is available for.
+    /// </summary>
+    NotAvailable = 5
 }

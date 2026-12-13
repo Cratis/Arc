@@ -47,11 +47,12 @@ public class ChronicleAudit(IAudit inner, Func<Task<IEventStore>> eventStore) : 
         var tenant = record.Tenant ?? string.Empty;
         var rehearsal = record.Rehearsal ?? string.Empty;
         var detail = record.Detail ?? string.Empty;
+        var refusal = record.Refusal ?? string.Empty;
         return record.Action switch
         {
             AuditAction.RehearsalSelectionConfirmed => new RehearsalSelectionConfirmed(tenant, rehearsal, detail),
-            AuditAction.RehearsalSelectionRefused => new RehearsalSelectionRefused(tenant, rehearsal, detail),
-            AuditAction.RehearsalRevalidationRefused => new RehearsalRevalidationRefused(tenant, rehearsal, detail),
+            AuditAction.RehearsalSelectionRefused => new RehearsalSelectionRefused(tenant, rehearsal, detail, refusal),
+            AuditAction.RehearsalRevalidationRefused => new RehearsalRevalidationRefused(tenant, rehearsal, detail, refusal),
             AuditAction.TenantSelectionConfirmed => new TenantSelectionConfirmed(tenant, rehearsal, detail),
             AuditAction.TenantSelectionRefused => new TenantSelectionRefused(tenant, rehearsal, detail),
             AuditAction.TenantRevalidationRefused => new TenantRevalidationRefused(tenant, rehearsal, detail),

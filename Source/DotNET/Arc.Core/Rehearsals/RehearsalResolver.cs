@@ -17,7 +17,8 @@ namespace Cratis.Arc.Rehearsals;
 /// <list type="bullet">
 /// <item>Behind AuthProxy (forwarded identity proof enabled) the rehearsal and overrides are accepted only when a v3 proof covers them.</item>
 /// <item>On a Development host they are accepted directly, with the override permission <c>widen</c>.</item>
-/// <item>On any other host reached directly the application lock and the switching policy decide for the caller.</item>
+/// <item>On any other host reached directly the application lock and the switching policy decide for the caller. Overrides are
+/// only applied inside a rehearsal that allows them for the caller; production runs as declared.</item>
 /// </list>
 /// A rehearsal that is asked for and not allowed is refused, never silently ignored. Overrides that may not be applied are dropped.
 /// The <see cref="RehearsalHeaders.Branch"/> header is never read.
@@ -64,10 +65,9 @@ public class RehearsalResolver(IRehearsals rehearsals, ISwitchingPolicy policy, 
                 : RehearsalResolution.Refused(RehearsalRefusal.NotProven, requested);
         }
 
-        var permission = await policy.OverridePermissionFor(request.User);
         if (requested is null)
         {
-            return Accept(null, overrides, permission, overrides is null ? RehearsalTrust.Default : RehearsalTrust.Policy, overridesMalformed);
+            return Accept(null, null, AvailabilityOverridePermission.None, RehearsalTrust.Default, overrides is not null || overridesMalformed);
         }
 
         if (!rehearsals.TryGet(requested, out var rehearsal))
@@ -80,11 +80,13 @@ public class RehearsalResolver(IRehearsals rehearsals, ISwitchingPolicy policy, 
             return RehearsalResolution.Refused(RehearsalRefusal.SwitchingNotAllowed, requested);
         }
 
-        if (!await policy.CanSelectRehearsal(request.User, rehearsal))
+        var cancellationToken = request.RequestAborted;
+        if ((await policy.AccessTo(request.User, rehearsal, cancellationToken)).ToRefusal() is { } refusal)
         {
-            return RehearsalResolution.Refused(RehearsalRefusal.NotPermitted, requested);
+            return RehearsalResolution.Refused(refusal, requested);
         }
 
+        var permission = await policy.OverridePermissionFor(request.User, rehearsal, cancellationToken);
         return Accept(rehearsal.Name.Value, overrides, permission, RehearsalTrust.Policy, overridesMalformed);
     }
 

@@ -25,7 +25,7 @@ public class a_rehearsal_resolver : Specification
         _options = new();
         _rehearsals = new DeclaredRehearsals([new RehearsalDefinition("Staging", "Against test systems", ["Preview"], [], RehearsalChronicleSettings.Default)]);
         _policy = Substitute.For<ISwitchingPolicy>();
-        _policy.OverridePermissionFor(Arg.Any<ClaimsPrincipal>()).Returns(AvailabilityOverridePermission.None);
+        _policy.OverridePermissionFor(Arg.Any<ClaimsPrincipal>(), Arg.Any<RehearsalDefinition>(), Arg.Any<CancellationToken>()).Returns(AvailabilityOverridePermission.None);
         _environment = Substitute.For<IHostEnvironment>();
         _environment.EnvironmentName.Returns(Environments.Production);
         _headers = new(StringComparer.OrdinalIgnoreCase);

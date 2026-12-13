@@ -68,6 +68,7 @@
       "Source/DotNET/Arc.Mcp.Specs": 7,
       "Source/DotNET/Arc.Specs": 11,
       "Source/DotNET/Chronicle.CodeAnalysis.Specs": 29,
+      "Source/DotNET/Chronicle.Kernel.Specs": 11,
       "Source/DotNET/Chronicle.Specs": 21,
       "Source/DotNET/Connections.Azure.Specs": 1,
       "Source/DotNET/Cratis.Specs": 2,
@@ -149,6 +150,7 @@
       "projects": [
         "Source/DotNET/Arc.Core.TypeDiscovery.Specs",
         "Source/DotNET/Arc.Specs",
+        "Source/DotNET/Chronicle.Kernel.Specs",
         "Source/DotNET/Cratis.Specs",
         "Source/DotNET/Neo4j.Chronicle.Specs",
         "Source/DotNET/PersonalAccessTokens.Chronicle.Specs",

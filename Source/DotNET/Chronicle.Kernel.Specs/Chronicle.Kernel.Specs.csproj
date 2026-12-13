@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AssemblyName>Cratis.Arc.Chronicle.Kernel.Specs</AssemblyName>
+        <RootNamespace>Cratis.Arc.Chronicle</RootNamespace>
+        <IsTestProject>true</IsTestProject>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Testcontainers" />
+        <ProjectReference Include="../Arc/Arc.csproj" />
+        <ProjectReference Include="../Chronicle/Chronicle.csproj" />
+        <ProjectReference Include="../Arc.Core.Generators/Arc.Core.Generators.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false"
+                          PrivateAssets="all" />
+    </ItemGroup>
+</Project>

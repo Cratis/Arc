@@ -96,6 +96,17 @@ public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceRe
         }
     }
 
+    /// <summary>
+    /// Creates the ambient values every decision can read: the tenant and the identity of the subject.
+    /// </summary>
+    /// <param name="subject">The <see cref="AudienceSubject"/>.</param>
+    /// <returns>The ambient values by name.</returns>
+    internal static Dictionary<string, object?> AmbientValuesFor(AudienceSubject subject) => new()
+    {
+        ["tenant"] = subject.Tenant,
+        ["identity"] = new Dictionary<string, object?> { ["user"] = subject.User, ["isSystem"] = subject.IsSystem }
+    };
+
     /// <summary>Gets the isolated resolver owner for one explicitly bound invocation.</summary>
     /// <param name="invocation">The identity shared by that invocation's gate and value readers.</param>
     /// <returns>An execution context that does not share metadata or another invocation's resolved values.</returns>
@@ -110,12 +121,7 @@ public class AvailabilityRequestContext(ContextValueCatalog catalog, IAudienceRe
 
     Dictionary<string, object?> CreateAmbientValues()
     {
-        var subject = Subject;
-        var ambient = new Dictionary<string, object?>
-        {
-            ["tenant"] = subject.Tenant,
-            ["identity"] = new Dictionary<string, object?> { ["user"] = subject.User, ["isSystem"] = subject.IsSystem }
-        };
+        var ambient = AmbientValuesFor(Subject);
         if (_invocation is { } invocation)
         {
             ambient["receivedAt"] = invocation.ReceivedAt;

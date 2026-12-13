@@ -15,7 +15,9 @@ namespace Cratis.Arc.Rehearsals;
 /// </summary>
 /// <remarks>
 /// Hosts call this once per request after authentication, before the request is handled. HTTP requests, WebSocket upgrades and
-/// server-sent event streams are all admitted the same way.
+/// server-sent event streams are all admitted the same way. A refused request is answered with <c>403</c> and the body
+/// <c>{"refusal": "..."}</c> (<see cref="RehearsalWireForms"/>); for an authenticated caller the refusal is audited as
+/// <see cref="AuditAction.RehearsalSelectionRefused"/>.
 /// </remarks>
 public static class RehearsalAdmission
 {
@@ -40,8 +42,25 @@ public static class RehearsalAdmission
         }
 
         logger.RehearsalRefused(resolution.RequestedRehearsal, refusal, request.Path);
+        await AuditRefusal(request, resolution, refusal);
         request.SetStatusCode(HttpStatusCode.Forbidden);
-        await request.Write("Forbidden", request.RequestAborted);
+        await request.WriteResponseAsJson(new RehearsalRefusalResponse(refusal.ToWire()), typeof(RehearsalRefusalResponse), request.RequestAborted);
         return false;
+    }
+
+    static async Task AuditRefusal(IHttpRequestContext request, RehearsalResolution resolution, RehearsalRefusal refusal)
+    {
+        // An anonymous caller or a header that cannot name a rehearsal could otherwise write arbitrary entries into the audit trail.
+        if (refusal == RehearsalRefusal.Malformed || request.User?.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        await RequestAudit.Record(request, new(
+            AuditAction.RehearsalSelectionRefused,
+            RequestAudit.SubjectOf(request.User),
+            RequestAudit.TenantOf(request),
+            resolution.RequestedRehearsal,
+            Refusal: refusal.ToWire()));
     }
 }
