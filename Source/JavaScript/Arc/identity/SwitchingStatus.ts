@@ -24,7 +24,10 @@ export type SwitchingStatus = {
     /** Whether the user can be switched. Never selectable outside Development. */
     user: SwitchingState;
 
-    /** How far the caller may override availability. */
+    /**
+     * How far the caller may override availability. Outside Development only inside a rehearsal that allows it, so it is
+     * `none` in production.
+     */
     overrides: AvailabilityOverridePermission;
 };
 
