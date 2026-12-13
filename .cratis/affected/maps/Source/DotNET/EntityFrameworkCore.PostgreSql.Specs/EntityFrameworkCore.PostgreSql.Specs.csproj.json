@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "4fc50b958d8198a94fa395df05a3dfa0f08bcbd4",
+  "builtAt": "b046b3f0211b3981cd3b2e31d6595a4f8ee8ba2b",
   "project": "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs/EntityFrameworkCore.PostgreSql.Specs.csproj",
   "granularity": "class",
   "files": [
@@ -70,6 +70,7 @@
     "Source/DotNET/EntityFrameworkCore/Observe/PostgreSqlChangeNotifier.cs",
     "Source/DotNET/EntityFrameworkCore/Observe/QueryContextAwareSet.cs",
     "Source/DotNET/EntityFrameworkCore/Observe/ServiceBrokerManager.cs",
+    "Source/DotNET/EntityFrameworkCore/Overlays/OverlayRemovedKey.cs",
     "Source/DotNET/EntityFrameworkCore/Overlays/OverlaySql.cs",
     "Source/DotNET/EntityFrameworkCore/Overlays/OverlayTable.cs",
     "Source/DotNET/EntityFrameworkCore/Overlays/OverlayTableNames.cs",
@@ -88,7 +89,7 @@
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.Observe.for_DbSetObserveExtensions.when_observing_single.and_external_update_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,17,18,19,20,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,41,52,57,58,59,60,61,62,63,64,65],"declaredIn":[36]},
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_external_insert_occurs","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,17,18,19,20,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,41,52,57,58,59,60,61,62,63,64,65],"declaredIn":[37]},
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.Observe.for_DbSetObserveExtensions.when_observing_with_schema.and_two_schemas_are_segregated","covers":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,17,18,19,20,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,41,52,57,58,59,60,61,62,63,64,65],"declaredIn":[38]},
-    {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.Overlays.for_ReadModelOverlayInterceptor.when_querying_a_page_and_a_count_in_a_rehearsal","covers":[4,5,6,13,14,15,16,39,40,41,52,66,67,68,69],"declaredIn":[40]},
+    {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.Overlays.for_ReadModelOverlayInterceptor.when_querying_a_page_and_a_count_in_a_rehearsal","covers":[4,5,6,13,14,15,16,39,40,41,52,66,67,68,69,70],"declaredIn":[40]},
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.for_DbSetExtensions.when_inserting_with_native_upsert","covers":[41,42,43,44,45,46,47,48,49,50,53,56],"declaredIn":[43]},
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.for_DbSetExtensions.when_updating_with_native_upsert","covers":[41,42,43,44,45,46,47,48,49,50,53,56],"declaredIn":[44]},
     {"name":"Cratis.Arc.EntityFrameworkCore.PostgreSql.for_DbSetExtensions.when_upserting_concurrently","covers":[41,42,43,44,45,46,47,48,49,50,53,56],"declaredIn":[45]},
