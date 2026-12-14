@@ -9,7 +9,7 @@ Authorization says who may do something. To decide whether a part of the applica
 
 ## Authorize at the boundary, not in the logic
 
-Put the access rule on the command record or query method, using attributes from `Cratis.Arc.Authorization`. `[Roles]` requires an authenticated caller with at least one listed role, so your handler does not need to repeat that role check.
+Put the access rule on the command record or query method, using attributes from `Cratis.Arc.Authorization`. `[Roles]` requires an authenticated caller with at least one listed role, so your handler does not need to repeat that role check. Name roles with types, `[Roles<Librarian>]`, when you can: see [declaring roles](declaring-roles.md#declare-a-role-as-a-type).
 
 For a named policy, use `[Authorize(Policy = "...")]` and [register the policy](core/authorization.md#register-a-named-policy). It requires authentication unless the registration explicitly opts into guest evaluation. Named `AuthenticationSchemes` work only on the [ASP.NET Core host](asp-net-core/authorization.md); the standalone Arc host fails at startup rather than ignoring them.
 

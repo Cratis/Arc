@@ -125,8 +125,27 @@ public static class AuthorizationReader
             .SelectMany(_ => _.Kind == TypedConstantKind.Array ? _.Values.Select(value => value.Value) : [_.Value])
             .OfType<string>();
 
-        return Split(named).Concat(positional.SelectMany(Split));
+        return Split(named).Concat(positional.SelectMany(Split)).Concat(RoleTypes(attribute));
     }
+
+    /// <summary>
+    /// Gets the roles of the role types a <c>[Roles&lt;TRole&gt;]</c> attribute is closed over.
+    /// </summary>
+    /// <param name="attribute">The attribute to read.</param>
+    /// <returns>The role names.</returns>
+    static IEnumerable<string> RoleTypes(AttributeData attribute) =>
+        attribute.AttributeClass is { IsGenericType: true } attributeClass &&
+        attributeClass.OriginalDefinition.FullMetadataName().StartsWith(WellKnownTypeNames.RolesAttribute + "`", StringComparison.Ordinal)
+            ? attributeClass.TypeArguments.Select(RoleName)
+            : [];
+
+    /// <summary>
+    /// Gets the name of the role a role type stands for: the name <c>[Role(Name = ...)]</c> pins, otherwise the name of the type.
+    /// </summary>
+    /// <param name="roleType">The role type.</param>
+    /// <returns>The role name.</returns>
+    static string RoleName(ITypeSymbol roleType) =>
+        roleType.GetAttribute(WellKnownTypeNames.RoleAttribute)?.GetNamedArgument("Name") is string { Length: > 0 } pinned ? pinned : roleType.Name;
 
     /// <summary>
     /// Splits a comma separated list of roles.

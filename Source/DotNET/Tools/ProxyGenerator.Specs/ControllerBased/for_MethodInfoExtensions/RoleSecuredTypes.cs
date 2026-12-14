@@ -26,4 +26,15 @@ public class RoleSecuredTypes
     [Roles("Librarian")]
     [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Librarian")]
     public void RoleFromBothForms() { }
+
+    [Roles<Librarian>]
+    public void SingleRoleFromType() { }
+
+    [Roles<Librarian, PinnedAdministrator>]
+    public void MultipleRolesFromTypes() { }
+
+    public class Librarian : Role;
+
+    [Role(Name = "admin")]
+    public class PinnedAdministrator : Role;
 }

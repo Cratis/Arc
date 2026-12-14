@@ -129,6 +129,7 @@ public static class HostBuilderExtensions
         services.AddTransient<AuthorizationPrincipalScope>();
         services.AddSingleton<AuthorizationConfigurationValidator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOperationAuthorizationSource, CommandAndQueryAuthorizationSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiscoveryEndpointContributor, AuthorizationDiscoveryEndpoints>());
         services.TryAddSingleton<IAuthorizationManifest>(sp => new AuthorizationManifestProvider(
             sp.GetRequiredService<IServiceScopeFactory>(),
             sp.GetServices<RoleDeclarationRegistration>()));

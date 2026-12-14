@@ -78,6 +78,7 @@ keep their existing behavior.
 |---|---|---|
 | `[Authorize]` | class, method | Requires an authenticated caller, optionally satisfying a policy. |
 | `[Roles]` | class, method | Requires **at least one** of the listed roles. |
+| `[Roles<TRole>]` | class, method | The same with roles declared as [types](declaring-roles.md#declare-a-role-as-a-type); up to three role types, any one of which is enough. |
 | `[AllowAnonymous]` | class, method | Opens a specific artifact or operation back up. |
 | `[DeclareRole]` | assembly | Declares a role for the [authorization manifest](declaring-roles.md); it protects nothing by itself. |
 
