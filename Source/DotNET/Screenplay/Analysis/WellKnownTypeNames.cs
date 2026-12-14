@@ -75,6 +75,9 @@ public static class WellKnownTypeNames
     /// <summary>The attribute naming the roles a caller may hold.</summary>
     public const string RolesAttribute = "Cratis.Arc.Authorization.RolesAttribute";
 
+    /// <summary>The attribute that adds to what Arc knows about a role type.</summary>
+    public const string RoleAttribute = "Cratis.Arc.Authorization.RoleAttribute";
+
     /// <summary>The attribute allowing anonymous callers.</summary>
     public const string AllowAnonymousAttribute = "Cratis.Arc.Authorization.AllowAnonymousAttribute";
 

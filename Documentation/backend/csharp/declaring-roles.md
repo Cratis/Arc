@@ -1,13 +1,58 @@
 ---
 title: "Cratis Arc roles: declare roles and read the authorization manifest"
-description: Declare the roles a Cratis Arc application uses, and read the authorization manifest that lists them with the roles, policies and scopes of every command and query.
+description: Declare the roles a Cratis Arc application uses as types, or with attributes, and read the authorization manifest that lists them at /.cratis/authorization.
 ---
 
 Cratis Arc can describe who may do what in an application: the roles it uses, and what each command and query requires. Declare the roles your application uses when something outside it manages role assignments, such as Cratis Identity, and needs to know which roles exist and what they mean.
 
 A declaration describes a role. It grants the role to nobody and changes no authorization check: `[Roles]`, `[Authorize]` and policies on commands and queries keep deciding, as described in [authorizing commands and queries](authorizing-commands-and-queries.md).
 
-## Declare a role
+## Declare a role as a type
+
+A role is a type that derives from `Role`. Its name is the name of the role, and its XML documentation summary is its description. This is how audiences are declared for [availability](availability.md), and it keeps the role, what it carries and where it is required in one place that the compiler checks:
+
+```csharp
+using Cratis.Arc.Authorization;
+
+/// <summary>Reads the workspace.</summary>
+public class Reader : Role;
+
+/// <summary>Runs the workspace.</summary>
+[Carries<Reader>]
+[Carries("cratis-identity:access-administrator")]
+public class Maintainer : Role;
+
+/// <summary>Operates the service.</summary>
+[Role(OperatorOnly = true)]
+public class Operator : Role;
+```
+
+Require the role with `[Roles<T>]` instead of a string. Several role types in one attribute mean any one of them, like `[Roles("A", "B")]`, and several attributes mean all of them:
+
+```csharp
+[Command]
+[Roles<Maintainer>]
+public record RenameWorkspace(string Name);
+
+[ReadModel]
+[Roles<Maintainer, Reader>]
+public record WorkspaceDetails(string Name);
+```
+
+Arc finds every concrete type that derives from `Role` with its types discovery, so there is no list to keep in step. The role is in the manifest whether or not an operation requires it.
+
+| Part | Meaning |
+| --- | --- |
+| The type name | The name of the role. Role names are case-sensitive. |
+| Summary | What the role is for, for whoever assigns it. `[Role(Description = "...")]` says it instead. |
+| `[Role(Name = "...")]` | Pins the name when it must differ from the type name. Do this when the role already exists as a claim, because renaming the type would otherwise change the role. |
+| `[Role(OperatorOnly = true)]` | Only the operator of the application may assign the role. |
+| `[Carries<TRole>]` | Another role of the application that a holder of this role also holds. |
+| `[Carries("name")]` | A role by name, for a role that is not a type of this application, such as `cratis-identity:access-administrator`. |
+
+The string forms below, `[DeclareRole]`, `RoleDeclaration` and `[Roles("...")]`, keep working and mean the same. A role declared as a type and again with `[DeclareRole]` under the same name must say the same, otherwise the application stops at startup.
+
+## Declare a role with an attribute
 
 Apply `[DeclareRole]` from `Cratis.Arc.Authorization` to an assembly that holds commands or queries, or to the entry assembly. It can be applied more than once:
 
@@ -58,6 +103,24 @@ Everything is in a fixed order, so the same application always produces an equal
 
 `Roles` on an operation lists every role it names. Whether a caller needs one of them or several follows from the attributes, as described in [the attribute reference](attributes.md#authorization).
 
+## Read it over HTTP
+
+`GET /.cratis/authorization` answers the same manifest as JSON, so tooling and other services can learn which roles an application has and what each command and query requires without running its code:
+
+```json
+{
+  "roles": [
+    { "name": "Maintainer", "description": "Runs the workspace.", "carries": ["Reader", "cratis-identity:access-administrator"], "operatorOnly": false },
+    { "name": "Reader", "description": "Reads the workspace.", "carries": [], "operatorOnly": false }
+  ],
+  "operations": [
+    { "kind": "Command", "name": "Workspaces.RenameWorkspace", "roles": ["Maintainer"], "policies": [], "scopes": [], "allowsAnonymous": false }
+  ]
+}
+```
+
+It is a discovery endpoint like `/.cratis/commands`: anonymous in Development, and authenticated, with the roles set in `Cratis:Arc:Introspection:Roles` when you set them, everywhere else.
+
 ## Invalid declarations stop the application
 
 Arc builds the manifest while it validates authorization at startup, before the host accepts traffic. These declarations stop the application with `InvalidAuthorizationConfiguration`:
@@ -69,5 +132,6 @@ Arc builds the manifest while it validates authorization at startup, before the 
 ## See also
 
 - [Authorizing commands and queries](authorizing-commands-and-queries.md): the attributes that protect operations.
+- [Declaring availability with types](availability-engine/typed-declarations.md): the same approach for audiences.
 - [Identity contracts](identity/contracts.md): roles a details provider adds to `/.cratis/me`.
 - [Attribute reference](attributes.md#authorization).

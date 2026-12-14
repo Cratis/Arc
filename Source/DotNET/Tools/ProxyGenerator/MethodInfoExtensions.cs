@@ -104,6 +104,20 @@ public static class MethodInfoExtensions
         return (hasResponse, responseModel);
     }
 
+    /// <summary>
+    /// Gets the name of the role a role type stands for: the name <c>[Role(Name = ...)]</c> pins, otherwise the name of the type.
+    /// </summary>
+    /// <param name="roleType">The role type.</param>
+    /// <returns>The role name.</returns>
+    static string GetRoleName(Type roleType)
+    {
+        var pinned = roleType.GetCustomAttributesData()
+            .Where(_ => _.AttributeType.FullName == "Cratis.Arc.Authorization.RoleAttribute")
+            .SelectMany(_ => _.NamedArguments)
+            .FirstOrDefault(_ => _.MemberName == "Name");
+        return pinned != default && pinned.TypedValue.Value is string name && !string.IsNullOrWhiteSpace(name) ? name : roleType.Name;
+    }
+
     static IEnumerable<string> GetRolesFromAttributesData(IEnumerable<CustomAttributeData> attributes)
     {
         foreach (var attr in attributes)
@@ -123,6 +137,15 @@ public static class MethodInfoExtensions
                 foreach (var role in rolesStr.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
                     yield return role;
+                }
+            }
+
+            // Type form, e.g. [Roles<Librarian>] or [Roles<Librarian, Admin>], where the roles are the types the attribute is closed over.
+            if (attr.AttributeType.IsGenericType && attr.AttributeType.Name.StartsWith("RolesAttribute`", StringComparison.Ordinal))
+            {
+                foreach (var roleType in attr.AttributeType.GetGenericArguments())
+                {
+                    yield return GetRoleName(roleType);
                 }
             }
 

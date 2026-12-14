@@ -12,10 +12,12 @@ namespace Cratis.Arc.Authorization;
 /// <param name="scopeFactory">Creates the scope the operations are resolved in.</param>
 /// <param name="registrations">The roles declared through <see cref="ArcAuthorizationBuilder"/>.</param>
 /// <param name="assemblies">Gets the assemblies to read <see cref="DeclareRoleAttribute"/> from.</param>
+/// <param name="roleTypes">Gets the types to find <see cref="Role"/> types among, or <see langword="null"/> for the types Arc discovers.</param>
 internal sealed class AuthorizationManifestProvider(
     IServiceScopeFactory scopeFactory,
     IEnumerable<RoleDeclarationRegistration> registrations,
-    Func<IEnumerable<Assembly>> assemblies) : IAuthorizationManifest
+    Func<IEnumerable<Assembly>> assemblies,
+    Func<IEnumerable<Type>>? roleTypes = null) : IAuthorizationManifest
 {
     readonly object _lock = new();
     AuthorizationManifest? _current;
@@ -27,7 +29,7 @@ internal sealed class AuthorizationManifestProvider(
     /// <param name="scopeFactory">Creates the scope the operations are resolved in.</param>
     /// <param name="registrations">The roles declared through <see cref="ArcAuthorizationBuilder"/>.</param>
     public AuthorizationManifestProvider(IServiceScopeFactory scopeFactory, IEnumerable<RoleDeclarationRegistration> registrations)
-        : this(scopeFactory, registrations, DiscoveredAssemblies)
+        : this(scopeFactory, registrations, DiscoveredAssemblies, DiscoveredTypes)
     {
     }
 
@@ -48,6 +50,8 @@ internal sealed class AuthorizationManifestProvider(
         }
     }
 
+    static IEnumerable<Type> DiscoveredTypes() => Internals.TypesOrDefault?.All ?? [];
+
     static IEnumerable<Assembly> DiscoveredAssemblies()
     {
         var discovered = Internals.TypesOrDefault?.All.Select(type => type.Assembly) ?? [];
@@ -67,6 +71,7 @@ internal sealed class AuthorizationManifestProvider(
             .OrderBy(assembly => assembly.FullName, StringComparer.Ordinal)
             .SelectMany(assembly => assembly.GetCustomAttributes<DeclareRoleAttribute>())
             .Select(attribute => attribute.ToDeclaration())
+            .Concat(RoleNames.RolesAmong((roleTypes ?? DiscoveredTypes)()).OrderBy(type => type.FullName, StringComparer.Ordinal).Select(RoleNames.DeclarationOf))
             .Concat(registrations.Select(registration => registration.Declaration));
 
         return AuthorizationManifestComposition.Compose(declared, operations);

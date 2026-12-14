@@ -70,7 +70,7 @@ Return the synchronous value (or `void`) directly. Forwarding a genuine asynchro
 
 ## ARC0011: Role names
 
-Reports direct string-literal arguments to Arc's `[Roles]` attribute. Prefer `nameof(ApplicationRole.Administrator)` when that enum member defines the role's actual wire name. Do not change an externally assigned role string merely to silence the analyzer.
+Reports direct string-literal arguments to Arc's `[Roles]` attribute. Prefer a [role type](../declaring-roles.md#declare-a-role-as-a-type) with `[Roles<TRole>]` for roles of your own application, or `nameof(ApplicationRole.Administrator)` when that enum member defines the role's actual wire name. Do not change an externally assigned role string merely to silence the analyzer.
 
 The editor offers **Use nameof for role** only when it finds a matching enum member. The current fix searches by member name and inserts an unqualified enum type name; review the selected enum and its namespace, especially when several enums share a member name. It does not prove that your identity provider issues that role.
 

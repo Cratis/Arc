@@ -28,7 +28,8 @@ public class when_getting_the_current_manifest : Specification
         _provider = new(
             _scopeFactory,
             [new RoleDeclarationRegistration(new("Auditor", "Declared with the builder"))],
-            () => [typeof(when_getting_the_current_manifest).Assembly]);
+            () => [typeof(when_getting_the_current_manifest).Assembly],
+            () => []);
     }
 
     void Because()
