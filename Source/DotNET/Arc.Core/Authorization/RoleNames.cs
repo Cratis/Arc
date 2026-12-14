@@ -48,7 +48,7 @@ public static class RoleNames
         ArgumentNullException.ThrowIfNull(type);
         var attribute = type.GetCustomAttribute<RoleAttribute>(false);
         var description = string.IsNullOrWhiteSpace(attribute?.Description)
-            ? XmlDocumentationSummaries.Get(Path.ChangeExtension(type.Assembly.Location, ".xml"), $"T:{type.FullName}")
+            ? XmlDocumentationSummaries.Get(Path.Combine(AppContext.BaseDirectory, $"{type.Assembly.GetName().Name}.xml"), $"T:{type.FullName}")
             : attribute.Description;
 
         var carries = type.GetCustomAttributes<CarriesAttribute>(false).SelectMany(carried => carried.Roles)
