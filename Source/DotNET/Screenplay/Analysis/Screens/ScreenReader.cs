@@ -116,7 +116,7 @@ public class ScreenReader(
                     commands,
                     resolved,
                     route => elsewhere.Navigation(@namespace, route),
-                    binding => elsewhere.DialogScreen(@namespace, path, binding, data.Read));
+                    binding => elsewhere.DialogScreen(@namespace, path, binding, data.Read, files.Contents));
                 return screen with
                 {
                     Data = [.. data.Read(@namespace, path)],

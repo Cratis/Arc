@@ -285,7 +285,7 @@ internal sealed class MenuItemReader(
         }
 
         var keys = target.Keys;
-        if (keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Count)
+        if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Count)
         {
             unread.MenuScreenDialog(opener.Component, "its data is keyed by the same key for more than one query");
             return null;
@@ -297,14 +297,14 @@ internal sealed class MenuItemReader(
             return null;
         }
 
-        var unknown = literals.Keys.FirstOrDefault(prop => !keys.Contains(prop, StringComparer.OrdinalIgnoreCase));
+        var unknown = literals.Keys.FirstOrDefault(prop => !keys.Contains(prop, StringComparer.Ordinal));
         if (unknown is not null)
         {
             unread.MenuScreenDialog(opener.Component, $"it passes '{unknown}', which is not a key of that screen");
             return null;
         }
 
-        var parameters = keys.ToDictionary(key => key, key => literals.FirstOrDefault(_ => string.Equals(_.Key, key, StringComparison.OrdinalIgnoreCase)).Value, StringComparer.Ordinal);
+        var parameters = keys.ToDictionary(key => key, key => literals.GetValueOrDefault(key), StringComparer.Ordinal);
         if (parameters.FirstOrDefault(_ => _.Value is null).Key is { } unbound)
         {
             unread.MenuScreenDialog(opener.Component, $"its key '{unbound}' is not bound to a text literal when it is opened");
@@ -312,7 +312,7 @@ internal sealed class MenuItemReader(
         }
 
         ReportPresentation(item);
-        return new(target.Screen, string.Empty, item["label"]?.Literal) { Dialog = new(target.Screen, parameters) };
+        return new(target.Screen, string.Empty, item["label"]?.Literal) { Dialog = new(target.Screen, parameters!) };
     }
 
     /// <summary>

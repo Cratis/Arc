@@ -62,6 +62,28 @@ internal sealed partial class MenuBindingScope(TsxSource source)
     }
 
     /// <summary>
+    /// Determines whether anything but the import can bind an identifier: a parameter of any function or a local declaration.
+    /// </summary>
+    /// <param name="identifier">The identifier the file imports.</param>
+    /// <param name="position">The JSX reference position.</param>
+    /// <returns>Whether the identifier may refer to something other than the import.</returns>
+    internal bool Shadows(string identifier, int position)
+    {
+        var name = Regex.Escape(identifier);
+        var code = source.Code;
+        var patterns = new[]
+        {
+            $@"\b(?:const|let|var|function|class)\s+{name}\b",
+            $@"\b(?:const|let|var)\s*[\{{\[][^;=]*\b{name}\b[^;=]*[\}}\]]\s*=",
+            $@"\([^()]*\b{name}\b[^()]*\)\s*(?::[^=]*)?=>",
+            $@"\bfunction\s*[\w$]*\s*\([^()]*\b{name}\b[^()]*\)",
+            $@"\b{name}\s*=>"
+        };
+
+        return BodyAt(position) < 0 || patterns.Any(pattern => Regex.Matches(code, pattern, RegexOptions.None, TimeSpan.FromSeconds(1)).Cast<Match>().Any(_ => source.IsCode(_.Index)));
+    }
+
+    /// <summary>
     /// Finds the narrow supported component function headers.
     /// </summary>
     /// <returns>The function header pattern.</returns>

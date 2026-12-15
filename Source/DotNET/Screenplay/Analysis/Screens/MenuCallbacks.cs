@@ -41,7 +41,7 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
     internal DialogOpener? DialogOpener(JsxElement item)
     {
         var opener = Patterns.DialogOpenerRegex().Match(item["command"]!.Written);
-        if (!opener.Success)
+        if (!opener.Success || !IsBalanced(opener.Groups["args"].Value))
         {
             return null;
         }
@@ -63,7 +63,12 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
             return null;
         }
 
-        return new(component, components.Imports.GetValueOrDefault(component), Literals(opener.Groups["props"]));
+        if (_scope.Shadows(component, item.Position))
+        {
+            return null;
+        }
+
+        return new(component, components.Imports.GetValueOrDefault(component), Literals(opener.Groups["args"].Value.Trim()));
     }
 
     /// <summary>
@@ -114,16 +119,16 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
     /// <summary>
     /// Reads an opener's props only when every one is a plain string literal under its own name.
     /// </summary>
-    /// <param name="props">The object literal group, unsuccessful when the opener passes none.</param>
+    /// <param name="arguments">The arguments the opener passes, as written.</param>
     /// <returns>The literals, empty for no props, or null when a prop is not provably a literal.</returns>
-    static Dictionary<string, string>? Literals(Group props)
+    static Dictionary<string, string>? Literals(string arguments)
     {
-        if (!props.Success)
+        if (arguments.Length == 0)
         {
             return [];
         }
 
-        var literals = Patterns.LiteralPropsRegex().Match(props.Value);
+        var literals = Patterns.LiteralPropsRegex().Match(arguments);
         if (!literals.Success)
         {
             return null;
@@ -137,6 +142,26 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
         }
 
         return keys.Zip(values).ToDictionary(_ => _.First, _ => _.Second!, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Determines whether the parentheses of an argument list pair up, so it cannot hold more than one call.
+    /// </summary>
+    /// <param name="arguments">The arguments as written.</param>
+    /// <returns>Whether the arguments are balanced.</returns>
+    static bool IsBalanced(string arguments)
+    {
+        var depth = 0;
+        foreach (var character in arguments)
+        {
+            depth += character == '(' ? 1 : character == ')' ? -1 : 0;
+            if (depth < 0)
+            {
+                return false;
+            }
+        }
+
+        return depth == 0;
     }
 
     /// <summary>
@@ -233,10 +258,10 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
         internal static partial Regex StateOpenerRegex();
 
         /// <summary>
-        /// Gets the pattern for a sole useDialog opener call, optionally passing one object literal of props.
+        /// Gets the pattern for a sole useDialog opener call and its arguments.
         /// </summary>
         /// <returns>The pattern.</returns>
-        [GeneratedRegex(@"^\(\s*\)\s*=>\s*(?:\{\s*(?<show>[A-Za-z_$][\w$]*)\(\s*(?<props>\{[^{}()]*\})?\s*\)\s*;?\s*\}|(?<show>[A-Za-z_$][\w$]*)\(\s*(?<props>\{[^{}()]*\})?\s*\))$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+        [GeneratedRegex(@"^\(\s*\)\s*=>\s*(?:\{\s*(?<show>[A-Za-z_$][\w$]*)\((?<args>.*)\)\s*;?\s*\}|(?<show>[A-Za-z_$][\w$]*)\((?<args>.*)\))$", RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
         internal static partial Regex DialogOpenerRegex();
 
         /// <summary>
