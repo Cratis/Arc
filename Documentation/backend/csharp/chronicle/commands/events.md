@@ -60,6 +60,33 @@ Use `Result<TEvent, ValidationResult>` when `Handle()` must choose between an ev
 
 Put rules that need pre-flight feedback in a validator. A rule that depends on data available only during handling can reject from `Handle()`; see [choosing a rejection phase](../../commands/validation.md#choosing-a-rejection-phase). Neither form of rejection undoes an earlier immediate append, an explicit commit, or an external service call.
 
+## Schedule an event with the events
+
+A command that records a fact and the moment it ends makes two changes that belong together: the event, and the schedule of the
+event that ends it. Return both, and Arc commits them in one transaction. A refused event never leaves a schedule behind, and a
+crash never leaves a fact that never ends:
+
+```csharp
+public IEnumerable<object> Handle() =>
+[
+    new TrialGranted(Days),
+    // Same key, so granting again replaces the pending end.
+    new ScheduledAppend($"trial:{VesselId}", DateTimeOffset.UtcNow.AddDays(Days), new TrialExpired())
+];
+```
+
+The key names the schedule and is unique in the event sequence. A pending schedule of the same key is replaced, and the same
+content again changes nothing. The scheduled event is appended to the command's event source unless the `ScheduledAppend` names
+another. It is frozen when the command runs, so it carries what it needs, and event types with personal or protected data cannot
+be scheduled.
+
+Everything the append refuses (a constraint, a concurrency check) refuses the schedules too, and everything a schedule refuses (an
+invalid key, an unregistered event type) refuses the command: nothing is appended or scheduled, and the client gets the usual
+command result. A command that returns a schedule must also return at least one event; schedule on its own with
+`ScheduleAppend` on the event log. Inside a command transaction the schedules are enrolled in the transaction's unit of work and
+committed with its events. The Chronicle kernel must be 19.245.0 or later; against an older one the command fails and nothing is
+appended.
+
 ## Event tags
 
 Attach structured named tags to every returned event using `[EventTag]`, `ICanProvideEventTags`, a returned `EventTags` value, or application-wide `ICanProvideCommandEventTags` providers. Command tags form a union with each wrapper's `NamedTags`; the same name with different values keeps both values. See [Event tags](./event-tags.md) for examples and merge rules.
