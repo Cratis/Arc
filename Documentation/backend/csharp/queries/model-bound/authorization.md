@@ -75,6 +75,25 @@ A direct `IQueryPipeline.Perform(..., serviceProvider)` call with an arbitrary p
 
 `AuthorizationPolicyContext.ReceivedAt` matches the executing `QueryContext.ReceivedAt`, including after scheme selection or repeated authorization. Each hub subscribe operation gets a new receipt, rather than sharing the connection's receipt; see [query context](../query-pipeline.md#query-context-and-renderers).
 
+## Scoping a query to the caller
+
+A query that returns the caller's own data must not take the owner key from the request: anyone can send any value. Mark a parameter with `[CallerIdentity]` and Arc fills it from the authenticated principal instead.
+
+```csharp
+[ReadModel]
+public record MyProfile(string Id, string Name)
+{
+    public static Task<MyProfile?> Get(
+        [CallerIdentity(CallerIdentityPart.Id)] IdentityId id,
+        IProfiles profiles) => profiles.Find(id.Value);
+}
+```
+
+- `CallerIdentityPart.Id` reads the `sub` claim. `CallerIdentityPart.UserName` reads `preferred_username`, falling back to the identity name, the same mapping as the [causing identity](../../core/authorization.md).
+- The parameter type is `string`, or `IdentityId` for the id and `IdentityUserName` for the user name. Any other type fails when the query is wired up.
+- The parameter is never bound from the request, is not a query argument, and is not generated into the TypeScript proxy. A value the client sends under that name is ignored.
+- With no authenticated caller, or an empty claim, the query is refused as unauthorized before it runs.
+
 ## Observable authorization
 
 Authorization gates each new subscription; it does not automatically revoke a running stream when roles change or credentials expire. Use an [emission guard](../observable-query-emission-guards.md) backed by current session or permission state when revocation must affect ongoing delivery.
