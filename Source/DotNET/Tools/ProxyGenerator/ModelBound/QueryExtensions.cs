@@ -199,11 +199,12 @@ public static class QueryExtensions
     /// <c>IsNullable</c>, which made <c>Status?</c> work while <c>Status</c> did not.
     /// </remarks>
     static bool IsQueryParameter(ParameterInfo parameter) =>
-        parameter.ParameterType.IsAPrimitiveType() ||
+        !parameter.GetCustomAttributesData().Any(_ => _.AttributeType.FullName == "Cratis.Arc.Queries.ModelBound.CallerIdentityAttribute") &&
+        (parameter.ParameterType.IsAPrimitiveType() ||
         parameter.ParameterType.IsConcept() ||
         parameter.ParameterType.IsEnum ||
         parameter.ParameterType.IsDictionaryOfQueryArgumentValues(out _) ||
-        parameter.ParameterType.IsEnumerableOfPrimitiveOrConcept();
+        parameter.ParameterType.IsEnumerableOfPrimitiveOrConcept());
 
     /// <summary>
     /// Get query parameter descriptors from a method - primitives, concepts and enumerables of primitives/concepts are included.
@@ -367,7 +368,7 @@ public static class QueryExtensions
             ? ValidationRulesExtractor.ExtractValidationRules(readModelType.Assembly, parametersType, includeConceptRules: false, includeDataAnnotations: false).ToList()
             : [];
 
-        var parameters = method.GetParameters();
+        var parameters = method.GetParameters().Where(IsQueryParameter).ToArray();
         var conceptRules = parameters.Select(param => ConceptRulesFor(readModelType.Assembly, param)).OfType<PropertyValidationDescriptor>().ToList();
 
         // Keep argument-model annotations at fallback precedence, below rules inferred from the actual parameters.

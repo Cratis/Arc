@@ -4,7 +4,9 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Security.Claims;
 using Cratis.Arc.Authorization;
+using Cratis.Arc.Identity;
 using Cratis.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +20,7 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
     readonly ImmutableArray<ParameterInfo> _parameters;
     readonly ImmutableHashSet<int> _dependencyPositions;
     readonly ImmutableHashSet<int> _cancellationTokenPositions;
+    readonly ImmutableDictionary<int, (CallerIdentityPart Part, Type Type)> _callerIdentities;
     readonly IAuthorizationEvaluator? _authorizationEvaluator;
     readonly Func<QueryContext, bool>? _authorizeFromScope;
 
@@ -88,6 +91,7 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
         _parameters = performMethod.GetParameters().ToImmutableArray();
         var dependencyPositions = ImmutableHashSet.CreateBuilder<int>();
         var cancellationTokenPositions = ImmutableHashSet.CreateBuilder<int>();
+        var callerIdentities = ImmutableDictionary.CreateBuilder<int, (CallerIdentityPart, Type)>();
         var dependencyTypes = ImmutableArray.CreateBuilder<Type>();
         var queryParameters = ImmutableArray.CreateBuilder<QueryParameter>();
         foreach (var parameter in _parameters)
@@ -97,6 +101,12 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
             if (parameter.ParameterType == typeof(CancellationToken))
             {
                 cancellationTokenPositions.Add(parameter.Position);
+            }
+            else if (parameter.GetCustomAttribute<CallerIdentityAttribute>() is { } callerIdentity)
+            {
+                // Filled from the authenticated principal; never bound from the request, so it is not a query parameter.
+                ValidateCallerIdentityType(parameter, callerIdentity.Part);
+                callerIdentities.Add(parameter.Position, (callerIdentity.Part, parameter.ParameterType));
             }
             else if (IsDependency(serviceProviderIsService, parameter))
             {
@@ -111,6 +121,7 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
 
         _dependencyPositions = dependencyPositions.ToImmutable();
         _cancellationTokenPositions = cancellationTokenPositions.ToImmutable();
+        _callerIdentities = callerIdentities.ToImmutable();
         Dependencies = dependencyTypes.ToImmutable();
         Parameters = new(queryParameters.ToImmutable());
         AllowsAnonymousAccess = performMethod.IsAnonymousAllowed();
@@ -155,19 +166,51 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
     public bool HasIndependentLegacyVerdict => _authorizeFromScope is null;
 
     /// <inheritdoc/>
-    public bool IsAuthorized(QueryContext context) => _authorizeFromScope is not null
-        ? _authorizeFromScope(context)
-        : _authorizationEvaluator!.IsAuthorized(AuthorizationMethod);
+    public bool IsAuthorized(QueryContext context) =>
+        HasCallerIdentity(context) &&
+        (_authorizeFromScope is not null
+            ? _authorizeFromScope(context)
+            : _authorizationEvaluator!.IsAuthorized(AuthorizationMethod));
 
     /// <inheritdoc/>
     public async ValueTask<object?> Perform(QueryContext context)
     {
         var dependencies = context.Dependencies?.ToArray() ?? [];
         var queryStringParameters = context.Arguments ?? QueryArguments.Empty;
-        var args = GetMethodArguments(dependencies, queryStringParameters, context.CancellationToken);
+        var args = GetMethodArguments(dependencies, queryStringParameters, context);
         EnsureAuthorizedIdentityIsCurrent(context);
         return await InvokeQueryMethod(args);
     }
+
+    static void ValidateCallerIdentityType(ParameterInfo parameter, CallerIdentityPart part)
+    {
+        var type = parameter.ParameterType;
+        var supported = type == typeof(string) ||
+            (part == CallerIdentityPart.Id && type == typeof(IdentityId)) ||
+            (part == CallerIdentityPart.UserName && type == typeof(IdentityUserName));
+        if (!supported)
+        {
+            throw new InvalidCallerIdentityParameter(parameter);
+        }
+    }
+
+    static string? ClaimsFor(ClaimsPrincipal? principal, CallerIdentityPart part)
+    {
+        if (principal?.Identity?.IsAuthenticated != true)
+        {
+            return null;
+        }
+
+        var value = part == CallerIdentityPart.Id
+            ? principal.Claims.FirstOrDefault(_ => _.Type == "sub")?.Value
+            : principal.Claims.FirstOrDefault(_ => _.Type == "preferred_username")?.Value ?? principal.Identity.Name;
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
+
+    static object ToParameterType(string value, Type type) =>
+        type == typeof(IdentityId) ? new IdentityId(value) :
+        type == typeof(IdentityUserName) ? new IdentityUserName(value) :
+        value;
 
     static object? ResolveDependency(object[] dependencies, ref int dependencyIndex)
     {
@@ -281,7 +324,7 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
     static bool IsMissingAsynchronousVerdict(QueryContext context) =>
         context.PreparedAuthorization?.Declaration.RequiresAsynchronousEvaluation == true && context.AuthorizedExecution is null;
 
-    object?[] GetMethodArguments(object[] dependencies, QueryArguments queryStringParameters, CancellationToken cancellationToken)
+    object?[] GetMethodArguments(object[] dependencies, QueryArguments queryStringParameters, QueryContext context)
     {
         var dependencyIndex = 0;
         var args = new object?[_parameters.Length];
@@ -291,7 +334,11 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
 
             if (_cancellationTokenPositions.Contains(parameter.Position))
             {
-                args[i] = cancellationToken;
+                args[i] = context.CancellationToken;
+            }
+            else if (_callerIdentities.TryGetValue(parameter.Position, out var callerIdentity))
+            {
+                args[i] = ResolveCallerIdentity(context, parameter, callerIdentity.Part, callerIdentity.Type);
             }
             else if (_dependencyPositions.Contains(parameter.Position))
             {
@@ -306,6 +353,25 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
         ValidateArguments(_parameters, args);
         return args;
     }
+
+    object ResolveCallerIdentity(QueryContext context, ParameterInfo parameter, CallerIdentityPart part, Type type) =>
+        ClaimsFor(CurrentPrincipal(context), part) is { } value
+            ? ToParameterType(value, type)
+            : throw new CallerIdentityUnavailable(FullyQualifiedName, parameter.Name ?? "unknown");
+
+    bool HasCallerIdentity(QueryContext context)
+    {
+        if (_callerIdentities.IsEmpty)
+        {
+            return true;
+        }
+
+        var principal = CurrentPrincipal(context);
+        return _callerIdentities.Values.All(_ => ClaimsFor(principal, _.Part) is not null);
+    }
+
+    static ClaimsPrincipal? CurrentPrincipal(QueryContext context) =>
+        context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current ?? context.AuthorizedPrincipal;
 
     void EnsureAuthorizedIdentityIsCurrent(QueryContext context)
     {
