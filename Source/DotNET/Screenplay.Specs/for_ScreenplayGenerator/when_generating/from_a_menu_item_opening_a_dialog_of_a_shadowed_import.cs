@@ -13,7 +13,7 @@ public class from_a_menu_item_opening_a_dialog_of_a_shadowed_import : given.a_sc
 
             import { useDialog } from '@cratis/arc.react/dialogs';
             import { AuthorDetails as Details } from '../Details/AuthorDetails';
-            
+
             export const AuthorRetirement = ({ Details }: { Details: unknown }) => {
                 const [Dialog, show] = useDialog(Details);
                 return <DataPage title="Authors"><DataPage.MenuItems><DataPage.MenuItem command={() => show({ id: '42' })} /></DataPage.MenuItems></DataPage>;

@@ -14,7 +14,7 @@ public class from_a_menu_item_opening_a_screen_dialog_keyed_in_upper_case : give
 
             import { useDialog } from '@cratis/arc.react/dialogs';
             import { AuthorDetails as Details } from '../Details/AuthorDetails';
-            
+
             export const AuthorRetirement = () => {
                 const [Dialog, show] = useDialog(Details);
                 return <DataPage title="Authors"><DataPage.MenuItems><DataPage.MenuItem command={() => show({ id: '42' })} /></DataPage.MenuItems></DataPage>;

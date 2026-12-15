@@ -13,7 +13,7 @@ public class from_a_menu_item_opening_a_different_export_of_the_screen_file : gi
 
             import { useDialog } from '@cratis/arc.react/dialogs';
             import { Other as Details } from '../Details/AuthorDetails';
-            
+
             export const AuthorRetirement = () => {
                 const [Dialog, show] = useDialog(Details);
                 return <DataPage title="Authors"><DataPage.MenuItems><DataPage.MenuItem command={() => show({ id: '42' })} /></DataPage.MenuItems></DataPage>;
