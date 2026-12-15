@@ -7,6 +7,7 @@ using System.Reactive.Subjects;
 using Cratis.Arc.Authorization;
 using Cratis.Arc.DependencyInjection;
 using Cratis.Arc.Observability;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Slices;
 using Cratis.Arc.Tenancy;
 using Cratis.Arc.Validation;
@@ -235,7 +236,8 @@ public partial class QueryPipeline(
         }
 
         var (target, declaration) = ResolveAuthorization(performer, requestServices);
-        if (!declaration.RequiresAsynchronousEvaluation)
+        var callerIdentityQuery = performer as ModelBoundQueryPerformer;
+        if (!declaration.RequiresAsynchronousEvaluation && callerIdentityQuery?.RequiresCallerIdentity != true)
         {
             return await PerformCore(request, null, activity, cancellationToken);
         }
@@ -243,6 +245,12 @@ public partial class QueryPipeline(
         var evaluation = requestServices.GetService<AuthorizationEvaluation>() ??
             throw new InvalidAuthorizationConfiguration("Authorization evaluation is unavailable.");
         var prepared = await evaluation.Prepare(target, requestServices, cancellationToken);
+        // Refuse before paging validation and argument coercion; the staged authorization filter reuses this plan.
+        if (callerIdentityQuery is { RequiresCallerIdentity: true } && !callerIdentityQuery.HasCallerIdentity(prepared.SelectedPrincipal))
+        {
+            return QueryResult.Unauthorized(GetCorrelationId());
+        }
+
         if (!prepared.PrincipalChanged)
         {
             return await PerformCore(request, prepared, activity, cancellationToken);
@@ -264,7 +272,7 @@ public partial class QueryPipeline(
     }
 
     /// <summary>
-    /// Coerces each raw query argument to its declared parameter type before it reaches the filters and performer.
+    /// Discards caller-identity inputs and coerces raw query arguments before they reach the filters and performer.
     /// </summary>
     /// <param name="arguments">The <see cref="QueryArguments"/> to coerce.</param>
     /// <param name="performer">The <see cref="IQueryPerformer"/> whose parameters describe the target types.</param>
@@ -285,24 +293,23 @@ public partial class QueryPipeline(
             return arguments;
         }
 
+        var modelBound = performer as ModelBoundQueryPerformer;
         var coerced = new QueryArguments();
         var changed = false;
         foreach (var kvp in arguments)
         {
-            var value = kvp.Value;
-            var parameter = parameters.FirstOrDefault(_ => string.Equals(_.Name, kvp.Key, StringComparison.OrdinalIgnoreCase));
-            if (parameter is not null)
+            if (modelBound?.IsCallerIdentityParameter(kvp.Key) == true)
             {
-                var convertedValue = value.ConvertQueryArgument(parameter.Type, parameter.Name, performer.FullyQualifiedName);
-
-                if (convertedValue is not null && !ReferenceEquals(convertedValue, value))
-                {
-                    value = convertedValue;
-                    changed = true;
-                }
+                changed = true;
+                continue;
             }
 
+            var parameter = parameters.FirstOrDefault(_ => string.Equals(_.Name, kvp.Key, StringComparison.OrdinalIgnoreCase));
+            var value = parameter is null
+                ? kvp.Value
+                : kvp.Value.ConvertQueryArgument(parameter.Type, parameter.Name, performer.FullyQualifiedName) ?? kvp.Value;
             coerced[kvp.Key] = value;
+            changed |= !ReferenceEquals(value, kvp.Value);
         }
 
         return changed ? coerced : arguments;

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Authorization;
+using Cratis.Arc.Queries.ModelBound;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cratis.Arc.Queries.Filters;
@@ -45,20 +46,7 @@ public class AuthorizationFilter(IQueryPerformerProviders queryPerformerProvider
         {
             if (context.ServiceProvider is { } services)
             {
-                var declarations = services.GetService<AuthorizationDeclarations>() ??
-                    throw new InvalidAuthorizationConfiguration("Authorization declarations are unavailable.");
-                var evaluation = services.GetService<AuthorizationEvaluation>() ??
-                    throw new InvalidAuthorizationConfiguration("Authorization evaluation is unavailable.");
-                var target = QueryAuthorizationTarget.For(performer, declarations);
-                Func<bool>? legacyVerdict = performer is IFrameworkAuthorizationQueryTarget { HasIndependentLegacyVerdict: false }
-                    ? null
-                    : () => performer.IsAuthorized(context);
-                allowed = await evaluation.IsAuthorized(
-                    target,
-                    context,
-                    services,
-                    context.CancellationToken,
-                    legacyVerdict);
+                allowed = await AuthorizeWithScope(performer, context, services);
             }
             else
             {
@@ -73,5 +61,30 @@ public class AuthorizationFilter(IQueryPerformerProviders queryPerformerProvider
 
         context.CancellationToken.ThrowIfCancellationRequested();
         return allowed ? QueryResult.Success(context.CorrelationId) : QueryResult.Unauthorized(context.CorrelationId);
+    }
+
+    static async Task<bool> AuthorizeWithScope(IQueryPerformer performer, QueryContext context, IServiceProvider services)
+    {
+        var declarations = services.GetService<AuthorizationDeclarations>() ??
+            throw new InvalidAuthorizationConfiguration("Authorization declarations are unavailable.");
+        var evaluation = services.GetService<AuthorizationEvaluation>() ??
+            throw new InvalidAuthorizationConfiguration("Authorization evaluation is unavailable.");
+        var target = QueryAuthorizationTarget.For(performer, declarations);
+        if (performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound &&
+            !await HasCallerIdentity(modelBound, evaluation, context, services))
+        {
+            return false;
+        }
+
+        Func<bool>? legacyVerdict = performer is IFrameworkAuthorizationQueryTarget { HasIndependentLegacyVerdict: false }
+            ? null
+            : () => performer.IsAuthorized(context);
+        return await evaluation.IsAuthorized(target, context, services, context.CancellationToken, legacyVerdict);
+    }
+
+    static async Task<bool> HasCallerIdentity(ModelBoundQueryPerformer performer, AuthorizationEvaluation evaluation, QueryContext context, IServiceProvider services)
+    {
+        var prepared = context.PreparedAuthorization ??= await evaluation.Prepare(performer.AuthorizationMethod, services, context.CancellationToken);
+        return performer.HasCallerIdentity(prepared.SelectedPrincipal);
     }
 }

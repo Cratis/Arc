@@ -13,7 +13,7 @@ public class with_a_caller_identity_parameter_and_no_authenticated_caller : give
     {
         public static bool Invoked { get; set; }
 
-        public static TestReadModel Query([CallerIdentity(CallerIdentityPart.Id)] string id)
+        public static TestReadModel Query(int limit, [CallerIdentity(CallerIdentityPart.Id)] string id)
         {
             Invoked = true;
             return new();
@@ -28,7 +28,7 @@ public class with_a_caller_identity_parameter_and_no_authenticated_caller : give
         TestReadModel.Invoked = false;
         _serviceProviderIsService.IsService(Arg.Any<Type>()).Returns(false);
         _authorizationEvaluator.IsAuthorized(Arg.Any<System.Reflection.MethodInfo>()).Returns(true);
-        EstablishPerformer<TestReadModel>(nameof(TestReadModel.Query), parameters: new QueryArguments { ["id"] = "spoofed" });
+        EstablishPerformer<TestReadModel>(nameof(TestReadModel.Query), parameters: new QueryArguments { ["limit"] = "invalid", ["id"] = "spoofed" });
         var accessor = Substitute.For<ICurrentPrincipalAccessor>();
         accessor.Current.Returns(new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "user-1")])));
         _context = _context with { ServiceProvider = new ServiceCollection().AddSingleton(accessor).BuildServiceProvider() };

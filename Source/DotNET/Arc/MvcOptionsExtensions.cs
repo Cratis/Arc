@@ -4,6 +4,7 @@
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Queries;
+using Cratis.Arc.Queries.ControllerBased;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,7 @@ public static class MvcOptionsExtensions
         options.Filters.Add<ScopeCeilingFilter>();
         options.Filters.Add<CommandActionFilter>();
         options.Filters.Add<QueryActionFilter>();
+        options.Conventions.Add(new RejectCallerIdentityOnControllerActions());
         options.OutputFormatters.Insert(0, new JsonLinesStreamingFormatter());
         return options;
     }

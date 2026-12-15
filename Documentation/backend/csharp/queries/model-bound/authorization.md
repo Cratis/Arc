@@ -77,7 +77,7 @@ A direct `IQueryPipeline.Perform(..., serviceProvider)` call with an arbitrary p
 
 ## Scoping a query to the caller
 
-A query that returns the caller's own data must not take the owner key from the request: anyone can send any value. Mark a parameter with `[CallerIdentity]` and Arc fills it from the authenticated principal instead.
+A query that returns the caller's own data must not take the owner key from the request: anyone can send any value. Mark a parameter with `[CallerIdentity]` and Arc fills it from the primary authenticated identity instead. MVC controller actions do not support `[CallerIdentity]`; Arc rejects the annotation during action discovery.
 
 ```csharp
 [ReadModel]
@@ -91,8 +91,8 @@ public record MyProfile(string Id, string Name)
 
 - `CallerIdentityPart.Id` reads the `sub` claim. `CallerIdentityPart.UserName` reads `preferred_username`, falling back to the identity name, the same mapping as the [causing identity](../../core/authorization.md).
 - The parameter type is `string`, or `IdentityId` for the id and `IdentityUserName` for the user name. Any other type fails when the query is wired up.
-- The parameter is never bound from the request, is not a query argument, and is not generated into the TypeScript proxy. A value the client sends under that name is ignored.
-- With no authenticated caller, or an empty claim, the query is refused as unauthorized before it runs.
+- The parameter is never bound from the request, is not a query argument, and is not generated into the TypeScript proxy. A value the client sends under that name is ignored, including by authorization policies.
+- If the primary identity is unauthenticated or does not supply the required value, Arc refuses hosted queries as unauthorized before validating query arguments or resolving dependencies.
 
 ## Observable authorization
 
