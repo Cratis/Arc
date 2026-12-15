@@ -28,10 +28,7 @@ public class when_a_parameter_uses_caller_identity : Specification
         _services = services.BuildServiceProvider();
     }
 
-    void Because() => _error = Catch.Exception(() =>
-    {
-        _ = _services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors;
-    });
+    void Because() => _error = Catch.Exception(() => _ = _services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors);
 
     [Fact] void should_reject_the_action_during_discovery() => _error.ShouldBeOfExactType<InvalidOperationException>();
 

@@ -2,11 +2,10 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cratis.Arc.EntityFrameworkCore.for_DbSetExtensions.given;
 
-public class OtherDatabaseProvider : IDatabaseProvider
+public class OtherDatabaseProvider : Microsoft.EntityFrameworkCore.Storage.IDatabaseProvider
 {
     public string Name => "Other.Provider";
     public string Version => "1.0";

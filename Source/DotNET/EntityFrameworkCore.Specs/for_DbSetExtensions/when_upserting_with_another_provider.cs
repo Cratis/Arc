@@ -3,7 +3,6 @@
 
 using Cratis.Arc.EntityFrameworkCore.for_DbSetExtensions.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cratis.Arc.EntityFrameworkCore.for_DbSetExtensions;
 
@@ -16,7 +15,7 @@ public class when_upserting_with_another_provider : given.an_upsert_database
     async Task Because()
     {
         var options = new DbContextOptionsBuilder<UpsertDbContext>(_options)
-            .ReplaceService<IDatabaseProvider, given.OtherDatabaseProvider>().Options;
+            .ReplaceService<Microsoft.EntityFrameworkCore.Storage.IDatabaseProvider, given.OtherDatabaseProvider>().Options;
         await using var context = new UpsertDbContext(options);
         await context.Items.UpsertAsync(_item);
         _state = context.Entry(_item).State;
