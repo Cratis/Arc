@@ -18,6 +18,12 @@ public static class RehearsalHeaders
     public const string Rehearsal = "x-cratis-rehearsal";
 
     /// <summary>
+    /// The header with which a client states the rehearsal its page loaded in: a rehearsal name, or <see cref="RehearsalWireForms.Production"/>.
+    /// It never selects a rehearsal. When it is present and differs from the rehearsal the request runs in, the request is refused with 409.
+    /// </summary>
+    public const string ExpectedRehearsal = "x-cratis-expected-rehearsal";
+
+    /// <summary>
     /// The header naming an application branch. Never selectable from outside; Arc ignores it from callers.
     /// </summary>
     public const string Branch = "x-cratis-branch";

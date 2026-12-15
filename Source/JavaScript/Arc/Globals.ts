@@ -74,6 +74,12 @@ export interface IGlobals {
      * requests that do not have client-scoped defaults.
      */
     httpHeadersCallback: GetHttpHeaders;
+    /**
+     * The rehearsal the page was loaded in, as reported by the identity: a rehearsal name, or `production`.
+     * Undefined until an identity has loaded. When set, commands send it as `x-cratis-expected-rehearsal` and the
+     * server refuses a command that would run in another rehearsal with `409` and `rehearsal-mismatch`.
+     */
+    expectedRehearsal?: string;
     /** Optional locale store for plain browser clients. Do not set per request on an SSR server. */
     locale?: LocaleStore;
     /**

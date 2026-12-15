@@ -7,6 +7,7 @@ import type { IdentityProviderResult } from './IdentityProviderResult.js';
 import { deserializeIdentityDetails } from './deserializeIdentityDetails.js';
 import { fixedSwitching } from './SwitchingStatus.js';
 import type { GetHttpHeaders } from '../GetHttpHeaders.js';
+import { Globals } from '../Globals.js';
 import { UrlHelpers } from '../UrlHelpers.js';
 import { joinPaths } from '../joinPaths.js';
 
@@ -145,6 +146,9 @@ export class IdentitySession {
         }
 
         const details = deserializeIdentityDetails(type, result.details);
+
+        // Commands state the rehearsal this page was loaded in so the server can refuse one that would run elsewhere.
+        Globals.expectedRehearsal = result.rehearsal ?? 'production';
         return {
             id: result.id,
             name: result.name,

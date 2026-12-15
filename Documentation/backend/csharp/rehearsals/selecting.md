@@ -138,6 +138,14 @@ After a confirmed selection, AuthProxy writes `x-cratis-rehearsal`, `x-cratis-av
 | `switching.user` | `selectable` in Development only. User switching is never possible elsewhere |
 | `switching.overrides` | The override permission the request runs with: `none`, `narrow` or `widen`. Always `widen` in Development, and `none` in production elsewhere |
 
+## Expecting a rehearsal
+
+A page shows the rehearsal it loaded in, but a command runs in the rehearsal decided per request, and the two can differ: another tab switched rehearsal, or revalidation fell back to production. To make that safe, a client can state the rehearsal it expects in the `x-cratis-expected-rehearsal` header: a rehearsal name, or `production`. The header never selects a rehearsal.
+
+When the header is present and is not exactly the rehearsal the request runs in, Arc refuses the request before any handler runs, so no events are appended. The answer is `409` with the body `{"refusal": "rehearsal-mismatch", "effective": "<rehearsal or production>"}`. A repeated or empty header is also a mismatch. Without the header nothing changes.
+
+The generated TypeScript commands send the header from the loaded identity (`production` when the identity has no rehearsal). A refused command resolves to a failed result asking the user to reload the page; a page should do so, since what it shows no longer matches where its writes land.
+
 ## Production safety
 
 Behind AuthProxy with a verified forwarded identity proof (`Cratis:Arc:ForwardedIdentity`), Arc accepts only the rehearsal and overrides the proof covers, since AuthProxy strips these headers from callers. Without a proof, a production host accepts a rehearsal only when `AllowRehearsalSwitching` is on and the caller passes the rehearsal's gates, the same trust as any other authorization in the application.

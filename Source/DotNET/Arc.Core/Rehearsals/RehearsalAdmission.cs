@@ -37,6 +37,13 @@ public static class RehearsalAdmission
 
         if (resolution.Refusal is not { } refusal)
         {
+            if (!MatchesExpectation(request, resolution.Context!, out var effective))
+            {
+                request.SetStatusCode(HttpStatusCode.Conflict);
+                await request.WriteResponseAsJson(new RehearsalMismatchResponse(RehearsalWireForms.RehearsalMismatch, effective), typeof(RehearsalMismatchResponse), request.RequestAborted);
+                return false;
+            }
+
             await RequestAudit.Admitted(request, resolution.Context!);
             return true;
         }
@@ -46,6 +53,18 @@ public static class RehearsalAdmission
         request.SetStatusCode(HttpStatusCode.Forbidden);
         await request.WriteResponseAsJson(new RehearsalRefusalResponse(refusal.ToWire()), typeof(RehearsalRefusalResponse), request.RequestAborted);
         return false;
+    }
+
+    static bool MatchesExpectation(IHttpRequestContext request, RehearsalContext context, out string effective)
+    {
+        effective = context.Name?.Value ?? RehearsalWireForms.Production;
+        var values = request is ICanReadForwardedIdentityRequest raw
+            ? raw.GetHeaderValues(RehearsalHeaders.ExpectedRehearsal)
+            : request.Headers.Where(_ => _.Key.Equals(RehearsalHeaders.ExpectedRehearsal, StringComparison.OrdinalIgnoreCase)).Select(_ => _.Value).ToArray();
+
+        // Absent means the client made no claim. Anything else that is not exactly the effective rehearsal is a mismatch, including a
+        // malformed or repeated header: the client asked for a guarantee, so a value Arc cannot honour must not run silently.
+        return values.Count == 0 || (values.Count == 1 && string.Equals(values[0].Trim(), effective, StringComparison.OrdinalIgnoreCase));
     }
 
     static async Task AuditRefusal(IHttpRequestContext request, RehearsalResolution resolution, RehearsalRefusal refusal)
