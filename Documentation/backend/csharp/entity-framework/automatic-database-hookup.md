@@ -111,3 +111,9 @@ public class SpecialDbContext(DbContextOptions<SpecialDbContext> options) : Read
 ```
 
 The attribute excludes the context from both assembly scanning and builder discovery; register it explicitly if the application needs it. Once registration is in place, configure [entity mappings](./entity-mapping.md) for its tables, keys and relationships.
+
+## Database providers
+
+`UseDatabaseFromConnectionString` and change observation resolve the provider through `DatabaseProviders`. The package registers the SQLite, PostgreSQL and SQL Server providers itself, so nothing changes for existing applications. To replace one, for example with a customized provider, implement `IDatabaseProvider` and call `DatabaseProviders.Register` at startup.
+
+`Cratis.Arc.EntityFrameworkCore` still references all three EF Core providers. A later major release will move each provider into its own package so an application restores only the provider it uses; this registry is the seam those packages will register through.

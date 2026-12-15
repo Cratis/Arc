@@ -45,23 +45,7 @@ public static class DatabaseTypeExtensions
     public static DbContextOptionsBuilder UseDatabaseFromConnectionString(this DbContextOptionsBuilder builder, string connectionString)
     {
         var type = connectionString.GetDatabaseType();
-        return type switch
-        {
-            DatabaseType.Sqlite => builder
-                .UseSqlite(connectionString)
-                .EnsurePathsExist(connectionString)
-                .ReplaceService<IMigrationsSqlGenerator, MigrationsSqlGeneratorForSqlite>(),
-
-            DatabaseType.SqlServer => builder
-                .UseSqlServer(connectionString, options => options.EnableRetryOnFailure())
-                .ReplaceService<IMigrationsSqlGenerator, MigrationsSqlGeneratorForSqlServer>(),
-
-            DatabaseType.PostgreSql => builder
-                .UseNpgsql(connectionString, options => options.EnableRetryOnFailure())
-                .ReplaceService<IMigrationsSqlGenerator, MigrationsSqlGeneratorForPostgreSQL>(),
-
-            _ => throw new UnsupportedDatabaseType()
-        };
+        return DatabaseProviders.For(type).Configure(builder, connectionString);
     }
 
     /// <summary>

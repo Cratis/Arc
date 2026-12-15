@@ -9,6 +9,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Execution;
 using Cratis.Types;
@@ -150,6 +151,15 @@ public static class QueryEndpointMapper
         if (reader.ResponseCacheControl is { } cacheControl)
         {
             context.SetResponseHeader("Cache-Control", cacheControl);
+        }
+
+        // Refuse an unidentified caller before the reader validates or coerces any request value.
+        if (performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound &&
+            !await modelBound.HasCallerIdentity(context.RequestServices, context.RequestAborted))
+        {
+            context.SetStatusCode((int)HttpStatusCode.Forbidden);
+            await context.WriteResponseAsJson(QueryResult.Unauthorized(correlationIdAccessor.Current), typeof(QueryResult), context.RequestAborted);
+            return;
         }
 
         QueryRequest request;
