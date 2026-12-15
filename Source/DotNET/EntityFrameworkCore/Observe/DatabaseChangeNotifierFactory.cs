@@ -15,21 +15,6 @@ public class DatabaseChangeNotifierFactory(ILoggerFactory loggerFactory, IServic
     /// <inheritdoc/>
     public IDatabaseChangeNotifier Create(DatabaseType databaseType, string connectionString)
     {
-        return databaseType switch
-        {
-            DatabaseType.PostgreSql => new PostgreSqlChangeNotifier(
-                connectionString,
-                loggerFactory.CreateLogger<PostgreSqlChangeNotifier>()),
-
-            DatabaseType.SqlServer => new SqlServerChangeNotifier(
-                connectionString,
-                serviceBrokerManager,
-                loggerFactory.CreateLogger<SqlServerChangeNotifier>()),
-
-            DatabaseType.Sqlite => new SqliteChangeNotifier(
-                loggerFactory.CreateLogger<SqliteChangeNotifier>()),
-
-            _ => throw new UnsupportedDatabaseType()
-        };
+        return DatabaseProviders.For(databaseType).CreateChangeNotifier(connectionString, loggerFactory, serviceBrokerManager);
     }
 }
