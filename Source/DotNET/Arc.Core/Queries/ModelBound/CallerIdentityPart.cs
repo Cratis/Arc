@@ -11,10 +11,10 @@ public enum CallerIdentityPart
     /// <summary>
     /// The caller's identity id, taken from the <c>sub</c> claim.
     /// </summary>
-    Id,
+    Id = 0,
 
     /// <summary>
     /// The caller's user name, taken from the <c>preferred_username</c> claim, falling back to the principal's identity name.
     /// </summary>
-    UserName
+    UserName = 1
 }

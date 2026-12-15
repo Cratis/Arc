@@ -9,6 +9,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Execution;
 using Cratis.Types;

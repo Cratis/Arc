@@ -7,6 +7,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Contexts;
 using Cratis.Arc.Observability;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Arc.Validation;
 using Cratis.Execution;

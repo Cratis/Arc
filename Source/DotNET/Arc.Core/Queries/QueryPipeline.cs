@@ -245,6 +245,7 @@ public partial class QueryPipeline(
         var evaluation = requestServices.GetService<AuthorizationEvaluation>() ??
             throw new InvalidAuthorizationConfiguration("Authorization evaluation is unavailable.");
         var prepared = await evaluation.Prepare(target, requestServices, cancellationToken);
+
         // Refuse before paging validation and argument coercion; the staged authorization filter reuses this plan.
         if (callerIdentityQuery is { RequiresCallerIdentity: true } && !callerIdentityQuery.HasCallerIdentity(prepared.SelectedPrincipal))
         {

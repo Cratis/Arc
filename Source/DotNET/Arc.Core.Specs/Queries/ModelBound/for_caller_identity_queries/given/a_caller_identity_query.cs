@@ -31,8 +31,12 @@ public class a_caller_identity_query : for_QueryPipeline.given.a_query_pipeline
 
         var method = typeof(T).GetMethod("Query")!;
         var performer = new ModelBoundQueryPerformer(
-            typeof(T), typeof(T).FullName!, method, provider.GetRequiredService<IServiceProviderIsService>(),
-            provider.GetRequiredService<IServiceScopeFactory>(), _ => evaluator);
+            typeof(T),
+            typeof(T).FullName!,
+            method,
+            provider.GetRequiredService<IServiceProviderIsService>(),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            _ => evaluator);
         _queryPerformerProviders.TryGetPerformersFor(performer.FullyQualifiedName, out _).Returns(call =>
         {
             call[1] = performer;
@@ -45,8 +49,14 @@ public class a_caller_identity_query : for_QueryPipeline.given.a_query_pipeline
         var pipelineActivity = Substitute.For<IActivitySource<QueryPipeline>>();
         pipelineActivity.ActualSource.Returns(_activitySource);
         var pipeline = new QueryPipeline(
-            _correlationIdAccessor, _queryContextManager, filters, _queryPerformerProviders,
-            _queryRenderers, _readModelInterceptors, _discoverableValidators, pipelineActivity);
+            _correlationIdAccessor,
+            _queryContextManager,
+            filters,
+            _queryPerformerProviders,
+            _queryRenderers,
+            _readModelInterceptors,
+            _discoverableValidators,
+            pipelineActivity);
         _queryRenderers.Render(performer.FullyQualifiedName, Arg.Any<object>(), Arg.Any<IServiceProvider>())
             .Returns(call => new QueryRendererResult(1, call.ArgAt<object>(1)));
 

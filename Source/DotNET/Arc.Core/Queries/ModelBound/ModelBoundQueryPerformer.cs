@@ -165,6 +165,11 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
     /// <inheritdoc/>
     public bool HasIndependentLegacyVerdict => _authorizeFromScope is null;
 
+    /// <summary>
+    /// Gets whether the query reads any part of its caller's identity, so it cannot run without an authenticated caller.
+    /// </summary>
+    internal bool RequiresCallerIdentity => !_callerIdentities.IsEmpty;
+
     /// <inheritdoc/>
     public bool IsAuthorized(QueryContext context) =>
         (!RequiresCallerIdentity || HasCallerIdentity(CurrentPrincipal(context))) &&
@@ -182,11 +187,20 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
         return await InvokeQueryMethod(args);
     }
 
-    internal bool RequiresCallerIdentity => !_callerIdentities.IsEmpty;
-
+    /// <summary>
+    /// Gets whether every caller identity part the query needs is present on the principal.
+    /// </summary>
+    /// <param name="principal">The <see cref="ClaimsPrincipal"/> of the caller, if any.</param>
+    /// <returns>True when the principal carries every required part; false otherwise.</returns>
     internal bool HasCallerIdentity(ClaimsPrincipal? principal) =>
         _callerIdentities.Values.All(_ => ClaimFor(principal, _.Part) is not null);
 
+    /// <summary>
+    /// Gets whether every caller identity part the query needs is present on the current principal, awaiting a pending authorization evaluation first.
+    /// </summary>
+    /// <param name="services">The <see cref="IServiceProvider"/> of the request.</param>
+    /// <param name="cancellationToken">The <see cref="CancellationToken"/> for the evaluation.</param>
+    /// <returns>True when the principal carries every required part; false otherwise.</returns>
     internal async Task<bool> HasCallerIdentity(IServiceProvider services, CancellationToken cancellationToken)
     {
         var evaluation = services.GetService<AuthorizationEvaluation>();
@@ -199,9 +213,17 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
         return HasCallerIdentity(prepared.SelectedPrincipal);
     }
 
+    /// <summary>
+    /// Gets whether a request parameter name is a caller identity parameter, whose value comes from the principal and never from the request.
+    /// </summary>
+    /// <param name="name">The name of the parameter.</param>
+    /// <returns>True when the parameter is filled from the caller's identity; false otherwise.</returns>
     internal bool IsCallerIdentityParameter(string name) =>
         RequiresCallerIdentity && _callerIdentities.Keys.Any(position =>
             string.Equals(_parameters[position].Name, name, StringComparison.OrdinalIgnoreCase));
+
+    static ClaimsPrincipal? CurrentPrincipal(QueryContext context) =>
+        context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current ?? context.AuthorizedPrincipal;
 
     static void ValidateCallerIdentityType(ParameterInfo parameter, CallerIdentityPart part)
     {
@@ -388,9 +410,6 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
             }
         }
     }
-
-    static ClaimsPrincipal? CurrentPrincipal(QueryContext context) =>
-        context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current ?? context.AuthorizedPrincipal;
 
     void EnsureAuthorizedIdentityIsCurrent(QueryContext context)
     {
