@@ -152,6 +152,14 @@ public partial class QueryPipeline
 
     async Task<QueryResult> RunPerformance(PerformanceState state)
     {
+        // Refuse an unidentified caller before paging validation and argument coercion.
+        if (queryPerformerProviders.TryGetPerformersFor(state.QueryName, out var identityPerformer) &&
+            identityPerformer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } identityQuery &&
+            !await identityQuery.HasCallerIdentity(state.ServiceProvider, state.CancellationToken))
+        {
+            return QueryResult.Unauthorized(state.CorrelationId);
+        }
+
         if (await ValidatePagingIfPaged(state) is { } invalidPaging)
         {
             return invalidPaging;

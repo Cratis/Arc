@@ -152,6 +152,15 @@ public static class QueryEndpointMapper
             context.SetResponseHeader("Cache-Control", cacheControl);
         }
 
+        // Refuse an unidentified caller before the reader validates or coerces any request value.
+        if (performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound &&
+            !await modelBound.HasCallerIdentity(context.RequestServices, context.RequestAborted))
+        {
+            context.SetStatusCode((int)HttpStatusCode.Forbidden);
+            await context.WriteResponseAsJson(QueryResult.Unauthorized(correlationIdAccessor.Current), typeof(QueryResult), context.RequestAborted);
+            return;
+        }
+
         QueryRequest request;
         try
         {

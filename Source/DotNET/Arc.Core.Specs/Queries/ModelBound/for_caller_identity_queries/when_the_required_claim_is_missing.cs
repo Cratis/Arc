@@ -15,7 +15,7 @@ public class when_the_required_claim_is_missing : given.a_caller_identity_query
     async Task Because()
     {
         var principal = new ClaimsPrincipal(new ClaimsIdentity("test"));
-        _stagedResult = await Perform<ReadModel>(principal, new QueryArguments { ["pageSize"] = "5" }, RegisterDependency, hosted: false);
+        _stagedResult = await Perform<ReadModel>(principal, new QueryArguments { ["pageSize"] = "invalid" }, RegisterDependency, hosted: false);
         _hostedResult = await Perform<ReadModel>(principal, new QueryArguments { ["pageSize"] = "invalid" }, RegisterDependency, hosted: true);
     }
 

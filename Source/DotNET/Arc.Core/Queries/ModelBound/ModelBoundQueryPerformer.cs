@@ -187,6 +187,18 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
     internal bool HasCallerIdentity(ClaimsPrincipal? principal) =>
         _callerIdentities.Values.All(_ => ClaimFor(principal, _.Part) is not null);
 
+    internal async Task<bool> HasCallerIdentity(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var evaluation = services.GetService<AuthorizationEvaluation>();
+        if (evaluation is null)
+        {
+            return HasCallerIdentity(services.GetService<ICurrentPrincipalAccessor>()?.Current);
+        }
+
+        var prepared = await evaluation.Prepare(AuthorizationMethod, services, cancellationToken);
+        return HasCallerIdentity(prepared.SelectedPrincipal);
+    }
+
     internal bool IsCallerIdentityParameter(string name) =>
         RequiresCallerIdentity && _callerIdentities.Keys.Any(position =>
             string.Equals(_parameters[position].Name, name, StringComparison.OrdinalIgnoreCase));
