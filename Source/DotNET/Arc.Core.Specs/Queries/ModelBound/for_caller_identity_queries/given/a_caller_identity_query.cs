@@ -50,8 +50,8 @@ public class a_caller_identity_query : for_QueryPipeline.given.a_query_pipeline
         _queryRenderers.Render(performer.FullyQualifiedName, Arg.Any<object>(), Arg.Any<IServiceProvider>())
             .Returns(call => new QueryRendererResult(1, call.ArgAt<object>(1)));
 
-        _readModelInterceptors.Intercept(Arg.Any<Type>(), Arg.Any<object>(), Arg.Any<IServiceProvider>())
-            .Returns(call => Task.FromResult(call.ArgAt<object>(1)));
+        _readModelInterceptors.Intercept(Arg.Any<Type>(), Arg.Any<IEnumerable<object>>(), Arg.Any<IServiceProvider>())
+            .Returns(call => Task.FromResult(call.ArgAt<IEnumerable<object>>(1)));
 
         return hosted
             ? await pipeline.PerformHosted(performer.FullyQualifiedName, arguments, Paging.NotPaged, Sorting.None, provider, CancellationToken.None)
