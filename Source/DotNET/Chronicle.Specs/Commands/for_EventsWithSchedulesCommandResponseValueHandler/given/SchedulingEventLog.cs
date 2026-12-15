@@ -7,32 +7,6 @@ using Cratis.Chronicle.EventSequences;
 namespace Cratis.Arc.Chronicle.Commands.for_EventsWithSchedulesCommandResponseValueHandler.given;
 
 /// <summary>
-/// What an append with schedules was given, and the result to answer it with.
-/// </summary>
-public class RecordedAppend
-{
-    /// <summary>
-    /// Gets the events of the last append.
-    /// </summary>
-    public IEnumerable<EventForEventSourceId> Events { get; set; } = [];
-
-    /// <summary>
-    /// Gets the schedules of the last append.
-    /// </summary>
-    public IEnumerable<ScheduledEvent> Schedules { get; set; } = [];
-
-    /// <summary>
-    /// Gets or sets how many times it was called.
-    /// </summary>
-    public int Calls { get; set; }
-
-    /// <summary>
-    /// Gets or sets what answers the call.
-    /// </summary>
-    public Func<AppendManyResult> Result { get; set; } = () => new();
-}
-
-/// <summary>
 /// An <see cref="IEventLog"/> that answers <see cref="IEventSequence.AppendManyWithSchedules"/> itself and leaves the rest to a substitute.
 /// A substitute cannot intercept it, because it is a default interface method.
 /// </summary>
