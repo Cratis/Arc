@@ -102,7 +102,7 @@ public class ScreenSyntaxBuilder(IScreenplayNaming naming, TypeReferenceConverte
         new(naming.ToPropertyName(toolbar.Name), toolbar.Items.Select(ToolbarItem), SourceLocation.Start);
 
     /// <summary>
-    /// Builds one command-opening or screen-navigation toolbar item.
+    /// Builds one command-opening, screen-navigation or screen-dialog toolbar item.
     /// </summary>
     /// <param name="item">The recovered item.</param>
     /// <returns>The toolbar item syntax.</returns>
@@ -112,19 +112,20 @@ public class ScreenSyntaxBuilder(IScreenplayNaming naming, TypeReferenceConverte
     ToolbarItemSyntax ToolbarItem(ScreenToolbarItemModel item) =>
         new(
             naming.ToPropertyName(item.Name),
-            item.Navigation is null ? ToolbarItemKind.Action : ToolbarItemKind.Navigate,
-            Reference(item.Navigation?.Screen ?? item.Command),
+            item.Dialog is not null ? ToolbarItemKind.ScreenDialog : item.Navigation is null ? ToolbarItemKind.Action : ToolbarItemKind.Navigate,
+            Reference(item.Dialog?.Screen ?? item.Navigation?.Screen ?? item.Command),
             SourceLocation.Start)
         {
             Label = item.Label,
-            Subject = item.Navigation is null ? ScreenActionSubjectKind.Screen : null,
-            Parameters = item.Navigation is { } destination ? ScreenNavigationSyntax.Parameters(destination) : []
+            Subject = item.Navigation is null && item.Dialog is null ? ScreenActionSubjectKind.Screen : null,
+            Parameters = item.Dialog is { } dialog ? ScreenNavigationSyntax.Parameters(dialog.Parameters) :
+                item.Navigation is { } destination ? ScreenNavigationSyntax.Parameters(destination.Parameters) : []
         };
 
     ScreenNavigateSyntax Navigate(ScreenNavigationModel navigation) => new(Reference(navigation.Screen), null, SourceLocation.Start)
     {
         Route = navigation.Route,
-        Parameters = ScreenNavigationSyntax.Parameters(navigation)
+        Parameters = ScreenNavigationSyntax.Parameters(navigation.Parameters)
     };
 
     string Reference(string name) => string.Join('.', name.Split('.').Select(naming.ToDeclarationName));

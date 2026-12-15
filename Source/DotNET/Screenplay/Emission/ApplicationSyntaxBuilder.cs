@@ -144,6 +144,7 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
         model = Analysis.DateComparisonVersionAdmission.Apply(model, options.MaximumExecutableModelVersion, diagnostics);
         model = Analysis.UuidComparisonVersionAdmission.Apply(model, options.MaximumExecutableModelVersion, diagnostics);
         model = Analysis.ProtectedReads.Apply(model, options.MaximumExecutableModelVersion, diagnostics);
+        model = Analysis.Screens.ScreenDialogVersionAdmission.Apply(model, options.MaximumExecutableModelVersion, diagnostics);
         var generatedConcepts = GeneratedConceptsOf(model);
         model = WithGeneratedUses(model, generatedConcepts);
         model = ProductionRouteAdmission.Apply(model, diagnostics, options.MaximumExecutableModelVersion);

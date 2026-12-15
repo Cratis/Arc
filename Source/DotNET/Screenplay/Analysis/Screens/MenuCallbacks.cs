@@ -34,11 +34,11 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
         StateOf(item) is { } state && _scope.Binds(state, dialog.Position);
 
     /// <summary>
-    /// Gets the screen passed to a recognized useDialog opener.
+    /// Gets the screen passed to a recognized useDialog opener and the literal props it passes.
     /// </summary>
     /// <param name="item">The item containing the opener callback.</param>
-    /// <returns>The component name, or null when unread.</returns>
-    internal string? DialogScreen(JsxElement item)
+    /// <returns>The opener, or null when unread.</returns>
+    internal DialogOpener? DialogOpener(JsxElement item)
     {
         var opener = Patterns.DialogOpenerRegex().Match(item["command"]!.Written);
         if (!opener.Success)
@@ -58,7 +58,12 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
             return null;
         }
 
-        return JsxValue.Expression(tuple.Groups["argument"].Value).Identifier;
+        if (JsxValue.Expression(tuple.Groups["argument"].Value).Identifier is not { } component)
+        {
+            return null;
+        }
+
+        return new(component, components.Imports.GetValueOrDefault(component), Literals(opener.Groups["props"]));
     }
 
     /// <summary>
@@ -104,6 +109,34 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
         var expression = TsxSource.Scan(callback);
         return Patterns.NavigationCallRegex().Matches(expression.Code).Cast<Match>()
             .Any(_ => expression.IsCode(_.Index) && names.Contains(_.Groups["name"].Value));
+    }
+
+    /// <summary>
+    /// Reads an opener's props only when every one is a plain string literal under its own name.
+    /// </summary>
+    /// <param name="props">The object literal group, unsuccessful when the opener passes none.</param>
+    /// <returns>The literals, empty for no props, or null when a prop is not provably a literal.</returns>
+    static Dictionary<string, string>? Literals(Group props)
+    {
+        if (!props.Success)
+        {
+            return [];
+        }
+
+        var literals = Patterns.LiteralPropsRegex().Match(props.Value);
+        if (!literals.Success)
+        {
+            return null;
+        }
+
+        var keys = literals.Groups["key"].Captures.Select(_ => _.Value).ToList();
+        var values = literals.Groups["value"].Captures.Select(_ => JsxValue.Expression(_.Value).Literal).ToList();
+        if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Count || values.Contains(null))
+        {
+            return null;
+        }
+
+        return keys.Zip(values).ToDictionary(_ => _.First, _ => _.Second!, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -200,11 +233,18 @@ internal sealed partial class MenuCallbacks(TsxSource source, KnownComponents co
         internal static partial Regex StateOpenerRegex();
 
         /// <summary>
-        /// Gets the pattern for a sole useDialog opener call.
+        /// Gets the pattern for a sole useDialog opener call, optionally passing one object literal of props.
         /// </summary>
         /// <returns>The pattern.</returns>
-        [GeneratedRegex(@"^\(\s*\)\s*=>\s*(?:\{\s*(?<show>[A-Za-z_$][\w$]*)\(\s*\)\s*;?\s*\}|(?<show>[A-Za-z_$][\w$]*)\(\s*\))$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+        [GeneratedRegex(@"^\(\s*\)\s*=>\s*(?:\{\s*(?<show>[A-Za-z_$][\w$]*)\(\s*(?<props>\{[^{}()]*\})?\s*\)\s*;?\s*\}|(?<show>[A-Za-z_$][\w$]*)\(\s*(?<props>\{[^{}()]*\})?\s*\))$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
         internal static partial Regex DialogOpenerRegex();
+
+        /// <summary>
+        /// Gets the pattern for an object literal whose every member is a named string literal.
+        /// </summary>
+        /// <returns>The pattern.</returns>
+        [GeneratedRegex("""^\{\s*(?:(?<key>[A-Za-z_$][\w$]*)\s*:\s*(?<value>'[^'\\]*'|"[^"\\]*")(?:\s*,\s*(?<key>[A-Za-z_$][\w$]*)\s*:\s*(?<value>'[^'\\]*'|"[^"\\]*"))*\s*,?\s*)?\}$""", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+        internal static partial Regex LiteralPropsRegex();
 
         /// <summary>
         /// Gets the pattern for a hook tuple declaration.

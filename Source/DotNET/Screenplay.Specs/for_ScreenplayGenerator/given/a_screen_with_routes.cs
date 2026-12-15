@@ -19,6 +19,8 @@ public class a_screen_with_routes : a_generated_document
 
     protected string Component;
     protected string Routes;
+    protected ScreenplayOptions Options = new();
+    protected string Details = "import { DataPage } from '@cratis/components'; export const AuthorDetails = () => <DataPage title=\"Author details\" />;";
     protected string RouteFile = "Library/App.tsx";
     protected (string Path, string Text)[] ExtraFiles = [];
 
@@ -27,7 +29,7 @@ public class a_screen_with_routes : a_generated_document
         Files = DeclaredUserInterfaceFiles.Holding(
         [
             ("Library/Authors/Retirement/AuthorRetirement.tsx", Component),
-            ("Library/Authors/Details/AuthorDetails.tsx", "import { DataPage } from '@cratis/components'; export const AuthorDetails = () => <DataPage title=\"Author details\" />;"),
+            ("Library/Authors/Details/AuthorDetails.tsx", Details),
             (RouteFile, Routes),
             .. ExtraFiles
         ]);
@@ -36,6 +38,7 @@ public class a_screen_with_routes : a_generated_document
             "public static IEnumerable<Author> AuthorsToRetire() => []; public static Author? AuthorToRetireById(AuthorId id) => null;",
             StringComparison.Ordinal);
         Generate(
+            Options,
             ("Library/Program.cs", "namespace Library; public class Program {}"),
             ("Library/Authors/Retirement/Retirement.cs", retirement),
             ("Library/Authors/Details/Details.cs", "using Cratis.Arc.Queries.ModelBound; namespace Library.Authors.Details; [ReadModel] public record Detail(string Id) { public static Detail? AuthorDetail(string id) => null; }"));

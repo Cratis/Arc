@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Diagnostics;
 using Cratis.Screenplay.Syntax;
 
@@ -15,9 +14,9 @@ internal static class ScreenNavigationSyntax
     /// <summary>
     /// Builds one literal binding per named route segment, preserving its router parameter name.
     /// </summary>
-    /// <param name="navigation">The resolved literal gesture.</param>
+    /// <param name="parameters">The literal value of each parameter by its name.</param>
     /// <returns>The parameter syntax.</returns>
-    internal static IEnumerable<ScreenNavigationParameterSyntax> Parameters(ScreenNavigationModel navigation) => navigation.Parameters
+    internal static IEnumerable<ScreenNavigationParameterSyntax> Parameters(IEnumerable<KeyValuePair<string, string>> parameters) => parameters
         .Select(parameter => new ScreenNavigationParameterSyntax(
             parameter.Key,
             new UiBindingSyntax(UiBindingKind.Literal, string.Empty, SourceLocation.Start)
