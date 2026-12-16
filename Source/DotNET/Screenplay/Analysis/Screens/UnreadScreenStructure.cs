@@ -123,10 +123,11 @@ public class UnreadScreenStructure(ScreenplayDiagnostics diagnostics, string @na
     public void NavigationGesture(string gesture) => Report($"has {gesture}, which is not read, so no navigate to is written for that gesture");
 
     /// <summary>
-    /// Reports a screen opened as a dialog rather than a dialog template.
+    /// Reports a component opened as a dialog whose item cannot be written.
     /// </summary>
     /// <param name="screenName">The component name.</param>
-    public void MenuScreenDialog(string screenName) => Composition($"opens {screenName} as a dialog; a toolbar item can only open a dialog template, so no item is written");
+    /// <param name="reason">Why no screen dialog item is written for it.</param>
+    public void MenuScreenDialog(string screenName, string reason) => Composition($"opens {screenName} as a dialog, but {reason}, so no item is written");
 
     /// <summary>
     /// Reports enablement the toolbar grammar cannot state.

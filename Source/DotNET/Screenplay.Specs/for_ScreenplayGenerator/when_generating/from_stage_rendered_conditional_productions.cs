@@ -32,7 +32,7 @@ public class from_stage_rendered_conditional_productions : a_generated_document
             }
 
             Result.Diagnostics.Count(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnmappableCommandProduction).ShouldEqual(0);
-            Bound.Value!.Model.SemanticVersion.ShouldEqual((isUpdate || string.Equals(command, "FlagMember", StringComparison.Ordinal)) ? SemanticVersion.V28 : SemanticVersion.V26);
+            Bound.Value!.Model.SemanticVersion.ShouldEqual(authoring && isUpdate ? SemanticVersion.V79 : (isUpdate || string.Equals(command, "FlagMember", StringComparison.Ordinal)) ? SemanticVersion.V28 : SemanticVersion.V26);
         }
     }
 

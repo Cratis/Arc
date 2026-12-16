@@ -25,7 +25,7 @@
     <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.246.0" />
     <PackageVersion Include="Cratis.Fundamentals" Version="7.38.0" />
     <PackageVersion Include="Cratis.Metrics.Roslyn" Version="7.38.0" />
-    <PackageVersion Include="Cratis.Screenplay" Version="7.1.0" />
+    <PackageVersion Include="Cratis.Screenplay" Version="7.33.0" />
     <!-- Cratis.Screenplay.Generation.DotNet 0.22.0 and later require Microsoft.CodeAnalysis.CSharp 5.12.0. The global 5.9.0 floor
          below (#3952) is for Roslyn components loaded by the consumer's compiler, so only the Screenplay projects, which are
          runtime libraries and MSBuild tools bringing their own Roslyn, are raised to 5.12.0 (see the end of this file's Roslyn pins). -->
