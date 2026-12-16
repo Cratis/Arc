@@ -625,7 +625,9 @@ public static class ScreenplayDiagnosticCodes
     /// Screen composition or toolbar enablement has no corresponding Screenplay construct.
     /// </summary>
     /// <remarks>
-    /// Information reporting same-screen details panes, screens opened as dialogs and toolbar enablement.
+    /// Information reporting same-screen details panes, toolbar enablement and screens opened as dialogs that are not
+    /// declared screens with every key bound to a literal when opened (those are written as <c>dialog screen</c> items
+    /// from ESM v84, and stay reported below a v84 cap).
     /// Unread callbacks, routes and post-success behavior remain <see cref="ScreenStructureNotInferred"/>.
     /// </remarks>
     public const string ScreenCompositionNotRepresentable = "SP0077";

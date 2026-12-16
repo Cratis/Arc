@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Screenplay.Analysis.Routes;
+using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
 
 namespace Cratis.Arc.Screenplay.Analysis.Screens;
@@ -17,6 +18,7 @@ public class CrossSliceQueries
     readonly Dictionary<ScreenModel, Func<ScreenModel>> _pending = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<ScreenModel, RouteScreen> _screens = new(ReferenceEqualityComparer.Instance);
     readonly RouteCatalog _routes = new();
+    IReadOnlyList<RouteScreen> _retained = [];
 
     /// <summary>
     /// Declares the commands, queries and source directories of a slice.
@@ -68,8 +70,44 @@ public class CrossSliceQueries
     /// <param name="roots">The source roots searched recursively.</param>
     /// <param name="slices">The slices retained after application-wide placement.</param>
     /// <param name="diagnostics">The omission reporter.</param>
-    public void ReadRoutes(IUserInterfaceFiles files, IEnumerable<string> roots, IReadOnlyList<SliceModel> slices, ScreenplayDiagnostics diagnostics) =>
-        _routes.Read(files, roots, slices.SelectMany(_ => _.Screens).Select(_ => _screens.GetValueOrDefault(_)).OfType<RouteScreen>().ToList(), diagnostics);
+    public void ReadRoutes(IUserInterfaceFiles files, IEnumerable<string> roots, IReadOnlyList<SliceModel> slices, ScreenplayDiagnostics diagnostics)
+    {
+        _retained = slices.SelectMany(_ => _.Screens).Select(_ => _screens.GetValueOrDefault(_)).OfType<RouteScreen>().ToList();
+        _routes.Read(files, roots, _retained, diagnostics);
+    }
+
+    /// <summary>
+    /// Resolves an imported component to the one retained screen realized by its file.
+    /// </summary>
+    /// <param name="namespace">The opening screen's slice.</param>
+    /// <param name="path">The opening screen's file.</param>
+    /// <param name="binding">The import of the component.</param>
+    /// <param name="data">Reads the data bindings of a screen given its slice and file.</param>
+    /// <param name="contents">Reads the text of a user interface file.</param>
+    /// <returns>The screen and the keys its data is read by, or null when the import is not exactly one retained screen.</returns>
+    public DialogTarget? DialogScreen(string @namespace, string path, ScreenImportBinding binding, Func<string, string, IEnumerable<ScreenDataModel>> data, Func<string, string?> contents)
+    {
+        if (!binding.IsRelative || ModulePaths.Resolve(ScreenFiles.DirectoryOf(path), binding.Module) is not { } module)
+        {
+            return null;
+        }
+
+        var found = _retained.Where(_ => RouteElements.WithoutExtension(_.Path) == RouteElements.WithoutExtension(module)).ToList();
+        if (found.Count != 1)
+        {
+            return null;
+        }
+
+        var screen = found[0];
+        if (binding.Name != screen.Name || !Exports(contents(screen.Path) ?? string.Empty, screen.Name))
+        {
+            return null;
+        }
+
+        var naming = new ScreenplayNaming();
+        var keys = data(screen.Namespace, screen.Path).Select(_ => _.By).OfType<string>().Select(naming.ToPropertyName).ToList();
+        return new(Reference(@namespace, screen.Namespace, screen.Name), keys);
+    }
 
     /// <summary>
     /// Resolves a literal navigation gesture against the route table's screen files.
@@ -111,6 +149,9 @@ public class CrossSliceQueries
         Owner(@namespace, path, import, owner => _queries.TryGetValue(owner, out var queries) && queries.Exists(_ => _.Name == import.Name)) is { } owner && _queries[owner].Find(_ => _.Name == import.Name) is { } query
             ? new(Reference(@namespace, owner, query.Name), query.ReturnType, query.By?.Name)
             : null;
+
+    static bool Exports(string text, string name) =>
+        System.Text.RegularExpressions.Regex.IsMatch(TsxSource.Scan(text).Code, $@"\bexport\s+(?:const|function|class)\s+{System.Text.RegularExpressions.Regex.Escape(name)}\b", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
 
     static string Reference(string @namespace, string owner, string name) => owner == @namespace ? name : $"{owner}.{name}";
 

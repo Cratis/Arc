@@ -98,7 +98,7 @@ Arc's Screenplay generator ([Cratis/Arc#2887](https://github.com/Cratis/Arc/issu
 - The effect class (`safe`, `idempotent`, ...) cannot be read from C#, so none is declared. Add it in the model.
 
 > [!NOTE]
-> Screenplay currently refuses to bind operations that invoke abilities: operations are admitted by no executable model yet (Cratis/Screenplay#301), and invocations from operations name Cratis/Screenplay#1252 in the `PLAY0268` it reports. The generated model compiles as authoring syntax, so it is reviewable and round-trips. Stage cannot render it into an application until that admission lands. The Arc runtime on this page does not depend on it.
+> Screenplay currently refuses to bind operations that invoke abilities: operations are admitted by no executable model yet (Cratis/Screenplay#301), and invocations from operations name Cratis/Screenplay#1252 (Cratis.Screenplay 7.33.0 and later: #1507) in the `PLAY0268` it reports. The generated model compiles as authoring syntax, so it is reviewable and round-trips. Stage cannot render it into an application until that admission lands. The Arc runtime on this page does not depend on it.
 
 ## Specify it
 

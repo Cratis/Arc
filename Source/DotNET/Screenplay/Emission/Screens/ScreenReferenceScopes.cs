@@ -59,8 +59,8 @@ public class ScreenReferenceScopes(IReadOnlyList<(PlacedSlice Placed, string[] S
 
     ScreenToolbarSyntax? Toolbar(ScreenToolbarSyntax toolbar, string @namespace, string screen)
     {
-        var items = toolbar.Items.Select(item => item.Kind is not (ToolbarItemKind.Action or ToolbarItemKind.Navigate) ? item :
-            Reference(item.Target, item.Kind == ToolbarItemKind.Navigate ? ReferenceKind.Screen : ReferenceKind.Command, @namespace, screen) is { } target
+        var items = toolbar.Items.Select(item => item.Kind is not (ToolbarItemKind.Action or ToolbarItemKind.Navigate or ToolbarItemKind.ScreenDialog) ? item :
+            Reference(item.Target, item.Kind is ToolbarItemKind.Navigate or ToolbarItemKind.ScreenDialog ? ReferenceKind.Screen : ReferenceKind.Command, @namespace, screen) is { } target
                 ? item with { Target = target } : null)
             .OfType<ToolbarItemSyntax>().ToList();
 
