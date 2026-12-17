@@ -21,10 +21,12 @@ flowchart TD
     MessengerScopeContext --> QueryInstanceCacheContext
     QueryInstanceCacheContext --> IdentityProvider
     IdentityProvider --> CommandScope
-    CommandScope --> Children[Your components]
+    CommandScope --> SliceScopeContext
+    SliceScopeContext --> AvailabilityProvider
+    AvailabilityProvider --> Children[Your components]
 ```
 
-`QueryScope` is not included: add it where you need a query-loading callback. An optional Components provider does not replace Arc.
+`AvailabilityProvider` is only rendered when you set the `availability` prop. `QueryScope` is not included: add it where you need a query-loading callback. An optional Components provider does not replace Arc.
 
 ## Configuration options
 
@@ -45,6 +47,7 @@ flowchart TD
 | `observableQueryTransferMode` | `ObservableQueryTransferMode` | `Delta`; see [change streams](./queries/change-stream.md) |
 | `queryCacheRetentionMs` | `number` | `30000`; retention after the last cache consumer releases an entry |
 | `sliceMarkers` | `boolean` | `false`; when `true`, `<Slice>` and slice folder boundaries render a `display: contents` element with `data-cratis-module`, `data-cratis-feature`, and `data-cratis-slice`. See [slice context](./slice-context.md) |
+| `availability` | `boolean` | `false`; when `true`, Arc observes server availability so `useAvailability`, `useIsAvailable`, `RequireAvailable` and `useAvailableItems` work without a separate provider. See [availability](./availability.md) |
 | `applicationContext` | `ApplicationContext` | Created by `<Arc>` when omitted; pass one to create the store up front and subscribe to it outside React. See [application context](./application-context.md) |
 
 `observableQueryDiagnostics` is a service exposed **on `ArcContext`**, not an `<Arc>` prop. See [diagnostics](./queries/observable-query-diagnostics.md).
