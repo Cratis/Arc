@@ -19,14 +19,38 @@ public static class a_switching_policy
     public static SwitchingPolicy With(bool available, bool authorized, string environment = "Production") =>
         With(available, authorized, environment, out _);
 
-    public static SwitchingPolicy With(bool available, bool authorized, string environment, out IRehearsalAccessor rehearsals)
+    public static SwitchingPolicy With(bool available, bool authorized, string environment, out IRehearsalAccessor rehearsals) =>
+        With(principal => principal, _ => available, _ => authorized, environment, out rehearsals);
+
+    public static SwitchingPolicy WithPrincipals(ClaimsPrincipal selected, ClaimsPrincipal availableTo, ClaimsPrincipal authorizedFor) =>
+        With(_ => selected, principal => ReferenceEquals(principal, availableTo), principal => ReferenceEquals(principal, authorizedFor), Environments.Production, out _);
+
+    public static RehearsalDefinition Rehearsal(bool availability, bool policy, AvailabilityOverridePermission overrides = AvailabilityOverridePermission.None, bool overridesAvailability = false, bool overridesPolicy = false) =>
+        new("Staging", string.Empty, [], [], RehearsalChronicleSettings.Default)
+        {
+            Access = Gates(availability, policy),
+            Overrides = new(overrides, Gates(overridesAvailability, overridesPolicy))
+        };
+
+    public static ClaimsPrincipal Caller(bool authenticated, string subject = "user") =>
+        new(authenticated ? new ClaimsIdentity([new Claim("sub", subject)], "specs") : new ClaimsIdentity());
+
+    static SwitchingPolicy With(
+        Func<ClaimsPrincipal?, ClaimsPrincipal?> selectPrincipal,
+        Func<ClaimsPrincipal, bool> isAvailable,
+        Func<ClaimsPrincipal, bool> isAuthorized,
+        string environment,
+        out IRehearsalAccessor rehearsals)
     {
         var availability = Substitute.For<IRehearsalAvailability>();
-        availability.IsAvailableTo(Arg.Any<ClaimsPrincipal>(), Arg.Any<IReadOnlyList<RehearsalAvailabilityGate>>(), Arg.Any<CancellationToken>()).Returns(available);
+        availability.IsAvailableTo(Arg.Any<ClaimsPrincipal>(), Arg.Any<IReadOnlyList<RehearsalAvailabilityGate>>(), Arg.Any<CancellationToken>())
+            .Returns(call => isAvailable(call.Arg<ClaimsPrincipal>()));
 
         var resolution = Substitute.For<IAuthorizationPolicyResolution>();
-        resolution.SelectPrincipal(Arg.Any<ClaimsPrincipal?>(), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>()).Returns(call => call.Arg<ClaimsPrincipal?>());
-        resolution.IsAuthorized(Arg.Any<AuthorizationPolicyContext>(), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>()).Returns(authorized);
+        resolution.SelectPrincipal(Arg.Any<ClaimsPrincipal?>(), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>())
+            .Returns(call => selectPrincipal(call.Arg<ClaimsPrincipal?>()));
+        resolution.IsAuthorized(Arg.Any<AuthorizationPolicyContext>(), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>())
+            .Returns(call => isAuthorized(call.Arg<AuthorizationPolicyContext>().Principal));
         var runtime = Substitute.For<IAuthorizationPolicyRuntime>();
         runtime.Resolve(Arg.Is<IReadOnlyList<AuthorizationRequirement>>(_ => _.Count == 1 && _[0].Policy == Policy), Arg.Any<IServiceProvider>(), Arg.Any<CancellationToken>()).Returns(resolution);
 
@@ -40,16 +64,6 @@ public static class a_switching_policy
         host.EnvironmentName.Returns(environment);
         return new SwitchingPolicy(services, rehearsals, NullLogger<SwitchingPolicy>.Instance, host);
     }
-
-    public static RehearsalDefinition Rehearsal(bool availability, bool policy, AvailabilityOverridePermission overrides = AvailabilityOverridePermission.None, bool overridesAvailability = false, bool overridesPolicy = false) =>
-        new("Staging", string.Empty, [], [], RehearsalChronicleSettings.Default)
-        {
-            Access = Gates(availability, policy),
-            Overrides = new(overrides, Gates(overridesAvailability, overridesPolicy))
-        };
-
-    public static ClaimsPrincipal Caller(bool authenticated) =>
-        new(authenticated ? new ClaimsIdentity([new Claim("sub", "user")], "specs") : new ClaimsIdentity());
 
     static RehearsalGates Gates(bool availability, bool policy) =>
         new(availability ? [new Gate()] : [], policy ? Policy : null);
