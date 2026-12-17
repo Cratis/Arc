@@ -52,6 +52,37 @@ public class SliceSyntaxBuilder(
     public const string DefaultSliceName = "Slice";
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="SliceSyntaxBuilder"/> class without a capture builder.
+    /// </summary>
+    /// <param name="naming">The <see cref="IScreenplayNaming"/> used for name conversion.</param>
+    /// <param name="types">The shared converter for property types.</param>
+    /// <param name="commands">The <see cref="CommandSyntaxBuilder"/> for the commands of the slice.</param>
+    /// <param name="events">The <see cref="EventSyntaxBuilder"/> for the events of the slice.</param>
+    /// <param name="queries">The <see cref="QuerySyntaxBuilder"/> for the queries of the slice.</param>
+    /// <param name="constraints">The <see cref="ConstraintSyntaxBuilder"/> for the constraints of the slice.</param>
+    /// <param name="reactors">The <see cref="ReactorSyntaxBuilder"/> for the reactors of the slice.</param>
+    /// <param name="projections">The <see cref="ProjectionSyntaxBuilder"/> for the projection of the slice.</param>
+    /// <param name="screens">The <see cref="ScreenSyntaxBuilder"/> for the screens of the slice.</param>
+    /// <param name="specifications">The <see cref="SpecificationSyntaxBuilder"/> for the scenarios the slice is specified by.</param>
+    /// <remarks>
+    /// Kept for callers compiled against 25.2.x. Captures are built with a <see cref="CaptureSyntaxBuilder"/> that uses <paramref name="naming"/>.
+    /// </remarks>
+    public SliceSyntaxBuilder(
+        IScreenplayNaming naming,
+        TypeReferenceConverter types,
+        CommandSyntaxBuilder commands,
+        EventSyntaxBuilder events,
+        QuerySyntaxBuilder queries,
+        ConstraintSyntaxBuilder constraints,
+        ReactorSyntaxBuilder reactors,
+        ProjectionSyntaxBuilder projections,
+        ScreenSyntaxBuilder screens,
+        SpecificationSyntaxBuilder specifications)
+        : this(naming, types, commands, events, queries, constraints, reactors, new CaptureSyntaxBuilder(naming), projections, screens, specifications)
+    {
+    }
+
+    /// <summary>
     /// Gets the inline eligibility decisions shared with command emission.
     /// </summary>
     public InlineEvents? InlineEvents { get; init; }
