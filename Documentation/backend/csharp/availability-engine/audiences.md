@@ -12,7 +12,7 @@ exist. Who holds them is runtime data and changes without a redeploy.
 
 | Member | Purpose |
 | --- | --- |
-| `GetGrants(subject, cancellationToken)` | The `AudienceGrant`s that apply to an `AudienceSubject` (tenant, user, system), each tagged with its `AudienceLevel`. |
+| `GetGrants(subject, cancellationToken)` | The `AudienceGrant`s that apply to an `AudienceSubject` (tenant, user, system, and the rehearsal named by `AudienceSubject.Rehearsal`), each tagged with its `AudienceLevel` (`Tenant`, `User`, `System` or `Rehearsal`). |
 | `OnChanged(handler)` | Subscribes to `AudienceChange` notifications, so a host can invalidate what it cached. Dispose the result to unsubscribe. |
 
 An `AudienceSubject` can also carry the calling system's client id in `SystemClientId`, set with an object initializer
@@ -25,8 +25,8 @@ take effect immediately and notify subscribers. Withdrawing at one level leaves 
 
 ## Effective audiences
 
-`IAudienceResolver.Resolve(subject)` returns `EffectiveAudiences`: the union of the tenant, user and system grants. There is
-no precedence between levels.
+`IAudienceResolver.Resolve(subject)` returns `EffectiveAudiences`: the union of the grants the source returns for the subject, at the
+tenant, user, system and rehearsal levels. There is no precedence between levels.
 
 | Member | Meaning |
 | --- | --- |
