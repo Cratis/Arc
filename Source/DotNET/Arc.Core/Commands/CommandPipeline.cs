@@ -1115,22 +1115,23 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => CanHandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => valueHandlers.CanHandle(commandContext, monad) || CanHandleValue(monad.Value!, commandContext),
-            IOneOf oneOf => CanHandleOneOfValue(oneOf, commandContext),
+            IMonadValue monad => CanHandleValue(monad.Value!, commandContext) || HandledAsWrapper(monad, monad.Value!, commandContext),
+            IOneOf oneOf => CanHandleValue(oneOf.Value, commandContext) || HandledAsWrapper(oneOf, oneOf.Value, commandContext),
             ITuple tuple => CanHandleTuple(tuple, commandContext),
             _ => valueHandlers.CanHandle(commandContext, value)
         };
     }
 
-    bool CanHandleOneOfValue(IOneOf oneOf, CommandContext commandContext)
-    {
-        if (valueHandlers.CanHandle(commandContext, oneOf))
-        {
-            return true;
-        }
-
-        return CanHandleValue(oneOf.Value, commandContext);
-    }
+    /// <summary>
+    /// The single decision for classification and dispatch: a wrapper goes to the handlers that accept it
+    /// only when its active value is not otherwise handled.
+    /// </summary>
+    /// <param name="wrapper">The <c>Result</c>, <c>Option</c>, <c>Catch</c> or <c>OneOf</c> wrapper.</param>
+    /// <param name="inner">The wrapper's active value.</param>
+    /// <param name="commandContext">The command context.</param>
+    /// <returns>True if the wrapper itself is dispatched; false otherwise.</returns>
+    bool HandledAsWrapper(object wrapper, object inner, CommandContext commandContext) =>
+        !CanHandleValue(inner, commandContext) && valueHandlers.CanHandle(commandContext, wrapper);
 
     bool CanHandleTuple(ITuple tuple, CommandContext commandContext)
     {
@@ -1271,8 +1272,12 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => await HandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => await HandleValue(monad.Value!, commandContext),
-            IOneOf oneOf => await HandleValue(oneOf.Value, commandContext),
+            IMonadValue monad => HandledAsWrapper(monad, monad.Value!, commandContext)
+                ? await valueHandlers.Handle(commandContext, monad)
+                : await HandleValue(monad.Value!, commandContext),
+            IOneOf oneOf => HandledAsWrapper(oneOf, oneOf.Value, commandContext)
+                ? await valueHandlers.Handle(commandContext, oneOf)
+                : await HandleValue(oneOf.Value, commandContext),
             _ => await valueHandlers.Handle(commandContext, value)
         };
     }
