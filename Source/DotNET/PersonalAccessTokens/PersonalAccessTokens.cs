@@ -88,7 +88,10 @@ internal sealed class PersonalAccessTokens(
         {
             var caller = await context.GetCurrent(cancellationToken);
             if (!PatValidation.HasOwner(caller, settings) || string.IsNullOrWhiteSpace(credentialId?.Value)) return PatRevokeResult.Refused;
-            if (caller!.CredentialKind is not (CallerCredentialKind.PersonalAccessToken or CallerCredentialKind.BrowserSession)) return PatRevokeResult.Refused;
+            if (caller!.CredentialKind is not (CallerCredentialKind.PersonalAccessToken or CallerCredentialKind.BrowserSession) && !HasOAuthRevocationScope(caller))
+            {
+                return PatRevokeResult.Refused;
+            }
             return await authority.TryRevoke(new(settings.Target.Resource, settings.Target.Environment, caller!.Person!, caller.AccountKey!, caller.Tenant!), credentialId, cancellationToken);
         }
         catch (Exception)
@@ -98,6 +101,9 @@ internal sealed class PersonalAccessTokens(
     }
 
     static PatIssueResult Refused(string code) => new(null, code);
+
+    bool HasOAuthRevocationScope(VerifiedCaller caller) => caller.CredentialKind is CallerCredentialKind.OAuthGrant && caller.Actor is null
+        && settings.RevocationScope is { } scope && caller.Scopes.Contains(scope);
 
     bool CanIssue(VerifiedCaller? caller, TimeSpan lifetime, IReadOnlySet<string> scopes, DateTimeOffset now) =>
         PatValidation.HasOwner(caller, settings) && PatValidation.ValidAssurance(caller!.Assurance, now)

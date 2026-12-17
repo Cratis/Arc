@@ -25,6 +25,8 @@ public class when_registering_adapters : Specification
     [InlineData(typeof(IPatAuthority))]
     [InlineData(typeof(IPatRecoveryEpoch))]
     [InlineData(typeof(IPatPolicy))]
+    [InlineData(typeof(IPatTenantAdministrators))]
+    [InlineData(typeof(IPatTenantRevocation))]
     public void should_refuse_duplicate_adapters_on_start(Type port)
     {
         _services.AddScoped(port, _ => Substitute.For([port], []));
@@ -38,6 +40,8 @@ public class when_registering_adapters : Specification
     [InlineData(typeof(IPatAuthority))]
     [InlineData(typeof(IPatRecoveryEpoch))]
     [InlineData(typeof(IPatPolicy))]
+    [InlineData(typeof(IPatTenantAdministrators))]
+    [InlineData(typeof(IPatTenantRevocation))]
     public void should_refuse_keyed_adapters_on_start(Type port)
     {
         Install();

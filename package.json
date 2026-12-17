@@ -25,6 +25,7 @@
         "g:up": "cd $INIT_CWD && ncu -u",
         "clean": "node ./run-task-on-workspaces.js clean",
         "build": "node ./run-task-on-workspaces.js build",
+        "build:incremental": "node ./scripts/incremental-frontend-build.mjs",
         "lint": "node ./run-task-on-workspaces.js lint",
         "test": "node ./run-task-on-workspaces.js test",
         "ci": "node ./run-task-on-workspaces.js ci",

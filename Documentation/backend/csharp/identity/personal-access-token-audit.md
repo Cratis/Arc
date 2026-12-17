@@ -19,10 +19,10 @@ that cannot guarantee this ordering must fail closed.
 
 ## Credential boundaries
 
-`IPersonalAccessTokens.Revoke` accepts only PAT credentials owned by the current
-verified person and tenant, and requires that person to be authenticated with a PAT
-or a verified browser session. Other caller credential kinds, tokens owned by another
-person or tenant, and unknown credential identifiers are refused with the same result.
+`IPersonalAccessTokens.Revoke` revokes only tokens owned by the current verified
+person and tenant. The caller must use a PAT, a verified browser session, or an
+OAuth grant that meets the requirements below. Refusals are indistinguishable
+from a missing token. Neither revocation API allows cross-tenant revocation.
 
 The retired ASCII format markers `dpat` and `drun` are always refused when
 followed by an underscore, case-insensitively. This includes the public shapes
@@ -37,11 +37,30 @@ the trailing underscore, through `PatOptions.ReservedLegacyPrefixes`.
 Direct's existing `dpat` tokens are not accepted by the Arc module; they must be
 migrated separately.
 
+### Tenant administrator revocation
+
+`IPersonalAccessTokenAdministration.RevokeInTenant` requires a non-delegated,
+verified browser session. The host must opt in with a live
+`IPatTenantAdministrators` check and an `IPatTenantRevocation` adapter. The service
+takes the tenant from the verified caller, not the request. The adapter checks
+that the requested credential belongs to the same resource, environment, and tenant
+in the transaction that revokes it. Next-use denial across replicas depends on
+that transaction being ordered against the adapter's linearizable credential reads.
+
+### OAuth revocation scope
+
+Setting `PatOptions.RevocationScope` enables a non-delegated OAuth grant with
+that exact `<prefix>:pat-revoke` scope to revoke only the verified person's own
+tokens. It is disabled by default. Use your resource's scope prefix, and do not
+include this scope in the PAT `AllowedScopes`.
+
 ## Audit content
 
 `PatIssued` and `PatRevoked` record the credential identifier, resource,
 environment, tenant, person, creation-time scope ceiling, expiry, upstream
 creation-time assurance, restore epoch, and the authority's operation timestamp.
+`PatRevokedByTenantAdministrator` records the same revocation fields plus the
+verified administrator's person identifier, not their account key.
 `VerifierId` is a domain-separated SHA-256 hash of the verifier, not the full
 verifier. It cannot be used for credential lookup or authentication.
 
@@ -62,6 +81,11 @@ and person. Apply application authorization before returning entries. The
 projection is eventually consistent: an absent revocation timestamp means only
 that no revocation fact has been projected yet, not that the token is active.
 Replay rebuilds audit state only; it must never recreate or reactivate credentials.
+
+For tenant inventory, first check the verified caller with
+`IPatTenantAdministrators`, then filter `PatAuditEntry` by that caller's resource,
+environment, and tenant. This listing is also eventually consistent and never
+authorizes revocation.
 
 ## Internal outbox delivery
 

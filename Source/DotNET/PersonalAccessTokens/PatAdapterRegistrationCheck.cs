@@ -13,7 +13,7 @@ internal static class PatAdapterRegistrationCheck
     /// <returns>A failure message, or null when every port has at most one unkeyed adapter.</returns>
     internal static string? Validate(IServiceCollection services)
     {
-        foreach (var port in new[] { typeof(IPatAuthority), typeof(IPatPolicy), typeof(IPatRecoveryEpoch) })
+        foreach (var port in new[] { typeof(IPatAuthority), typeof(IPatPolicy), typeof(IPatRecoveryEpoch), typeof(IPatTenantAdministrators), typeof(IPatTenantRevocation) })
         {
             var descriptors = services.Where(descriptor => descriptor.ServiceType == port).ToArray();
             if (descriptors.Any(descriptor => descriptor.IsKeyedService)) return "Ambiguous adapter registration.";
@@ -23,5 +23,6 @@ internal static class PatAdapterRegistrationCheck
     }
 
     static bool IsFallback(ServiceDescriptor descriptor) => descriptor.ImplementationType == typeof(UnavailablePatAuthority) ||
-        descriptor.ImplementationType == typeof(UnavailablePatPolicy) || descriptor.ImplementationType == typeof(UnavailablePatRecoveryEpoch);
+        descriptor.ImplementationType == typeof(UnavailablePatPolicy) || descriptor.ImplementationType == typeof(UnavailablePatRecoveryEpoch) ||
+        descriptor.ImplementationType == typeof(UnavailablePatTenantAdministrators) || descriptor.ImplementationType == typeof(UnavailablePatTenantRevocation);
 }
