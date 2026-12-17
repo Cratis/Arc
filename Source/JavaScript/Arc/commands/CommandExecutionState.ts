@@ -70,7 +70,20 @@ function notify(execution: Execution): void {
         try {
             listener();
         } catch (error) {
-            console.error('Command execution state subscriber failed', error);
+            report(error);
+        }
+    }
+}
+
+function report(error: unknown): void {
+    // Reporting is best effort: formatting an arbitrary thrown value can itself throw.
+    try {
+        console.error('Command execution state subscriber failed', error);
+    } catch {
+        try {
+            console.error('Command execution state subscriber failed');
+        } catch {
+            // Nothing left to report through.
         }
     }
 }
