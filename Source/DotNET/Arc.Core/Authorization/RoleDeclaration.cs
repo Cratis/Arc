@@ -60,11 +60,6 @@ public record RoleDeclaration
     public string Description { get; init; }
 
     /// <summary>
-    /// Gets the other roles a holder of this role also holds. Never <see langword="null"/>; a missing value is empty.
-    /// </summary>
-    public IReadOnlyList<string> Carries { get; init; }
-
-    /// <summary>
     /// Gets a value indicating whether only the operator of the application may assign the role.
     /// </summary>
     public bool OperatorOnly { get; init; }
@@ -73,6 +68,12 @@ public record RoleDeclaration
     /// Gets a value indicating whether the role is for the organization that owns the solution: it is surfaced and assignable only in the system owner tenant.
     /// </summary>
     public bool SystemOwner { get; init; }
+
+    /// <summary>
+    /// Gets the other roles a holder of this role also holds. Never <see langword="null"/>; a missing value is empty.
+    /// </summary>
+    /// <remarks>Declared last so serialized output keeps the member order of the positional record it replaced.</remarks>
+    public IReadOnlyList<string> Carries { get; init; }
 
     /// <summary>
     /// Deconstructs the declaration into its values.
