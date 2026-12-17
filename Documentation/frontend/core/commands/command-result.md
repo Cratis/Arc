@@ -21,6 +21,9 @@ interface ICommandResult<TResponse = object> {
     readonly authorizationFailureReason: string;
     readonly isRetryable?: boolean;
     readonly errorCode?: string;
+    readonly feedback?: PublicFailureFeedback;
+    readonly isMissingHandler?: boolean;
+    readonly replyLanguage?: string;
     readonly exceptionStackTrace: string;
     readonly response?: TResponse;
 }
@@ -36,6 +39,8 @@ if (!result.isSuccess && result.errorCode === 'namespace_recovery_required') {
     // Show operator-recovery guidance rather than retrying the command.
 }
 ```
+
+`feedback` is optional catalog feedback (`messageId` and optional scalar `messageArguments`) that the server mapper deliberately supplied for a mapped failure; it is present only on a mapped exception failure that is not retryable. `isMissingHandler` is `true` when no server handler was registered, so execution or validation did not run, and is read as `false` from older servers. `replyLanguage` is the language of server-authored feedback, taken from `Content-Language` when known; see [localization](../localization.md).
 
 A mapped failure remains a failure and does not automatically set `isRetryable` or retry a command. Mapped exception details remain redacted; use the code for client feedback, not `exceptionMessages`. Query results expose the same optional code, including observable query state, and a later result without a code clears it.
 
