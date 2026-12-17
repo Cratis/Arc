@@ -20,6 +20,7 @@ internal sealed class CommandOperationExecution
     readonly List<CommandOperationOutcome> _outcomes = [];
     readonly TimeSpan _timeout;
     readonly TimeSpan _afterCommitTimeout;
+    readonly TimeProvider _timeProvider;
     readonly CommandOperationFrame _frame;
     readonly ILogger<CommandOperationExecution>? _logger;
     CommandResult? _originalResult;
@@ -36,6 +37,7 @@ internal sealed class CommandOperationExecution
     public CommandOperationExecution(IEnumerable<ICommandOperation> operations, IServiceProvider serviceProvider, CommandOperationFrame frame)
     {
         _frame = frame;
+        _timeProvider = serviceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
         _logger = serviceProvider.GetService<ILogger<CommandOperationExecution>>();
         _timeout = serviceProvider.GetService<IOptions<CommandOperationOptions>>()?.Value.CompensationTimeout ?? TimeSpan.FromSeconds(30);
         if (_timeout <= TimeSpan.Zero || _timeout.TotalMilliseconds > uint.MaxValue - 1)
@@ -265,10 +267,11 @@ internal sealed class CommandOperationExecution
     /// <summary>
     /// Runs declared AfterCommit methods in forward order after the command committed and succeeded. Failures are isolated,
     /// reported on the outcomes only, and never change the committed result. Failure text carries the exception type only;
-    /// exception messages, resolved arguments and operation state are never included. Each hook receives a token cancelled
-    /// after the budget and is awaited to completion; a hook must honour that token, as a command handler must honour
-    /// cancellation, because one that ignores it holds the response. A hook that ends past its budget is reported as
-    /// <see cref="CommandOperationAfterCommit.BudgetExpired"/>, as is every hook not yet started.
+    /// exception messages, resolved arguments and operation state are never included. All hooks share one budget that starts
+    /// with the post-commit phase. Each hook receives the token cancelled when that shared budget elapses and is awaited to
+    /// completion; a hook must honour that token, as a command handler must honour cancellation, because one that ignores it
+    /// holds the response. A hook that ends after the deadline, or is not started because the deadline passed, is reported as
+    /// <see cref="CommandOperationAfterCommit.BudgetExpired"/>.
     /// </summary>
     /// <param name="result">The committed result.</param>
     /// <returns>Completion of all AfterCommit calls, or of the wait for them.</returns>
@@ -279,7 +282,8 @@ internal sealed class CommandOperationExecution
             return;
         }
 
-        var expired = false;
+        // One budget for the whole post-commit phase, independent of the request, as Recover does for compensation.
+        using var budget = new CancellationTokenSource(_afterCommitTimeout, _timeProvider);
         for (var index = 0; index < _outcomes.Count; index++)
         {
             var invocation = _planned[index];
@@ -289,15 +293,14 @@ internal sealed class CommandOperationExecution
                 continue;
             }
 
-            if (expired)
+            if (budget.IsCancellationRequested)
             {
                 _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
                 continue;
             }
 
-            // Each hook gets its own budget token, independent of the request. The hook is always awaited to completion
-            // while the scope that owns its services is still alive.
-            using var budget = new CancellationTokenSource(_afterCommitTimeout);
+            // Every hook receives the one shared budget token. The hook is always awaited to completion while the scope that
+            // owns its services is still alive.
             BindContext(invocation.Invoker.AfterCommitParameters, invocation.AfterCommitArguments, null, budget.Token);
 
             try
@@ -307,12 +310,10 @@ internal sealed class CommandOperationExecution
                     await invocation.Invoker.AfterCommit(invocation.Operation, invocation.AfterCommitArguments);
                 }
 
-                expired = budget.IsCancellationRequested;
-                _outcomes[index] = outcome with { AfterCommit = expired ? CommandOperationAfterCommit.BudgetExpired : CommandOperationAfterCommit.Completed };
+                _outcomes[index] = outcome with { AfterCommit = budget.IsCancellationRequested ? CommandOperationAfterCommit.BudgetExpired : CommandOperationAfterCommit.Completed };
             }
             catch (OperationCanceledException) when (budget.IsCancellationRequested)
             {
-                expired = true;
                 _outcomes[index] = outcome with { AfterCommit = CommandOperationAfterCommit.BudgetExpired };
             }
             catch (Exception exception)
