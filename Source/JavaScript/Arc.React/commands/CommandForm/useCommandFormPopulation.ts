@@ -51,5 +51,7 @@ function shouldKeepDraft(previous: Population, dirty: boolean): boolean {
 function keepDraftUntilRefreshed(previous: Population, next: Population): Population {
     const result = next.observed.result;
     if (!result || result === previous.observed.result || result.isPerforming) return previous;
+    // A failed or not-ready reply carries no usable data, so the refresh has not happened yet.
+    if (next.observed.data === undefined) return { ...next, source: previous.source, awaitingLocaleReply: true };
     return { ...next, source: previous.source };
 }
