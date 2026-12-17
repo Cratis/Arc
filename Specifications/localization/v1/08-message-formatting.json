@@ -36,6 +36,7 @@
   {"category":"message","id":"message-select-is-case-sensitive","locale":"en","message":"{role, select, admin {Administrator} other {Guest}}","args":{"role":"Admin"},"expect":"Guest"},
   {"category":"message","id":"message-select-matches-boolean","locale":"en","message":"{flag, select, true {On} other {Off}}","args":{"flag":true},"expect":"On"},
   {"category":"message","id":"message-select-number-uses-other","locale":"en","message":"{count, select, admin {Administrator} member {Member} other {Guest}}","args":{"count":5},"expect":"Guest"},
+  {"category":"message","id":"message-select-number-matches-branch","locale":"en","message":"{count, select, 5 {Five} other {Some}}","args":{"count":5},"expect":"Five"},
   {"category":"message","id":"message-select-with-nested-plural","locale":"en","message":"{kind, select, file {{count, plural, one {# file} other {# files}}} other {{count, plural, one {# entry} other {# entries}}}}","args":{"kind":"file","count":2},"expect":"2 files"},
   {"category":"message","id":"message-apostrophe-is-literal","locale":"en","message":"It's {name}'s turn","args":{"name":"Ada"},"expect":"It's Ada's turn"},
   {"category":"message","id":"message-doubled-apostrophe","locale":"en","message":"It''s {name}","args":{"name":"Ada"},"expect":"It's Ada"},

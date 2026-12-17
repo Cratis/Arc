@@ -3628,6 +3628,38 @@
       ]
     },
     {
+      "id": "message-select-number-matches-branch",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "count",
+                {
+                  "5": [
+                    [
+                      "text",
+                      "Five"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Some"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "message-select-with-nested-plural",
       "defaultLocale": "en",
       "layers": [
