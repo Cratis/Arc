@@ -69,14 +69,35 @@ public static partial class IndexFileManager
     /// </summary>
     /// <param name="indexPath">The index.ts path.</param>
     /// <returns><see langword="true"/> if nothing in it is hand-written code; otherwise <see langword="false"/>.</returns>
-    internal static bool HasOnlyGeneratedContent(string indexPath) =>
-        File.ReadAllLines(indexPath).All(line =>
+    internal static bool HasOnlyGeneratedContent(string indexPath)
+    {
+        var inBlockComment = false;
+        foreach (var line in File.ReadAllLines(indexPath))
         {
             var trimmed = line.Trim();
-            if (trimmed.Length == 0 || trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("/*", StringComparison.Ordinal) || trimmed.StartsWith('*')) return true;
-            var match = ExportRegex().Match(line);
-            return match.Success && match.Groups["path"].Value.StartsWith('.');
-        });
+            if (inBlockComment)
+            {
+                var end = trimmed.IndexOf("*/", StringComparison.Ordinal);
+                if (end < 0) continue;
+                if (trimmed[(end + 2)..].Trim().Length > 0) return false;
+                inBlockComment = false;
+                continue;
+            }
+
+            if (trimmed.Length == 0 || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
+            if (trimmed.StartsWith("/*", StringComparison.Ordinal))
+            {
+                var end = trimmed.IndexOf("*/", 2, StringComparison.Ordinal);
+                if (end < 0) inBlockComment = true;
+                else if (trimmed[(end + 2)..].Trim().Length > 0) return false;
+                continue;
+            }
+
+            if (!RelativeReExportRegex().IsMatch(trimmed)) return false;
+        }
+
+        return !inBlockComment;
+    }
 
     static IEnumerable<string> GetPreviousIndexDirectories(GeneratedOutputScope scope)
     {
@@ -101,6 +122,13 @@ public static partial class IndexFileManager
     static bool UpdateDirectoryIndex(IndexLocation location, Dictionary<string, DirectoryFiles> byDirectory, IndexOutput output)
     {
         var indexPath = location.IndexPath;
+
+        // A linked barrel leads outside the output tree, so it is never merged, rewritten or deleted.
+        if (OutputTreeScan.IsLinkedFile(indexPath))
+        {
+            return false;
+        }
+
         var inDirectory = byDirectory.GetValueOrDefault(location.Directory) ?? DirectoryFiles.None;
 
         // If there are no generated files in this directory, only delete the
@@ -345,6 +373,9 @@ public static partial class IndexFileManager
     /// <returns><see langword="true"/> when files were written or orphaned in the directory, the index has stale exports, or the index is missing (for example a deleted index.ts).</returns>
     static bool NeedsRewrite(DirectoryFiles inDirectory, bool hasStaleExports, IndexLocation location) =>
         inDirectory.AnyWritten || inDirectory.OrphanedFileNames.Count > 0 || hasStaleExports || !File.Exists(location.IndexPath);
+
+    [GeneratedRegex(@"^export\s+\*\s+from\s+(?<quote>['""])\.[^'""\\]*\k<quote>\s*;?$", RegexOptions.ExplicitCapture, 1000)]
+    private static partial Regex RelativeReExportRegex();
 
     [GeneratedRegex(@"^\s*export\s+\*\s+from\s+['""](?<path>.+)['""]\s*;?\s*$", RegexOptions.ExplicitCapture, 1000)]
     private static partial Regex ExportRegex();

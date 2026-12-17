@@ -186,6 +186,17 @@ if (stateFile is not null)
 
 var hadErrors = false;
 var producedFiles = stateFile is null ? null : new List<string>();
+var writtenFiles = stateFile is null ? null : new List<string>();
+
+// A failed run keeps owning what it actually wrote, never the files it merely planned.
+void PersistFailure()
+{
+    if (stateFile is not null && writtenFiles is { Count: > 0 })
+    {
+        GenerationState.Invalidate(stateFile, previousFiles.Concat(writtenFiles));
+    }
+}
+
 bool result;
 try
 {
@@ -223,7 +234,8 @@ try
         availabilityManifestPath,
         emitMirroredValidation,
         availabilityTreePath,
-        ownsOutputDirectory);
+        ownsOutputDirectory,
+        writtenFiles);
     if (mode.Check || mode.ReportsValidation)
     {
         return result && !hadErrors ? await mode.Complete(checkingOutput, projectionReport) : ProxyGeneratorExitCodes.Error;
@@ -232,18 +244,20 @@ try
 catch (Exception exception) when (mode.Check || mode.ReportsValidation || exception is ValidationRulesCouldNotBeExtracted or ValidatorTypesCouldNotBeLoaded or MultipleValidatorsForType)
 {
     await Console.Error.WriteLineAsync($"error: {exception.Message}");
-    if (stateFile is not null && producedFiles is { Count: > 0 })
-    {
-        GenerationState.Invalidate(stateFile, previousFiles.Concat(producedFiles));
-    }
+    PersistFailure();
     return 1;
+}
+catch
+{
+    PersistFailure();
+    throw;
 }
 if (result && !hadErrors && fingerprint is not null && stateFile is not null)
 {
     GenerationState.Save(stateFile, fingerprint, producedFiles!);
 }
-else if (stateFile is not null && producedFiles is { Count: > 0 })
+else
 {
-    GenerationState.Invalidate(stateFile, previousFiles.Concat(producedFiles));
+    PersistFailure();
 }
 return result ? 0 : 1;

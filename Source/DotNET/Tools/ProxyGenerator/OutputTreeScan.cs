@@ -19,9 +19,20 @@ static class OutputTreeScan
         while (pending.Count > 0)
         {
             var directory = pending.Pop();
-            foreach (var file in Directory.GetFiles(directory, searchPattern)) yield return file;
+            foreach (var file in Directory.GetFiles(directory, searchPattern).Where(_ => !IsLinkedFile(_))) yield return file;
             foreach (var child in Directory.GetDirectories(directory).Where(_ => !IsLink(_))) pending.Push(child);
         }
+    }
+
+    /// <summary>
+    /// Checks whether a file path is a symbolic link or reparse point, whatever it points at.
+    /// </summary>
+    /// <param name="path">The file path.</param>
+    /// <returns><see langword="true"/> if the path itself is a link; otherwise <see langword="false"/>.</returns>
+    internal static bool IsLinkedFile(string path)
+    {
+        var info = new FileInfo(path);
+        return (int)info.Attributes != -1 && (info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.LinkTarget is not null);
     }
 
     static bool IsLink(string directory) =>

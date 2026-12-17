@@ -28,16 +28,14 @@ public static partial class Generator
 
         public async Task<bool> Execute(string assemblyFile)
         {
-            var completed = false;
             try
             {
-                completed = await ExecuteRun(assemblyFile);
-                return completed;
+                return await ExecuteRun(assemblyFile);
             }
             finally
             {
                 // Whatever this run already wrote stays owned, however the run ends.
-                if (!completed && !settings.Output.ComparesBytes) CollectWrittenFiles(settings.ProducedFiles, _generatedFiles);
+                if (!settings.Output.ComparesBytes) CollectWrittenFiles(settings.WrittenFiles, _generatedFiles);
             }
         }
 
