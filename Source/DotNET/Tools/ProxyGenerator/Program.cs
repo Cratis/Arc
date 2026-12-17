@@ -16,7 +16,7 @@ mode.WriteLine("Cratis Proxy Generator\n");
 if (args.Length < 2)
 {
     Console.WriteLine("Usage: ");
-    Console.WriteLine("  Cratis.ProxyGenerator <assembly> <output-path> [segments-to-skip] [--library-mode] [--skip-output-deletion] [--skip-command-name-in-route] [--skip-query-name-in-route] [--api-prefix=<prefix>] [--skip-index-generation] [--use-source-file-as-output-file] [--emit-interfaces] [--framework=none|react] [--client-validation=mirrored|server] [--use-proxy-file-suffix] [--project-directory=<path>] [--file-header-base64=<encoded-template>] [--state-file=<path>] [--check] [--validation-report=text|json] [--validation-report-file=<path>] [--assembly-to-package=<Assembly>=<Package>]... [--exclude-type=<FullyQualifiedTypeName>]... [--exclude-namespace=<Pattern>]... [--namespace-root=<Namespace>=<Folder>]... [--type-to-ts=<FullyQualifiedTypeName>=<TsType>[=<Package>]]...");
+    Console.WriteLine("  Cratis.ProxyGenerator <assembly> <output-path> [segments-to-skip] [--library-mode] [--skip-output-deletion] [--owns-output-directory] [--skip-command-name-in-route] [--skip-query-name-in-route] [--api-prefix=<prefix>] [--skip-index-generation] [--use-source-file-as-output-file] [--emit-interfaces] [--framework=none|react] [--client-validation=mirrored|server] [--use-proxy-file-suffix] [--project-directory=<path>] [--file-header-base64=<encoded-template>] [--state-file=<path>] [--check] [--validation-report=text|json] [--validation-report-file=<path>] [--assembly-to-package=<Assembly>=<Package>]... [--exclude-type=<FullyQualifiedTypeName>]... [--exclude-namespace=<Pattern>]... [--namespace-root=<Namespace>=<Folder>]... [--type-to-ts=<FullyQualifiedTypeName>=<TsType>[=<Package>]]...");
     return 1;
 }
 ProxyFramework framework;
@@ -36,6 +36,7 @@ var outputPath = Normalize(Path.GetFullPath(args[1]));
 var segmentsToSkip = args.Length > 2 && !args[2].StartsWith("--") && int.TryParse(args[2], out var segments) ? segments : 0;
 var libraryMode = args.Any(_ => _ == "--library-mode");
 var skipOutputDeletion = args.Any(_ => _ == "--skip-output-deletion");
+var ownsOutputDirectory = args.Any(_ => _ == "--owns-output-directory");
 var skipCommandNameInRoute = args.Any(_ => _ == "--skip-command-name-in-route");
 var skipQueryNameInRoute = args.Any(_ => _ == "--skip-query-name-in-route");
 var apiPrefixArg = args.FirstOrDefault(_ => _.StartsWith("--api-prefix="));
@@ -116,6 +117,7 @@ mode.WriteLine($"Output path: '{outputPath}'");
 mode.WriteLine($"Segments to skip: {segmentsToSkip}");
 mode.WriteLine($"Library mode: {libraryMode}");
 mode.WriteLine($"Skip output deletion: {skipOutputDeletion}");
+mode.WriteLine($"Owns output directory: {ownsOutputDirectory}");
 mode.WriteLine($"Skip command name in route: {skipCommandNameInRoute}");
 mode.WriteLine($"Skip query name in route: {skipQueryNameInRoute}");
 mode.WriteLine($"API prefix: {apiPrefix}");
@@ -179,10 +181,7 @@ if (stateFile is not null)
         Console.WriteLine($"  Proxies are up to date; skipping discovery (state: {stateFile})");
         return 0;
     }
-    if (File.Exists(stateFile))
-    {
-        File.Delete(stateFile);
-    }
+    GenerationState.Invalidate(stateFile, previousFiles);
 }
 
 var hadErrors = false;
@@ -223,7 +222,8 @@ try
         previousFiles,
         availabilityManifestPath,
         emitMirroredValidation,
-        availabilityTreePath);
+        availabilityTreePath,
+        ownsOutputDirectory);
     if (mode.Check || mode.ReportsValidation)
     {
         return result && !hadErrors ? await mode.Complete(checkingOutput, projectionReport) : ProxyGeneratorExitCodes.Error;
@@ -237,5 +237,9 @@ catch (Exception exception) when (mode.Check || mode.ReportsValidation || except
 if (result && !hadErrors && fingerprint is not null && stateFile is not null)
 {
     GenerationState.Save(stateFile, fingerprint, producedFiles!);
+}
+else if (stateFile is not null && producedFiles is { Count: > 0 })
+{
+    GenerationState.Invalidate(stateFile, previousFiles.Concat(producedFiles));
 }
 return result ? 0 : 1;

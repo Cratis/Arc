@@ -79,6 +79,7 @@
             <StateFileArgument Condition=" '$(CratisProxiesIncremental)' != 'false' ">--state-file=&quot;$(_CratisProxiesStateFile)&quot;</StateFileArgument>
             <LibraryMode Condition=" '$(CratisProxiesLibraryMode)' == 'true' ">--library-mode</LibraryMode>
             <SkipOutputDeletion Condition=" '$(CratisProxiesSkipOutputDeletion)' == 'true' ">--skip-output-deletion</SkipOutputDeletion>
+            <OwnsOutputDirectory Condition=" '$(CratisProxiesOwnsOutputDirectory)' == 'true' ">--owns-output-directory</OwnsOutputDirectory>
             <SkipCommandNameInRoute Condition=" '$(CratisProxiesSkipCommandNameInRoute)' == 'true' ">--skip-command-name-in-route</SkipCommandNameInRoute>
             <SkipQueryNameInRoute Condition=" '$(CratisProxiesSkipQueryNameInRoute)' == 'true' ">--skip-query-name-in-route</SkipQueryNameInRoute>
             <ApiPrefix Condition=" '$(CratisProxiesApiPrefix)' != '' ">--api-prefix=$(CratisProxiesApiPrefix)</ApiPrefix>
@@ -104,7 +105,7 @@
 
         <Exec ConsoleToMsBuild="true"
             EnvironmentVariables="$(CratisProxyGeneratorEnvironmentVariables)"
-            Command="dotnet $(CratisProxyGeneratorHostArguments) $(CratisProxyGeneratorAssembly) &quot;$(MSBuildProjectDirectory)/$(OutputPath)$(AssemblyName).dll&quot; &quot;$(CratisProxiesOutputPath)&quot; $(CratisProxiesSegmentsToSkip) $(LibraryMode) $(SkipOutputDeletion) $(SkipCommandNameInRoute) $(SkipQueryNameInRoute) $(ApiPrefix) $(EndpointGroup) --project-directory=&quot;$(MSBuildProjectDirectory)&quot; --file-header-base64=$(CratisProxiesEncodedFileHeader) $(SkipFileIndexTracking) $(SkipIndexGeneration) $(UseSourceFileAsOutputFile) $(EmitInterfaces) --framework=&quot;$(CratisProxiesFramework)&quot; --client-validation=&quot;$(CratisProxiesClientValidation)&quot; $(UseProxyFileSuffix) $(AvailabilityManifest) $(AvailabilityTree) $(AssemblyPackageMappings) $(ExcludeTypes) $(ExcludeNamespaces) $(NamespaceRoots) $(TypeMappings) $(StateFileArgument)"
+            Command="dotnet $(CratisProxyGeneratorHostArguments) $(CratisProxyGeneratorAssembly) &quot;$(MSBuildProjectDirectory)/$(OutputPath)$(AssemblyName).dll&quot; &quot;$(CratisProxiesOutputPath)&quot; $(CratisProxiesSegmentsToSkip) $(LibraryMode) $(SkipOutputDeletion) $(OwnsOutputDirectory) $(SkipCommandNameInRoute) $(SkipQueryNameInRoute) $(ApiPrefix) $(EndpointGroup) --project-directory=&quot;$(MSBuildProjectDirectory)&quot; --file-header-base64=$(CratisProxiesEncodedFileHeader) $(SkipFileIndexTracking) $(SkipIndexGeneration) $(UseSourceFileAsOutputFile) $(EmitInterfaces) --framework=&quot;$(CratisProxiesFramework)&quot; --client-validation=&quot;$(CratisProxiesClientValidation)&quot; $(UseProxyFileSuffix) $(AvailabilityManifest) $(AvailabilityTree) $(AssemblyPackageMappings) $(ExcludeTypes) $(ExcludeNamespaces) $(NamespaceRoots) $(TypeMappings) $(StateFileArgument)"
             WorkingDirectory="$(CratisProxyGeneratorAssemblyDirectory)" />
     </Target>
 </Project>

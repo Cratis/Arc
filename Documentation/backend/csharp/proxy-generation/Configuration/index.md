@@ -58,4 +58,5 @@ The executable accepts `--framework=none` or `--framework=react`; other values f
 | `CratisProxiesIncremental` | `true`; skip discovery when inputs and recorded outputs match | [Output behavior](output-behavior.md) |
 | `CratisProxiesSkipIndexGeneration` | Off unless `true` | [Output behavior](output-behavior.md) |
 | `CratisProxiesSkipOutputDeletion` | `true` in MSBuild; direct executable differs | [Output behavior](output-behavior.md) |
+| `CratisProxiesOwnsOutputDirectory` | `false` | [Output behavior](output-behavior.md) |
 | `CratisProxiesSkipFileIndexTracking` | `false`; setting `true` is currently ignored by the executable | [Output behavior](output-behavior.md) |

@@ -29,6 +29,7 @@ For example, renaming `UpdateOrder` to `ModifyOrder` creates `ModifyOrder.ts`, r
 | Setting                                   | Current behavior                                                                     |
 | ----------------------------------------- | ------------------------------------------------------------------------------------ |
 | `CratisProxiesSkipOutputDeletion=true`    | Prevents initial recursive output deletion; orphan cleanup still runs                |
+| `CratisProxiesOwnsOutputDirectory=true`   | Marker-based orphan cleanup for a dedicated output root, without recorded ownership  |
 | `CratisProxiesSkipIndexGeneration=true`   | Skips barrel creation/update; does not prevent orphan cleanup from deleting an index |
 | `CratisProxiesSkipFileIndexTracking=true` | Forwarded by MSBuild, but ignored by the executable; **does not disable cleanup**    |
 
