@@ -159,8 +159,9 @@ public static partial class IndexFileManager
             return false;
         }
 
+        var newBarrel = output.WrittenFiles is not null && !File.Exists(indexPath);
         output.Sink.WriteFile(indexPath, content).GetAwaiter().GetResult();
-        output.WrittenFiles?.Add(Path.GetFullPath(indexPath));
+        if (newBarrel) output.WrittenFiles?.Add(Path.GetFullPath(indexPath));
         output.Message($"    Updated index: {GetRelativePath(output, indexPath)}");
         return true;
     }
