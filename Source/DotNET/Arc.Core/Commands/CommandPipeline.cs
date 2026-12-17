@@ -1115,23 +1115,30 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => CanHandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => CanHandleValue(monad.Value!, commandContext) || HandledAsWrapper(monad, monad.Value!, commandContext),
-            IOneOf oneOf => CanHandleValue(oneOf.Value, commandContext) || HandledAsWrapper(oneOf, oneOf.Value, commandContext),
+            IMonadValue monad => RouteWrapper(monad, monad.Value!, commandContext) != WrapperRoute.Unhandled,
+            IOneOf oneOf => RouteWrapper(oneOf, oneOf.Value, commandContext) != WrapperRoute.Unhandled,
             ITuple tuple => CanHandleTuple(tuple, commandContext),
             _ => valueHandlers.CanHandle(commandContext, value)
         };
     }
 
     /// <summary>
-    /// The single decision for classification and dispatch: a wrapper goes to the handlers that accept it
-    /// only when its active value is not otherwise handled.
+    /// The single routing decision for classification and dispatch. The wrapper's active value is probed once,
+    /// then the wrapper itself at most once, so classification is linear in the nesting depth.
     /// </summary>
     /// <param name="wrapper">The <c>Result</c>, <c>Option</c>, <c>Catch</c> or <c>OneOf</c> wrapper.</param>
     /// <param name="inner">The wrapper's active value.</param>
     /// <param name="commandContext">The command context.</param>
-    /// <returns>True if the wrapper itself is dispatched; false otherwise.</returns>
-    bool HandledAsWrapper(object wrapper, object inner, CommandContext commandContext) =>
-        !CanHandleValue(inner, commandContext) && valueHandlers.CanHandle(commandContext, wrapper);
+    /// <returns>Where the wrapper goes: its active value, the wrapper itself, or nowhere.</returns>
+    WrapperRoute RouteWrapper(object wrapper, object inner, CommandContext commandContext)
+    {
+        if (CanHandleValue(inner, commandContext))
+        {
+            return WrapperRoute.Inner;
+        }
+
+        return valueHandlers.CanHandle(commandContext, wrapper) ? WrapperRoute.Wrapper : WrapperRoute.Unhandled;
+    }
 
     bool CanHandleTuple(ITuple tuple, CommandContext commandContext)
     {
@@ -1272,10 +1279,10 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => await HandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => HandledAsWrapper(monad, monad.Value!, commandContext)
+            IMonadValue monad => RouteWrapper(monad, monad.Value!, commandContext) == WrapperRoute.Wrapper
                 ? await valueHandlers.Handle(commandContext, monad)
                 : await HandleValue(monad.Value!, commandContext),
-            IOneOf oneOf => HandledAsWrapper(oneOf, oneOf.Value, commandContext)
+            IOneOf oneOf => RouteWrapper(oneOf, oneOf.Value, commandContext) == WrapperRoute.Wrapper
                 ? await valueHandlers.Handle(commandContext, oneOf)
                 : await HandleValue(oneOf.Value, commandContext),
             _ => await valueHandlers.Handle(commandContext, value)
