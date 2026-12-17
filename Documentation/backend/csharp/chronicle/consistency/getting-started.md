@@ -66,7 +66,7 @@ What makes this work:
 - `Isbn` derives from `EventSourceId`, so Arc uses it as the command's event source id. No `[Key]` is needed. It is also the key of the read.
 - `MemberId` is a `ConceptAs<Guid>`, not an `EventSourceId`: it refers to another entity and this command does not append to it. A command with two `EventSourceId` properties is ambiguous unless `Handle()` returns `EventForEventSourceId` or the command implements `ICanProvideEventSourceId`; see [ARCCHR0002](../code-analysis/ARCCHR0002.md).
 - `BookStock` is a model-bound projection of the book's own events. It has an `Id` property of a string-like or `Guid` type. The key is matched to it.
-- `BookStock?` is nullable because a book with no events has no read model yet. A non-nullable parameter fails the command with `ReadModelDoesNotExistForCommand` instead.
+- `BookStock?` is nullable because a book with no events has no read model yet. Under `On`, a non-nullable parameter rejects the command with a `400` and the message `BookStock does not exist.` instead.
 - Under `On`, the read-model parameter is guarded when the command executes. See [Command rules and protected reads](./validators.md).
 
 ## 3. What happens when two requests race
