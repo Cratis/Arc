@@ -81,7 +81,9 @@ public static partial class Generator
         IReadOnlyCollection<string>? previousFiles = null,
         string? availabilityManifestPath = null,
         bool emitMirroredValidation = true,
-        string? availabilityTreePath = null) =>
+        string? availabilityTreePath = null,
+        bool ownsOutputDirectory = false,
+        ICollection<string>? writtenFiles = null) =>
         new GenerationRun(new GenerationSettings(
             fileHeaderTemplate,
             outputPath,
@@ -109,5 +111,7 @@ public static partial class Generator
             previousFiles ?? [],
             availabilityManifestPath,
             emitMirroredValidation,
-            availabilityTreePath)).Execute(assemblyFile);
+            availabilityTreePath,
+            ownsOutputDirectory,
+            writtenFiles)).Execute(assemblyFile);
 }
