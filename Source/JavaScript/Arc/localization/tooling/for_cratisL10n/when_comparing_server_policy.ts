@@ -73,6 +73,13 @@ it.each([
     expect(result.stderr).toContain('SupportedUICultures');
 });
 
+it.each(['en-US-POSIX', 'ca-ES-valencia'])('accepts server culture %s whose variant casing comes from the runtime', tag => {
+    project.write('localization.json', { languages: ['en'], default: 'en' });
+    writeServer(['en', tag], 'en');
+
+    expect(project.cli('check', '--server', file).status).toBe(0);
+});
+
 it.each(['nb', 'nb-NO'])('allows a server-only alias when %s has no frontend match', tag => {
     project.write('localization.json', { languages: ['en'], default: 'en' });
     writeServer(['en', tag], 'en', { no: tag });

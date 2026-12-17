@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { canonicalLocale, localeBase } from '../localeBase.js';
+import { localeBase } from '../localeBase.js';
 import { createLocaleMatcher } from '../localeTag.js';
 import { appSettingsChildren, readAppSettingsSection } from './appSettings.js';
 import type { Report } from './packs.js';
@@ -9,9 +9,18 @@ import { collectValidation, readPolicyAliases, ValidationError, type Localizatio
 
 const section = 'Cratis:Arc:Localization';
 
-// The server only starts with canonical culture names (LocalizationOptionsValidator), so casing must match exactly.
+// The server only starts with canonical culture names (LocalizationOptionsValidator), so casing must match exactly:
+// lowercase language and extended language, titlecase script, uppercase region. Variant casing follows the runtime's
+// culture list (en-US-POSIX, ca-ES-valencia), which this check cannot see, so variants are left as written.
+function hasCanonicalSubtag(subtag: string, index: number): boolean {
+    if (index === 0 || /^[a-z]{3}$/i.test(subtag)) return subtag === subtag.toLowerCase();
+    if (/^[a-z]{4}$/i.test(subtag)) return subtag === subtag[0].toUpperCase() + subtag.slice(1).toLowerCase();
+    if (/^(?:[a-z]{2}|[0-9]{3})$/i.test(subtag)) return subtag === subtag.toUpperCase();
+    return true;
+}
+
 function isCanonicalBaseTag(value: unknown): value is string {
-    return typeof value === 'string' && localeBase(value) === value && canonicalLocale(value) === value;
+    return typeof value === 'string' && localeBase(value) === value && value.split('-').every(hasCanonicalSubtag);
 }
 
 function containsDistinctLanguages(value: unknown[]): value is string[] {
