@@ -16,18 +16,22 @@ public class when_binding_the_25_59_switching_settings : Specification
 {
     ArcOptions _named;
     ArcOptions _unreadable;
+    ArcOptions _whitespace;
 
     void Because()
     {
         _named = Bind("Widen");
         _unreadable = Bind("Everything");
+        _whitespace = Bind("  ");
     }
 
     [Fact] void should_bind_the_rehearsal_roles() => _named.Switching.RehearsalRoles.ShouldEqual("Admin,Tester");
     [Fact] void should_bind_the_override_roles() => _named.Switching.OverrideRoles.ShouldEqual("Lead");
     [Fact] void should_bind_a_named_override_permission() => _named.Switching.OverridePermission.ShouldEqual(AvailabilityOverridePermission.Widen);
     [Fact] void should_leave_an_unreadable_override_permission_at_none() => _unreadable.Switching.OverridePermission.ShouldEqual(AvailabilityOverridePermission.None);
-    [Fact] void should_keep_an_unreadable_override_permission_for_the_warning() => _unreadable.Switching.UnreadableOverridePermission.ShouldEqual("Everything");
+    [Fact] void should_mark_an_unreadable_override_permission_for_the_warning() => _unreadable.Switching.HasUnreadableOverridePermission.ShouldBeTrue();
+    [Fact] void should_mark_a_blank_override_permission_for_the_warning() => _whitespace.Switching.HasUnreadableOverridePermission.ShouldBeTrue();
+    [Fact] void should_not_mark_a_named_override_permission() => _named.Switching.HasUnreadableOverridePermission.ShouldBeFalse();
 
     static ArcOptions Bind(string permission)
     {

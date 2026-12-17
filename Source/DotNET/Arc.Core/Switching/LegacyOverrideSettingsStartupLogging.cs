@@ -10,9 +10,9 @@ namespace Cratis.Arc.Switching;
 /// </summary>
 internal static partial class LegacyOverrideSettingsStartupLogging
 {
-    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:OverridePermission ({Permission}) and OverrideRoles ('{Roles}') grant nothing; declare AllowsOverrides on the rehearsal instead")]
-    internal static partial void LegacyOverrideSettingsIgnored(this ILogger<LegacyOverrideSettingsStartup> logger, AvailabilityOverridePermission permission, string roles);
+    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:OverridePermission ({Permission}) and OverrideRoles grant nothing; declare AllowsOverrides on the rehearsal instead")]
+    internal static partial void LegacyOverrideSettingsIgnored(this ILogger<LegacyOverrideSettingsStartup> logger, AvailabilityOverridePermission permission);
 
-    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:OverridePermission '{Value}' names no permission and grants nothing; declare AllowsOverrides on the rehearsal instead")]
-    internal static partial void UnreadableOverridePermissionIgnored(this ILogger<LegacyOverrideSettingsStartup> logger, string value);
+    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:OverridePermission names no permission and grants nothing; declare AllowsOverrides on the rehearsal instead")]
+    internal static partial void UnreadableOverridePermissionIgnored(this ILogger<LegacyOverrideSettingsStartup> logger);
 }

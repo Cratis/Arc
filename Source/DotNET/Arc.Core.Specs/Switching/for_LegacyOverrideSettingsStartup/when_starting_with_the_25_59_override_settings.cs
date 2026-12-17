@@ -33,7 +33,8 @@ public class when_starting_with_the_25_59_override_settings : Specification
     [Fact] void should_warn_when_an_override_permission_is_configured() => _permission.Single().Level.ShouldEqual(LogLevel.Warning);
     [Fact] void should_warn_when_override_roles_are_configured() => _roles.Single().Level.ShouldEqual(LogLevel.Warning);
     [Fact] void should_point_to_allows_overrides() => _permission.Single().Message.ShouldContain("AllowsOverrides");
-    [Fact] void should_warn_instead_of_failing_for_a_value_naming_no_permission() => _unreadable.Single().Message.ShouldContain("'Everything' names no permission");
+    [Fact] void should_warn_instead_of_failing_for_a_value_naming_no_permission() => _unreadable.Single().Message.ShouldContain("names no permission");
+    [Fact] void should_not_echo_the_configured_value() => _unreadable.Single().Message.ShouldNotContain("Everything");
     [Fact] void should_read_a_named_permission() => _named.OverridePermission.ShouldEqual(AvailabilityOverridePermission.Narrow);
     [Fact] void should_not_warn_without_the_settings() => _none.ShouldBeEmpty();
     [Fact] void should_register_the_warning_with_the_rehearsal_services() => _registered.ShouldBeTrue();

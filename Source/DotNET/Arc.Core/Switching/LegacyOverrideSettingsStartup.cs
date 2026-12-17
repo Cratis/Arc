@@ -19,14 +19,14 @@ internal sealed class LegacyOverrideSettingsStartup(IOptions<ArcOptions> options
     {
 #pragma warning disable CS0618 // Reads the settings kept for 25.59 configuration to report them
         var switching = options.Value.Switching;
-        if (switching.UnreadableOverridePermission is not null)
+        if (switching.HasUnreadableOverridePermission)
         {
-            logger.UnreadableOverridePermissionIgnored(switching.UnreadableOverridePermission);
+            logger.UnreadableOverridePermissionIgnored();
         }
 
         if (switching.OverridePermission != AvailabilityOverridePermission.None || !string.IsNullOrWhiteSpace(switching.OverrideRoles))
         {
-            logger.LegacyOverrideSettingsIgnored(switching.OverridePermission, switching.OverrideRoles ?? string.Empty);
+            logger.LegacyOverrideSettingsIgnored(switching.OverridePermission);
         }
 #pragma warning restore CS0618
 

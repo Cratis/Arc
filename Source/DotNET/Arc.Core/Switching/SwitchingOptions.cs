@@ -53,9 +53,9 @@ public class SwitchingOptions
     public string? OverrideRoles { get; set; }
 
     /// <summary>
-    /// Gets the configured <see cref="OverridePermission"/> text that names no permission, reported at startup instead of failing it.
+    /// Gets a value indicating whether the configured <see cref="OverridePermission"/> names no permission. It is reported at startup instead of failing it.
     /// </summary>
-    internal string? UnreadableOverridePermission { get; private set; }
+    internal bool HasUnreadableOverridePermission { get; private set; }
 
     /// <summary>
     /// Reads the configured <see cref="OverridePermission"/> text, keeping text that names no permission for the startup report.
@@ -63,7 +63,7 @@ public class SwitchingOptions
     /// <param name="value">The configured text.</param>
     internal void ReadLegacyOverridePermission(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrEmpty(value))
         {
             return;
         }
@@ -76,6 +76,6 @@ public class SwitchingOptions
         }
 #pragma warning restore CS0618
 
-        UnreadableOverridePermission = value;
+        HasUnreadableOverridePermission = true;
     }
 }

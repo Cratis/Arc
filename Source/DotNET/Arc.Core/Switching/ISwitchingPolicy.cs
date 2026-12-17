@@ -13,6 +13,11 @@ namespace Cratis.Arc.Switching;
 /// The policy decides per caller. The application lock, <see cref="SwitchingOptions.AllowRehearsalSwitching"/>, is checked
 /// before the policy is asked. Register your own implementation to replace the default, which evaluates the gates the
 /// rehearsal declares (<see cref="RehearsalDefinition.Access"/> and <see cref="RehearsalDefinition.Overrides"/>).
+/// Callers written against 25.59 and earlier may still call the obsolete members, which ask the current ones. A policy
+/// written against 25.59 that implements only the obsolete members must implement
+/// <see cref="AccessTo(ClaimsPrincipal, RehearsalDefinition, CancellationToken)"/> and
+/// <see cref="OverridePermissionFor(ClaimsPrincipal, RehearsalDefinition, CancellationToken)"/>: they have no default, so a
+/// policy never loses its decision silently.
 /// </remarks>
 public interface ISwitchingPolicy
 {

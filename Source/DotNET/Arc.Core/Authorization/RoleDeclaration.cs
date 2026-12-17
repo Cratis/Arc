@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Serialization;
+
 namespace Cratis.Arc.Authorization;
 
 /// <summary>
@@ -10,13 +12,28 @@ namespace Cratis.Arc.Authorization;
 /// A declaration describes a role to whatever manages role assignments for the application; it does not grant the
 /// role to anyone. Two declarations are equal when every value, including the carried roles in order, is equal.
 /// </remarks>
-/// <param name="Name">The name of the role, as named by <see cref="RolesAttribute"/>. Role names are case-sensitive.</param>
-/// <param name="Description">A description of what the role is for.</param>
-/// <param name="Carries">Other roles a holder of this role also holds. <see langword="null"/> means none.</param>
-/// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
-/// <param name="SystemOwner">Whether the role is for the organization that owns the solution: it is surfaced and assignable only in the system owner tenant.</param>
-public record RoleDeclaration(string Name, string Description = "", IReadOnlyList<string>? Carries = null, bool OperatorOnly = false, bool SystemOwner = false)
+public record RoleDeclaration
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RoleDeclaration"/> record.
+    /// </summary>
+    /// <param name="Name">The name of the role, as named by <see cref="RolesAttribute"/>. Role names are case-sensitive.</param>
+    /// <param name="Description">A description of what the role is for.</param>
+    /// <param name="Carries">Other roles a holder of this role also holds. <see langword="null"/> means none.</param>
+    /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
+    /// <param name="SystemOwner">Whether the role is for the organization that owns the solution: it is surfaced and assignable only in the system owner tenant.</param>
+    [JsonConstructor]
+#pragma warning disable SA1313 // Named as the properties they set, as a positional record would
+    public RoleDeclaration(string Name, string Description = "", IReadOnlyList<string>? Carries = null, bool OperatorOnly = false, bool SystemOwner = false)
+#pragma warning restore SA1313
+    {
+        this.Name = Name;
+        this.Description = Description;
+        this.Carries = Carries ?? [];
+        this.OperatorOnly = OperatorOnly;
+        this.SystemOwner = SystemOwner;
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="RoleDeclaration"/> record for a role that is not a system owner role.
     /// </summary>
@@ -25,7 +42,7 @@ public record RoleDeclaration(string Name, string Description = "", IReadOnlyLis
     /// <param name="Carries">Other roles a holder of this role also holds. <see langword="null"/> means none.</param>
     /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
     /// <remarks>Kept for callers compiled against 25.66 and earlier.</remarks>
-#pragma warning disable SA1313 // Named as the positional parameters they mirror
+#pragma warning disable SA1313 // Named as the properties they set, as a positional record would
     public RoleDeclaration(string Name, string Description, IReadOnlyList<string>? Carries, bool OperatorOnly)
 #pragma warning restore SA1313
         : this(Name, Description, Carries, OperatorOnly, false)
@@ -33,9 +50,48 @@ public record RoleDeclaration(string Name, string Description = "", IReadOnlyLis
     }
 
     /// <summary>
+    /// Gets the name of the role, as named by <see cref="RolesAttribute"/>. Role names are case-sensitive.
+    /// </summary>
+    public string Name { get; init; }
+
+    /// <summary>
+    /// Gets a description of what the role is for.
+    /// </summary>
+    public string Description { get; init; }
+
+    /// <summary>
     /// Gets the other roles a holder of this role also holds. Never <see langword="null"/>; a missing value is empty.
     /// </summary>
-    public IReadOnlyList<string> Carries { get; init; } = Carries ?? [];
+    public IReadOnlyList<string> Carries { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether only the operator of the application may assign the role.
+    /// </summary>
+    public bool OperatorOnly { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the role is for the organization that owns the solution: it is surfaced and assignable only in the system owner tenant.
+    /// </summary>
+    public bool SystemOwner { get; init; }
+
+    /// <summary>
+    /// Deconstructs the declaration into its values.
+    /// </summary>
+    /// <param name="Name">The name of the role.</param>
+    /// <param name="Description">A description of what the role is for.</param>
+    /// <param name="Carries">Other roles a holder of this role also holds.</param>
+    /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
+    /// <param name="SystemOwner">Whether the role is for the organization that owns the solution.</param>
+#pragma warning disable SA1313 // Named as the properties they read, as a positional record would
+    public void Deconstruct(out string Name, out string Description, out IReadOnlyList<string>? Carries, out bool OperatorOnly, out bool SystemOwner)
+#pragma warning restore SA1313
+    {
+        Name = this.Name;
+        Description = this.Description;
+        Carries = this.Carries;
+        OperatorOnly = this.OperatorOnly;
+        SystemOwner = this.SystemOwner;
+    }
 
     /// <summary>
     /// Deconstructs the declaration into the values a 25.66 and earlier declaration had.
