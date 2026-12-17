@@ -8,6 +8,24 @@ export const deepEqual = (obj1, obj2) => {
         return false; // Handle null, undefined, or different types
     }
 
+    // Built-ins without own enumerable keys would otherwise always compare equal.
+    if (obj1 instanceof Date || obj2 instanceof Date) {
+        return obj1 instanceof Date && obj2 instanceof Date && Object.is(obj1.getTime(), obj2.getTime());
+    }
+
+    if (obj1 instanceof RegExp || obj2 instanceof RegExp) {
+        return obj1 instanceof RegExp && obj2 instanceof RegExp && obj1.source === obj2.source && obj1.flags === obj2.flags;
+    }
+
+    if (obj1 instanceof Set || obj2 instanceof Set) {
+        return obj1 instanceof Set && obj2 instanceof Set && obj1.size === obj2.size && [...obj1].every(value => obj2.has(value));
+    }
+
+    if (obj1 instanceof Map || obj2 instanceof Map) {
+        return obj1 instanceof Map && obj2 instanceof Map && obj1.size === obj2.size &&
+            [...obj1].every(([key, value]) => obj2.has(key) && deepEqual(value, obj2.get(key)));
+    }
+
     const keys1 = Object.keys(obj1);
     const keys2 = Object.keys(obj2);
 
