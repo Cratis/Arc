@@ -9,6 +9,7 @@ using Cratis.Execution;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cratis.Arc.Switching;
 
@@ -38,8 +39,16 @@ public class SwitchingPolicy(IServiceProvider services, IRehearsalAccessor rehea
     readonly bool _isDevelopment = environment?.IsDevelopment() ?? RuntimeEnvironment.IsDevelopment;
 
     /// <inheritdoc/>
-    public async ValueTask<RehearsalAccess> AccessTo(ClaimsPrincipal principal, RehearsalDefinition rehearsal, CancellationToken cancellationToken = default) =>
-        _isDevelopment ? RehearsalAccess.Selectable : await Decide(principal, rehearsal, rehearsal.Access, cancellationToken);
+    public async ValueTask<RehearsalAccess> AccessTo(ClaimsPrincipal principal, RehearsalDefinition rehearsal, CancellationToken cancellationToken = default)
+    {
+        if (_isDevelopment)
+        {
+            return RehearsalAccess.Selectable;
+        }
+
+        var access = await Decide(principal, rehearsal, rehearsal.Access, cancellationToken);
+        return access == RehearsalAccess.Selectable && !HoldsConfiguredRehearsalRole(principal) ? RehearsalAccess.Forbidden : access;
+    }
 
     /// <inheritdoc/>
     public async ValueTask<AvailabilityOverridePermission> OverridePermissionFor(ClaimsPrincipal principal, RehearsalDefinition rehearsal, CancellationToken cancellationToken = default)
@@ -58,6 +67,20 @@ public class SwitchingPolicy(IServiceProvider services, IRehearsalAccessor rehea
         return await Decide(principal, rehearsal, overrides.Gates, cancellationToken) == RehearsalAccess.Selectable
             ? overrides.Permission
             : AvailabilityOverridePermission.None;
+    }
+
+    /// <summary>
+    /// Checks the roles configured in <c>Cratis:Arc:Switching:RehearsalRoles</c>, kept from 25.59. They narrow the declared gates and never open a rehearsal on their own.
+    /// </summary>
+    /// <param name="principal">The caller.</param>
+    /// <returns>Whether the caller holds one of the configured roles, or none are configured.</returns>
+    bool HoldsConfiguredRehearsalRole(ClaimsPrincipal principal)
+    {
+#pragma warning disable CS0618 // Reads the setting kept for 25.59 configuration
+        var configured = services.GetService<IOptions<ArcOptions>>()?.Value.Switching.RehearsalRoles;
+#pragma warning restore CS0618
+        var required = (configured ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return required.Length == 0 || required.Any(principal.IsInRole);
     }
 
     async ValueTask<RehearsalAccess> Decide(ClaimsPrincipal principal, RehearsalDefinition rehearsal, RehearsalGates gates, CancellationToken cancellationToken)

@@ -18,9 +18,42 @@ namespace Cratis.Arc.Authorization;
 public record RoleDeclaration(string Name, string Description = "", IReadOnlyList<string>? Carries = null, bool OperatorOnly = false, bool SystemOwner = false)
 {
     /// <summary>
+    /// Initializes a new instance of the <see cref="RoleDeclaration"/> record for a role that is not a system owner role.
+    /// </summary>
+    /// <param name="Name">The name of the role, as named by <see cref="RolesAttribute"/>. Role names are case-sensitive.</param>
+    /// <param name="Description">A description of what the role is for.</param>
+    /// <param name="Carries">Other roles a holder of this role also holds. <see langword="null"/> means none.</param>
+    /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
+    /// <remarks>Kept for callers compiled against 25.66 and earlier.</remarks>
+#pragma warning disable SA1313 // Named as the positional parameters they mirror
+    public RoleDeclaration(string Name, string Description, IReadOnlyList<string>? Carries, bool OperatorOnly)
+#pragma warning restore SA1313
+        : this(Name, Description, Carries, OperatorOnly, false)
+    {
+    }
+
+    /// <summary>
     /// Gets the other roles a holder of this role also holds. Never <see langword="null"/>; a missing value is empty.
     /// </summary>
     public IReadOnlyList<string> Carries { get; init; } = Carries ?? [];
+
+    /// <summary>
+    /// Deconstructs the declaration into the values a 25.66 and earlier declaration had.
+    /// </summary>
+    /// <param name="Name">The name of the role.</param>
+    /// <param name="Description">A description of what the role is for.</param>
+    /// <param name="Carries">Other roles a holder of this role also holds.</param>
+    /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
+    /// <remarks>Kept for callers compiled against 25.66 and earlier.</remarks>
+#pragma warning disable SA1313 // Named as the positional parameters they mirror
+    public void Deconstruct(out string Name, out string Description, out IReadOnlyList<string>? Carries, out bool OperatorOnly)
+#pragma warning restore SA1313
+    {
+        Name = this.Name;
+        Description = this.Description;
+        Carries = this.Carries;
+        OperatorOnly = this.OperatorOnly;
+    }
 
     /// <inheritdoc/>
     public virtual bool Equals(RoleDeclaration? other) =>

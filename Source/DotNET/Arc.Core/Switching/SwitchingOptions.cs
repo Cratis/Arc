@@ -24,4 +24,58 @@ public class SwitchingOptions
     /// Gets or sets a value indicating whether callers may select a declared rehearsal.
     /// </summary>
     public bool AllowRehearsalSwitching { get; set; }
+
+    /// <summary>
+    /// Gets or sets the comma-separated roles a caller needs, in addition to the gates a rehearsal declares, to select it.
+    /// </summary>
+    /// <remarks>
+    /// Kept for applications configured for 25.59 and earlier. Outside Development a caller must pass the rehearsal's own
+    /// gates and hold one of these roles; the roles never open a rehearsal on their own. Empty adds no requirement.
+    /// </remarks>
+    [Obsolete("Declare who may select a rehearsal on the rehearsal with AvailableFor or Authorize.")]
+    public string? RehearsalRoles { get; set; }
+
+    /// <summary>
+    /// Gets or sets how far callers could override availability in 25.59 and earlier.
+    /// </summary>
+    /// <remarks>
+    /// No longer grants anything: overrides are declared per rehearsal with <c>AllowsOverrides</c>. A value other than
+    /// <see cref="AvailabilityOverridePermission.None"/> is reported at startup.
+    /// </remarks>
+    [Obsolete("Declare overrides on the rehearsal with AllowsOverrides. This setting grants nothing.")]
+    public AvailabilityOverridePermission OverridePermission { get; set; }
+
+    /// <summary>
+    /// Gets or sets the comma-separated roles that were needed for <see cref="OverridePermission"/> in 25.59 and earlier.
+    /// </summary>
+    /// <remarks>No longer grants anything. A value is reported at startup.</remarks>
+    [Obsolete("Declare overrides on the rehearsal with AllowsOverrides. This setting grants nothing.")]
+    public string? OverrideRoles { get; set; }
+
+    /// <summary>
+    /// Gets the configured <see cref="OverridePermission"/> text that names no permission, reported at startup instead of failing it.
+    /// </summary>
+    internal string? UnreadableOverridePermission { get; private set; }
+
+    /// <summary>
+    /// Reads the configured <see cref="OverridePermission"/> text, keeping text that names no permission for the startup report.
+    /// </summary>
+    /// <param name="value">The configured text.</param>
+    internal void ReadLegacyOverridePermission(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+#pragma warning disable CS0618 // Binds the setting kept for 25.59 configuration
+        if (Enum.TryParse<AvailabilityOverridePermission>(value, ignoreCase: true, out var permission) && Enum.IsDefined(permission))
+        {
+            OverridePermission = permission;
+            return;
+        }
+#pragma warning restore CS0618
+
+        UnreadableOverridePermission = value;
+    }
 }
