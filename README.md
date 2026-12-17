@@ -152,6 +152,16 @@ These are opt-in and never change Release, CI or what a pull request must pass.
 - `node scripts/affected-build.mjs -- dotnet build <project>` limits the analyzers to the projects your changes reach and everything that references them; every other project is still compiled. It prints the `CratisAnalyzerProjects` argument alone when run without a command, and adds nothing when it cannot place a change. The full analyzer run still happens in CI.
 - `-p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false` skips analyzers entirely for a compile-only check.
 
+### Faster local frontend builds
+
+`yarn build:incremental` is opt-in. It builds only frontend workspaces with changed inputs or unverified outputs, plus their dependents. It keeps TypeScript build-info on ordinary edits, but removes a workspace's `dist` and build-info before rebuilding if an input was deleted or renamed, shared configuration changed, or the stamp cannot verify its outputs.
+
+- `--dry-run` shows the plan without building or writing anything.
+- `--full` wipes and rebuilds every buildable frontend workspace.
+- `--compare-clean` runs an incremental build and a clean build, then reports any output differences other than build-info.
+
+`yarn ci` remains the clean full build that CI runs.
+
 ### Publish the Bokmål catalog to npm
 
 Normal Arc releases publish `@cratis/arc.locale.nb` at the same version as `@cratis/arc`. The pack regenerates its catalog manifest during npm `prepare` to match the release's major and minor version. Publishing uses the npm trusted publisher for `Cratis/Arc` and `publish.yml`; do not add a publishing token to CI. The `0.0.0-bootstrap` version is a placeholder, not a catalog release.
