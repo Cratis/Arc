@@ -414,9 +414,17 @@ internal static class CommandTransactionAppender
     /// <param name="namedTags">The merged named tag snapshot.</param>
     /// <param name="tags">The tags supplied for this event.</param>
     /// <param name="occurred">The occurrence time supplied for this event.</param>
+    /// <param name="causation">The optional command causation.</param>
     /// <returns>The event carrying the same routing metadata as an individual append.</returns>
-    internal static EventForEventSourceId CreateRoutedEvent(EventSourceId eventSourceId, object @event, EventRouting routing, IEnumerable<NamedTag> namedTags, IEnumerable<string>? tags = default, DateTimeOffset? occurred = default) =>
-        new(eventSourceId, @event)
+    internal static EventForEventSourceId CreateRoutedEvent(
+        EventSourceId eventSourceId,
+        object @event,
+        EventRouting routing,
+        IEnumerable<NamedTag> namedTags,
+        IEnumerable<string>? tags = default,
+        DateTimeOffset? occurred = default,
+        Causation? causation = default) =>
+        new(eventSourceId, @event, causation)
         {
             EventSource = routing.EventSource,
             EventStream = routing.EventStream,
