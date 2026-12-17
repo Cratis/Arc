@@ -14,7 +14,8 @@ namespace Cratis.Arc.Authorization;
 /// <param name="Description">A description of what the role is for.</param>
 /// <param name="Carries">Other roles a holder of this role also holds. <see langword="null"/> means none.</param>
 /// <param name="OperatorOnly">Whether only the operator of the application may assign the role.</param>
-public record RoleDeclaration(string Name, string Description = "", IReadOnlyList<string>? Carries = null, bool OperatorOnly = false)
+/// <param name="SystemOwner">Whether the role is for the organization that owns the solution: it is surfaced and assignable only in the system owner tenant.</param>
+public record RoleDeclaration(string Name, string Description = "", IReadOnlyList<string>? Carries = null, bool OperatorOnly = false, bool SystemOwner = false)
 {
     /// <summary>
     /// Gets the other roles a holder of this role also holds. Never <see langword="null"/>; a missing value is empty.
@@ -28,6 +29,7 @@ public record RoleDeclaration(string Name, string Description = "", IReadOnlyLis
         string.Equals(Name, other.Name, StringComparison.Ordinal) &&
         string.Equals(Description, other.Description, StringComparison.Ordinal) &&
         OperatorOnly == other.OperatorOnly &&
+        SystemOwner == other.SystemOwner &&
         CarriesOf(this).SequenceEqual(CarriesOf(other), StringComparer.Ordinal);
 
     /// <inheritdoc/>
@@ -37,6 +39,7 @@ public record RoleDeclaration(string Name, string Description = "", IReadOnlyLis
         hash.Add(Name, StringComparer.Ordinal);
         hash.Add(Description, StringComparer.Ordinal);
         hash.Add(OperatorOnly);
+        hash.Add(SystemOwner);
         foreach (var carried in CarriesOf(this))
         {
             hash.Add(carried, StringComparer.Ordinal);

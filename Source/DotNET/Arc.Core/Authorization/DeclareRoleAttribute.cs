@@ -14,7 +14,7 @@ namespace Cratis.Arc.Authorization;
 /// </remarks>
 /// <param name="name">The name of the role. Role names are case-sensitive.</param>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
-public sealed class DeclareRoleAttribute(string name) : Attribute
+public class DeclareRoleAttribute(string name) : Attribute
 {
     /// <summary>
     /// Gets the name of the role.
@@ -42,5 +42,5 @@ public sealed class DeclareRoleAttribute(string name) : Attribute
     /// Gets the <see cref="RoleDeclaration"/> this attribute declares.
     /// </summary>
     /// <returns>The <see cref="RoleDeclaration"/>.</returns>
-    public RoleDeclaration ToDeclaration() => new(Name, Description, [.. Carries ?? []], OperatorOnly);
+    public virtual RoleDeclaration ToDeclaration() => new(Name, Description, [.. Carries ?? []], OperatorOnly);
 }
