@@ -166,6 +166,74 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         connection.disconnect();
     });
 
+    async function failBeforeConnectedThenRecover(source: FakeEventSource, supportsSingleRequestSubscribe?: boolean) {
+        const count = sources.length;
+        source.onerror?.();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(sources).toHaveLength(count + 1);
+        const fallback = sources[sources.length - 1];
+        fallback.connected(`fallback-${sources.length}`, supportsSingleRequestSubscribe);
+        return fallback;
+    }
+
+    async function dropConnection(source: FakeEventSource) {
+        const count = sources.length;
+        source.onerror?.();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(sources).toHaveLength(count + 1);
+        return sources[sources.length - 1];
+    }
+
+    it('should retry single-request subscription after a transient failure once the fallback reports support', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        const fallback = await failBeforeConnectedThenRecover(sources[0], true);
+        expect(fallback.encoded).toBeNull();
+        const next = await dropConnection(fallback);
+        expect(next.encoded).toBe(sources[0].encoded);
+        fetch.mockClear();
+        next.connected('single-request', true);
+        expect(fetch).not.toHaveBeenCalled();
+        connection.disconnect();
+    });
+
+    it('should keep the control POST after a failure when the fallback does not report support', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        const fallback = await failBeforeConnectedThenRecover(sources[0]);
+        const next = await dropConnection(fallback);
+        expect(next.encoded).toBeNull();
+        connection.disconnect();
+    });
+
+    it('should keep the control POST when the retry also fails before Connected', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        const firstFallback = await failBeforeConnectedThenRecover(sources[0], true);
+        const retry = await dropConnection(firstFallback);
+        expect(retry.encoded).toBeTruthy();
+        const secondFallback = await failBeforeConnectedThenRecover(retry, true);
+        expect(secondFallback.encoded).toBeNull();
+        const next = await dropConnection(secondFallback);
+        expect(next.encoded).toBeNull();
+        connection.disconnect();
+    });
+
+    it('should keep the control POST when the retry lands on a replica without support before failing again', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        const firstFallback = await failBeforeConnectedThenRecover(sources[0], true);
+        const retry = await dropConnection(firstFallback);
+        expect(retry.encoded).toBeTruthy();
+        retry.connected('legacy-replica');
+        const refused = await dropConnection(retry);
+        expect(refused.encoded).toBeTruthy();
+        const secondFallback = await failBeforeConnectedThenRecover(refused, true);
+        const next = await dropConnection(secondFallback);
+        expect(next.encoded).toBeNull();
+        connection.disconnect();
+    });
+
     it('should keep the control POST and its headers when a factory is set and callbacks supply headers', () => {
         const eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
         Globals.eventSourceFactory = eventSourceFactory;

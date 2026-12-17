@@ -81,6 +81,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _usingSingleRequestSubscribe = false;
     private _openedWithInitialSubscription = false;
     private _initialSubscriptionRefused = false;
+    private _initialSubscriptionRetriedAfterFailure = false;
+    private _initialSubscriptionPermanentlyRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
 
     /**
@@ -300,6 +302,22 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         return factory ? factory(url) : new EventSource(url);
     }
 
+    private reconsiderInitialSubscription(sentInitialSubscription: boolean, serverSupportsIt: boolean): void {
+        if (sentInitialSubscription) {
+            // Only a stream the server confirmed as single-request restores the retry budget. A legacy replica that
+            // accepted the GET but ignores the subscription must not rearm retries against a refusing replica.
+            if (serverSupportsIt) this._initialSubscriptionRetriedAfterFailure = false;
+            return;
+        }
+
+        // A failure before Connected cannot tell a refusal from a transient error. When the fallback connection reports
+        // that the server supports single-request subscription, the next connection tries it once more.
+        if (this._initialSubscriptionRefused && !this._initialSubscriptionPermanentlyRefused && serverSupportsIt) {
+            this._initialSubscriptionRefused = false;
+            this._initialSubscriptionRetriedAfterFailure = true;
+        }
+    }
+
     private encodeInitialSubscription(): string | undefined {
         if (this._initialSubscriptionRefused || this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
         const [queryId, { request, revision, unavailableRetry }] = this._subscriptions.entries().next().value!;
@@ -347,9 +365,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
     private reconnect(): void {
         // A stream that carried the subscription and failed before Connected may have been refused by the server.
-        // Use the control POST flow from then on rather than retrying the GET in a loop.
+        // Use the control POST flow for the next connection rather than retrying the GET in a loop. A failure on the
+        // single retry granted after a recovered fallback is treated as a refusal for the rest of this hub's life.
         if (this._openedWithInitialSubscription && !this._connectionId) {
             this._initialSubscriptionRefused = true;
+            if (this._initialSubscriptionRetriedAfterFailure) this._initialSubscriptionPermanentlyRefused = true;
         }
         this._keepAlive.stop();
         this.clearConnectTimeout();
@@ -428,6 +448,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._connectionId = connectionId;
         this._supportsUnavailable = message.supportsUnavailable === true;
         this._usingSingleRequestSubscribe = sentInitialSubscription && message.supportsSingleRequestSubscribe === true;
+        this.reconsiderInitialSubscription(sentInitialSubscription, message.supportsSingleRequestSubscribe === true);
         this._supportsSubscriptionRevisions =
             message.supportsSubscriptionRevisions === true;
         console.log('SSE hub: connected', this._connectionId);
