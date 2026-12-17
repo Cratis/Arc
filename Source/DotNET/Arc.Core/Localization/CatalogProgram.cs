@@ -81,7 +81,7 @@ internal sealed class CatalogProgram(Func<CatalogNumber, string> grouped, Func<C
         var cases = options.Map(value => Read(value, plural || inPlural, depth + 1));
         CatalogJson.Require(cases.TryGetValue("other", out var other));
         if (plural) CatalogJson.Require(cases.Keys.Where(key => key.StartsWith('=')).All(IsCanonicalExact));
-        if (!plural) return (args, pound) => ArgumentText(args.GetValueOrDefault(name)) is { } key ? cases.GetValueOrDefault(key, other!)(args, pound) : null;
+        if (!plural) return (args, pound) => PlainArgument(args.GetValueOrDefault(name)) is { } key ? cases.GetValueOrDefault(key, other!)(args, pound) : null;
         return (args, _) =>
         {
             if (CatalogNumber.From(args.GetValueOrDefault(name)) is not { } number) return null;

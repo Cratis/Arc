@@ -3590,6 +3590,44 @@
       ]
     },
     {
+      "id": "message-select-number-uses-other",
+      "defaultLocale": "en",
+      "layers": [
+        {
+          "locale": "en",
+          "source": "app",
+          "messages": {
+            "message": [
+              [
+                "select",
+                "count",
+                {
+                  "admin": [
+                    [
+                      "text",
+                      "Administrator"
+                    ]
+                  ],
+                  "member": [
+                    [
+                      "text",
+                      "Member"
+                    ]
+                  ],
+                  "other": [
+                    [
+                      "text",
+                      "Guest"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "message-select-with-nested-plural",
       "defaultLocale": "en",
       "layers": [
