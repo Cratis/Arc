@@ -7,7 +7,7 @@ Use `Slice<TCommand>` to express a command test as given state, one execution, a
 
 ## Package and creation
 
-Reference `Cratis.Arc.Chronicle.Testing` and import `Cratis.Arc.Chronicle.Testing.Slices`. The package targets .NET 10. “Framework-neutral” means the facade does not require a particular test framework; it does not mean Chronicle-free. For standalone Arc tests without Chronicle, use `Cratis.Arc.Testing` and `CommandScenario<TCommand>` directly.
+Reference `Cratis.Arc.Chronicle.Testing` and import `Cratis.Arc.Chronicle.Testing.Slices`. The package targets .NET 10 and .NET 11. “Framework-neutral” means the facade does not require a particular test framework; it does not mean Chronicle-free. For standalone Arc tests without Chronicle, use `Cratis.Arc.Testing` and `CommandScenario<TCommand>` directly.
 
 Construct `new Slice<TCommand>(command)` with a command instance; `TCommand` must be a reference type. `Command` exposes that instance, and `Scenario` exposes the underlying `CommandScenario<TCommand>`.
 
