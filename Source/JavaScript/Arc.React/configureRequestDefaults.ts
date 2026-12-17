@@ -11,5 +11,10 @@ export const ObservableQueryHeadersContext = createContext<GetHttpHeaders | unde
 
 /** Scopes Arc clients without requiring existing custom query implementations to add a method. */
 export function configureRequestDefaults(client: ICanBeConfigured, arc: ArcConfiguration, httpHeadersCallback = arc.httpHeadersCallback): void {
-    configureClientDefaults(client, { locale: arc.localeStore, httpHeadersCallback, observableQuery: observableQueryOptions(arc) });
+    configureClientDefaults(client, {
+        locale: arc.localeStore,
+        httpHeadersCallback,
+        observableQuery: observableQueryOptions(arc),
+        expectedRehearsal: arc.expectedRehearsal,
+    });
 }
