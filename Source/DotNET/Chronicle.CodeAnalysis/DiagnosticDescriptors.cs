@@ -330,6 +330,19 @@ static class DiagnosticDescriptors
         helpLinkUri: "https://www.cratis.io/arc/backend/csharp/chronicle/code-analysis/arcchr0026/");
 
     /// <summary>
+    /// ARCCHR0041: Application code writes to a Chronicle-backed read model through its storage.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARCCHR0041_WriteToReadModel = new(
+        id: "ARCCHR0041",
+        title: "Write to a Chronicle-backed read model",
+        messageFormat: "'{0}' writes to read model '{1}', which only its Chronicle projection or reducer may change. Append an event instead.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A Chronicle-backed read model is owned by its projection or reducer. Writing it through an IMongoCollection, DbSet, DbContext or EF bulk operation bypasses the events that explain the state and is overwritten by the next replay. Raise the severity to error with dotnet_diagnostic.ARCCHR0041.severity.",
+        helpLinkUri: "https://www.cratis.io/arc/backend/csharp/chronicle/code-analysis/arcchr0041/");
+
+    /// <summary>
     /// ARCCHR0029: Conflicting protected and advisory command declarations.
     /// </summary>
     public static readonly DiagnosticDescriptor ARCCHR0029_ProtectedAndUnprotected = new(

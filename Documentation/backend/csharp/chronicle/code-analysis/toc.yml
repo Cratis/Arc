@@ -76,3 +76,5 @@
   href: ARCCHR0038.md
 - name: ARCCHR0040 - Prefer a read-model parameter
   href: ARCCHR0040.md
+- name: ARCCHR0041 - Write to a read model
+  href: ARCCHR0041.md

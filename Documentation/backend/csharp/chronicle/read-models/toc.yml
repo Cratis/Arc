@@ -8,3 +8,5 @@
   href: other-providers.md
 - name: When resolution fails
   href: failures.md
+- name: Keep read models read-only
+  href: read-only-read-models.md

@@ -39,6 +39,7 @@ ARCCHR0036|Arc.Chronicle|Warning|Exact scope coverage of same-source protected r
 ARCCHR0037|Arc.Chronicle|Error|Per-stream read model does not match the command route
 ARCCHR0038|Arc.Chronicle|Info|Per-stream read guard widens to the whole source
 ARCCHR0040|Arc.Chronicle|Info|Prefer a read-model parameter over direct decision-reader or token parameters
+ARCCHR0041|Arc.Chronicle|Warning|Write to a Chronicle-backed read model through a MongoDB collection or Entity Framework set
 ARC0026|Arc|Error|Invalid explicit query declaration
 ARC0030|Arc|Info|Composite key requires accessor registration
 ARC0031|Arc|Info|Command key properties are read through reflection
