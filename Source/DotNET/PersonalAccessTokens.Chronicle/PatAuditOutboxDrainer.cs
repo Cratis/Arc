@@ -41,8 +41,13 @@ internal sealed class PatAuditOutboxDrainer(IPatAuditOutbox outbox, IEventLog ev
     static object ToEvent(PatAuditIntent intent)
     {
         var data = intent.Metadata;
-        return intent.IsRevocation
-            ? new PatRevoked(data.CredentialId, data.Resource, data.Environment, data.Tenant, data.Person, data.Scopes, data.ExpiresAt, data.Assurance, data.RestoreEpoch, data.VerifierId, intent.OccurredAt)
-            : new PatIssued(data.CredentialId, data.Resource, data.Environment, data.Tenant, data.Person, data.Scopes, data.ExpiresAt, data.Assurance, data.RestoreEpoch, data.VerifierId, intent.OccurredAt);
+        return intent switch
+        {
+            { IsRevocation: true, Administrator: { } administrator } =>
+                new PatRevokedByTenantAdministrator(data.CredentialId, data.Resource, data.Environment, data.Tenant, data.Person, data.Scopes, data.ExpiresAt, data.Assurance, data.RestoreEpoch, data.VerifierId, intent.OccurredAt, administrator),
+            { IsRevocation: true } =>
+                new PatRevoked(data.CredentialId, data.Resource, data.Environment, data.Tenant, data.Person, data.Scopes, data.ExpiresAt, data.Assurance, data.RestoreEpoch, data.VerifierId, intent.OccurredAt),
+            _ => new PatIssued(data.CredentialId, data.Resource, data.Environment, data.Tenant, data.Person, data.Scopes, data.ExpiresAt, data.Assurance, data.RestoreEpoch, data.VerifierId, intent.OccurredAt)
+        };
     }
 }

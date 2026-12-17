@@ -41,8 +41,11 @@ public static class PersonalAccessTokensArcBuilderExtensions
         builder.Services.TryAddScoped<IPatAuthority, UnavailablePatAuthority>();
         builder.Services.TryAddScoped<IPatRecoveryEpoch, UnavailablePatRecoveryEpoch>();
         builder.Services.TryAddScoped<IPatPolicy, UnavailablePatPolicy>();
+        builder.Services.TryAddScoped<IPatTenantAdministrators, UnavailablePatTenantAdministrators>();
+        builder.Services.TryAddScoped<IPatTenantRevocation, UnavailablePatTenantRevocation>();
         builder.Services.AddScoped<IPatIssuanceContext, VerifiedPatIssuanceContext>();
         builder.Services.AddScoped<IPersonalAccessTokens, PersonalAccessTokens.PersonalAccessTokens>();
+        builder.Services.AddScoped<IPersonalAccessTokenAdministration, PersonalAccessTokenAdministration>();
         builder.Services.AddScoped<IVerifiedCredentialSource, PatCredentialSource>();
         return builder;
     }

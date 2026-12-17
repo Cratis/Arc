@@ -57,4 +57,25 @@ public class when_installing : given.a_pat_module
     {
         Catch.Exception(() => PatSettings.Create(new("direct") { ReservedLegacyPrefixes = [prefix] }, _settings.Target)).ShouldBeOfExactType<ArgumentException>();
     }
+
+    [Theory]
+    [InlineData("pat-revoke", "read")]
+    [InlineData("direct:write", "read")]
+    [InlineData("Direct:pat-revoke", "read")]
+    [InlineData("direct:*", "read")]
+    [InlineData("direct:admin", "read")]
+    [InlineData("direct:pat-revoke", "direct:pat-revoke")]
+    [InlineData("direct:pat-revoke\n", "read")]
+    public void should_refuse_invalid_revocation_scopes(string revocationScope, string allowedScope)
+    {
+        var options = new PatOptions("direct") { AllowedScopes = [allowedScope], RevocationScope = revocationScope };
+        Catch.Exception(() => PatSettings.Create(options, _settings.Target)).ShouldBeOfExactType<ArgumentException>();
+    }
+
+    [Fact]
+    public void should_accept_a_prefixed_pat_revoke_scope()
+    {
+        var options = new PatOptions("direct") { AllowedScopes = ["read"], RevocationScope = "host-prefix7:pat-revoke" };
+        PatSettings.Create(options, _settings.Target).RevocationScope.ShouldEqual(options.RevocationScope);
+    }
 }

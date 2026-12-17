@@ -17,10 +17,10 @@ public interface IPersonalAccessTokens
 
     /// <summary>
     /// Revokes only a PAT credential owned by the current verified person and tenant. The caller must be that person acting
-    /// with a PAT credential or a verified browser session. OAuth grants, on-behalf sessions, machine principals and workloads
-    /// are refused, as is any token owned by another person or tenant; every refusal is the same <see cref="PatRevokeResult.Refused"/>
-    /// a missing credential id gets, so a refusal never discloses whether the token exists. Tenant administrators cannot revoke
-    /// other people's tokens through this port.
+    /// with a PAT credential, a verified browser session, or a non-delegated OAuth grant holding the configured
+    /// <see cref="PatOptions.RevocationScope"/>. Any token owned by another person or tenant is refused; every refusal is the same
+    /// <see cref="PatRevokeResult.Refused"/> a missing credential id gets. For tenant administrator revocation, see
+    /// <see cref="IPersonalAccessTokenAdministration"/>.
     /// </summary>
     /// <param name="credentialId">The non-secret credential identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
