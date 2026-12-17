@@ -14,7 +14,7 @@ Before adding a command property, decide whether its value belongs in that audit
 
 When you execute a command inside `ISystemExecution.As(principal)` without an HTTP request, Chronicle records that authenticated principal as the event's `causedBy` identity. It uses the same claims as Chronicle's HTTP provider: `sub` for the subject, `name` for the name, and `preferred_username` for the username; missing name and username claims fall back to `principal.Identity.Name`.
 
-During an HTTP request, Chronicle keeps its HTTP identity resolution; `ISystemExecution.As` does not replace the request's user.
+During an HTTP request, Chronicle keeps its HTTP identity resolution; `ISystemExecution.As` does not replace the request's user. When the request's principal carries a verified caller and code has not set an identity explicitly, the recorded identity is `Verified caller` with the user name `verified-caller:` followed by the credential kind.
 
 Outside HTTP, an explicitly selected non-System Chronicle identity takes precedence. In a reactor, use `ISystemExecution.As(principal)` to replace the System identity while retaining the triggering event's `OnBehalfOf` chain. Without that override scope, an explicitly selected System identity stays System until you clear it. If there is no authenticated principal, Chronicle leaves the identity unchanged.
 
@@ -54,6 +54,7 @@ Arc records readable public instance properties under their camel-cased names, e
 - A [concept](/fundamentals/csharp/concepts/) records the value it wraps, not the wrapper — `orderId` above is the id, not `{"Value":"…"}`.
 - Numbers and dates are written invariantly, dates round-trippably (`2026-02-26T11:03:00.0000000+00:00`), so a chain written in one locale reads the same in another.
 - A nested object or a collection is written as compact JSON. Exclusion is not recursive: `[PII]` or `[NotAudited]` on a nested member does not remove it from that JSON. Exclude the containing command property, its type, or the whole command when nested data is sensitive.
+- A value longer than 1,024 characters is cut at 1,024 and ends with `…`.
 - A null value is omitted. A value that cannot be read is also left out.
 
 ## Keeping a value out of the record
