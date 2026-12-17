@@ -7,6 +7,7 @@ using Cratis.Arc.Http;
 
 namespace Cratis.Arc.Connections.for_ConnectionResolverFactory;
 
+[Collection(MutatesDefaultProxyCollection.Name)]
 public class when_using_loopback_http_with_a_configured_proxy
 {
     [Theory]
