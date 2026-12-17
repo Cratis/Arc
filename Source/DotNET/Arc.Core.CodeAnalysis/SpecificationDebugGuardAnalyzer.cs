@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.Arc.CodeAnalysis;
 
@@ -28,6 +29,7 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
     const string DefaultPathPatterns = "for_*;Specs";
     const string SpecificationNamespace = "Cratis.Specifications";
     const string SpecificationName = "Specification";
+    const string DebugSymbol = "DEBUG";
 
     static readonly string[] _exemptAssemblySuffixes = [".Specs", ".Specifications", ".Tests", ".Test"];
 
@@ -100,7 +102,9 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
             ? configured
             : DefaultPathPatterns;
 
-        if (!MatchesPath(tree.FilePath, patterns) && !DeclaresSpecification(context.SemanticModel, root, context))
+        if (!MatchesPath(tree.FilePath, patterns) &&
+            !DeclaresSpecification(context.SemanticModel, root, context.CancellationToken) &&
+            !DeclaresSpecificationInOtherConfiguration(context.SemanticModel, root, context.CancellationToken))
         {
             return;
         }
@@ -180,11 +184,41 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    static bool DeclaresSpecification(SemanticModel model, SyntaxNode root, SemanticModelAnalysisContext context)
+    /// <summary>
+    /// Looks for a specification declared only in the other configuration (Debug when analyzing Release and vice versa), so a
+    /// file identified by its specification type is analyzed the same way in both.
+    /// </summary>
+    /// <param name="model">The semantic model of the analyzed configuration.</param>
+    /// <param name="root">The syntax tree root.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True when the other configuration declares a specification.</returns>
+    static bool DeclaresSpecificationInOtherConfiguration(SemanticModel model, SyntaxNode root, CancellationToken cancellationToken)
+    {
+        var tree = root.SyntaxTree;
+        if (!root.ContainsDirectives || tree.Options is not CSharpParseOptions parseOptions)
+        {
+            return false;
+        }
+
+        var symbols = parseOptions.PreprocessorSymbolNames.ToList();
+        if (!symbols.Remove(DebugSymbol))
+        {
+            symbols.Add(DebugSymbol);
+        }
+
+        var other = CSharpSyntaxTree.ParseText(tree.GetText(cancellationToken), parseOptions.WithPreprocessorSymbols(symbols), tree.FilePath, cancellationToken);
+        var compilation = model.Compilation.ReplaceSyntaxTree(tree, other);
+#pragma warning disable RS1030 // The other configuration's tree is not part of the analyzed compilation, so no semantic model for it is provided.
+        var otherModel = compilation.GetSemanticModel(other);
+#pragma warning restore RS1030
+        return DeclaresSpecification(otherModel, other.GetRoot(cancellationToken), cancellationToken);
+    }
+
+    static bool DeclaresSpecification(SemanticModel model, SyntaxNode root, CancellationToken cancellationToken)
     {
         foreach (var declaration in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
-            if (model.GetDeclaredSymbol(declaration, context.CancellationToken) is not INamedTypeSymbol symbol)
+            if (model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol symbol)
             {
                 continue;
             }
@@ -205,7 +239,8 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// A complete guard is a single top-level <c>#if DEBUG</c> without <c>#else</c>/<c>#elif</c> whose <c>#endif</c> closes the file,
-    /// with no code outside it. This is evaluated on directives, so it gives the same answer for Debug and Release compilations.
+    /// with no code outside it, active or inactive. This is evaluated on directives and on disabled text as well as active tokens,
+    /// so it gives the same answer for Debug and Release compilations.
     /// </summary>
     /// <param name="root">The syntax tree root.</param>
     /// <returns>True when the guard is complete.</returns>
@@ -234,9 +269,31 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        return !tokens.Exists(t => t.Span.End <= ifDirective.SpanStart || t.Span.Start >= endIf.Span.End);
+        bool IsOutside(TextSpan span) => span.End <= ifDirective.SpanStart || span.Start >= endIf.Span.End;
+
+        // Inactive source outside the guard is disabled text in one configuration and code in another, so it counts as code.
+        // Directives split disabled text into fragments, also inside a block comment, so the fragments are checked together.
+        var disabledOutside = string.Concat(root.DescendantTrivia(descendIntoTrivia: true)
+            .Where(t => t.IsKind(SyntaxKind.DisabledTextTrivia) && IsOutside(t.Span))
+            .Select(t => t.ToFullString()));
+        var hasDisabledCodeOutside = disabledOutside.Length > 0 && !IsWhitespaceOrComments(disabledOutside);
+
+        return !hasDisabledCodeOutside && !tokens.Exists(t => IsOutside(t.Span));
+    }
+
+    static bool IsWhitespaceOrComments(string text)
+    {
+        // Leading trivia parsing stops at the first token, so any code leaves part of the text unparsed.
+        var trivia = SyntaxFactory.ParseLeadingTrivia(text);
+        return trivia.FullSpan.Length == text.Length && trivia.All(t =>
+            t.IsKind(SyntaxKind.WhitespaceTrivia) ||
+            t.IsKind(SyntaxKind.EndOfLineTrivia) ||
+            t.IsKind(SyntaxKind.SingleLineCommentTrivia) ||
+            t.IsKind(SyntaxKind.MultiLineCommentTrivia) ||
+            t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) ||
+            t.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia));
     }
 
     static bool IsDebugCondition(ExpressionSyntax condition) =>
-        condition is IdentifierNameSyntax identifier && string.Equals(identifier.Identifier.ValueText, "DEBUG", StringComparison.Ordinal);
+        condition is IdentifierNameSyntax identifier && string.Equals(identifier.Identifier.ValueText, DebugSymbol, StringComparison.Ordinal);
 }
