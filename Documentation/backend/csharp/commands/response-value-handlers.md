@@ -18,7 +18,7 @@ After awaiting `Handle()`, the model-bound pipeline classifies its return value.
 1. A simple value matching `ICommandResponseValueHandler.CanHandle` is processed by every matching handler. Their `CommandResult` outcomes are merged.
 2. A simple value with no handler becomes the response, including an ordinary `Guid`.
 3. A `Result` or `OneOf` wrapper is unwrapped and its active value is processed. Nested wrappers are supported.
-4. Tuple elements are classified individually. Exactly one unhandled value may become the response; all remaining non-null values need handlers. If all values are handled, there is no response.
+4. Tuple elements are classified individually. Exactly one unhandled value may become the response; all remaining non-null values need handlers. If all values are handled, there is no response. When a tuple element is a `Result`, `OneOf` or native union whose active value is a tuple, its elements are classified in place, in order, with the outer tuple's elements, unless a handler accepts that `Result` or `OneOf` wrapper itself.
 
 Multiple unhandled tuple values cause `MultipleUnhandledTupleValues` internally. `ICommandPipeline.Execute` catches this and normally returns an exception-bearing result, rather than throwing that exception to the caller. A null return supplies no response.
 
@@ -26,7 +26,7 @@ The built-in handler consumes **one `Cratis.Arc.Validation.ValidationResult`**. 
 
 ## Native C# union returns (.NET 11)
 
-On .NET 11, `Handle()` can return a native C# union directly, through `Task<T>`, or through `ValueTask<T>`. For example, declare `public readonly union AllocationOutcome(Guid, AllocationLog, ValidationResult);` using the handled value defined below. Arc processes only the active case, just as it does for `Result` and `OneOf`. Native unions can also contain tuple alternatives or be nested inside the existing wrappers and tuples. Operations in the active case follow the existing command-operation rules; a bare operation collection still requires `CommandOperations`.
+On .NET 11, `Handle()` can return a native C# union directly, through `Task<T>`, or through `ValueTask<T>`. For example, declare `public readonly union AllocationOutcome(Guid, AllocationLog, ValidationResult);` using the handled value defined below. Arc processes only the active case, just as it does for `Result` and `OneOf`. Native unions can also contain tuple alternatives or be nested inside the existing wrappers and tuples; a nested wrapper that selects a tuple follows the tuple-element rule in item 4 above. Operations in the active case follow the existing command-operation rules; a bare operation collection still requires `CommandOperations`.
 
 The Arc source generator registers declaration metadata and a typed active-value accessor for each nameable closed native union in a command's declared return graph. This includes inherited `Handle()` methods, nested unions, tuples, `Result`/`OneOf`, nullable and asynchronous wrappers, and collection element types. Private or generic commands returning a nameable closed union also receive metadata. Before executing `Handle()`, the operation boundary uses these declarations to detect operation alternatives, including inactive cases; active-value dispatch uses the registered accessor. This removes constructor reflection from the generated union path, not all trim or NativeAOT limitations in Arc.
 

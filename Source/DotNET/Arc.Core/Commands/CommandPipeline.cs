@@ -1175,7 +1175,7 @@ public class CommandPipeline(
         CorrelationId correlationId,
         CommandResult result)
     {
-        var values = ExtractValuesFromTupleInOrder(tuple).ToList();
+        var values = ExtractValuesFromTupleInOrder(tuple, commandContext).ToList();
 
         foreach (var value in values)
         {
@@ -1233,16 +1233,42 @@ public class CommandPipeline(
         return (commandContext, result);
     }
 
-    IEnumerable<object> ExtractValuesFromTupleInOrder(ITuple tuple)
+    IEnumerable<object> ExtractValuesFromTupleInOrder(ITuple tuple, CommandContext commandContext)
     {
         for (var i = 0; i < tuple.Length; i++)
         {
-            if (tuple[i] is not null)
+            var element = tuple[i];
+            if (element is null)
             {
-                yield return tuple[i]!;
+                continue;
+            }
+
+            // A wrapper that selects a tuple is classified like a top-level selected tuple: its elements join the outer ones.
+            if (SelectedTuple(element, commandContext) is { } selected)
+            {
+                foreach (var value in ExtractValuesFromTupleInOrder(selected, commandContext))
+                {
+                    yield return value;
+                }
+            }
+            else
+            {
+                yield return element;
             }
         }
     }
+
+    ITuple? SelectedTuple(object value, CommandContext commandContext) => value switch
+    {
+#if NET11_0_OR_GREATER
+        IUnion union => TupleOrSelected(CommandUnionValue.Active(union), commandContext),
+#endif
+        IMonadValue monad when !valueHandlers.CanHandle(commandContext, monad) => monad.Value is { } inner ? TupleOrSelected(inner, commandContext) : null,
+        IOneOf oneOf when !valueHandlers.CanHandle(commandContext, oneOf) => TupleOrSelected(oneOf.Value, commandContext),
+        _ => null
+    };
+
+    ITuple? TupleOrSelected(object value, CommandContext commandContext) => value as ITuple ?? SelectedTuple(value, commandContext);
 
     async Task<(CommandContext CommandContext, CommandResult Result)> ProcessSimpleResponse(
         object response,
