@@ -73,6 +73,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
      * represent settled synthetic states; {@link initial} explicitly uses false because no server result exists yet.
      * @param {string | undefined} errorCode Optional stable public failure code.
      * @param feedback Optional public catalog feedback for the mapped failure.
+     * @param {string | undefined} notReadyHint Optional server hint describing how to wait for the first result while not ready.
      */
     constructor(
         readonly data: TDataType,
@@ -91,6 +92,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
         readonly isRetryable: boolean = false,
         readonly errorCode?: string,
         readonly feedback?: PublicFailureFeedback,
+        readonly notReadyHint?: string,
     ) {}
 
     /** @inheritdoc */
@@ -128,6 +130,7 @@ export class QueryResultWithState<TDataType> implements IQueryResult<TDataType> 
             queryResult.isRetryable ?? false,
             queryResult.errorCode,
             queryResult.feedback,
+            queryResult.notReadyHint,
         );
     }
 }
