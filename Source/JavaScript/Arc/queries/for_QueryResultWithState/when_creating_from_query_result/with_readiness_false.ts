@@ -10,6 +10,7 @@ describe('when creating from query result with readiness false', () => {
             data: null,
             isSuccess: false,
             isReady: false,
+            notReadyHint: 'subscribe-for-first-result',
             isAuthorized: true,
             isValid: true,
             hasExceptions: false,
@@ -25,4 +26,6 @@ describe('when creating from query result with readiness false', () => {
     const result = QueryResultWithState.fromQueryResult(queryResult, false);
 
     it('should not be ready', () => result.isReady.should.be.false);
+    it('should keep the not-ready hint', () => result.notReadyHint!.should.equal('subscribe-for-first-result'));
+    it('should have no hint on a locally created initial state', () => (QueryResultWithState.initial(null).notReadyHint === undefined).should.be.true);
 });
