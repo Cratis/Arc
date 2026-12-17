@@ -63,8 +63,9 @@ public class EventsWithSchedulesCommandResponseValueHandler(
         }
 
         CommandTransaction.RefuseImmediateAppend();
+        var namedTags = commandContext.ResolveEventTags();
         var result = await eventLog.AppendManyWithSchedules(
-            events.Select(@event => new EventForEventSourceId(eventSourceId, @event, eventLog.CreateCommandCausation(commandContext))),
+            events.Select(@event => CommandTransactionAppender.CreateRoutedEvent(eventSourceId, @event, routing, namedTags, causation: eventLog.CreateCommandCausation(commandContext))),
             scheduled,
             concurrencyScopes: concurrencyScope is null ? null : [new(eventSourceId, concurrencyScope)]);
 
