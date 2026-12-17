@@ -15,8 +15,28 @@ namespace Cratis.Arc.Authorization;
 /// </remarks>
 /// <param name="name">The name of the role. Role names are case-sensitive.</param>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
-public sealed class DeclareSystemOwnerRoleAttribute(string name) : DeclareRoleAttribute(name)
+public sealed class DeclareSystemOwnerRoleAttribute(string name) : Attribute
 {
-    /// <inheritdoc/>
-    public override RoleDeclaration ToDeclaration() => base.ToDeclaration() with { SystemOwner = true };
+    /// <summary>
+    /// Gets the name of the role.
+    /// </summary>
+    public string Name { get; } = name;
+
+    /// <summary>
+    /// Gets or sets a description of what the role is for.
+    /// </summary>
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets other roles a holder of this role also holds.
+    /// </summary>
+#pragma warning disable CA1819 // Properties should not return arrays - attribute arguments can only be arrays
+    public string[] Carries { get; set; } = [];
+#pragma warning restore CA1819 // Properties should not return arrays
+
+    /// <summary>
+    /// Gets the <see cref="RoleDeclaration"/> this attribute declares.
+    /// </summary>
+    /// <returns>The <see cref="RoleDeclaration"/>, marked for the system owner.</returns>
+    public RoleDeclaration ToDeclaration() => new(Name, Description, [.. Carries ?? []], SystemOwner: true);
 }
