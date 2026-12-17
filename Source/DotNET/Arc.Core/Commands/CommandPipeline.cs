@@ -1175,17 +1175,20 @@ public class CommandPipeline(
         CorrelationId correlationId,
         CommandResult result)
     {
-        var values = ExtractValuesFromTupleInOrder(tuple, commandContext).ToList();
-
-        foreach (var value in values)
+        for (var i = 0; i < tuple.Length; i++)
         {
-            valueHandlers.UpdateContext(commandContext, value);
+            if (tuple[i] is { } element)
+            {
+                valueHandlers.UpdateContext(commandContext, element);
+            }
         }
 
-        // First pass: identify and set the response value
-        // Handlers may check commandContext.Response, so we need to set it before checking possibility to handle
+        // First pass: expand wrappers that select a tuple and identify the response value, in order.
+        // The expansion decision is made here, with the updated context and any earlier response, and reused for dispatch.
+        var values = new List<object>();
         var valuesToProcess = new List<object>();
-        (commandContext, result) = IdentifyTupleResponse(values, commandContext, correlationId, result);
+        object? responseValue = null;
+        (commandContext, result) = IdentifyTupleResponse(tuple, values, commandContext, correlationId, result, ref responseValue);
 
         // Second pass: now that response is set, check which values can be handled
         // Some handlers may depend on commandContext.Response being set
@@ -1206,13 +1209,40 @@ public class CommandPipeline(
         return (commandContext, result);
     }
 
-    (CommandContext CommandContext, CommandResult Result) IdentifyTupleResponse(List<object> values, CommandContext commandContext, CorrelationId correlationId, CommandResult result)
+    (CommandContext CommandContext, CommandResult Result) IdentifyTupleResponse(
+        ITuple tuple,
+        List<object> values,
+        CommandContext commandContext,
+        CorrelationId correlationId,
+        CommandResult result,
+        ref object? responseValue)
     {
-        object? responseValue = null;
-        foreach (var value in values)
+        for (var i = 0; i < tuple.Length; i++)
         {
+            var value = tuple[i];
+            if (value is null)
+            {
+                continue;
+            }
+
+            // A wrapper that selects a tuple is classified like a top-level selected tuple: its elements join the outer ones.
+            if (SelectedTuple(value, commandContext) is { } selected)
+            {
+                for (var j = 0; j < selected.Length; j++)
+                {
+                    if (selected[j] is { } inner)
+                    {
+                        valueHandlers.UpdateContext(commandContext, inner);
+                    }
+                }
+
+                (commandContext, result) = IdentifyTupleResponse(selected, values, commandContext, correlationId, result, ref responseValue);
+                continue;
+            }
+
+            values.Add(value);
+
             // Check if this value should be the response (non-handled value)
-            // We need to check this WITHOUT the response being set yet
             if (CanHandleValue(value, commandContext))
             {
                 continue;
@@ -1231,31 +1261,6 @@ public class CommandPipeline(
         }
 
         return (commandContext, result);
-    }
-
-    IEnumerable<object> ExtractValuesFromTupleInOrder(ITuple tuple, CommandContext commandContext)
-    {
-        for (var i = 0; i < tuple.Length; i++)
-        {
-            var element = tuple[i];
-            if (element is null)
-            {
-                continue;
-            }
-
-            // A wrapper that selects a tuple is classified like a top-level selected tuple: its elements join the outer ones.
-            if (SelectedTuple(element, commandContext) is { } selected)
-            {
-                foreach (var value in ExtractValuesFromTupleInOrder(selected, commandContext))
-                {
-                    yield return value;
-                }
-            }
-            else
-            {
-                yield return element;
-            }
-        }
     }
 
     ITuple? SelectedTuple(object value, CommandContext commandContext) => value switch
