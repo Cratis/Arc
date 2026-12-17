@@ -18,7 +18,8 @@ namespace Cratis.Arc.Switching;
 /// <remarks>
 /// <para>
 /// A caller may select a rehearsal when it is authenticated, the rehearsal is available to it and it satisfies the rehearsal's
-/// authorization policy. Its audiences are evaluated as in production: tenant, user and system grants only, never the
+/// authorization policy. Availability uses the request principal, and the policy must select the same effective identity.
+/// Its audiences are evaluated as in production: tenant, user and system grants only, never the
 /// rehearsal's own preset or rehearsal-level grants, so a rehearsal cannot grant access to itself. A rehearsal that declares
 /// neither availability nor a policy cannot be selected. Overrides follow the same rules with the gates of
 /// <see cref="RehearsalDefinition.Overrides"/>, and only inside a rehearsal.
@@ -103,7 +104,8 @@ public class SwitchingPolicy(IServiceProvider services, IRehearsalAccessor rehea
         try
         {
             var resolution = await runtime.Resolve([new AuthorizationRequirement([]) { Policy = policy }], services, cancellationToken);
-            if (await resolution.SelectPrincipal(principal, services, cancellationToken) is not { } selected)
+            if (await resolution.SelectPrincipal(principal, services, cancellationToken) is not { } selected ||
+                !AuthorizationPrincipalIdentity.Same(principal, selected))
             {
                 return false;
             }
