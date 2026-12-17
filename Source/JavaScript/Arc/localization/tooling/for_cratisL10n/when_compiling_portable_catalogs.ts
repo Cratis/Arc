@@ -27,6 +27,32 @@ it('compiles only configured app layers and built-in English from a project', ()
     expect(JSON.parse(project.read('portable.json'))).toEqual(JSON.parse(readFileSync(new URL('portable-project.json', fixtures), 'utf8')));
 });
 
+it('compiles an extension-bearing default to the catalog the .NET reader loads', () => {
+    project.write('localization.json', { languages: ['en-u-nu-latn', 'nb'], default: 'en-u-nu-latn' });
+    project.write('locales/nb/hours.json', { [title]: 'Timer' });
+    writePack(project, 'nb');
+    project.write('locales/fr/hours.json', { [title]: 'Heures' });
+    expect(project.cli('build', '--catalog-output', 'portable.json').status).toBe(0);
+    expect(JSON.parse(project.read('portable.json'))).toEqual(JSON.parse(readFileSync(new URL('portable-project.json', fixtures), 'utf8')));
+});
+
+it('writes base tags and keeps an extended directory ahead of its base', () => {
+    project.write('localization.json', { languages: ['en', 'nb-u-nu-latn'], default: 'nb-u-nu-latn' });
+    project.write('locales/nb/hours.json', { [title]: 'Timer' });
+    project.write('locales/nb-u-nu-latn/hours.json', { [title]: 'Timer (latn)' });
+    expect(project.cli('build', '--catalog-output', 'portable.json').status).toBe(0);
+    const artifact = JSON.parse(project.read('portable.json')) as {
+        defaultLocale: string;
+        profiles: Record<string, unknown>;
+        layers: { locale: string; messages: Record<string, unknown> }[];
+    };
+    expect(artifact.defaultLocale).toBe('nb');
+    expect(Object.keys(artifact.profiles)).toEqual(['en', 'nb']);
+    expect(artifact.layers.every(layer => layer.locale === 'en' || layer.locale === 'nb')).toBe(true);
+    expect(artifact.layers.filter(layer => layer.locale === 'nb').map(layer => layer.messages[title]))
+        .toEqual([portableMessage('Timer', title), portableMessage('Timer (latn)', title)]);
+});
+
 it.each([
     ['locales/fr/hours.json', { [title]: '{wrong}' }],
     ['locales/fr/hours.json', { 'app.hours.unknown': 'Unknown' }],
