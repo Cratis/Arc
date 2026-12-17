@@ -15,6 +15,11 @@ export function numberProfile(tag: string): unknown {
     return localeProfiles[localeIndex[match]];
 }
 
+// The portable artifact carries base tags only; the .NET reader rejects extensions and private-use subtags.
+function catalogTag(tag: string): string {
+    return new Intl.Locale(tag).baseName;
+}
+
 function layer(locale: string, source: 'app' | 'builtin', entries: [string, string, string][]) {
     const messages = Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([id, message, file]) =>
         [id, portableMessage(message, `${file}: ${id}`)]));
@@ -55,11 +60,11 @@ export function buildPortableCatalog(root: string, output: string): void {
             const feature = english.features.get(namespace);
             const components = !feature && Object.keys(readDictionary(file)).some(id => id.startsWith('components.'))
                 ? platformTemplates(project, 'components', message => { throw new ValidationError(message); }) : undefined;
-            layers.push(translation(tag, file, feature?.messages ?? { ...builtin.messages, ...components?.messages }));
+            layers.push(translation(catalogTag(tag), file, feature?.messages ?? { ...builtin.messages, ...components?.messages }));
         }
     }
     const profiles = Object.fromEntries([...new Set(layers.map(item => item.data.locale))].sort().map(tag => [tag, numberProfile(tag)]));
-    const artifact = { version: 1, unicodeNotice, defaultLocale: project.defaultLocale, profiles, layers: layers.map(layer => layer.data) };
+    const artifact = { version: 1, unicodeNotice, defaultLocale: catalogTag(project.defaultLocale), profiles, layers: layers.map(layer => layer.data) };
     const text = `${JSON.stringify(artifact, undefined, 2)}\n`;
     if (Buffer.byteLength(text) > 1048576) {
         const largest = layers.map(layer => layer.largest).reduce((a, b) => a.size >= b.size ? a : b);

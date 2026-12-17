@@ -9,18 +9,28 @@ import { collectValidation, readPolicyAliases, ValidationError, type Localizatio
 
 const section = 'Cratis:Arc:Localization';
 
-function isBaseTag(value: unknown): value is string {
-    return typeof value === 'string' && localeBase(value) === value;
+// The server only starts with canonical culture names (LocalizationOptionsValidator), so casing must match exactly:
+// lowercase language and extended language, titlecase script, uppercase region. Variant casing follows the runtime's
+// culture list (en-US-POSIX, ca-ES-valencia), which this check cannot see, so variants are left as written.
+function hasCanonicalSubtag(subtag: string, index: number): boolean {
+    if (index === 0 || /^[a-z]{3}$/i.test(subtag)) return subtag === subtag.toLowerCase();
+    if (/^[a-z]{4}$/i.test(subtag)) return subtag === subtag[0].toUpperCase() + subtag.slice(1).toLowerCase();
+    if (/^(?:[a-z]{2}|[0-9]{3})$/i.test(subtag)) return subtag === subtag.toUpperCase();
+    return true;
+}
+
+function isCanonicalBaseTag(value: unknown): value is string {
+    return typeof value === 'string' && localeBase(value) === value && value.split('-').every(hasCanonicalSubtag);
 }
 
 function containsDistinctLanguages(value: unknown[]): value is string[] {
-    return value.length > 0 && value.every(isBaseTag) && new Set(value.map(tag => tag.toLowerCase())).size === value.length;
+    return value.length > 0 && value.every(isCanonicalBaseTag) && new Set(value.map(tag => tag.toLowerCase())).size === value.length;
 }
 
 function readServerPolicy(file: string, label: string) {
     const settings = readAppSettingsSection(file, section);
     const languages = appSettingsChildren(settings, 'supporteduicultures').map(([, value]) => value);
-    if (!containsDistinctLanguages(languages)) throw new ValidationError(`${label}: SupportedUICultures must contain distinct base tags and cannot be empty.`);
+    if (!containsDistinctLanguages(languages)) throw new ValidationError(`${label}: SupportedUICultures must contain distinct canonical base tags and cannot be empty.`);
     const defaultLocale = settings.get('defaultuiculture');
     if (typeof defaultLocale !== 'string' || !languages.includes(defaultLocale)) {
         throw new ValidationError(`${label}: DefaultUICulture must be a member of SupportedUICultures.`);

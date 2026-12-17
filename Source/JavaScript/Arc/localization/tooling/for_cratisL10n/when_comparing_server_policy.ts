@@ -59,6 +59,27 @@ it.each([['en', 'EN'], ['nb-NO', 'nb-no']])('rejects server default %s with nonm
     expect(result.stderr).toContain('DefaultUICulture');
 });
 
+it.each([
+    { frontend: ['en', 'fr'], server: ['en', 'FR'] },
+    { frontend: ['en', 'nb-NO'], server: ['en', 'nb-no'] },
+    { frontend: ['en', 'zh-Hant'], server: ['en', 'zh-hant'] },
+])('rejects noncanonical server culture $server.1 even when the defaults agree', ({ frontend, server }) => {
+    project.write('localization.json', { languages: frontend, default: 'en' });
+    writeServer(server, 'en');
+
+    const result = project.cli('check', '--server', file);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('SupportedUICultures');
+});
+
+it.each(['en-US-POSIX', 'ca-ES-valencia'])('accepts server culture %s whose variant casing comes from the runtime', tag => {
+    project.write('localization.json', { languages: ['en'], default: 'en' });
+    writeServer(['en', tag], 'en');
+
+    expect(project.cli('check', '--server', file).status).toBe(0);
+});
+
 it.each(['nb', 'nb-NO'])('allows a server-only alias when %s has no frontend match', tag => {
     project.write('localization.json', { languages: ['en'], default: 'en' });
     writeServer(['en', tag], 'en', { no: tag });

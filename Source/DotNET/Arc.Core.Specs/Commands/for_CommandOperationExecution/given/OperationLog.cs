@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Microsoft.Extensions.Time.Testing;
+
 namespace Cratis.Arc.Commands.for_CommandOperationExecution.given;
 
 public class OperationLog
@@ -15,6 +17,8 @@ public class OperationLog
     public string WaitForAfterCommitCancellationOn { get; set; }
     public string WaitForCleanupCancellationOn { get; set; }
     public CancellationTokenSource CancelAfterExecution { get; set; }
+    public FakeTimeProvider AfterCommitClock { get; set; }
+    public TimeSpan AfterCommitDuration { get; set; }
 
     public async Task Execute(string name, CancellationToken cancellationToken)
     {
@@ -52,6 +56,12 @@ public class OperationLog
     public async Task AfterCommit(string name, CancellationToken cancellationToken)
     {
         Calls.Add($"after:{name}");
+        if (AfterCommitClock is not null)
+        {
+            AfterCommitClock.Advance(AfterCommitDuration);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (name == FailAfterCommitOn)
         {
             throw new InvalidCommandOperation($"after-failed:{name}");
