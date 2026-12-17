@@ -49,4 +49,24 @@ public class when_checking_debug_guards : given.an_application_compilation
         var source = template.Replace("{0}", Body);
         (await Analyze(Path, source)).Length.ShouldEqual(1);
     }
+
+    [Theory]
+    [InlineData("#if !DEBUG", false)]
+    [InlineData("#if !DEBUG", true)]
+    [InlineData("#if RELEASE", false)]
+    [InlineData("#if RELEASE", true)]
+    async Task should_report_conditional_code_after_the_guard_in_every_configuration(string condition, bool debug)
+    {
+        var source = "#if DEBUG\n" + Body + "\n#endif\n" + condition + "\nnamespace App { public class Shipped { } }\n#endif\n";
+        (await Analyze(Path, source, debug)).Length.ShouldEqual(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    async Task should_accept_comments_in_conditional_text_after_the_guard(bool debug)
+    {
+        const string source = "#if DEBUG\n" + Body + "\n#endif\n#if !DEBUG\n// Nothing ships here.\n#endif\n";
+        (await Analyze(Path, source, debug)).ShouldBeEmpty();
+    }
 }

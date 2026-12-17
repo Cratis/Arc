@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.Arc.CodeAnalysis;
 
@@ -205,7 +206,8 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// A complete guard is a single top-level <c>#if DEBUG</c> without <c>#else</c>/<c>#elif</c> whose <c>#endif</c> closes the file,
-    /// with no code outside it. This is evaluated on directives, so it gives the same answer for Debug and Release compilations.
+    /// with no code outside it, active or inactive. This is evaluated on directives and on disabled text as well as active tokens,
+    /// so it gives the same answer for Debug and Release compilations.
     /// </summary>
     /// <param name="root">The syntax tree root.</param>
     /// <returns>True when the guard is complete.</returns>
@@ -234,7 +236,26 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        return !tokens.Exists(t => t.Span.End <= ifDirective.SpanStart || t.Span.Start >= endIf.Span.End);
+        bool IsOutside(TextSpan span) => span.End <= ifDirective.SpanStart || span.Start >= endIf.Span.End;
+
+        // Inactive source outside the guard is disabled text in one configuration and code in another, so it counts as code.
+        var hasDisabledCodeOutside = root.DescendantTrivia(descendIntoTrivia: true)
+            .Any(t => t.IsKind(SyntaxKind.DisabledTextTrivia) && IsOutside(t.Span) && !IsWhitespaceOrComments(t.ToString()));
+
+        return !hasDisabledCodeOutside && !tokens.Exists(t => IsOutside(t.Span));
+    }
+
+    static bool IsWhitespaceOrComments(string text)
+    {
+        // Leading trivia parsing stops at the first token, so any code leaves part of the text unparsed.
+        var trivia = SyntaxFactory.ParseLeadingTrivia(text);
+        return trivia.FullSpan.Length == text.Length && trivia.All(t =>
+            t.IsKind(SyntaxKind.WhitespaceTrivia) ||
+            t.IsKind(SyntaxKind.EndOfLineTrivia) ||
+            t.IsKind(SyntaxKind.SingleLineCommentTrivia) ||
+            t.IsKind(SyntaxKind.MultiLineCommentTrivia) ||
+            t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) ||
+            t.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia));
     }
 
     static bool IsDebugCondition(ExpressionSyntax condition) =>
