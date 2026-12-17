@@ -1175,6 +1175,9 @@ public class CommandPipeline(
         CorrelationId correlationId,
         CommandResult result)
     {
+        // Classification sees the context of every outer value, so a handler may depend on a later element.
+        var valuesBeforeTuple = new CommandContextValues();
+        valuesBeforeTuple.Merge(commandContext.Values);
         for (var i = 0; i < tuple.Length; i++)
         {
             if (tuple[i] is { } element)
@@ -1189,6 +1192,15 @@ public class CommandPipeline(
         var valuesToProcess = new List<object>();
         object? responseValue = null;
         (commandContext, result) = IdentifyTupleResponse(tuple, values, commandContext, correlationId, result, ref responseValue);
+
+        // Rebuild the context dispatch uses, in flattened tuple order: an expanded wrapper's inner values sit at the
+        // wrapper's position, so a later outer value wins over them.
+        commandContext.Values.Clear();
+        commandContext.Values.Merge(valuesBeforeTuple);
+        foreach (var value in values)
+        {
+            valueHandlers.UpdateContext(commandContext, value);
+        }
 
         // Second pass: now that response is set, check which values can be handled
         // Some handlers may depend on commandContext.Response being set
