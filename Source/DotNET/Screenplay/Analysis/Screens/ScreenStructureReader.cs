@@ -33,6 +33,28 @@ public partial class ScreenStructureReader(IUserInterfaceFiles files, Screenplay
     }
 
     /// <summary>
+    /// Reads the structure of one screen, without resolving the screens it opens as dialogs.
+    /// </summary>
+    /// <param name="namespace">The namespace of the slice the screen belongs to.</param>
+    /// <param name="name">The name of the screen.</param>
+    /// <param name="path">The path of the file realizing it, as the compilation spells it.</param>
+    /// <param name="queries">The queries the slice declares, under the names it declares them.</param>
+    /// <param name="commands">The commands the slice declares.</param>
+    /// <param name="references">The application-wide proxy resolver, when available.</param>
+    /// <param name="navigation">The literal route resolver, when a route table is available.</param>
+    /// <returns>The <see cref="ScreenStructure"/>.</returns>
+    /// <remarks>Kept for callers compiled against 25.65 and earlier.</remarks>
+    public ScreenStructure Read(
+        string @namespace,
+        string name,
+        string path,
+        IReadOnlyCollection<QueryModel> queries,
+        IReadOnlyCollection<CommandModel> commands,
+        ScreenProxyReferences? references,
+        Func<string, ScreenNavigationModel?>? navigation) =>
+        Read(@namespace, name, path, queries, commands, references, navigation, dialogScreens: null);
+
+    /// <summary>
     /// Reads the structure of one screen.
     /// </summary>
     /// <param name="namespace">The namespace of the slice the screen belongs to.</param>
