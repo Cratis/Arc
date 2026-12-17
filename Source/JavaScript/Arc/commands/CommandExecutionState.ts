@@ -65,7 +65,12 @@ function getOrCreateExecution(command: Command<unknown, unknown>): Execution {
 }
 
 function notify(execution: Execution): void {
+    // A subscriber must not interrupt the command, replace its result or hide the change from other subscribers.
     for (const listener of [...execution.listeners]) {
-        listener();
+        try {
+            listener();
+        } catch (error) {
+            console.error('Command execution state subscriber failed', error);
+        }
     }
 }
