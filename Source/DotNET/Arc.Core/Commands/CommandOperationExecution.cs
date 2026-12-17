@@ -37,7 +37,7 @@ internal sealed class CommandOperationExecution
     public CommandOperationExecution(IEnumerable<ICommandOperation> operations, IServiceProvider serviceProvider, CommandOperationFrame frame)
     {
         _frame = frame;
-        _timeProvider = serviceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+        _timeProvider = serviceProvider.GetService<CommandOperationBudgetClock>()?.Time ?? TimeProvider.System;
         _logger = serviceProvider.GetService<ILogger<CommandOperationExecution>>();
         _timeout = serviceProvider.GetService<IOptions<CommandOperationOptions>>()?.Value.CompensationTimeout ?? TimeSpan.FromSeconds(30);
         if (_timeout <= TimeSpan.Zero || _timeout.TotalMilliseconds > uint.MaxValue - 1)

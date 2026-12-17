@@ -17,7 +17,7 @@ public class when_after_commit_calls_together_exceed_the_shared_budget : given.a
         participant.GetCommitDisposition(Arg.Any<CommandContext>()).Returns(CommandCommitDisposition.NotCommitted, CommandCommitDisposition.Committed);
         _scopes = [participant];
         _time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        _services.AddSingleton<TimeProvider>(_time);
+        _services.AddSingleton(new CommandOperationBudgetClock(_time));
         _services.Configure<CommandOperationOptions>(options => options.AfterCommitTimeout = TimeSpan.FromSeconds(10));
         _log.AfterCommitClock = _time;
         _log.AfterCommitDuration = TimeSpan.FromSeconds(6);
