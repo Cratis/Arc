@@ -64,11 +64,25 @@ public static partial class IndexFileManager
         return (writtenCount, allDirectories.Count - writtenCount);
     }
 
+    /// <summary>
+    /// Checks that a barrel holds only comments and relative re-exports, which the generator can recreate.
+    /// </summary>
+    /// <param name="indexPath">The index.ts path.</param>
+    /// <returns><see langword="true"/> if nothing in it is hand-written code; otherwise <see langword="false"/>.</returns>
+    internal static bool HasOnlyGeneratedContent(string indexPath) =>
+        File.ReadAllLines(indexPath).All(line =>
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("/*", StringComparison.Ordinal) || trimmed.StartsWith('*')) return true;
+            var match = ExportRegex().Match(line);
+            return match.Success && match.Groups["path"].Value.StartsWith('.');
+        });
+
     static IEnumerable<string> GetPreviousIndexDirectories(GeneratedOutputScope scope)
     {
         if (!Directory.Exists(scope.OutputPath)) return [];
         var indexPaths = scope.PreviousFiles is null
-            ? Directory.GetFiles(scope.OutputPath, "index.ts", SearchOption.AllDirectories)
+            ? OutputTreeScan.GetFiles(scope.OutputPath, "index.ts")
             : scope.PreviousFiles.Where(path => IsPreviousIndex(path, scope));
         return indexPaths.Select(Path.GetDirectoryName).OfType<string>();
     }
