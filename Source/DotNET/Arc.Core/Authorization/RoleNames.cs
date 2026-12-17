@@ -56,7 +56,7 @@ public static class RoleNames
                 .Where(carried => carried.GetType() is { IsGenericType: true } carriedType && carriedType.GetGenericTypeDefinition() == typeof(CarriesAttribute<>))
                 .Select(carried => Of(carried.GetType().GetGenericArguments()[0])));
 
-        return new(Of(type), description, [.. carries], attribute?.OperatorOnly ?? false);
+        return new(Of(type), description, [.. carries], attribute?.OperatorOnly ?? false, type.IsDefined(typeof(SystemOwnerRoleAttribute), false));
     }
 
     /// <summary>

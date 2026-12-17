@@ -47,10 +47,24 @@ Arc finds every concrete type that derives from `Role` with its types discovery,
 | Summary | What the role is for, for whoever assigns it. `[Role(Description = "...")]` says it instead. |
 | `[Role(Name = "...")]` | Pins the name when it must differ from the type name. Do this when the role already exists as a claim, because renaming the type would otherwise change the role. |
 | `[Role(OperatorOnly = true)]` | Only the operator of the application may assign the role. |
+| `[SystemOwnerRole]` | The role is for the organization that owns the solution. It is surfaced and assignable only in the system owner tenant, and a holder there holds it in every tenant they enter. See [System owner roles](#system-owner-roles). |
 | `[Carries<TRole>]` | Another role of the application that a holder of this role also holds. |
 | `[Carries("name")]` | A role by name, for a role that is not a type of this application, such as `cratis-identity:access-administrator`. |
 
 The string forms below, `[DeclareRole]`, `RoleDeclaration` and `[Roles("...")]`, keep working and mean the same. A role declared as a type and again with `[DeclareRole]` under the same name must say the same, otherwise the application stops at startup.
+
+## System owner roles
+
+A solution that serves its customers from one deployment has an organization that owns it: the company running it. Some roles only make sense for that organization's people, such as the support staff who may visit a customer. Mark those roles as system owner roles:
+
+```csharp
+using Cratis.Arc.Authorization;
+
+[SystemOwnerRole]
+public class Support : Role;
+```
+
+The manifest carries `SystemOwner = true` for the role (`systemOwner` over HTTP). Whatever manages role assignments, such as Cratis Identity, surfaces the role and lets it be assigned only in the system owner tenant, and a person who holds it there holds it in every tenant they enter. The marker grants the role to nobody, and it is not the same as `OperatorOnly`, which says who may assign a role rather than where.
 
 ## Declare a role with an attribute
 
@@ -70,6 +84,8 @@ using Cratis.Arc.Authorization;
 | `Description` | What the role is for, for whoever assigns it. |
 | `Carries` | Other roles a holder of this role also holds. A role cannot carry itself. |
 | `OperatorOnly` | Only the operator of the application may assign the role. |
+
+Use `[DeclareSystemOwnerRole]` instead of `[DeclareRole]` for a [system owner role](#system-owner-roles); it takes the same values.
 
 You can also declare a role while composing the application, through `arc.Authorization`:
 
