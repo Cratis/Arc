@@ -8,7 +8,8 @@ namespace Cratis.Arc.ProxyGenerator;
 /// <param name="Message">The progress logger.</param>
 /// <param name="Output">The artifact output boundary.</param>
 /// <param name="PreviousFiles">Previously owned paths, or null for unscoped operations.</param>
-internal sealed record GeneratedOutputScope(string OutputPath, Action<string> Message, IGeneratedOutput Output, IReadOnlyCollection<string>? PreviousFiles = null)
+/// <param name="WrittenFiles">Optional collection receiving each barrel as soon as it is written.</param>
+internal sealed record GeneratedOutputScope(string OutputPath, Action<string> Message, IGeneratedOutput Output, IReadOnlyCollection<string>? PreviousFiles = null, ICollection<string>? WrittenFiles = null)
 {
     /// <summary>Determines whether cleanup is allowed to remove a path.</summary>
     /// <param name="path">The artifact path.</param>

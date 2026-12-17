@@ -13,7 +13,8 @@ public static partial class IndexFileManager
     /// <param name="Message">Logger to use for outputting messages.</param>
     /// <param name="OutputPath">The base output path for relative path calculation.</param>
     /// <param name="GeneratedOutput">Optional artifact output boundary.</param>
-    sealed record IndexOutput(string FileHeaderTemplate, Action<string> Message, string OutputPath, IGeneratedOutput? GeneratedOutput = null)
+    /// <param name="WrittenFiles">Optional collection receiving each barrel as soon as it is written.</param>
+    sealed record IndexOutput(string FileHeaderTemplate, Action<string> Message, string OutputPath, IGeneratedOutput? GeneratedOutput = null, ICollection<string>? WrittenFiles = null)
     {
         /// <summary>Gets the artifact output boundary.</summary>
         public IGeneratedOutput Sink { get; } = GeneratedOutput ?? new FileSystemGeneratedOutput();

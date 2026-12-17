@@ -59,7 +59,7 @@ public static partial class IndexFileManager
         // Grouping once keeps this linear in the number of files, rather than a scan of every file per directory.
         var byDirectory = GroupByDirectory(generation.GeneratedFiles, generation.OrphanedFiles);
 
-        var output = new IndexOutput(generation.FileHeaderTemplate, scope.Message, scope.OutputPath, scope.Output);
+        var output = new IndexOutput(generation.FileHeaderTemplate, scope.Message, scope.OutputPath, scope.Output, scope.WrittenFiles);
         var writtenCount = allDirectories.Count(_ => UpdateDirectoryIndex(new IndexLocation(_, generation.GeneratedFiles), byDirectory, output));
         return (writtenCount, allDirectories.Count - writtenCount);
     }
@@ -160,6 +160,7 @@ public static partial class IndexFileManager
         }
 
         output.Sink.WriteFile(indexPath, content).GetAwaiter().GetResult();
+        output.WrittenFiles?.Add(Path.GetFullPath(indexPath));
         output.Message($"    Updated index: {GetRelativePath(output, indexPath)}");
         return true;
     }

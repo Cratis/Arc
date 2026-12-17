@@ -321,7 +321,7 @@ public static partial class Generator
             var stopwatch = Stopwatch.StartNew();
             var distinctDirectories = _directories.Distinct().ToList();
             var generation = new IndexFileManager.IndexGeneration(settings.FileHeaderTemplate, distinctDirectories, _generatedFiles, orphanedFiles);
-            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles);
+            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles, settings.Output.ComparesBytes ? null : settings.WrittenFiles);
             var (writtenCount, skippedCount) = IndexFileManager.UpdateScopedIndexFiles(generation, scope);
             var skippedInfo = skippedCount > 0 ? $" ({skippedCount} unchanged)" : string.Empty;
             settings.Message($"  {writtenCount} index files written{skippedInfo} in {stopwatch.Elapsed}");
