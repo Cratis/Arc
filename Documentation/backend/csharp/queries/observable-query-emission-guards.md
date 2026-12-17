@@ -119,7 +119,7 @@ If a subscription captures `former` and membership later changes to `new`, the n
 
 Keep the scope small, using primitives or records of primitive values. Arc snapshots it with its configured `JsonSerializerOptions`; private fields, `[JsonIgnore]` members, and derived members of non-polymorphic base-typed properties do not survive serialization. Live services and mutable authorization caches therefore do not belong in the scope. An absent scope is `null`. A supplied scope that cannot be serialized and restored fails the query as `InvalidSubscriptionScope` rather than silently becoming `null`.
 
-## The three verdicts
+## The four verdicts
 
 | Verdict | What happens |
 | --- | --- |
