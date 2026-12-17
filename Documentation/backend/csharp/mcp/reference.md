@@ -97,7 +97,7 @@ Any other credential kind is treated like no caller (401).
 
 ## Tool call result
 
-The result carries one JSON object twice: as text content, and as `structuredContent` with identical content. The object is `{ "outcome": { "isSuccess", "isAuthorized", "isValid", "validationResults": [{ "severity", "message", "members" }] }, "response": ... }` for commands, and `data` plus `paging` for queries. Property names follow Arc's JSON naming policy. `isError` is set when `isSuccess` is false.
+The result carries one JSON object twice: as text content, and as `structuredContent` with identical content. The object is `{ "outcome": { "isSuccess", "isAuthorized", "reason", "isRetryable", "isValid", "validationResults": [{ "severity", "message", "members" }] }, "response": ... }` for commands, and `data` plus `paging` for queries. `reason` is `null` unless a refusal supplies one. `outcome` also carries `errorCode` when a mapped exception set one. Property names follow Arc's JSON naming policy. `isError` is set when `isSuccess` is false.
 
 Command and query tools declare an `outputSchema`: an object that requires `outcome` (an object) and lists `response` (commands) or `data` and `paging` (queries) without constraining their shape. Curated tools from an `IMcpToolSource` keep the schema they declare.
 
