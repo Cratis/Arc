@@ -22,5 +22,5 @@ public class when_the_access_gates_accept_different_principals : Specification
 
     async Task Because() => _access = await _policy.AccessTo(_caller, a_switching_policy.Rehearsal(true, true), TestContext.Current.CancellationToken);
 
-    [Fact] void should_not_offer_the_rehearsal() => _access.ShouldEqual(RehearsalAccess.NotAvailable);
+    [Fact] void should_forbid_access() => _access.ShouldEqual(RehearsalAccess.Forbidden);
 }

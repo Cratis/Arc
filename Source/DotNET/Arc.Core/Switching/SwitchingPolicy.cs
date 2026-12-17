@@ -18,7 +18,7 @@ namespace Cratis.Arc.Switching;
 /// <remarks>
 /// <para>
 /// A caller may select a rehearsal when it is authenticated, the rehearsal is available to it and it satisfies the rehearsal's
-/// authorization policy. Both gates use the principal selected by the policy, or the request principal when no policy is declared.
+/// authorization policy. Availability uses the request principal, and the policy must select the same effective identity.
 /// Its audiences are evaluated as in production: tenant, user and system grants only, never the
 /// rehearsal's own preset or rehearsal-level grants, so a rehearsal cannot grant access to itself. A rehearsal that declares
 /// neither availability nor a policy cannot be selected. Overrides follow the same rules with the gates of
@@ -62,87 +62,55 @@ public class SwitchingPolicy(IServiceProvider services, IRehearsalAccessor rehea
 
     async ValueTask<RehearsalAccess> Decide(ClaimsPrincipal principal, RehearsalDefinition rehearsal, RehearsalGates gates, CancellationToken cancellationToken)
     {
-        if (!gates.IsDeclared)
+        if (!gates.IsDeclared || principal.Identity?.IsAuthenticated != true)
         {
             return RehearsalAccess.Forbidden;
         }
 
         // The gates are evaluated as in production: whatever they read must not see the rehearsal being decided.
         using var production = rehearsals.Enter(null);
-        if (gates.Policy is not { } policy)
+        if (gates.Availability.Count > 0 && !await IsAvailable(principal, rehearsal, gates.Availability, cancellationToken))
         {
-            return await CheckAvailability(principal, rehearsal, gates.Availability, cancellationToken);
-        }
-
-        if (await ResolvePolicy(principal, rehearsal, policy, cancellationToken) is not { } resolved)
-        {
-            return RehearsalAccess.Forbidden;
-        }
-
-        var access = await CheckAvailability(resolved.Principal, rehearsal, gates.Availability, cancellationToken);
-        return access == RehearsalAccess.Selectable && !await IsAuthorized(resolved.Resolution, resolved.Principal, rehearsal, policy, cancellationToken)
-            ? RehearsalAccess.Forbidden
-            : access;
-    }
-
-    async ValueTask<RehearsalAccess> CheckAvailability(ClaimsPrincipal principal, RehearsalDefinition rehearsal, IReadOnlyList<RehearsalAvailabilityGate> gates, CancellationToken cancellationToken)
-    {
-        if (principal.Identity?.IsAuthenticated != true)
-        {
-            return RehearsalAccess.Forbidden;
-        }
-
-        if (gates.Count == 0)
-        {
-            return RehearsalAccess.Selectable;
-        }
-
-        if (services.GetService<IRehearsalAvailability>() is not { } availability)
-        {
-            logger.NoRehearsalAvailability(rehearsal.Name.Value);
             return RehearsalAccess.NotAvailable;
         }
 
-        return await availability.IsAvailableTo(principal, gates, cancellationToken)
-            ? RehearsalAccess.Selectable
-            : RehearsalAccess.NotAvailable;
+        if (gates.Policy is { } policy && !await IsAuthorized(principal, rehearsal, policy, cancellationToken))
+        {
+            return RehearsalAccess.Forbidden;
+        }
+
+        return RehearsalAccess.Selectable;
     }
 
-    async ValueTask<(IAuthorizationPolicyResolution Resolution, ClaimsPrincipal Principal)?> ResolvePolicy(
-        ClaimsPrincipal principal,
-        RehearsalDefinition rehearsal,
-        string policy,
-        CancellationToken cancellationToken)
+    async ValueTask<bool> IsAvailable(ClaimsPrincipal principal, RehearsalDefinition rehearsal, IReadOnlyList<RehearsalAvailabilityGate> gates, CancellationToken cancellationToken)
+    {
+        if (services.GetService<IRehearsalAvailability>() is not { } availability)
+        {
+            logger.NoRehearsalAvailability(rehearsal.Name.Value);
+            return false;
+        }
+
+        return await availability.IsAvailableTo(principal, gates, cancellationToken);
+    }
+
+    async ValueTask<bool> IsAuthorized(ClaimsPrincipal principal, RehearsalDefinition rehearsal, string policy, CancellationToken cancellationToken)
     {
         if (services.GetService<IAuthorizationPolicyRuntime>() is not { } runtime)
         {
             logger.NoAuthorizationPolicyRuntime(rehearsal.Name.Value, policy);
-            return null;
+            return false;
         }
 
         try
         {
             var resolution = await runtime.Resolve([new AuthorizationRequirement([]) { Policy = policy }], services, cancellationToken);
-            var selected = await resolution.SelectPrincipal(principal, services, cancellationToken);
-            return selected is null ? null : (resolution, selected);
-        }
-        catch (InvalidAuthorizationConfiguration exception)
-        {
-            logger.InvalidAuthorizationPolicy(rehearsal.Name.Value, policy, exception);
-            return null;
-        }
-    }
+            if (await resolution.SelectPrincipal(principal, services, cancellationToken) is not { } selected ||
+                !AuthorizationPrincipalIdentity.Same(principal, selected))
+            {
+                return false;
+            }
 
-    async ValueTask<bool> IsAuthorized(
-        IAuthorizationPolicyResolution resolution,
-        ClaimsPrincipal principal,
-        RehearsalDefinition rehearsal,
-        string policy,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var context = new AuthorizationPolicyContext(principal, typeof(RehearsalDefinition), rehearsal)
+            var context = new AuthorizationPolicyContext(selected, typeof(RehearsalDefinition), rehearsal)
             {
                 Services = services,
                 RequestCancellation = cancellationToken
