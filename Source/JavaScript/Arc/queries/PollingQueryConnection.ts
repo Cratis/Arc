@@ -116,11 +116,16 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         }
         const success = response.status === 200 && result !== undefined;
         if (success) this._unavailableRetry.resetOnData(result);
-        if (result && (success || response.status >= 500)) this.emitChanged(result, body, dataReceived);
+        if (result && (success || response.status >= 500 || this.isMappedFailure(result))) this.emitChanged(result, body, dataReceived);
         if (success) this._failures = 0;
         const delay = success ? this.clamp(this._options.intervalMs) : this.backoff();
         const hint = this.readDelay(response, QUERY_POLL_AFTER_HEADER);
         return hint === undefined ? delay : this.clamp(hint);
+    }
+
+    private isMappedFailure(result: QueryResult<TDataType>): boolean {
+        return result.isSuccess === false && result.isRetryable !== true
+            && typeof result.errorCode === 'string' && result.errorCode !== '';
     }
 
     private isUnavailable(response: Response, result: QueryResult<TDataType> | undefined): boolean {
