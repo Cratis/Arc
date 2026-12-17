@@ -23,4 +23,9 @@ export interface RequestDefaults {
     readonly locale?: LocaleStore;
     readonly httpHeadersCallback?: GetHttpHeaders;
     readonly observableQuery?: ObservableQueryRequestOptions;
+    /**
+     * This scope's loaded rehearsal, sent as `x-cratis-expected-rehearsal` instead of Globals.expectedRehearsal.
+     * Returns undefined until that identity has loaded, in which case no expectation is sent.
+     */
+    readonly expectedRehearsal?: () => string | undefined;
 }

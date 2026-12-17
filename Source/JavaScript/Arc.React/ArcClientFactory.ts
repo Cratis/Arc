@@ -8,7 +8,10 @@ import { QueryTransportMethod } from '@cratis/arc/queries';
 
 /** Creates or configures transport clients outside React hooks, using the owning Arc root. */
 export class ArcClientFactory {
-    constructor(private readonly configuration: () => ArcConfiguration) {}
+    constructor(
+        private readonly configuration: () => ArcConfiguration,
+        private readonly expectedRehearsal?: () => string | undefined,
+    ) {}
 
     create<T extends ICanBeConfigured>(type: Constructor<T>): T {
         return this.configure(new type());
@@ -30,6 +33,7 @@ export class ArcClientFactory {
             get locale() { return configuration().localeStore; },
             httpHeadersCallback: () => configuration().httpHeadersCallback?.() ?? {},
             get observableQuery() { return observableQueryOptions(configuration()); },
+            expectedRehearsal: this.expectedRehearsal,
         };
     }
 }

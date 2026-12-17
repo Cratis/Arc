@@ -33,6 +33,8 @@ export interface ArcConfiguration {
     /** Scope for dependencies resolved inside this Arc root. */
     readonly container?: DependencyContainer;
     readonly clientFactory?: ArcClientFactory;
+    /** Set by a scoped `<Arc>` root; do not set directly. */
+    readonly expectedRehearsal?: () => string | undefined;
     microservice: string;
     messenger?: IMessenger;
     development?: boolean
