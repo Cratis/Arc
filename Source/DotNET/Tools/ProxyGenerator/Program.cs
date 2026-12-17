@@ -232,6 +232,10 @@ try
 catch (Exception exception) when (mode.Check || mode.ReportsValidation || exception is ValidationRulesCouldNotBeExtracted or ValidatorTypesCouldNotBeLoaded or MultipleValidatorsForType)
 {
     await Console.Error.WriteLineAsync($"error: {exception.Message}");
+    if (stateFile is not null && producedFiles is { Count: > 0 })
+    {
+        GenerationState.Invalidate(stateFile, previousFiles.Concat(producedFiles));
+    }
     return 1;
 }
 if (result && !hadErrors && fingerprint is not null && stateFile is not null)

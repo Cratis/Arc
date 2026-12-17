@@ -28,6 +28,35 @@ public static partial class Generator
 
         public async Task<bool> Execute(string assemblyFile)
         {
+            var completed = false;
+            try
+            {
+                completed = await ExecuteRun(assemblyFile);
+                return completed;
+            }
+            finally
+            {
+                // Whatever this run already wrote stays owned, however the run ends.
+                if (!completed && !settings.Output.ComparesBytes) CollectWrittenFiles(settings.ProducedFiles, _generatedFiles);
+            }
+        }
+
+        static IEnumerable<Type> PublicTypesOf(System.Reflection.Assembly assembly)
+        {
+            try
+            {
+                // An open generic definition is skipped: it has no concrete shape to emit, and walking
+                // one reaches its own type parameters, which are not types at all.
+                return assembly.DefinedTypes.Where(t => !t.IsGenericTypeDefinition && ((t.IsPublic && !t.IsAbstract) || t.IsEnum || t.IsInterface));
+            }
+            catch
+            {
+                return [];
+            }
+        }
+
+        async Task<bool> ExecuteRun(string assemblyFile)
+        {
             assemblyFile = Path.GetFullPath(assemblyFile);
             if (!TryPrepareInput(assemblyFile)) return false;
 
@@ -56,20 +85,6 @@ public static partial class Generator
             settings.Message($"  Overall time: {overallStopwatch.Elapsed}");
 
             return true;
-        }
-
-        static IEnumerable<Type> PublicTypesOf(System.Reflection.Assembly assembly)
-        {
-            try
-            {
-                // An open generic definition is skipped: it has no concrete shape to emit, and walking
-                // one reaches its own type parameters, which are not types at all.
-                return assembly.DefinedTypes.Where(t => !t.IsGenericTypeDefinition && ((t.IsPublic && !t.IsAbstract) || t.IsEnum || t.IsInterface));
-            }
-            catch
-            {
-                return [];
-            }
         }
 
         bool TryPrepareInput(string assemblyFile)

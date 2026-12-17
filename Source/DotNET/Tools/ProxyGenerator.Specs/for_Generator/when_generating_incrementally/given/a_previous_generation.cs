@@ -13,6 +13,8 @@ public class a_previous_generation : Specification
     protected string StateFile;
     protected string AssemblyFile;
     protected string GeneratedFile;
+    protected bool UseSourceFileAsOutputFile = true;
+    protected Type[] AlsoIncluded = [];
     protected Dictionary<string, byte[]> OriginalBytes;
     protected Dictionary<string, DateTime> OriginalTimes;
     protected (int ExitCode, string Output, string Error) Result;
@@ -46,14 +48,15 @@ public class a_previous_generation : Specification
             RedirectStandardError = true,
             UseShellExecute = false
         };
-        foreach (var argument in new[] { typeof(Generator).Assembly.Location, AssemblyFile, OutputPath, "0", "--library-mode", "--skip-output-deletion", "--use-source-file-as-output-file" })
+        foreach (var argument in new[] { typeof(Generator).Assembly.Location, AssemblyFile, OutputPath, "0", "--library-mode", "--skip-output-deletion" })
         {
             startInfo.ArgumentList.Add(argument);
         }
+        if (UseSourceFileAsOutputFile) startInfo.ArgumentList.Add("--use-source-file-as-output-file");
         if (useState) startInfo.ArgumentList.Add($"--state-file={StateFile}");
         foreach (var argument in extraArguments) startInfo.ArgumentList.Add(argument);
         foreach (var type in typeof(DeterministicProxyFirst).Assembly.GetTypes()
-            .Where(type => type != typeof(DeterministicProxyFirst) && type != typeof(DeterministicProxySecond)))
+            .Where(type => type != typeof(DeterministicProxyFirst) && type != typeof(DeterministicProxySecond) && !AlsoIncluded.Contains(type)))
         {
             startInfo.ArgumentList.Add($"--exclude-type={type.FullName}");
         }
