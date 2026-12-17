@@ -90,6 +90,8 @@ console.log(`Hello '${identity.name}' from '${department}'`);
 | roles | string[] | Array of roles the identity is in |
 | details | `TDetails` | Application-specific details, default generic type `object`; data may be absent at runtime |
 | isSet | boolean | Whether the lookup resolved an identity |
+| rehearsal | `string \| undefined` | The [rehearsal](../../backend/csharp/rehearsals/index.md) the application runs in for this caller; `undefined` for production |
+| switching | `SwitchingStatus` | What the caller can switch: `tenant`, `rehearsal` and `user` are each `selectable`, `fixed` or `not-allowed`, and `overrides` is `none`, `narrow` or `widen`. A server that reports nothing yields all `fixed` and `none`. See [the current rehearsal](../react/identity.md#the-current-rehearsal) |
 | isInRole | (role: string) => boolean | Method to check if the identity is in a specific role |
 | refresh | `() => Promise<IIdentity<TDetails>>` | Requests identity again and returns a new object |
 
