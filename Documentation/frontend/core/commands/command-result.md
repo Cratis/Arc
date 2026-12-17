@@ -44,7 +44,7 @@ if (!result.isSuccess && result.errorCode === 'namespace_recovery_required') {
 
 A mapped failure remains a failure and does not automatically set `isRetryable` or retry a command. Mapped exception details remain redacted; use the code for client feedback, not `exceptionMessages`. Query results expose the same optional code, including observable query state, and a later result without a code clears it.
 
-The `CommandResult` class also exposes `isNotAvailable`, derived from `isAuthorized` and `authorizationFailureReason`. See [isNotAvailable](#isnotavailable).
+The `CommandResult` class also exposes `isNotAvailable` and `isSuspended`, both derived from `isAuthorized` and `authorizationFailureReason`, with matching `onNotAvailable` and `onSuspended` callbacks. See [isNotAvailable](#isnotavailable) and [availability](../../react/availability.md).
 
 ## Status Properties
 
