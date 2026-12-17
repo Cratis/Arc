@@ -219,6 +219,21 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         connection.disconnect();
     });
 
+    it('should keep the control POST when the retry lands on a replica without support before failing again', async () => {
+        vi.useFakeTimers();
+        const { connection } = subscribe();
+        const firstFallback = await failBeforeConnectedThenRecover(sources[0], true);
+        const retry = await dropConnection(firstFallback);
+        expect(retry.encoded).toBeTruthy();
+        retry.connected('legacy-replica');
+        const refused = await dropConnection(retry);
+        expect(refused.encoded).toBeTruthy();
+        const secondFallback = await failBeforeConnectedThenRecover(refused, true);
+        const next = await dropConnection(secondFallback);
+        expect(next.encoded).toBeNull();
+        connection.disconnect();
+    });
+
     it('should keep the control POST and its headers when a factory is set and callbacks supply headers', () => {
         const eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
         Globals.eventSourceFactory = eventSourceFactory;

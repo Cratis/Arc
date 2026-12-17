@@ -304,8 +304,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
     private reconsiderInitialSubscription(sentInitialSubscription: boolean, serverSupportsIt: boolean): void {
         if (sentInitialSubscription) {
-            // The single-request stream worked, so a later pre-Connected failure is treated as transient again.
-            this._initialSubscriptionRetriedAfterFailure = false;
+            // Only a stream the server confirmed as single-request restores the retry budget. A legacy replica that
+            // accepted the GET but ignores the subscription must not rearm retries against a refusing replica.
+            if (serverSupportsIt) this._initialSubscriptionRetriedAfterFailure = false;
             return;
         }
 
