@@ -68,7 +68,7 @@ The bundle is reread on the first admission check after each reload interval. Ov
 
 Use TLS passthrough to Kestrel so it authenticates the immediate peer. Alternatively, use `ClientCertificate.Required=false` behind mesh mTLS **with a signed envelope**; that mode does not satisfy v2's required transport admission. A TLS terminator cannot establish transport evidence by forwarding a certificate header. Restrict direct backend ingress; never turn an HTTP certificate-forwarding header into transport evidence. Native `HttpListener` hosts refuse startup with `ClientCertificate.Required=true`; use the ASP.NET Core/Kestrel adapter for mTLS.
 
-This additional gate defaults to disabled for v1 compatibility. The internal v2 verifier always requires host-admitted immediate-hop evidence, even on replay-insensitive queries, before envelope parsing, bearer verification, or nonce reservation. V2 remains internal and is not a released configuration API. This implements the authenticated-TLS clause of the draft v2 contract.
+This additional gate defaults to disabled for v1 compatibility. The internal v2 verifier always requires host-admitted immediate-hop evidence, even on replay-insensitive queries, before envelope parsing, bearer verification, or nonce reservation. V2 has no configuration-file binding: install it in code with `WithVerifiedCallers` and `UseSignedForwardedIdentityV2`, as described in [install verified callers](verified-callers.md). This implements the authenticated-TLS clause of the draft v2 contract.
 
 ## Wire contract v1
 

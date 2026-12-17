@@ -164,6 +164,8 @@ Unexpected failures should tell users what to do next, not expose server diagnos
 
 > An unexpected error occurred. Please try again.
 
+When an Arc locale is configured and `exceptionMessage` is not set, the form instead uses the localized shared failure copy, or the catalog message for a mapped failure whose result carries `feedback`.
+
 Set `exceptionMessage` to safe application-specific or localized text. An explicitly empty string stays empty rather than falling back to the default. This **configuration fragment** assumes the `CommandForm` and generated `UpdateProfile` imports from the overview:
 
 ```tsx
@@ -173,7 +175,7 @@ Set `exceptionMessage` to safe application-specific or localized text. An explic
 />
 ```
 
-To replace the entire default panel, provide `exceptionDisplayComponent`. It receives only `{ message: string }` through the exported `ExceptionDisplayProps` interface, never the command result, diagnostic messages, or stack trace. This complete component supplies accessible feedback in its replacement:
+To replace the entire default panel, provide `exceptionDisplayComponent`. It receives only `{ message: string; lang?: string }` through the exported `ExceptionDisplayProps` interface (`lang` names the language of a message that falls back to English), never the command result, diagnostic messages, or stack trace. This complete component supplies accessible feedback in its replacement:
 
 ```tsx
 import { CommandForm, InputTextField, type ExceptionDisplayProps } from '@cratis/arc.react/commands';

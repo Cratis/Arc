@@ -13,7 +13,7 @@ Error
 
 ## Allowed signatures
 
-These are signature fragments. The analyzer first filters candidates to methods with one or two parameters and a known event as the first parameter. A three-parameter method is outside that filter, so it does not receive ARCCHR0001 even though it is not a supported aggregate event handler. Verify discovery/replay in specs rather than relying on silence.
+These are signature fragments. The analyzer first filters candidates to methods whose name starts with `On` and that have one or two parameters; it does not check the first parameter's type. A three-parameter method, or one with a different name, is outside that filter, so it does not receive ARCCHR0001 even though it is not a supported aggregate event handler. Runtime discovery looks at the event parameter rather than the method name, so verify discovery/replay in specs rather than relying on silence.
 
 ```csharp
 void On(TEvent @event)

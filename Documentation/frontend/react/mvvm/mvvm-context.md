@@ -36,6 +36,6 @@ MobX configuration is application-wide too. By default, `<MVVM>` sets `enforceAc
 
 ## Bind the first view
 
-Follow [using a view model](./using-view-model.md) to render a counter and change its state from a button. `withViewModel()` creates a child dependency container for the view and makes the resolved view model observable. That is the boundary for view-specific dependencies such as dialogs and the nearest messenger; the shared registrations above are not recreated per view.
+Follow [using a view model](./using-view-model.md) to render a counter and change its state from a button. `withViewModel()` creates a child dependency container for the view and makes the resolved view model observable. That is the boundary for view-specific dependencies such as dialogs and the nearest messenger; the shared registrations above are not recreated per view. When the enclosing `<Arc>` has a locale configured, the child is created from that root's scoped container, so injected proxies and the identity provider use the root's locale and headers; see [localization](../localization.md).
 
 When a view owns subscriptions, give its view model a `detached()` method to release them on disposal. Ordinary unmount disposal is skipped with `<Arc development>`, so check the [view model lifecycle](./using-view-model.md#view-model-lifecycle) before relying on it.

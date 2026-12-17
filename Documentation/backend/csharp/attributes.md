@@ -126,7 +126,7 @@ These arrive with Chronicle rather than Arc itself, and only apply when the
 | `[EventType]` | class | Marks a record as an event. Takes no arguments for a new event. |
 | `[Key]` (`Cratis.Chronicle.Keys`) | property, positional record parameter | Identifies the event source a command acts on. Without Chronicle, Arc instead reads `System.ComponentModel.DataAnnotations.KeyAttribute` as the command key; Chronicle ignores that one, so unless the command has an `EventSourceId`-typed property, it can silently resolve no event source; [ARCCHR0008](chronicle/code-analysis/ARCCHR0008.md) warns about it. |
 | `[NotAudited]` | class, struct, property, parameter | Keeps a secret out of the causation chain written with every event. |
-| `[ExecuteCommandsAsSystem]` | class | Runs a reactor's returned commands without a user principal. |
+| `[ExecuteCommandsAsSystem]` | class | Runs a reactor's returned commands as an authenticated system actor holding the roles you list. Without it, they run with no caller. |
 
 `[NotAudited]` is the one worth knowing before you need it: a command's property
 values are recorded in the causation chain of every event it appends, so an

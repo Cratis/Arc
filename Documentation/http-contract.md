@@ -58,6 +58,7 @@ HTTP evidence that backs the JVM side. For Arc for TypeScript, see its
 | `/.cratis/queries/health` | `GET`, `QUERY` | Current observable connection and subscription health, served as an observable query. |
 | `/.cratis/me` | `GET` | Registered only when an identity details provider is registered. |
 | `/.cratis/identity-details/schema` | `GET` | Always registered; returns `{}` when no provider is registered. |
+| `/.cratis/context` | `GET` | Development context for a tool such as Lens: `tenantHeader` (the header that selects the tenant, or `null` when the tenant is not selected by a header), `replaceIdentityHeaders` and the `headers` to send. Follows the discovery access of the user and tenant routes. |
 | `/.cratis/users` | `GET` | Development-user discovery; returns an array, or `[]` when no provider contributes. Access differs by backend; see [the divergence note](#introspection-access-is-configurable-on-net). |
 | `/.cratis/tenants` | `GET` | Development-tenant discovery; returns an array, or `[]` when no provider contributes. Access differs by backend; see [the divergence note](#introspection-access-is-configurable-on-net). |
 

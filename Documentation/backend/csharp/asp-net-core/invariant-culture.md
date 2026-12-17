@@ -15,7 +15,7 @@ Serialization still follows the serializer's contract and explicit options. In p
 
 ## Configuration
 
-In an ASP.NET Core web project with `Cratis.Arc`, import `Cratis.Arc`. Call `UseInvariantCulture()` on the `WebApplicationBuilder` before building the application, and on the resulting `WebApplication` to activate the request localization middleware:
+In an ASP.NET Core web project with `Cratis.Arc`, the extensions live in the `Microsoft.AspNetCore.Builder` namespace, which web projects import implicitly. Call `UseInvariantCulture()` on the `WebApplicationBuilder` before building the application, and on the resulting `WebApplication` to activate the request localization middleware:
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -51,8 +51,6 @@ Calling `UseInvariantCulture()` on the application:
 For a price supplied as text, the meaning of a comma depends on the culture used to parse it. Setting invariant defaults removes the host's regional settings from that decision. A numeric JSON `price` is different: its wire format is defined by JSON, not request localization. This complete ASP.NET `Program.cs` example shows where to configure culture alongside such an endpoint:
 
 ```csharp
-using Cratis.Arc;
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.UseInvariantCulture();
