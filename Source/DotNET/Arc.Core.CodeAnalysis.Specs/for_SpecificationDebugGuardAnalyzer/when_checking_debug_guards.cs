@@ -69,4 +69,22 @@ public class when_checking_debug_guards : given.an_application_compilation
         const string source = "#if DEBUG\n" + Body + "\n#endif\n#if !DEBUG\n// Nothing ships here.\n#endif\n";
         (await Analyze(Path, source, debug)).ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    async Task should_accept_a_comment_split_by_directives_in_conditional_text_after_the_guard(bool debug)
+    {
+        const string source = "#if DEBUG\n" + Body + "\n#endif\n#if !DEBUG\n/*\n#region Example\ncomment\n#endregion\n*/\n#endif\n";
+        (await Analyze(Path, source, debug)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    async Task should_report_a_file_whose_specification_is_only_declared_in_debug(bool debug)
+    {
+        const string source = "#if DEBUG\n" + Body + "\n#endif\n#if !DEBUG\nnamespace App { public class Shipped { } }\n#endif\n";
+        (await Analyze("/app/Spec.cs", source, debug)).Length.ShouldEqual(1);
+    }
 }
