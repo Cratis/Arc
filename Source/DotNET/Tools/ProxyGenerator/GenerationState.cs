@@ -64,6 +64,34 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
         }
     }
 
+    /// <summary>
+    /// Marks the state as not up to date while keeping the outputs this generator still owns.
+    /// </summary>
+    /// <param name="stateFile">The state file.</param>
+    /// <param name="ownedFiles">The output paths this generator owns.</param>
+    internal static void Invalidate(string stateFile, IEnumerable<string> ownedFiles)
+    {
+        stateFile = Path.GetFullPath(stateFile);
+        var owned = ownedFiles.Where(File.Exists).Distinct(StringComparer.Ordinal).ToArray();
+        try
+        {
+            if (owned.Length > 0)
+            {
+                Save(stateFile, string.Empty, owned);
+                return;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Fall through to deleting the state, which is never worse than not keeping ownership.
+        }
+
+        if (File.Exists(stateFile))
+        {
+            File.Delete(stateFile);
+        }
+    }
+
     static string GetContentHash(string path)
     {
         using var stream = File.OpenRead(path);

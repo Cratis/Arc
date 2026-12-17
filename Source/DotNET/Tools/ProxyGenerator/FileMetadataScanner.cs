@@ -14,39 +14,8 @@ public static class FileMetadataScanner
     /// <param name="outputPath">The output directory to scan.</param>
     /// <param name="generatedFiles">Dictionary of currently generated files with their full paths.</param>
     /// <returns>Collection of orphaned file paths that should be removed.</returns>
-    public static IEnumerable<string> FindOrphanedFiles(string outputPath, IDictionary<string, GeneratedFileMetadata> generatedFiles)
-    {
-        if (!Directory.Exists(outputPath))
-        {
-            return [];
-        }
-
-        var orphanedFiles = new List<string>();
-
-        foreach (var filePath in Directory.GetFiles(outputPath, "*.ts", SearchOption.AllDirectories))
-        {
-            // Skip index files - they are handled separately
-            if (Path.GetFileName(filePath) == "index.ts")
-            {
-                continue;
-            }
-
-            // Skip if this file was just generated
-            if (generatedFiles.ContainsKey(filePath))
-            {
-                continue;
-            }
-
-            // Check if file has the generated marker
-            if (GeneratedFileMetadata.IsGeneratedFile(filePath, out _))
-            {
-                // File has the marker but wasn't generated this time - it's orphaned
-                orphanedFiles.Add(filePath);
-            }
-        }
-
-        return orphanedFiles;
-    }
+    public static IEnumerable<string> FindOrphanedFiles(string outputPath, IDictionary<string, GeneratedFileMetadata> generatedFiles) =>
+        FindOrphanedFiles(outputPath, generatedFiles, followLinks: false);
 
     /// <summary>
     /// Removes orphaned files and cleans up empty directories.
@@ -64,7 +33,7 @@ public static class FileMetadataScanner
     /// <param name="scope">The output settings and recorded ownership.</param>
     /// <returns>The previously produced proxies that are now orphaned.</returns>
     internal static List<string> FindOrphanedFiles(string outputPath, IDictionary<string, GeneratedFileMetadata> generatedFiles, GeneratedOutputScope scope) =>
-        scope.PreviousFiles?.Count == 0 ? [] : FindOrphanedFiles(outputPath, generatedFiles).Where(scope.Owns).ToList();
+        scope.PreviousFiles?.Count == 0 ? [] : FindOrphanedFiles(outputPath, generatedFiles, followLinks: true).Where(scope.Owns).ToList();
 
     /// <summary>Removes orphaned artifacts through the selected output boundary.</summary>
     /// <param name="orphanedFiles">The orphaned artifact paths.</param>
@@ -88,6 +57,40 @@ public static class FileMetadataScanner
 
         CleanupDirectories(affectedDirectories, scope);
         return orphanedFilesList.Count;
+    }
+
+    static List<string> FindOrphanedFiles(string outputPath, IDictionary<string, GeneratedFileMetadata> generatedFiles, bool followLinks)
+    {
+        if (!Directory.Exists(outputPath))
+        {
+            return [];
+        }
+
+        var orphanedFiles = new List<string>();
+
+        foreach (var filePath in followLinks ? Directory.GetFiles(outputPath, "*.ts", SearchOption.AllDirectories) : OutputTreeScan.GetFiles(outputPath, "*.ts"))
+        {
+            // Skip index files - they are handled separately
+            if (Path.GetFileName(filePath) == "index.ts")
+            {
+                continue;
+            }
+
+            // Skip if this file was just generated
+            if (generatedFiles.ContainsKey(filePath))
+            {
+                continue;
+            }
+
+            // Check if file has the generated marker
+            if (GeneratedFileMetadata.IsGeneratedFile(filePath, out _))
+            {
+                // File has the marker but wasn't generated this time - it's orphaned
+                orphanedFiles.Add(filePath);
+            }
+        }
+
+        return orphanedFiles;
     }
 
     static void DeleteOrphanedFile(string filePath, GeneratedOutputScope scope, HashSet<string> affectedDirectories)
@@ -145,6 +148,9 @@ public static class FileMetadataScanner
         var indexPath = Path.Combine(directory, "index.ts");
         if (!File.Exists(indexPath)) return true;
         if (!scope.Owns(indexPath)) return false;
+
+        // Without recorded ownership a barrel carries no marker, so only one with nothing hand-written in it may go.
+        if (scope.PreviousFiles is null && !IndexFileManager.HasOnlyGeneratedContent(indexPath)) return false;
         scope.Output.DeleteFile(indexPath);
         scope.Message($"    Deleted index: {scope.RelativePath(indexPath)}");
         return true;

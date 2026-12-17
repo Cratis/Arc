@@ -5,6 +5,15 @@ namespace Cratis.Arc.ProxyGenerator;
 
 public static partial class Generator
 {
+    static void CollectWrittenFiles(ICollection<string>? producedFiles, IDictionary<string, GeneratedFileMetadata> generatedFiles)
+    {
+        if (producedFiles is null) return;
+        foreach (var (path, metadata) in generatedFiles)
+        {
+            if (metadata.WasWritten) producedFiles.Add(path);
+        }
+    }
+
     static void CollectProducedFiles(ICollection<string>? producedFiles, IDictionary<string, GeneratedFileMetadata> generatedFiles, bool skipIndexGeneration, string outputPath)
     {
         if (producedFiles is null) return;

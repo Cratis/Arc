@@ -24,7 +24,36 @@ public static partial class Generator
         IReadOnlyDictionary<string, string>? _sourceFileMap;
         IReadOnlyDictionary<Type, (IReadOnlyList<string> Commands, IReadOnlyList<string> Queries)>? _descriptorOrigins;
 
+        IReadOnlyCollection<string>? OwnedFiles => settings.Output.ComparesBytes || settings.OwnsOutputDirectory ? null : settings.PreviousFiles;
+
         public async Task<bool> Execute(string assemblyFile)
+        {
+            try
+            {
+                return await ExecuteRun(assemblyFile);
+            }
+            finally
+            {
+                // Whatever this run already wrote stays owned, however the run ends.
+                if (!settings.Output.ComparesBytes) CollectWrittenFiles(settings.WrittenFiles, _generatedFiles);
+            }
+        }
+
+        static IEnumerable<Type> PublicTypesOf(System.Reflection.Assembly assembly)
+        {
+            try
+            {
+                // An open generic definition is skipped: it has no concrete shape to emit, and walking
+                // one reaches its own type parameters, which are not types at all.
+                return assembly.DefinedTypes.Where(t => !t.IsGenericTypeDefinition && ((t.IsPublic && !t.IsAbstract) || t.IsEnum || t.IsInterface));
+            }
+            catch
+            {
+                return [];
+            }
+        }
+
+        async Task<bool> ExecuteRun(string assemblyFile)
         {
             assemblyFile = Path.GetFullPath(assemblyFile);
             if (!TryPrepareInput(assemblyFile)) return false;
@@ -54,20 +83,6 @@ public static partial class Generator
             settings.Message($"  Overall time: {overallStopwatch.Elapsed}");
 
             return true;
-        }
-
-        static IEnumerable<Type> PublicTypesOf(System.Reflection.Assembly assembly)
-        {
-            try
-            {
-                // An open generic definition is skipped: it has no concrete shape to emit, and walking
-                // one reaches its own type parameters, which are not types at all.
-                return assembly.DefinedTypes.Where(t => !t.IsGenericTypeDefinition && ((t.IsPublic && !t.IsAbstract) || t.IsEnum || t.IsInterface));
-            }
-            catch
-            {
-                return [];
-            }
         }
 
         bool TryPrepareInput(string assemblyFile)
@@ -281,8 +296,8 @@ public static partial class Generator
         IEnumerable<string> RemoveOrphanedFiles()
         {
             var stopwatch = Stopwatch.StartNew();
-            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, settings.PreviousFiles);
-            var orphanedFiles = settings.Output.ComparesBytes
+            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles);
+            var orphanedFiles = OwnedFiles is null
                 ? FileMetadataScanner.FindOrphanedFiles(settings.OutputPath, _generatedFiles)
                 : FileMetadataScanner.FindOrphanedFiles(settings.OutputPath, _generatedFiles, scope);
             var removedCount = FileMetadataScanner.RemoveOrphanedFiles(orphanedFiles, scope);
@@ -306,7 +321,7 @@ public static partial class Generator
             var stopwatch = Stopwatch.StartNew();
             var distinctDirectories = _directories.Distinct().ToList();
             var generation = new IndexFileManager.IndexGeneration(settings.FileHeaderTemplate, distinctDirectories, _generatedFiles, orphanedFiles);
-            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, settings.Output.ComparesBytes ? null : settings.PreviousFiles);
+            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles, settings.Output.ComparesBytes ? null : settings.WrittenFiles);
             var (writtenCount, skippedCount) = IndexFileManager.UpdateScopedIndexFiles(generation, scope);
             var skippedInfo = skippedCount > 0 ? $" ({skippedCount} unchanged)" : string.Empty;
             settings.Message($"  {writtenCount} index files written{skippedInfo} in {stopwatch.Elapsed}");

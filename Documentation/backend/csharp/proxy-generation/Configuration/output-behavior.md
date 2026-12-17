@@ -31,7 +31,7 @@ Deleting the state file forces discovery on the next build. `dotnet clean` remov
 </PropertyGroup>
 ```
 
-This does not disable the existing content-hash write shortcut described below. Full generation refreshes state only on success; a failed run never leaves a successful state for its new inputs.
+This does not disable the existing content-hash write shortcut described below. Full generation refreshes state only on success; a failed run never leaves a successful state for its new inputs. A failed or interrupted run keeps the previous run's output inventory in the state file, marked not up to date, so the next successful run still removes proxies it generated before.
 
 ## Incremental generation
 
@@ -90,7 +90,25 @@ CLI examples in this section assume `proxygenerator` is an application-provided 
 proxygenerator assembly.dll output-path --skip-output-deletion --skip-index-generation
 ```
 
-This retains the output directory and skips barrel updates, but still removes orphaned marked files. Use only a disposable or generator-owned `output-path`.
+This retains the output directory and skips barrel updates. Without `--state-file` the generator owns nothing it did not write in this run, so orphaned proxies are kept; this protects output trees shared with other projects.
+
+For a dedicated, generated-only output root, add `--owns-output-directory` to remove every orphaned proxy carrying the generated marker, with or without a state file:
+
+```bash
+proxygenerator assembly.dll output-path --skip-output-deletion --owns-output-directory
+```
+
+:::danger
+`--owns-output-directory` deletes every marked proxy under `output-path` that this run did not generate, and may delete an `index.ts` in directories it empties. Never use it in a shared or frontend source tree.
+:::
+
+The MSBuild equivalent is opt-in and defaults to `false`:
+
+```xml
+<PropertyGroup>
+    <CratisProxiesOwnsOutputDirectory>true</CratisProxiesOwnsOutputDirectory>
+</PropertyGroup>
+```
 
 Direct executable calls always discover types unless given `--state-file=<path>`. To opt in explicitly:
 

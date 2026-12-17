@@ -261,6 +261,7 @@ Set these in your project file or `Directory.Build.targets`, not `Directory.Buil
 | `CratisProxiesFramework` | `react` | Framework helpers to emit: `react` or `none`. |
 | `CratisProxiesIncremental` | `true` | Use the state file to avoid unchanged generation; set `false` to disable it. |
 | `CratisProxiesSkipOutputDeletion` | `true` | Preserve existing output instead of deleting the output directory before generation. |
+| `CratisProxiesOwnsOutputDirectory` | `false` | Declare the output root generator-owned so orphan cleanup removes every marked proxy without recorded ownership. Use only for dedicated output roots. |
 | `CratisProxiesSkipCommandNameInRoute` | `false` | Omit the command name from routes; inverse of `GeneratedApis:IncludeCommandNameInRoute`. |
 | `CratisProxiesSkipQueryNameInRoute` | `false` | Omit the query name from routes; inverse of `GeneratedApis:IncludeQueryNameInRoute`. |
 | `CratisProxiesApiPrefix` | `api` | Route prefix; must match `GeneratedApis:RoutePrefix`. |
