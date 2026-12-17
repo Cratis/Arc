@@ -74,8 +74,8 @@ Edit a field, leave it to see rule failures, then submit valid values. `SaveButt
 | `onStateChange` | Unset | `(state: CommandFormState) => void` for reactive parent state. |
 | `showTitles` | `true` | Enable built-in field titles. Custom renderers must honor the intended presentation themselves. |
 | `showErrors` | `true` | Show automatic field errors and form-level exception feedback, including the custom exception renderer. Does not suppress messages independently rendered by custom fields or summaries. |
-| `exceptionMessage` | `'An unexpected error occurred. Please try again.'` | Safe user-facing `string`; supports localization and preserves an explicitly empty string. |
-| `exceptionDisplayComponent` | Unset | `React.ComponentType<ExceptionDisplayProps>` replacing the default exception panel; receives only `{ message: string }` and is not invoked when `showErrors` is false. |
+| `exceptionMessage` | `'An unexpected error occurred. Please try again.'` | Safe user-facing `string`; supports localization and preserves an explicitly empty string. With an Arc locale configured and this prop unset, the form uses localized shared copy or a mapped failure's catalog feedback instead. |
+| `exceptionDisplayComponent` | Unset | `React.ComponentType<ExceptionDisplayProps>` replacing the default exception panel; receives only `{ message: string; lang?: string }` and is not invoked when `showErrors` is false. |
 | `fieldContainerComponent` | Unset | Component receiving `FieldContainerProps`. |
 | `fieldDecoratorComponent` | Unset | Component receiving `FieldDecoratorProps`. |
 | `errorDisplayComponent` | Unset | Component receiving `ErrorDisplayProps` for field validation errors, not form-level exceptions. |
