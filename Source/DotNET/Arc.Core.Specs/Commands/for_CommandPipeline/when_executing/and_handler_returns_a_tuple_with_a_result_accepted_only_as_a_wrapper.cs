@@ -26,4 +26,6 @@ public class and_handler_returns_a_tuple_with_a_result_accepted_only_as_a_wrappe
     [Fact] void should_dispatch_the_wrapper_once() => _commandResponseValueHandlers.Received(1).Handle(Arg.Any<CommandContext>(), _tuple.Item2);
     [Fact] void should_not_dispatch_the_inner_value() => _commandResponseValueHandlers.DidNotReceive().Handle(Arg.Any<CommandContext>(), 42);
     [Fact] void should_be_successful() => _result.IsSuccess.ShouldBeTrue();
+    [Fact] void should_pass_the_response_to_the_wrapper_handler() => _commandResponseValueHandlers.Received(1).Handle(Arg.Is<CommandContext>(ctx => ctx.Response.Equals(_tuple.Item1)), _tuple.Item2);
+    [Fact] void should_return_the_response() => ((CommandResult<string>)_result).Response.ShouldEqual(_tuple.Item1);
 }
