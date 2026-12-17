@@ -27,8 +27,10 @@ The author's id selects the stream within the namespace chosen from Arc's tenant
 
 | Arc tenant context | Chronicle namespace |
 | --- | --- |
-| A tenant is resolved | the tenant id, used verbatim as the namespace name |
+| A tenant is resolved | the tenant id, used verbatim as the namespace name; a tenant id containing a comma throws `TenantIdIsNotAValidNamespace` |
 | Default or unset tenant (`TenantId.Default` or `TenantId.NotSet`) | `EventStoreNamespaceName.Default` |
+
+When the request selects a [rehearsal](../rehearsals/index.md), the resolver addresses that rehearsal's namespace instead, such as `acme~staging` for the rehearsal `Staging` of tenant `acme`.
 
 Single-tenant applications can use the default namespace. For a multi-tenant application, decide whether requests without a resolved tenant may access default-namespace data. If not, reject missing or invalid tenant context before accessing the store. Namespace selection does not make that access-policy decision for you.
 

@@ -17,8 +17,13 @@ interface ValidationResult {
     state: unknown;
     reason: string;
     reasonDetail?: string;
+    messageArguments?: Readonly<Record<string, string | number | boolean>>;
+    replyLanguage?: string;
+    messageId?: string;
 }
 ```
+
+`messageArguments`, `replyLanguage` and `messageId` are optional: named scalar values for the message, the language of server-authored text when known, and an explicit catalog message ID. They let a client localize feedback instead of matching `message`; see [localization](../localization.md).
 
 Use `members` to associate feedback with the affected fields. For example, this rule failure identifies the email field:
 

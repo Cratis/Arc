@@ -37,7 +37,7 @@ With Arc MCP there is no second code path. A tool call runs the same command or 
 | Decide what to expose | [Expose a command or query safely](expose-safely.md) |
 | Understand who may call what | [Authorization](authorization.md) |
 | Gate the endpoint | [Gate the endpoint](gating-the-endpoint.md) |
-| Declare the agent-visible allowlist in one file | [Capability manifest](capability-manifest.md) |
+| Read the planned one-file allowlist (not yet available) | [Capability manifest](capability-manifest.md) |
 | Name tools and choose scopes | [Scopes and descriptions](scopes-and-descriptions.md) |
 | Connect Claude, VS Code or another client | [Connect clients](connect-clients.md) |
 | Debug with a visual client | [Test with MCP Inspector](test-with-inspector.md) |

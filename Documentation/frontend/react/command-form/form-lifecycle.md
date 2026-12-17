@@ -66,7 +66,7 @@ The method returns synchronously and checks custom errors only. It does not run 
 
 ## Exception diagnostics and display
 
-CommandForm separates user-facing exception feedback from diagnostics. The default panel displays only `An unexpected error occurred. Please try again.`. Use `exceptionMessage` for safe localized text or `exceptionDisplayComponent` to replace the panel; see [safe exception feedback](./customization.md#safe-exception-feedback).
+CommandForm separates user-facing exception feedback from diagnostics. Without an Arc locale, the default panel displays only `An unexpected error occurred. Please try again.`; with one, it uses localized shared copy or a mapped failure's catalog feedback. Use `exceptionMessage` for safe localized text or `exceptionDisplayComponent` to replace the panel; see [safe exception feedback](./customization.md#safe-exception-feedback).
 
 The display does not sanitize, clone, or mutate results: `onFailed` receives the original `ICommandResult<TResponse>`, `onException` receives the original diagnostic array and stack trace, and `commandResult` in the form context retains the original result. The form's execution path also returns that same result. Keep these diagnostics in trusted logging or telemetry rather than rendering them to users. `showErrors={false}` hides automatic feedback, including the custom exception renderer without invoking it, but does not disable callbacks or change result state.
 
@@ -104,7 +104,7 @@ Return the executable instance, not a boolean, Promise, or `{ ...command }`. A s
 
 ## Reaching the form from a parent
 
-`formRef` supplies a stable `CommandFormHandle` with `execute(): Promise<ICommandResult<unknown>>`, `validateCustomFieldErrors(): ICommandResult<unknown> | undefined` (see [Checking custom errors without executing](#checking-custom-errors-without-executing)) and live `isExecuting`, `isValid`, and `isAuthorized` getters. A ref read does not rerender a parent. Pair it with `onStateChange` when an external button needs reactive state.
+`formRef` supplies a stable `CommandFormHandle` with `execute(): Promise<ICommandResult<unknown>>`, `validateCustomFieldErrors(): ICommandResult<unknown> | undefined` (see [Checking custom errors without executing](#checking-custom-errors-without-executing)) and live `isExecuting`, `isValid`, `isAuthorized`, and optional `validation` getters (see [validation metadata](./validation.mdx#validation-metadata)). A ref read does not rerender a parent. Pair it with `onStateChange` when an external button needs reactive state.
 
 This complete component receives an application-owned asynchronous confirmation function. Both the footer button and native/keyboard form submission use the same gate; cancellation makes no execution call.
 
@@ -175,9 +175,9 @@ export function ProfilePanel({ confirmSave }: ProfilePanelProps) {
 
 Supply `confirmSave` from your dialog implementation. The hidden form-owned submit button enables implicit Enter submission from the text fields; the capture handler routes it through the same confirmation as the external Save button. The disabled fieldset keeps values stable while the question is open. The ref lock also stops same-tick double clicks. The example deliberately allows invalid values to be submitted so the command can display current validation errors; it does not treat a previous `isValid` result as permanent permission.
 
-Pass a stable ref from `useRef` or `useCallback`. An inline callback ref that sets parent state can repeatedly detach/attach and cause a render loop. `onStateChange` is different: its callback is read through a ref, runs on mount and on changes to its three state booleans, and safely accepts inline functions.
+Pass a stable ref from `useRef` or `useCallback`. An inline callback ref that sets parent state can repeatedly detach/attach and cause a render loop. `onStateChange` is different: its callback is read through a ref, runs on mount and on changes to its three state booleans or its `validation` snapshot, and safely accepts inline functions.
 
-`isValid` combines the latest applied silent validation with the absence of nonempty custom field errors; it is not a validation-pending state. `isAuthorized` is a local identity-role check. Neither is a server security boundary. `execute()` gates on custom errors, not these flags; once that gate passes, execution performs command validation/authorization. See [Validation](./validation.mdx#accessing-validation-state) for current limitations.
+`isValid` combines the latest applied silent validation with the absence of nonempty custom field errors; it is not a validation-pending state; use `validation.client.pending` and `validation.server.pending` for that. `isAuthorized` is a local identity-role check. Neither is a server security boundary. `execute()` gates on custom errors, not these flags; once that gate passes, execution performs command validation/authorization. See [Validation](./validation.mdx#accessing-validation-state) for current limitations.
 
 ## Auto-save
 
