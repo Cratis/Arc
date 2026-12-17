@@ -27,6 +27,7 @@ public static class DevelopmentPatArcBuilderExtensions
         builder.Services.AddSingleton<DevelopmentPatAuthority>(services => new(
             services.GetRequiredService<IHostEnvironment>(), services.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<IPatAuthority>(services => services.GetRequiredService<DevelopmentPatAuthority>());
+        builder.Services.AddSingleton<IPatTenantRevocation>(services => services.GetRequiredService<DevelopmentPatAuthority>());
         builder.Services.AddSingleton<DevelopmentPatPolicy>(services => new(
             services.GetRequiredService<IHostEnvironment>(), services.GetRequiredService<PatSettings>(), services.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<IPatPolicy>(services => services.GetRequiredService<DevelopmentPatPolicy>());

@@ -12,7 +12,7 @@ namespace Cratis.Arc.PersonalAccessTokens.Development;
 /// This is not durable persistence, a production adapter, or a recovery/restore implementation.
 /// Register with <see cref="DevelopmentPatArcBuilderExtensions.UseDevelopmentPersonalAccessTokenAdapters"/>.
 /// </summary>
-internal sealed class DevelopmentPatAuthority : IPatAuthority
+internal sealed class DevelopmentPatAuthority : IPatAuthority, IPatTenantRevocation
 {
     readonly IHostEnvironment _environment;
     readonly TimeProvider _clock;
@@ -52,9 +52,19 @@ internal sealed class DevelopmentPatAuthority : IPatAuthority
         return Task.FromResult(_environment.IsDevelopment() ? Revoke(owner, credentialId) : PatRevokeResult.Unavailable);
     }
 
+    /// <inheritdoc/>
+    Task<PatRevokeResult> IPatTenantRevocation.TryRevoke(PatTenantRevocation revocation, CredentialId credentialId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_environment.IsDevelopment() ? RevokeInTenant(revocation, credentialId) : PatRevokeResult.Unavailable);
+    }
+
     static bool OwnedBy(PatRecord record, PatOwner owner) =>
         record.Resource == owner.Resource && record.Environment == owner.Environment &&
         record.Person == owner.Person && record.AccountKey == owner.AccountKey && record.Tenant == owner.Tenant;
+
+    static bool InTenant(PatRecord record, PatTenantRevocation revocation) =>
+        record.Resource == revocation.Resource && record.Environment == revocation.Environment && record.Tenant == revocation.Tenant;
 
     bool Create(PatRecord record, PatIssuedIntent intent)
     {
@@ -88,6 +98,21 @@ internal sealed class DevelopmentPatAuthority : IPatAuthority
         {
             if (!_records.TryGetValue(identifier, out var entry)) return PatRevokeResult.Refused;
             if (!OwnedBy(entry.Record, owner)) return PatRevokeResult.Refused;
+            if (entry.Record.Revoked) return PatRevokeResult.AlreadyRevoked;
+            _records[identifier] = (entry.Record with { Revoked = true }, entry.Intent);
+            return PatRevokeResult.Revoked;
+        }
+    }
+
+    PatRevokeResult RevokeInTenant(PatTenantRevocation revocation, CredentialId identifier)
+    {
+        lock (_gate)
+        {
+            if (!_records.TryGetValue(identifier, out var entry) || !InTenant(entry.Record, revocation))
+            {
+                return PatRevokeResult.Refused;
+            }
+
             if (entry.Record.Revoked) return PatRevokeResult.AlreadyRevoked;
             _records[identifier] = (entry.Record with { Revoked = true }, entry.Intent);
             return PatRevokeResult.Revoked;

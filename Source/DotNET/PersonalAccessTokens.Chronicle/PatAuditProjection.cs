@@ -11,5 +11,6 @@ public sealed class PatAuditProjection : IProjectionFor<PatAuditEntry>
     /// <inheritdoc/>
     public void Define(IProjectionBuilderFor<PatAuditEntry> builder) => builder
         .From<PatIssued>()
-        .From<PatRevoked>();
+        .From<PatRevoked>()
+        .From<PatRevokedByTenantAdministrator>();
 }

@@ -23,6 +23,9 @@ public class when_inspecting_the_exported_types : Specification
         "Cratis.Arc.PersonalAccessTokens.IPatAuthority",
         "Cratis.Arc.PersonalAccessTokens.IPatPolicy",
         "Cratis.Arc.PersonalAccessTokens.IPatRecoveryEpoch",
+        "Cratis.Arc.PersonalAccessTokens.IPatTenantAdministrators",
+        "Cratis.Arc.PersonalAccessTokens.IPatTenantRevocation",
+        "Cratis.Arc.PersonalAccessTokens.IPersonalAccessTokenAdministration",
         "Cratis.Arc.PersonalAccessTokens.IPersonalAccessTokens",
         "Cratis.Arc.PersonalAccessTokens.IssuedPat",
         "Cratis.Arc.PersonalAccessTokens.PatIssueResult",
@@ -32,11 +35,12 @@ public class when_inspecting_the_exported_types : Specification
         "Cratis.Arc.PersonalAccessTokens.PatPolicyDecision",
         "Cratis.Arc.PersonalAccessTokens.PatRecord",
         "Cratis.Arc.PersonalAccessTokens.PatRevokeResult",
+        "Cratis.Arc.PersonalAccessTokens.PatTenantRevocation",
         "Cratis.Arc.PersonalAccessTokensArcBuilderExtensions"
     }.Order());
 
     [Fact]
-    void should_keep_intent_owner_and_caller_construction_framework_owned() => new[] { typeof(PatIssuedIntent), typeof(PatOwner), typeof(VerifiedCaller) }
+    void should_keep_intent_owner_and_caller_construction_framework_owned() => new[] { typeof(PatIssuedIntent), typeof(PatOwner), typeof(PatTenantRevocation), typeof(VerifiedCaller) }
         .All(type => type.GetConstructors().Length == 0 && type.GetProperties().All(property => property.SetMethod?.IsPublic != true)).ShouldBeTrue();
 
     [Fact]

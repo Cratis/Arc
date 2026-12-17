@@ -82,4 +82,48 @@ public class when_revoking : given.a_pat_module
         _revoked.ShouldBeFalse();
         await _authority.DidNotReceive().TryRevoke(Arg.Any<PatOwner>(), Arg.Any<CredentialId>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task should_let_an_oauth_grant_with_the_revocation_scope_revoke_its_own_token_and_deny_the_next_use()
+    {
+        var token = await Issue();
+        var service = UseOAuthGrant(["direct:pat-revoke"]);
+        (await service.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Revoked);
+        (await Resolver("Bearer " + token).GetCurrent()).Caller.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task should_refuse_an_oauth_grant_without_the_revocation_scope_before_contacting_the_authority()
+    {
+        await Issue();
+        var service = UseOAuthGrant(["read"]);
+        (await service.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        await _authority.DidNotReceive().TryRevoke(Arg.Any<PatOwner>(), Arg.Any<CredentialId>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task should_refuse_a_delegated_oauth_grant_even_with_the_revocation_scope()
+    {
+        await Issue();
+        var service = UseOAuthGrant(["direct:pat-revoke"]);
+        _caller = _caller with { Actor = new("https://delegate.example", "fake-actor") };
+        (await service.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        await _authority.DidNotReceive().TryRevoke(Arg.Any<PatOwner>(), Arg.Any<CredentialId>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task should_refuse_an_oauth_grant_with_the_scope_for_another_persons_token()
+    {
+        var token = await Issue();
+        var service = UseOAuthGrant(["direct:pat-revoke"]);
+        _caller = _caller with { Person = new("person-two") };
+        (await service.Revoke(_record!.CredentialId, TestContext.Current.CancellationToken)).ShouldEqual(PatRevokeResult.Refused);
+        (await Resolver("Bearer " + token).GetCurrent()).Caller.ShouldNotBeNull();
+    }
+
+    PersonalAccessTokens UseOAuthGrant(string[] scopes)
+    {
+        _caller = _caller with { CredentialKind = CallerCredentialKind.OAuthGrant, Scopes = scopes.ToHashSet(StringComparer.Ordinal) };
+        return new(_settings with { RevocationScope = "direct:pat-revoke" }, _authority, _epochs, _policy, _context, _clock);
+    }
 }
