@@ -35,8 +35,13 @@ public sealed class DeclareSystemOwnerRoleAttribute(string name) : Attribute
 #pragma warning restore CA1819 // Properties should not return arrays
 
     /// <summary>
+    /// Gets or sets a value indicating whether only the operator of the application may assign the role.
+    /// </summary>
+    public bool OperatorOnly { get; set; }
+
+    /// <summary>
     /// Gets the <see cref="RoleDeclaration"/> this attribute declares.
     /// </summary>
     /// <returns>The <see cref="RoleDeclaration"/>, marked for the system owner.</returns>
-    public RoleDeclaration ToDeclaration() => new(Name, Description, [.. Carries ?? []], SystemOwner: true);
+    public RoleDeclaration ToDeclaration() => new(Name, Description, [.. Carries ?? []], OperatorOnly, SystemOwner: true);
 }
