@@ -54,7 +54,7 @@ if (message is not null)
 }
 ```
 
-With only built-in Arc English, this prints `[en] Hours is required.` Opt in to Bokmål in `localization.json` and supply that ID in `locales/nb/overrides.json` to use Norwegian copy. Feature English comes from `messages.en.json`; app translations come from the configured languages and their parent directories. A pack installed for the browser is not a server catalog. This does not migrate `.resx` resources or change descriptor transport.
+With only built-in Arc English, this prints `[en] Hours is required.` Opt in to Bokmål in `localization.json` and supply that ID in `locales/nb/overrides.json` to use Norwegian copy. Feature English comes from `messages.en.json`; app translations come from the configured languages and their parent directories. A pack installed for the browser is not a server catalog. This does not migrate `.resx` resources or change descriptor transport. A language tag with Unicode extensions or private-use subtags, such as `en-u-nu-latn`, is written to the portable catalog as its base tag (`en`), and number formatting uses the CLDR data for that base tag.
 
 Resolution is per ID: requested tag and parents, application default and parents, then English, ending with built-in Arc English. It does not negotiate request language, consult aliases, select a recipient language, or mutate either ambient culture. An empty string is a match. If no layer can render with the supplied arguments, `Render` returns `null`; the caller decides whether to omit the message or use its own fallback. Persist stable keys and only intentionally shareable arguments in durable work, rather than rendered prose.
 
