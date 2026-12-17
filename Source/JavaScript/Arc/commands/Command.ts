@@ -223,7 +223,16 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         return validationResults.filter(result => result.severity > allowedSeverity);
     }
 
-    private buildHeaders(allowedSeverity?: ValidationResultSeverity, ignoreWarnings?: boolean): Record<string, string> {
+    private currentExpectedRehearsal(): string | undefined {
+        const defaults = this._requestDefaults;
+        return defaults?.expectedRehearsal ? defaults.expectedRehearsal() : Globals.expectedRehearsal;
+    }
+
+    private buildHeaders(
+        expectedRehearsal: string | undefined,
+        allowedSeverity?: ValidationResultSeverity,
+        ignoreWarnings?: boolean,
+    ): Record<string, string> {
         const headers = jsonRequestHeaders(this._microservice);
 
         if (allowedSeverity !== undefined) {
@@ -234,8 +243,8 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
             headers['X-Ignore-Warnings'] = 'true';
         }
 
-        if (Globals.expectedRehearsal) {
-            headers['x-cratis-expected-rehearsal'] = Globals.expectedRehearsal;
+        if (expectedRehearsal) {
+            headers['x-cratis-expected-rehearsal'] = expectedRehearsal;
         }
 
         return buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, headers);
@@ -248,7 +257,8 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
         options: { allowedSeverity?: ValidationResultSeverity; ignoreWarnings?: boolean } = {}
     ): Promise<CommandResult<TCommandResponse>> {
         const payload = this.buildPayload();
-        const headers = this.buildHeaders(options.allowedSeverity, options.ignoreWarnings);
+        const expectedRehearsal = this.currentExpectedRehearsal();
+        const headers = this.buildHeaders(expectedRehearsal, options.allowedSeverity, options.ignoreWarnings);
         const actualRoute = joinPaths(this._apiBasePath, route);
         const url = UrlHelpers.createUrlFrom(this._origin, this._apiBasePath, actualRoute);
 
@@ -267,7 +277,7 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 const mismatch = await this.readRehearsalMismatch(response);
                 if (mismatch) {
                     return CommandResult.failed([
-                        `The page was loaded in ${Globals.expectedRehearsal ?? 'another rehearsal'}, but the command would run in ${mismatch.effective}. It was not run. Reload the page.`
+                        `The page was loaded in ${expectedRehearsal ?? 'another rehearsal'}, but the command would run in ${mismatch.effective}. It was not run. Reload the page.`
                     ]) as CommandResult<TCommandResponse>;
                 }
             }

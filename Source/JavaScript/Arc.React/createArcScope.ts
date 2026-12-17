@@ -12,7 +12,8 @@ import { WellKnownBindings } from './WellKnownBindings.js';
 
 export function createArcScope(configuration: () => ArcConfiguration) {
     const scope = container.createChildContainer();
-    const clientFactory = new ArcClientFactory(configuration);
+    const expectedRehearsal = (): string | undefined => identity.expectedRehearsal;
+    const clientFactory = new ArcClientFactory(configuration, expectedRehearsal);
     const headers = scopedHeaders(clientFactory.defaults);
     const identity = createScopedIdentityProvider(() => ({
         origin: configuration().origin ?? '',
@@ -27,5 +28,5 @@ export function createArcScope(configuration: () => ArcConfiguration) {
     const queries = new QueryProvider(query => clientFactory.configure(query));
     scope.registerInstance(IQueryProvider as Constructor<IQueryProvider>, queries);
     scope.registerInstance(QueryProvider, queries);
-    return { container: scope, clientFactory, identity };
+    return { container: scope, clientFactory, identity, expectedRehearsal };
 }

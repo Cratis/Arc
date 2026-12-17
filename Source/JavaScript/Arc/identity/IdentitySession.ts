@@ -16,6 +16,7 @@ export const legacyIdentityCookieName = '.cratis-identity';
 /** The request and cache state for one identity provider. */
 export class IdentitySession {
     hasWarnedAboutLegacyCookie = false;
+    expectedRehearsal: string | undefined;
     private cachedResult: Promise<IdentityProviderResult | undefined> | undefined;
     private legacyCookie: string | undefined;
     private endpoint: string | undefined;
@@ -148,7 +149,8 @@ export class IdentitySession {
         const details = deserializeIdentityDetails(type, result.details);
 
         // Commands state the rehearsal this page was loaded in so the server can refuse one that would run elsewhere.
-        Globals.expectedRehearsal = result.rehearsal ?? 'production';
+        this.expectedRehearsal = result.rehearsal ?? 'production';
+        Globals.expectedRehearsal = this.expectedRehearsal;
         return {
             id: result.id,
             name: result.name,

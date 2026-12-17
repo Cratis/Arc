@@ -144,7 +144,7 @@ A page shows the rehearsal it loaded in, but a command runs in the rehearsal dec
 
 When the header is present and is not exactly the rehearsal the request runs in, Arc refuses the request before any handler runs, so no events are appended. The answer is `409` with the body `{"refusal": "rehearsal-mismatch", "effective": "<rehearsal or production>"}`. A repeated or empty header is also a mismatch. Without the header nothing changes.
 
-The generated TypeScript commands send the header from the loaded identity (`production` when the identity has no rehearsal). A refused command resolves to a failed result asking the user to reload the page; a page should do so, since what it shows no longer matches where its writes land.
+The generated TypeScript commands send the header from the loaded identity (`production` when the identity has no rehearsal). Each scoped `<Arc>` root or client with a scoped rehearsal expectation sends the rehearsal its own identity loaded in; unscoped clients use the page-wide value. A refused command resolves to a failed result asking the user to reload the page; a page should do so, since what it shows no longer matches where its writes land.
 
 ## Production safety
 
