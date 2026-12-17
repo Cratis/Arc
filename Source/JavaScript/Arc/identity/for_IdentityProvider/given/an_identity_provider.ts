@@ -3,6 +3,7 @@
 
 import sinon from 'sinon';
 import { IdentityProvider } from '../../IdentityProvider.js';
+import { Globals } from '../../../Globals.js';
 import { createFetchHelper } from '../../../helpers/fetchHelper.js';
 
 export class an_identity_provider {
@@ -34,6 +35,11 @@ export class an_identity_provider {
             (global as { document?: { cookie: string } }).document!.cookie = '';
             IdentityProvider.clearCache();
             this.fetchStub.resetHistory();
+        });
+
+        // The expected rehearsal is global state; it must not leak into specs that assert exact request headers.
+        afterEach(() => {
+            Globals.expectedRehearsal = undefined;
         });
     }
 

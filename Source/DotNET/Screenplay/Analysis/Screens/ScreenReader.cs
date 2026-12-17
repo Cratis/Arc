@@ -108,7 +108,15 @@ public class ScreenReader(
             {
                 var components = KnownComponents.In(files.Contents(path) ?? string.Empty);
                 var resolved = new ScreenProxyReferences(@namespace, path, components, queries, commands, elsewhere);
-                var stated = structure.Read(@namespace, name, path, queries, commands, resolved, route => elsewhere.Navigation(@namespace, route));
+                var stated = structure.Read(
+                    @namespace,
+                    name,
+                    path,
+                    queries,
+                    commands,
+                    resolved,
+                    route => elsewhere.Navigation(@namespace, route),
+                    binding => elsewhere.DialogScreen(@namespace, path, binding, data.Read, files.Contents));
                 return screen with
                 {
                     Data = [.. data.Read(@namespace, path)],

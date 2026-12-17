@@ -105,7 +105,7 @@ A failed preflight has no command response to consume; some server results omit 
 
 ## Limits and operating guidance
 
-Treat the displayed result as the latest applied check, not permission to submit. An older response cannot replace a newer validation result that has already been applied, but it can still appear while a newer request is pending. If your UI must tie a result to an exact edit, use the [revision-guarded pattern](./validation.mdx#progressive-validation). `isExecuting` reports command execution, not preflight network activity, and CommandForm exposes no validation-pending state. It cannot drive a “Checking availability” indicator.
+Treat the displayed result as the latest applied check, not permission to submit. An older response cannot replace a newer validation result that has already been applied, but it can still appear while a newer request is pending. If your UI must tie a result to an exact edit, use the [revision-guarded pattern](./validation.mdx#progressive-validation). `isExecuting` reports command execution, not preflight network activity. For a “Checking availability” indicator, read `validation.server.pending` from the form context or `onStateChange`: it is true while a server validation is in flight or waiting behind `autoServerValidateThrottle`. See [validation metadata](./validation.mdx#validation-metadata).
 
 Preflight can stop at client rules without reaching server authorization. Execution must validate and authorize again, and a request failure must not be treated as success.
 

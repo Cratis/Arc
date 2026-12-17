@@ -17,6 +17,8 @@ With the configured database name `app`, the default resolver chooses:
 
 `tenantId.IsDefault` covers both default aliases. Preserve that behavior in a custom resolver so default-tenant reads still reach the database where their data is stored. Choosing a different name can return empty results without an error if that database does not exist.
 
+MongoDB database names are unique without regard to casing. When the resolved name matches an existing database in a different casing (for example a Chronicle namespace created as `Hive-Consulting` while the tenant id is `hive-consulting`), Arc opens the database under the spelling it already has rather than requesting a second spelling, which MongoDB refuses. A database that does not exist yet keeps the resolved name. Arc looks for it again after about ten seconds. A database name supplied by [connection resolution](./connection-resolution.md) is used as given.
+
 ## Custom Database Resolvers
 
 Implement `IMongoDatabaseNameResolver` if your existing databases use a different naming pattern. Apply naming changes as a data migration decision: a resolver selects a database name but does not move existing data.

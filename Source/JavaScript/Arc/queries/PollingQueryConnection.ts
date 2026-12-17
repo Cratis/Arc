@@ -5,6 +5,7 @@ import { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { buildHttpHeaders, globalTransportDefaults, jsonRequestHeaders } from '../buildHttpHeaders.js';
 import type { RequestDefaults } from '../RequestDefaults.js';
 import { UrlHelpers } from '../UrlHelpers.js';
+import { isMappedFailure } from '../resultFeedback.js';
 import { reportReplyLanguage } from '../localization/localizationDiagnostics.js';
 import { deepEqual } from '../deepEqual.js';
 import { DataReceived } from './ObservableQueryConnection.js';
@@ -98,7 +99,8 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
 
     private handleResponse(response: Response, body: string, dataReceived: DataReceived<TDataType>): number {
         let result = this.parseResult(body);
-        if (response.status === 401 || response.status === 403 || result?.isAuthorized === false) {
+        const mapped = result !== undefined && isMappedFailure(result);
+        if (!mapped && (response.status === 401 || response.status === 403 || result?.isAuthorized === false)) {
             console.warn(`Polling: query for '${this._url}' was ended by the server - no longer authorized`);
             this._unauthorized = true;
             result ??= { ...QueryResult.unauthorized<TDataType>() } as QueryResult<TDataType>;
@@ -116,7 +118,7 @@ export class PollingQueryConnection<TDataType> implements IObservableQueryConnec
         }
         const success = response.status === 200 && result !== undefined;
         if (success) this._unavailableRetry.resetOnData(result);
-        if (result && (success || response.status >= 500)) this.emitChanged(result, body, dataReceived);
+        if (result && (success || response.status >= 500 || mapped)) this.emitChanged(result, body, dataReceived);
         if (success) this._failures = 0;
         const delay = success ? this.clamp(this._options.intervalMs) : this.backoff();
         const hint = this.readDelay(response, QUERY_POLL_AFTER_HEADER);

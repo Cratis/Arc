@@ -80,8 +80,18 @@ internal static class CommandTransactionAppender
     /// <param name="eventSources">The registered definitions, required by handlers resolving wrapper routes.</param>
     /// <returns>The resolved <see cref="EventRouting"/>.</returns>
     /// <exception cref="EventStreamDoesNotBelongToEventSource">A legacy wrapper route names a known definition and an undeclared stream on a definition-routed command.</exception>
+    /// <exception cref="IdempotentAppendsNotSupported">The wrapper carries an <see cref="EventForEventSourceId.IdempotencyKey"/>, which the command path cannot honor.</exception>
+    /// <remarks>
+    /// A keyed wrapper is refused rather than appended without its key, which would silently turn a repeat command
+    /// into a duplicate event. Keyed appends are supported through <see cref="Occurrences.IOccurrenceCommandExecutor"/>.
+    /// </remarks>
     internal static EventRouting ResolveRouting(EventForEventSourceId? @event, CommandContext commandContext, IEventSources? eventSources = default)
     {
+        if (@event?.IdempotencyKey is not null)
+        {
+            throw new IdempotentAppendsNotSupported("on an event a command returns; use IOccurrenceCommandExecutor for keyed events");
+        }
+
         var (eventSource, eventStream) = ResolveDefinition(@event, commandContext, eventSources);
 
         return new(

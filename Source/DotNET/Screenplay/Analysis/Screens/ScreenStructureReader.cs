@@ -42,6 +42,7 @@ public partial class ScreenStructureReader(IUserInterfaceFiles files, Screenplay
     /// <param name="commands">The commands the slice declares.</param>
     /// <param name="references">The application-wide proxy resolver, when available.</param>
     /// <param name="navigation">The literal route resolver, when a route table is available.</param>
+    /// <param name="dialogScreens">The resolver of an imported component to the declared screen it is, when screens are known.</param>
     /// <returns>The <see cref="ScreenStructure"/>.</returns>
     public ScreenStructure Read(
         string @namespace,
@@ -50,7 +51,8 @@ public partial class ScreenStructureReader(IUserInterfaceFiles files, Screenplay
         IReadOnlyCollection<QueryModel> queries,
         IReadOnlyCollection<CommandModel> commands,
         ScreenProxyReferences? references = null,
-        Func<string, ScreenNavigationModel?>? navigation = null)
+        Func<string, ScreenNavigationModel?>? navigation = null,
+        Func<ScreenImportBinding, DialogTarget?>? dialogScreens = null)
     {
         var unread = new UnreadScreenStructure(diagnostics, @namespace, name);
         if (files.Contents(path) is not { } text)
@@ -85,7 +87,7 @@ public partial class ScreenStructureReader(IUserInterfaceFiles files, Screenplay
         }
 
         references ??= new(@namespace, path, components, queries, commands);
-        var menus = new MenuItemReader(code, components, references, unread, navigation);
+        var menus = new MenuItemReader(code, components, references, unread, navigation, dialogScreens);
         var success = new ScreenSuccessNavigation(new MenuCallbacks(code, components), navigation, unread);
         var toolbars = menus.ReadPages(elements.Where(_ => _.Kind == ComponentKind.Page).Select(_ => _.Element).ToList());
         var reading = new Reading(components, references, unread, success) { Menus = menus };

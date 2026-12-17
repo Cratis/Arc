@@ -69,8 +69,8 @@ internal sealed class AuthorizationManifestProvider(
         var declared = assemblies()
             .Distinct()
             .OrderBy(assembly => assembly.FullName, StringComparer.Ordinal)
-            .SelectMany(assembly => assembly.GetCustomAttributes<DeclareRoleAttribute>())
-            .Select(attribute => attribute.ToDeclaration())
+            .SelectMany(assembly => assembly.GetCustomAttributes<DeclareRoleAttribute>().Select(attribute => attribute.ToDeclaration())
+                .Concat(assembly.GetCustomAttributes<DeclareSystemOwnerRoleAttribute>().Select(attribute => attribute.ToDeclaration())))
             .Concat(RoleNames.RolesAmong((roleTypes ?? DiscoveredTypes)()).OrderBy(type => type.FullName, StringComparer.Ordinal).Select(RoleNames.DeclarationOf))
             .Concat(registrations.Select(registration => registration.Declaration));
 

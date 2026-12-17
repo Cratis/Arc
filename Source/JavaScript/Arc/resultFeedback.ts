@@ -39,10 +39,21 @@ export function readMessageArguments(value: unknown): ValidationMessageArguments
     return Object.freeze(scalars);
 }
 
+/**
+ * Tells whether a result is a failure deliberately mapped by a public exception response mapper: an authorized, valid,
+ * settled, non-retryable failure that carries a stable error code. Catalog feedback is optional for such a failure.
+ * @param result The result to inspect.
+ * @returns True if the result is a mapped failure.
+ */
+export function isMappedFailure(result: FailureFeedbackResult): boolean {
+    return result.isAuthorized === true && result.isSuccess === false && result.isValid === true
+        && result.hasExceptions === true && result.isReady !== false && !result.isRetryable
+        && typeof result.errorCode === 'string' && result.errorCode !== '';
+}
+
 export function readMappedFailureFeedback(result: FailureFeedbackResult): PublicFailureFeedback | undefined {
     const { feedback } = result;
-    if (!isObject(feedback) || result.isAuthorized !== true || result.isSuccess !== false || result.isValid !== true
-        || result.hasExceptions !== true || result.isReady === false || result.isRetryable || !result.errorCode) return undefined;
+    if (!isObject(feedback) || !isMappedFailure(result)) return undefined;
     const messageId = readMessageId(feedback.messageId);
     if (messageId === undefined) return undefined;
     const messageArguments = readMessageArguments(feedback.messageArguments);

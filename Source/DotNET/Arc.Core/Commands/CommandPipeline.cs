@@ -1115,21 +1115,29 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => CanHandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => valueHandlers.CanHandle(commandContext, monad) || CanHandleValue(monad.Value!, commandContext),
-            IOneOf oneOf => CanHandleOneOfValue(oneOf, commandContext),
+            IMonadValue monad => RouteWrapper(monad, monad.Value!, commandContext) != WrapperRoute.Unhandled,
+            IOneOf oneOf => RouteWrapper(oneOf, oneOf.Value, commandContext) != WrapperRoute.Unhandled,
             ITuple tuple => CanHandleTuple(tuple, commandContext),
             _ => valueHandlers.CanHandle(commandContext, value)
         };
     }
 
-    bool CanHandleOneOfValue(IOneOf oneOf, CommandContext commandContext)
+    /// <summary>
+    /// The single routing decision for classification and dispatch. The wrapper's active value is probed once,
+    /// then the wrapper itself at most once, so classification is linear in the nesting depth.
+    /// </summary>
+    /// <param name="wrapper">The <c>Result</c>, <c>Option</c>, <c>Catch</c> or <c>OneOf</c> wrapper.</param>
+    /// <param name="inner">The wrapper's active value.</param>
+    /// <param name="commandContext">The command context.</param>
+    /// <returns>Where the wrapper goes: its active value, the wrapper itself, or nowhere.</returns>
+    WrapperRoute RouteWrapper(object wrapper, object inner, CommandContext commandContext)
     {
-        if (valueHandlers.CanHandle(commandContext, oneOf))
+        if (CanHandleValue(inner, commandContext))
         {
-            return true;
+            return WrapperRoute.Inner;
         }
 
-        return CanHandleValue(oneOf.Value, commandContext);
+        return valueHandlers.CanHandle(commandContext, wrapper) ? WrapperRoute.Wrapper : WrapperRoute.Unhandled;
     }
 
     bool CanHandleTuple(ITuple tuple, CommandContext commandContext)
@@ -1271,8 +1279,12 @@ public class CommandPipeline(
 #if NET11_0_OR_GREATER
             IUnion union => await HandleValue(CommandUnionValue.Active(union), commandContext),
 #endif
-            IMonadValue monad => await HandleValue(monad.Value!, commandContext),
-            IOneOf oneOf => await HandleValue(oneOf.Value, commandContext),
+            IMonadValue monad => RouteWrapper(monad, monad.Value!, commandContext) == WrapperRoute.Wrapper
+                ? await valueHandlers.Handle(commandContext, monad)
+                : await HandleValue(monad.Value!, commandContext),
+            IOneOf oneOf => RouteWrapper(oneOf, oneOf.Value, commandContext) == WrapperRoute.Wrapper
+                ? await valueHandlers.Handle(commandContext, oneOf)
+                : await HandleValue(oneOf.Value, commandContext),
             _ => await valueHandlers.Handle(commandContext, value)
         };
     }

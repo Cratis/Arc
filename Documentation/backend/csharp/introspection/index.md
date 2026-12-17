@@ -18,7 +18,7 @@ Normal `UseCratisArc()` activation maps these endpoints, subject to the [product
 
 Together with [user and tenant discovery](../identity/development-and-topologies.md) (`/.cratis/users` and `/.cratis/tenants`), these make up Arc's six discovery endpoints. A host that adds [availability](../availability.md#explore-availability-while-developing) maps two more, only in a local or test environment.
 
-Both Arc.Core and ASP.NET Core hosts map the command and query catalogs through `MapIntrospectionEndpoints()`, which normal Arc activation calls automatically. The identity endpoint mapper handles the identity-details schema, users and tenants. `Enabled` controls only the catalogs; `IdentityDiscovery` controls the other three discovery routes. Both default to `true`, and the access settings below apply to all mapped discovery endpoints.
+Both Arc.Core and ASP.NET Core hosts map the command, query and structure endpoints through `MapIntrospectionEndpoints()`, which normal Arc activation calls automatically. The identity endpoint mapper handles the identity-details schema, users and tenants. `Enabled` controls only the catalogs; `IdentityDiscovery` controls the other three discovery routes. Both default to `true`, and the access settings below apply to all mapped discovery endpoints.
 
 ## Production access
 
@@ -44,7 +44,7 @@ Configure `Cratis:Arc:Introspection` to require authentication explicitly and re
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `Enabled` | `true` | `false` leaves both catalog routes unmapped; identity discovery is unchanged. |
+| `Enabled` | `true` | `false` leaves the command, query and structure routes unmapped; identity discovery is unchanged. |
 | `IdentityDiscovery` | `true` | `false` leaves users, tenants and the identity-details schema unmapped; catalogs and `/.cratis/me` are unchanged. |
 | `RequireAuthentication` | not set | Not set: anonymous in Development, authenticated elsewhere. `true` requires an authenticated caller for enabled discovery routes in every environment, regardless of the host's default authorization policy, and fails startup if the host cannot authenticate callers. `false` exposes enabled discovery routes anonymously in every environment, and logs a warning on startup outside Development. |
 | `Roles` | `null` | Comma-separated roles; any one satisfies the role requirement. Requires an authenticated caller in every environment, cannot be combined with `RequireAuthentication: false`, and rejects empty entries. Role names are trimmed. A caller without a listed role is denied. |
@@ -129,7 +129,7 @@ export Cratis__Arc__Introspection__Enabled=false
 export Cratis__Arc__Introspection__IdentityDiscovery=false
 ```
 
-Arc maps none of its five discovery routes, skips discovery authentication enforcement checks, and logs no discovery exposure warning. `/.cratis/me` and command/query invocation remain unchanged. Local tooling cannot read the disabled discovery routes; keep the defaults in Development when you need those tools.
+Arc maps none of its six discovery routes, skips discovery authentication enforcement checks, and logs no discovery exposure warning. `/.cratis/me` and command/query invocation remain unchanged. Local tooling cannot read the disabled discovery routes; keep the defaults in Development when you need those tools.
 
 ## What introspection does
 

@@ -42,6 +42,7 @@ A path covers itself and everything below it. `PartPaths.For(type)` gives the pa
 | `Tenant` | Callers of the tenant named by the key. |
 | `User` | The user named by the key. |
 | `System` | The system caller only. |
+| `Rehearsal` | Requests that run in the rehearsal named by the key. |
 
 The newest decision wins per level and path: a resume that is newer than a suspension at the same level and path ends it. A
 suspension at any other level still holds.
@@ -60,7 +61,7 @@ public interface ISuspensionSource
 public record PartSuspensionDecision(string Path, AudienceLevel Level, bool IsSuspended, DateTimeOffset DecidedAt);
 ```
 
-- `GetDecisions` returns the decisions that apply to the subject: those at the tenant level for its tenant, at the user level for its user, and at the system level when the subject is the system. Return resumes as well as suspensions, in any order; the engine keeps the newest per level and path.
+- `GetDecisions` returns the decisions that apply to the subject: those at the tenant level for its tenant, at the user level for its user, and at the system level when the subject is the system, and at the rehearsal level for the rehearsal named by `AudienceSubject.Rehearsal`. Return resumes as well as suspensions, in any order; the engine keeps the newest per level and path.
 - `OnChanged` must call the handler after every suspend or resume, so open sessions decide again.
 - The decisions come from the events `PartSuspended` and `PartResumed`. Never name an event `TenantSuspended`; that belongs to another product.
 

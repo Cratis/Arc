@@ -13,7 +13,14 @@ namespace Cratis.Arc.Screenplay.Analysis.Screens;
 /// <param name="references">The import-site proxy resolver.</param>
 /// <param name="unread">The per-directive reporter.</param>
 /// <param name="navigation">The application-wide literal route resolver.</param>
-internal sealed class MenuItemReader(TsxSource source, KnownComponents components, ScreenProxyReferences references, UnreadScreenStructure unread, Func<string, ScreenNavigationModel?>? navigation = null)
+/// <param name="dialogScreens">The resolver of an imported component to the declared screen it is.</param>
+internal sealed class MenuItemReader(
+    TsxSource source,
+    KnownComponents components,
+    ScreenProxyReferences references,
+    UnreadScreenStructure unread,
+    Func<string, ScreenNavigationModel?>? navigation = null,
+    Func<ScreenImportBinding, DialogTarget?>? dialogScreens = null)
 {
     /// <summary>
     /// The dialog positions already exposed by proven toolbar items.
@@ -170,7 +177,7 @@ internal sealed class MenuItemReader(TsxSource source, KnownComponents component
 
         foreach (var item in markers.Select(ReadItem).OfType<ScreenToolbarItemModel>())
         {
-            items.Add(item with { Name = ItemName((item.Navigation?.Screen ?? item.Command).Split('.')[^1], names) });
+            items.Add(item with { Name = ItemName((item.Dialog?.Screen ?? item.Navigation?.Screen ?? item.Command).Split('.')[^1], names) });
         }
     }
 
@@ -256,11 +263,56 @@ internal sealed class MenuItemReader(TsxSource source, KnownComponents component
         var visibility = callback.Literal is null ? _callbacks.Visibility(item) : null;
         if (visibility is null)
         {
-            ReportCallback(item, callback);
-            return null;
+            return callback.Literal is null && _callbacks.DialogOpener(item) is { } opener ? ReadScreenDialog(item, opener) : ReportCallback(item, callback);
         }
 
         return ReadOpener(item, visibility);
+    }
+
+    /// <summary>
+    /// Reads a useDialog opener of a declared screen, withholding it with its reason when the open cannot be proven.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="opener">The proven opener.</param>
+    /// <returns>The toolbar item, or null when withheld.</returns>
+    ScreenToolbarItemModel? ReadScreenDialog(JsxElement item, DialogOpener opener)
+    {
+        var target = opener.Binding is { } binding ? dialogScreens?.Invoke(binding) : null;
+        if (target is null)
+        {
+            unread.MenuScreenDialog(opener.Component, "it is not a screen this generator declares from a file of the application");
+            return null;
+        }
+
+        var keys = target.Keys;
+        if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Count)
+        {
+            unread.MenuScreenDialog(opener.Component, "its data is keyed by the same key for more than one query");
+            return null;
+        }
+
+        if (opener.Literals is not { } literals)
+        {
+            unread.MenuScreenDialog(opener.Component, "it passes props that are not plain text literals, so what the screen is opened for is not provable");
+            return null;
+        }
+
+        var unknown = literals.Keys.FirstOrDefault(prop => !keys.Contains(prop, StringComparer.Ordinal));
+        if (unknown is not null)
+        {
+            unread.MenuScreenDialog(opener.Component, $"it passes '{unknown}', which is not a key of that screen");
+            return null;
+        }
+
+        var parameters = keys.ToDictionary(key => key, key => literals.GetValueOrDefault(key), StringComparer.Ordinal);
+        if (parameters.FirstOrDefault(_ => _.Value is null).Key is { } unbound)
+        {
+            unread.MenuScreenDialog(opener.Component, $"its key '{unbound}' is not bound to a text literal when it is opened");
+            return null;
+        }
+
+        ReportPresentation(item);
+        return new(target.Screen, string.Empty, item["label"]?.Literal) { Dialog = new(target.Screen, parameters!) };
     }
 
     /// <summary>
@@ -358,30 +410,22 @@ internal sealed class MenuItemReader(TsxSource source, KnownComponents component
     }
 
     /// <summary>
-    /// Distinguishes route navigation, screen dialog composition and unread callbacks.
+    /// Distinguishes route navigation and unread callbacks.
     /// </summary>
     /// <param name="item">The menu item.</param>
     /// <param name="callback">The callback.</param>
-    void ReportCallback(JsxElement item, JsxValue callback)
+    /// <returns>Always null, as no item is written for it.</returns>
+    ScreenToolbarItemModel? ReportCallback(JsxElement item, JsxValue callback)
     {
-        if (callback.Literal is not null)
-        {
-            unread.MenuItem(item["label"]?.Literal, callback.Written);
-            return;
-        }
-
-        if (_callbacks.DialogScreen(item) is { } screen)
-        {
-            unread.MenuScreenDialog(screen);
-            return;
-        }
-
-        if (_callbacks.Route(callback.Written) is { } route)
+        if (callback.Literal is null && _callbacks.Route(callback.Written) is { } route)
         {
             unread.MenuRoute(route);
-            return;
+        }
+        else
+        {
+            unread.MenuItem(item["label"]?.Literal, callback.Written);
         }
 
-        unread.MenuItem(item["label"]?.Literal, callback.Written);
+        return null;
     }
 }

@@ -4,10 +4,10 @@
 namespace Cratis.Arc.Screenplay.Model;
 
 /// <summary>
-/// Represents a menu item opening command input or navigating to a proven screen destination.
+/// Represents a menu item opening command input, navigating to a proven screen destination or opening a declared screen as a dialog.
 /// </summary>
 /// <param name="Name">The stable item name.</param>
-/// <param name="Command">The command whose input dialog is opened, empty for a navigation item.</param>
+/// <param name="Command">The command whose input dialog is opened, empty for a navigation or screen dialog item.</param>
 /// <param name="Label">The literal label, or null when unread.</param>
 public record ScreenToolbarItemModel(string Name, string Command, string? Label)
 {
@@ -15,4 +15,9 @@ public record ScreenToolbarItemModel(string Name, string Command, string? Label)
     /// Gets the route destination for a navigation item rather than a command opener.
     /// </summary>
     public ScreenNavigationModel? Navigation { get; init; }
+
+    /// <summary>
+    /// Gets the declared screen a dialog item opens rather than a command opener or a navigation.
+    /// </summary>
+    public ScreenDialogModel? Dialog { get; init; }
 }

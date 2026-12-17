@@ -41,7 +41,7 @@ public class from_a_command_returning_a_oneof_event_destination : a_generated_do
             Result.Diagnostics.Where(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnrepresentableProductionDestination).ShouldBeEmpty();
             Bound.Diagnostics.Where(diagnostic => diagnostic.Code == "B0300" || diagnostic.Code == "B0301" || diagnostic.Code == "A0038").ShouldBeEmpty();
             AssertDocument();
-            Bound.Value!.Model.SemanticVersion.ShouldEqual(SemanticVersion.V25);
+            Bound.Value!.Model.SemanticVersion.ShouldEqual(authoring ? SemanticVersion.V79 : SemanticVersion.V25);
         }
     }
 }

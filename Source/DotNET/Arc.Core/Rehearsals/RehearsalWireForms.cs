@@ -39,6 +39,16 @@ public static class RehearsalWireForms
     public const string NotProven = "not-proven";
 
     /// <summary>
+    /// The wire form of production, in <see cref="RehearsalHeaders.ExpectedRehearsal"/> and as the effective rehearsal of a <see cref="RehearsalMismatchResponse"/>.
+    /// </summary>
+    public const string Production = "production";
+
+    /// <summary>
+    /// The refusal of a request whose expected rehearsal differs from the one it runs in.
+    /// </summary>
+    public const string RehearsalMismatch = "rehearsal-mismatch";
+
+    /// <summary>
     /// Gets the wire form of an access.
     /// </summary>
     /// <param name="access">The <see cref="RehearsalAccess"/>.</param>

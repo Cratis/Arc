@@ -100,10 +100,11 @@ The callback receives `IServiceProvider` and `DbContextOptionsBuilder`. Keep the
 | --- | --- | --- |
 | `ConnectionString` | `""` | Shared connection for discovery and builder registration without an explicit connection |
 | `AutoDiscoverDbContexts` | `true` | Discover eligible contexts when the connection string is nonempty |
+| `ReadModelTombstonesConnectionString` | `""` | Where a [rehearsal or branch](../rehearsals/data.md) finds the rows it removed; derived from Chronicle's storage configuration when empty |
 | `JsonConverters` | Empty list | Append converters to EF's JSON conversion options; see [JSON conversion](./json.md#registering-custom-converters) |
 | `ConnectionResolution` | Nothing resolved | Resolve the connection per tenant; see [connection resolution](./connection-resolution.md) |
 
-`ConnectionString`, `AutoDiscoverDbContexts` and `ConnectionResolution` also bind from the `Cratis:EntityFrameworkCore` configuration section; `configureOptions` runs after binding and wins.
+`ConnectionString`, `AutoDiscoverDbContexts`, `ReadModelTombstonesConnectionString` and `ConnectionResolution` also bind from the `Cratis:EntityFrameworkCore` configuration section; `configureOptions` runs after binding and wins.
 
 ## Direct service registration
 

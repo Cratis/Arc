@@ -3,6 +3,8 @@ title: "Arc MCP capability manifest: one allowlist for MCP and REST"
 description: The versioned screenplay-capability-manifest/1 allowlist names the operations agents may reach, with scopes and descriptions. Arc fails closed on mismatch.
 ---
 
+> **Not yet available:** Arc does not read a capability manifest yet. No manifest option or builder method exists in the shipped packages, so MCP tools are exposed only through `[ExposeOverMcp]`, `Expose` and `ExposeQuery`. This page describes the planned contract.
+
 A capability manifest is a versioned JSON allowlist of what agents may reach in an application: which operations, whether each reads or writes, the scopes it requires, its description, and whether it requires approval. The format identifier is `screenplay-capability-manifest/1`.
 
 The manifest exists so that what a model declares for agents and what a running application exposes cannot drift apart. One artifact feeds the MCP tools and the `/v1` REST surface.

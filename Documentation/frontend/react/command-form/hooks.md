@@ -57,6 +57,7 @@ Useful context members:
 | `commandResult`, `getFieldError(name)` | Displayed result and the first matching field message. |
 | `isValid` | Whether the latest applied silent result contains no validation results and no nonempty custom field errors remain; false until a silent result arrives. |
 | `isAuthorized` | Client identity-role check, not proof of server authorization. |
+| `validation` | Optional per-channel snapshot (`client`/`server`) of what validation concluded and how fresh it is, including `pending`. A preflight signal only; see [validation metadata](./validation.mdx#validation-metadata). |
 | `isExecuting`, `onExecute` | Execution state and the form's execution operation. |
 | `customFieldErrors`, `setCustomFieldError` | Form-local errors keyed by field; nonempty messages block form execution. Undefined or an empty string clears an error. |
 | `validateCustomFieldErrors` | Runs only the custom error gate of an execution: reports and returns the validation failure when a nonempty custom error is set, otherwise returns `undefined`. Never executes the command. See [Checking custom errors without executing](./form-lifecycle.md#checking-custom-errors-without-executing). |

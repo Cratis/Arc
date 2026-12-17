@@ -10,7 +10,7 @@ description: "The v2 signed forwarded identity wire contract: ES256 envelope, co
 
 ## Concept and compatibility
 
-AuthProxy signs the identity facts it forwards; Arc verifies them with an app-specific public key. This reference specifies the v2 wire contract, not an already released configuration API.
+AuthProxy signs the identity facts it forwards; Arc verifies them with an app-specific public key. This reference specifies the v2 wire contract. AuthProxy 2.55.0 and later can sign it as an opt-in (`ForwardedIdentity.Version: "v2"`), and Arc installs the verifier in code with `WithVerifiedCallers`, as described in [Install verified callers](verified-callers.md); there is no configuration-file binding for it.
 
 Published v1 remains unchanged: `v1.<kid>.<ts>.<nonce>.<mac>`, HMAC-SHA256, with a 32-byte nonce and process-local replay detection. Existing opt-in integrations retain their released behavior during migration; only explicitly named local-development profiles may retain v1 after production retirement. The production target is v2-only; see the conditional [v1 retirement plan](#v1-retirement-plan). A v2-only backend rejects v1 and unsigned forwarding; it never retries another version or falls back to native authentication after a failed forwarded credential. This fail-closed request policy is intentionally stricter than v1's authentication-scheme composition.
 
@@ -20,12 +20,12 @@ Sign every identity-bearing producer before switching a backend: YARP requests, 
 
 The migration target is **2026-12-15** and the **proposed** production retirement date is **2026-12-31**. Both are conditional on a confirmed consumer inventory and producer/consumer feasibility review; contract sign-off remains conditional until those are complete. These dates do not change the startup behavior of any released version.
 
-AuthProxy is the identified producer and Arc the verifier; this is not a confirmed consumer inventory. AuthProxy's v2 producer is not yet implemented. The AuthProxy maintainer owns producer readiness and migration; the Arc maintainer owns verifier readiness and obtaining configuration/code and owner confirmations from Direct, Studio, Stage, generated applications, and custom integrations. No response is not evidence of no use.
+AuthProxy is the identified producer and Arc the verifier; this is not a confirmed consumer inventory. AuthProxy's v2 producer is implemented as an opt-in from AuthProxy 2.55.0. The AuthProxy maintainer owns producer readiness and migration; the Arc maintainer owns verifier readiness and obtaining configuration/code and owner confirmations from Direct, Studio, Stage, generated applications, and custom integrations. No response is not evidence of no use.
 
 Before adopting production retirement:
 
 1. Inventory each v1 producer, verifier, receiving resource, deployed version, configuration, and responsible owner. Confirm every consumer and record migration dependencies.
-2. Deliver AuthProxy v2 signing and key publication, and select Arc verifier releases supporting the required v2 profile, authenticated TLS hop, resource binding, rotation, and durable replay protection. Publish the affected producer and consumer version requirements once releases exist; no producer v2 minimum version is available yet.
+2. Deliver AuthProxy v2 signing and key publication, and select Arc verifier releases supporting the required v2 profile, authenticated TLS hop, resource binding, rotation, and durable replay protection. Publish the affected producer and consumer version requirements; AuthProxy 2.55.0 is the first release with the v2 producer, and the consumer minimums are not yet confirmed.
 3. Configure each receiving resource's public keys and catalog binding, migrate all identity-bearing routes, and verify fail-closed credential selection, cross-replica replay/revocation, and live membership. Switch each backend to v2-only only after its producer and all direct calls are ready.
 4. Obtain an independent feasibility review of the producer/consumer evidence, confirm owners and supported version requirements, and adopt or revise the proposed dates.
 5. Ship production startup refusal for v1 in an explicitly named release. If this breaks supported integrations, it MUST be a named major release reserved for the maintainer (`woksin`), never a patch/minor. Only named local-development profiles may retain v1. Do not add a calendar time bomb to existing releases.

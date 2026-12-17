@@ -234,6 +234,10 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
             headers['X-Ignore-Warnings'] = 'true';
         }
 
+        if (Globals.expectedRehearsal) {
+            headers['x-cratis-expected-rehearsal'] = Globals.expectedRehearsal;
+        }
+
         return buildHttpHeaders(this._requestDefaults ?? globalTransportDefaults, this._httpHeadersCallback, headers);
     }
 
@@ -259,12 +263,30 @@ export abstract class Command<TCommandContent = object, TCommandResponse = objec
                 return CommandResult.failed([`${notFoundMessage} '${actualRoute}'`]) as CommandResult<TCommandResponse>;
             }
 
+            if (response.status === 409) {
+                const mismatch = await this.readRehearsalMismatch(response);
+                if (mismatch) {
+                    return CommandResult.failed([
+                        `The page was loaded in ${Globals.expectedRehearsal ?? 'another rehearsal'}, but the command would run in ${mismatch.effective}. It was not run. Reload the page.`
+                    ]) as CommandResult<TCommandResponse>;
+                }
+            }
+
             reportReplyLanguage(headers, response);
             const language = replyLanguage(response.headers?.get('Content-Language'));
             const result = await response.json();
             return new CommandResult(result, this._responseType, this._isResponseTypeEnumerable, language);
         } catch (ex) {
             return CommandResult.failed([`${errorMessage}: ${ex}`]) as CommandResult<TCommandResponse>;
+        }
+    }
+
+    private async readRehearsalMismatch(response: Response): Promise<{ effective: string } | undefined> {
+        try {
+            const body = await response.clone().json();
+            return body?.refusal === 'rehearsal-mismatch' ? { effective: String(body.effective) } : undefined;
+        } catch {
+            return undefined;
         }
     }
 

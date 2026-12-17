@@ -120,7 +120,7 @@ The causation chain of every event the command appends includes an `Occurrence` 
 
 ## Namespaces and tenants
 
-The occurrence's namespace selects the tenant: the default namespace is the default tenant, any other namespace is a tenant of that name. The executor then verifies that the event store resolves to the same namespace and throws `OccurrenceCommandNamespaceMismatch` when your tenant mapping disagrees. An occurrence without a namespace runs in the default namespace.
+The occurrence's namespace selects the tenant: the default namespace is the default tenant, any other namespace is a tenant of that name, except that a rehearsal or branch namespace uses the tenant of its production namespace. The executor then verifies that the event store resolves to the same namespace and throws `OccurrenceCommandNamespaceMismatch` when your tenant mapping disagrees. An occurrence without a namespace runs in the default namespace.
 
 ## Testing
 

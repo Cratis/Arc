@@ -254,6 +254,7 @@ export class QueryInstanceCache {
             next.isRetryable,
             next.errorCode,
             next.feedback,
+            next.notReadyHint,
         );
     }
 
@@ -261,6 +262,7 @@ export class QueryInstanceCache {
         return result.isPerforming === previous.isPerforming
             && result.isSuccess === previous.isSuccess
             && result.isReady === previous.isReady
+            && result.notReadyHint === previous.notReadyHint
             && result.isAuthorized === previous.isAuthorized
             && result.authorizationFailureReason === previous.authorizationFailureReason
             && result.isRetryable === previous.isRetryable

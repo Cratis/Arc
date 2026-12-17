@@ -23,7 +23,7 @@ export class MyViewModel {
 
     async sayHello() {
         const identity = await this._identityProvider.getCurrent<IdentityDetails>();
-        console.log(`Hello '${identity.name}' from ´${identity.details.department}`);
+        console.log(`Hello '${identity.name}' from '${identity.details.department}'`);
     }
 }
 ```
