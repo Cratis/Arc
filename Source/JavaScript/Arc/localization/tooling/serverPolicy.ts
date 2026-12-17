@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { localeBase } from '../localeBase.js';
+import { canonicalLocale, localeBase } from '../localeBase.js';
 import { createLocaleMatcher } from '../localeTag.js';
 import { appSettingsChildren, readAppSettingsSection } from './appSettings.js';
 import type { Report } from './packs.js';
@@ -9,18 +9,19 @@ import { collectValidation, readPolicyAliases, ValidationError, type Localizatio
 
 const section = 'Cratis:Arc:Localization';
 
-function isBaseTag(value: unknown): value is string {
-    return typeof value === 'string' && localeBase(value) === value;
+// The server only starts with canonical culture names (LocalizationOptionsValidator), so casing must match exactly.
+function isCanonicalBaseTag(value: unknown): value is string {
+    return typeof value === 'string' && localeBase(value) === value && canonicalLocale(value) === value;
 }
 
 function containsDistinctLanguages(value: unknown[]): value is string[] {
-    return value.length > 0 && value.every(isBaseTag) && new Set(value.map(tag => tag.toLowerCase())).size === value.length;
+    return value.length > 0 && value.every(isCanonicalBaseTag) && new Set(value.map(tag => tag.toLowerCase())).size === value.length;
 }
 
 function readServerPolicy(file: string, label: string) {
     const settings = readAppSettingsSection(file, section);
     const languages = appSettingsChildren(settings, 'supporteduicultures').map(([, value]) => value);
-    if (!containsDistinctLanguages(languages)) throw new ValidationError(`${label}: SupportedUICultures must contain distinct base tags and cannot be empty.`);
+    if (!containsDistinctLanguages(languages)) throw new ValidationError(`${label}: SupportedUICultures must contain distinct canonical base tags and cannot be empty.`);
     const defaultLocale = settings.get('defaultuiculture');
     if (typeof defaultLocale !== 'string' || !languages.includes(defaultLocale)) {
         throw new ValidationError(`${label}: DefaultUICulture must be a member of SupportedUICultures.`);
