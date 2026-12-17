@@ -37,6 +37,8 @@ The backend `Cratis.Arc.Queries.QueryResult` is **nongeneric**, with `object Dat
 | `correlationId` | Correlation identifier |
 | `isReady` | Whether a result is available; false is distinct from failure |
 | `isAuthorized` | Authorization verdict |
+| `authorizationFailureReason` | Why the read was refused, such as `NotAvailable`; an empty string otherwise |
+| `isRetryable` | True when the failure is temporary and the same query can succeed later |
 | `isValid` | True when `validationResults` is empty |
 | `hasExceptions` | True when `exceptionMessages` is nonempty |
 | `isSuccess` | `isReady && isAuthorized && isValid && !hasExceptions` |
@@ -56,6 +58,8 @@ Illustrative complete success envelope under camelCase serialization (the identi
   "isReady": true,
   "isSuccess": true,
   "isAuthorized": true,
+  "authorizationFailureReason": "",
+  "isRetryable": false,
   "isValid": true,
   "hasExceptions": false,
   "validationResults": [],
