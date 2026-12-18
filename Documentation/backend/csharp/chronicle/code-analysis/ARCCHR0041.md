@@ -38,22 +38,39 @@ The default severity is Warning. To make it a build error, set it in `.editorcon
 dotnet_diagnostic.ARCCHR0041.severity = error
 ```
 
-A specification that seeds a read model can lower the severity for its folder:
+Some code writes a read model on purpose: a specification that seeds it, a migration or
+backfill, or a repair job. Lower the severity for that project or folder. Cratis
+specification projects are named `*.Specs`:
 
 ```ini
-[**/Specs/**.cs]
+[**/*.Specs/**.cs]
 dotnet_diagnostic.ARCCHR0041.severity = none
 ```
+
+For a single intended write, suppress it where it happens with
+`#pragma warning disable ARCCHR0041` and a comment that says why.
+
+The check identifies the model by its CLR type, not by the collection name. A second
+collection that holds the same type, such as `GetCollection<Order>("orders-archive")`,
+is reported like the projection's own collection; suppress those writes the same way.
 
 There is no automatic code fix.
 
 ## Boundaries
 
 This is a guardrail on statically visible calls, not a security boundary. It does not
-see a write through a helper that takes an untyped collection, a collection resolved by
-a name that is only known at runtime, raw commands such as `database.RunCommand`,
-`IMongoDatabase.DropCollection`, `DbContext.Database.ExecuteSql`, `DbContext.AddRange`,
-or code that disables the rule. A database role that withholds write access from the
+see:
+
+- a write through an untyped collection, such as `IMongoCollection<BsonDocument>`;
+- a write inside a generic repository, helper or extension method, where the collection
+  is typed by a type parameter instead of the model;
+- a collection resolved by a name that is only known at runtime;
+- an aggregation pipeline that writes with `$out` or `$merge`;
+- a change tracked by Entity Framework, such as `context.Entry(model).State =
+  EntityState.Modified` or a modified loaded entity, followed by `SaveChanges`;
+- raw commands such as `database.RunCommand`, `IMongoDatabase.DropCollection` or
+  `DbContext.Database.ExecuteSql`, and `DbContext.AddRange`;
+- code that disables the rule. A database role that withholds write access from the
 application identity is the only way to enforce read-only storage on the server; Arc
 does not require or configure one.
 

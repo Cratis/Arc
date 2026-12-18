@@ -4,6 +4,9 @@
     "Untrimmed": {
       "expectedFailures": {}
     },
+    "Trimmed": {
+      "expectedFailures": {}
+    },
     "NativeAot": {
       "expectedFailures": {}
     }
