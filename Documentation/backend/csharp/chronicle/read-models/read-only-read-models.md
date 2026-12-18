@@ -26,7 +26,11 @@ inject the collection of a Chronicle-backed model to *read* it.
 ## What this does not do
 
 The diagnostic is a guardrail on statically visible calls. It does not stop code that
-builds its own client, resolves a collection by a runtime name or runs a raw command.
+builds its own client, writes through an untyped `BsonDocument` collection or a generic
+repository, resolves a collection by a runtime name, writes with an `$out` or `$merge`
+pipeline, relies on Entity Framework change tracking and `SaveChanges`, or runs a raw
+command. The full list is under Boundaries in
+[ARCCHR0041](../code-analysis/ARCCHR0041.md#boundaries).
 MongoDB has no per-collection read-only switch, and permission to write belongs to a
 database role that an administrator grants. Arc does not create or require such a role.
 

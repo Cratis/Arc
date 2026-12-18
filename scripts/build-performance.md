@@ -29,4 +29,16 @@ Repeating restore and build costs about 5 s per test run when nothing changed, a
 
 ## Frontend incremental build (#4006)
 
-Timings were not measured yet.
+Measured 2026-12-17 on the shared development machine (macOS, Node 26.8.1), main `b03e2799e`. Execution time is the
+script's own `Total execution time`; queue time in the local build queue is excluded.
+
+| Run | Packages built | Execution time |
+|---|---|---|
+| Cold `yarn build:incremental --full` | all 4 (wipe + build) | 9.5 s |
+| No-op `yarn build:incremental` | none (outputs verified) | 2.2 s |
+| Leaf edit (one file in Arc.Vite) | `@cratis/arc.vite` | 3.1 s |
+| Shared edit (one file in Arc) | `@cratis/arc` and its 3 dependents | 8.9 s |
+| Baseline `yarn build` | all workspaces | 5-10 s (sampled every 5 s by the queue) |
+
+`yarn build:incremental --compare-clean` reported that the incremental outputs match a clean build (18.4 s).
+The gain is largest for a leaf edit and for no-op runs; an edit in `@cratis/arc` rebuilds everything, as expected.
