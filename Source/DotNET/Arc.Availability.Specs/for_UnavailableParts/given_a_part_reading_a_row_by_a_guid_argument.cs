@@ -9,7 +9,7 @@ namespace Cratis.Arc.Availability.for_UnavailableParts;
 
 public class given_a_part_reading_a_row_by_a_guid_argument : given.an_availability_host
 {
-    protected static readonly Guid VesselId = new("6f1c2a4e-1b7d-4c39-9a0e-2d5b8f3e7a10");
+    protected static readonly Guid VesselId = Guid.NewGuid();
     protected InMemoryReadModelQuery _query;
 
     protected override IEnumerable<Type> Types => [typeof(VesselCommand)];
