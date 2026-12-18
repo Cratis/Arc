@@ -69,7 +69,7 @@ For a decision the declarations cannot express, register your own `ISwitchingPol
 
 ### Moving a 25.59 policy
 
-A policy written against 25.59 implements `CanSelectRehearsal(principal, rehearsal)` and `OverridePermissionFor(principal)`. Both are still on `ISwitchingPolicy`, obsolete, so callers compiled against 25.59 keep working. They now ask the current members, which have no default: a policy that implements only the old ones no longer compiles, and an assembly built against 25.59 fails to load its type. Move each decision to the member that replaces it:
+A policy written against 25.59 implements `CanSelectRehearsal(principal, rehearsal)` and `OverridePermissionFor(principal)`. Both are still on `ISwitchingPolicy`, obsolete, for code that calls a policy through the interface. `CanSelectRehearsal` asks `AccessTo` and is true only for `Selectable`. The one-argument `OverridePermissionFor` has no rehearsal to decide for and always returns `None`. The current members have no default: a policy that implements only the old ones no longer compiles, and an assembly built against 25.59 fails to load its type. Move each decision to the member that replaces it:
 
 | 25.59 member | Implement instead |
 | --- | --- |
@@ -89,14 +89,14 @@ public class ReleaseManagersOnly : ISwitchingPolicy
 }
 ```
 
-`RehearsalAccess` is in `Cratis.Arc.Rehearsals`. Keep the old members out of a new policy: the interface already maps them to these.
+`RehearsalAccess` is in `Cratis.Arc.Rehearsals`. Keep the old members out of a new policy: the interface already provides them.
 
 The 25.59 `SwitchingPolicy(IOptions<ArcOptions>)` constructor is gone. The default policy no longer decides from options: it evaluates the gates each rehearsal declares, and takes `IServiceProvider`, `IRehearsalAccessor`, `ILogger<SwitchingPolicy>` and, optionally, `IHostEnvironment` from dependency injection. Code that constructed it to wrap or extend the 25.59 rules has two replacements:
 
 - Declare the rule on the rehearsal with `AvailableFor`, `Available`, `AvailableWhen`, `Authorize` and `AllowsOverrides`, and drop the custom policy.
 - When the rule needs code, implement `ISwitchingPolicy` and take `IOptions<ArcOptions>` or any other service in its own constructor.
 
-The 25.59 setting `Cratis:Arc:Switching:RehearsalRoles` still applies: outside Development a caller must pass the rehearsal's gates and also hold one of those roles. Arc logs a warning at startup while it is configured. Move the roles into the rehearsal's declarations and remove the setting.
+The default policy still reads the 25.59 setting `Cratis:Arc:Switching:RehearsalRoles`: outside Development a caller must pass the rehearsal's gates and also hold one of those roles. A policy of your own does not read it, so replacing the default drops that check. Arc logs a warning at startup while the setting is configured. Move the roles into the rehearsal's declarations and remove the setting.
 
 ## Who may override availability
 
