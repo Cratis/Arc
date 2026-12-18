@@ -52,7 +52,7 @@ public class UnavailableParts(IAvailabilityGate gate, IServiceProvider services,
         try
         {
             var decision = gate is IAvailabilityExecutionGate execution
-                ? await execution.Decide(new AvailabilityInvocation(part, question.Arguments, DateTimeOffset.UtcNow), services, cancellationToken)
+                ? await execution.Decide(new AvailabilityInvocation(part, PreviewArguments.Bind(part, question.Arguments), DateTimeOffset.UtcNow), services, cancellationToken)
                 : await gate.Decide(part, services, cancellationToken);
             return decision.IsAvailable ? [] : [UnavailablePart.For(part, decision.Reason)];
         }

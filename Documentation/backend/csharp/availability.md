@@ -128,6 +128,8 @@ GET /.cratis/availability?part=Fleet.Vessels.Dock.DockVessel&arguments=%7B%22ves
 
 The answer lists the part when it is not available for those arguments, with the same `reason`, and is empty when it is available, or when the name is not a part of the application. The arguments feed the gate as `arguments`, the same way the bound command or query does; they never replace the tenant or the identity and never grant anything. There is no second rule to keep in step: the client sends data and the server decides.
 
+JSON carries a `Guid` as text. When the part declares a property as `Guid`, `Guid?` or a concept over `Guid`, text that parses as a GUID is bound to that type first, so a gate that looks up a read model by the argument finds the same row it finds during execution. Text that does not parse stays text and matches nothing.
+
 When the arguments are not a JSON object the query is refused. Read the answer from code with `IUnavailableParts.Get(PartQuestion)`.
 
 [React clients](../../frontend/react/availability.md) hide navigation, screens and parts from this query, and ask about one part for its data with `RequireAvailable` and `useIsAvailable`.
