@@ -28,6 +28,18 @@ public record AvailabilityModel(
     IReadOnlyList<string> Entries)
 {
     /// <summary>
+    /// Creates the model from the declared audiences and the manifest of the application, without override entries.
+    /// </summary>
+    /// <param name="overrides">What the current request switches on or off.</param>
+    /// <param name="declared">The declared audiences, if the host registered any.</param>
+    /// <param name="manifest">The manifest, if the host registered one.</param>
+    /// <returns>The <see cref="AvailabilityModel"/>.</returns>
+    /// <remarks>Kept for callers compiled against 25.49 and earlier. The model carries no override entries.</remarks>
+    [Obsolete("Pass the AvailabilityOverrideManifest the overrides are encoded against.")]
+    public static AvailabilityModel From(AvailabilityOverrides overrides, IDeclaredAudiences? declared, IAvailabilityManifest? manifest) =>
+        From(overrides, declared, manifest, AvailabilityOverrideManifest.Empty);
+
+    /// <summary>
     /// Creates the model from the declared audiences and the manifest of the application.
     /// </summary>
     /// <param name="overrides">What the current request switches on or off.</param>

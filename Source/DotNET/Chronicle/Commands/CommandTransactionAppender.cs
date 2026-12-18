@@ -167,6 +167,7 @@ internal static class CommandTransactionAppender
     /// <param name="occurred">Optional occurrence time the command supplied for this event.</param>
     /// <param name="routing">Optional resolved routing; defaults to the command context.</param>
     /// <param name="namedTags">Optional named tags supplied on the event wrapper.</param>
+    /// <param name="resolvedNamedTags">Optional final tag snapshot, including any wrapper and command tags. When supplied, tags are not resolved again.</param>
     /// <returns>True when the event was enrolled in the command's transaction; false when no transaction is active.</returns>
     internal static bool TryEnrollForCommand(
         this IEventLog eventLog,
@@ -177,12 +178,13 @@ internal static class CommandTransactionAppender
         IEnumerable<string>? tags = default,
         DateTimeOffset? occurred = default,
         EventRouting? routing = default,
-        IEnumerable<NamedTag>? namedTags = default)
+        IEnumerable<NamedTag>? namedTags = default,
+        NamedTag[]? resolvedNamedTags = default)
     {
         routing ??= ResolveRouting(null, commandContext);
         var freshness = FreshIdentifierScopes.For(commandContext);
         concurrencyScope = freshness.Resolve(eventLog.Id, eventSourceId, concurrencyScope, false);
-        var mergedTags = MergeEventTags(commandContext, namedTags);
+        var mergedTags = resolvedNamedTags ?? MergeEventTags(commandContext, namedTags);
         if (!CommandTransaction.TryGetActive(out var unitOfWork))
         {
             CommandTransaction.RefuseImmediateAppend();

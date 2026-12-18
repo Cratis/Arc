@@ -6,6 +6,7 @@ using Cratis.Arc.Authorization;
 using Cratis.Arc.Rehearsals;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Cratis.Arc.Switching.for_SwitchingPolicy.given;
 
@@ -22,6 +23,9 @@ public static class a_switching_policy
     public static SwitchingPolicy With(bool available, bool authorized, string environment, out IRehearsalAccessor rehearsals) =>
         With(principal => principal, _ => available, _ => authorized, environment, out rehearsals);
 
+    public static SwitchingPolicy With(bool available, bool authorized, ArcOptions options, string environment = "Production") =>
+        With(principal => principal, _ => available, _ => authorized, environment, out _, options);
+
     public static SwitchingPolicy WithPrincipals(ClaimsPrincipal selected, ClaimsPrincipal availableTo, ClaimsPrincipal authorizedFor) =>
         With(_ => selected, principal => ReferenceEquals(principal, availableTo), principal => ReferenceEquals(principal, authorizedFor), Environments.Production, out _);
 
@@ -35,12 +39,16 @@ public static class a_switching_policy
     public static ClaimsPrincipal Caller(bool authenticated, string subject = "user") =>
         new(authenticated ? new ClaimsIdentity([new Claim("sub", subject)], "specs") : new ClaimsIdentity());
 
+    public static ClaimsPrincipal CallerInRole(string role) =>
+        new(new ClaimsIdentity([new Claim("sub", "user"), new Claim(ClaimTypes.Role, role)], "specs"));
+
     static SwitchingPolicy With(
         Func<ClaimsPrincipal?, ClaimsPrincipal?> selectPrincipal,
         Func<ClaimsPrincipal, bool> isAvailable,
         Func<ClaimsPrincipal, bool> isAuthorized,
         string environment,
-        out IRehearsalAccessor rehearsals)
+        out IRehearsalAccessor rehearsals,
+        ArcOptions? options = null)
     {
         var availability = Substitute.For<IRehearsalAvailability>();
         availability.IsAvailableTo(Arg.Any<ClaimsPrincipal>(), Arg.Any<IReadOnlyList<RehearsalAvailabilityGate>>(), Arg.Any<CancellationToken>())
@@ -57,6 +65,10 @@ public static class a_switching_policy
         var services = Substitute.For<IServiceProvider>();
         services.GetService(typeof(IRehearsalAvailability)).Returns(availability);
         services.GetService(typeof(IAuthorizationPolicyRuntime)).Returns(runtime);
+        if (options is not null)
+        {
+            services.GetService(typeof(IOptions<ArcOptions>)).Returns(Options.Create(options));
+        }
 
         rehearsals = Substitute.For<IRehearsalAccessor>();
         rehearsals.Enter(Arg.Any<RehearsalDefinition?>()).Returns(Substitute.For<IDisposable>());

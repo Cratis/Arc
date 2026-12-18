@@ -44,26 +44,35 @@ public class EventsWithSchedulesCommandResponseValueHandler(
         var concurrencyScope = await ConcurrencyScopeBuilder.BuildFor(commandContext, concurrencyScopeStrategies.GetFor(eventLog), eventSourceId);
         concurrencyScope = FreshIdentifierScopes.For(commandContext).Resolve(eventLog.Id, eventSourceId, concurrencyScope, false);
         var routing = CommandTransactionAppender.ResolveRouting(null, commandContext);
+        if (!CommandTransaction.TryGetActive(out var unitOfWork))
+        {
+            CommandTransaction.RefuseImmediateAppend();
+        }
+
+        var namedTags = commandContext.ResolveEventTags().ToArray();
         var scheduled = schedules
             .Select(schedule => new ScheduledEvent(
                 schedule.Key,
                 schedule.Due,
-                new EventForEventSourceId(schedule.EventSourceId ?? eventSourceId, schedule.Event, eventLog.CreateCommandCausation(commandContext))))
+                CommandTransactionAppender.CreateRoutedEvent(
+                    schedule.EventSourceId ?? eventSourceId,
+                    schedule.Event,
+                    routing,
+                    namedTags,
+                    causation: eventLog.CreateCommandCausation(commandContext))))
             .ToArray();
 
-        if (CommandTransaction.TryGetActive(out var unitOfWork))
+        if (unitOfWork is not null)
         {
             foreach (var @event in events)
             {
-                eventLog.TryEnrollForCommand(eventSourceId, @event, commandContext, concurrencyScope, routing: routing);
+                eventLog.TryEnrollForCommand(eventSourceId, @event, commandContext, concurrencyScope, routing: routing, resolvedNamedTags: namedTags);
             }
 
             unitOfWork.AddScheduledEvents(eventLog.Id, scheduled);
             return CommandResult.Success(commandContext.CorrelationId);
         }
 
-        CommandTransaction.RefuseImmediateAppend();
-        var namedTags = commandContext.ResolveEventTags();
         var result = await eventLog.AppendManyWithSchedules(
             events.Select(@event => CommandTransactionAppender.CreateRoutedEvent(eventSourceId, @event, routing, namedTags, causation: eventLog.CreateCommandCausation(commandContext))),
             scheduled,

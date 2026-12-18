@@ -190,7 +190,12 @@ export const Arc = (props: ArcProps) => {
 
     return (
         <ObservableQueryHeadersContext.Provider value={getQueryHeaders}>
-            <ArcContext.Provider value={{ ...configuration, container: scope?.container, clientFactory: scope?.clientFactory }}>
+            <ArcContext.Provider value={{
+                ...configuration,
+                container: scope?.container,
+                clientFactory: scope?.clientFactory,
+                expectedRehearsal: scope?.expectedRehearsal,
+            }}>
                 <MessengerScopeContext.Provider value={configuration.messenger}>
                     <QueryInstanceCacheContext.Provider value={queryCache}>
                         <IdentityProvider

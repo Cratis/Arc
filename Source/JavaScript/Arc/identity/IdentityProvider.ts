@@ -122,10 +122,14 @@ export class IdentityProvider extends IIdentityProvider {
 
 /** An identity provider with a cache independent of the legacy global provider. */
 export interface ScopedIdentityProvider extends IIdentityProvider {
+    /** Undefined until identity has loaded; `production` when the loaded identity has no rehearsal. */
+    readonly expectedRehearsal?: string;
     clearCache(): void;
 }
 
 class ScopedIdentityProviderInstance extends IdentityProvider implements ScopedIdentityProvider {
+    get expectedRehearsal(): string | undefined { return this.session.expectedRehearsal; }
+
     private readonly session: IdentitySession;
 
     constructor(options: () => IdentityRequestOptions) {
