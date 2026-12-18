@@ -20,7 +20,8 @@ static class NativeUnionReturnOperations
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The event types carried by visibly empty unions.</returns>
     internal static IEnumerable<ITypeSymbol> EmptyEvents(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken) =>
-        method.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax(cancellationToken)).OfType<MethodDeclarationSyntax>()
+        method.DeclaringSyntaxReferences.Where(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree))
+            .Select(reference => reference.GetSyntax(cancellationToken)).OfType<MethodDeclarationSyntax>()
             .SelectMany(declaration => EmptyEvents(declaration, compilation, cancellationToken));
 
     static IEnumerable<ITypeSymbol> EmptyEvents(MethodDeclarationSyntax declaration, Compilation compilation, CancellationToken cancellationToken)
