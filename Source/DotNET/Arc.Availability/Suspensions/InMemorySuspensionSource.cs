@@ -12,13 +12,13 @@ namespace Cratis.Arc.Availability.Suspensions;
 /// <remarks>
 /// Only the last decision per level, tenant or user and path is kept, so the last one made wins even when the clock moves back between two decisions.
 /// </remarks>
+/// <param name="time">The <see cref="TimeProvider"/> that stamps each decision.</param>
 [IgnoreConvention]
-public class InMemorySuspensionSource : ISuspensionSource
+public class InMemorySuspensionSource(TimeProvider time) : ISuspensionSource
 {
     readonly Lock _lock = new();
     readonly Dictionary<(AudienceLevel Level, string? Key, string Path), PartSuspensionDecision> _decisions = [];
     readonly List<Func<SuspensionChange, ValueTask>> _handlers = [];
-    readonly TimeProvider _time;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InMemorySuspensionSource"/> class.
@@ -27,12 +27,6 @@ public class InMemorySuspensionSource : ISuspensionSource
         : this(TimeProvider.System)
     {
     }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="InMemorySuspensionSource"/> class.
-    /// </summary>
-    /// <param name="time">The <see cref="TimeProvider"/> that stamps each decision.</param>
-    public InMemorySuspensionSource(TimeProvider time) => _time = time;
 
     /// <summary>
     /// Suspends a part.
@@ -97,7 +91,7 @@ public class InMemorySuspensionSource : ISuspensionSource
         var storedKey = level == AudienceLevel.Rehearsal ? effectiveKey?.ToUpperInvariant() : effectiveKey;
         lock (_lock)
         {
-            _decisions[(level, storedKey, path)] = new PartSuspensionDecision(path, level, suspended, _time.GetUtcNow());
+            _decisions[(level, storedKey, path)] = new PartSuspensionDecision(path, level, suspended, time.GetUtcNow());
             handlers = [.. _handlers];
         }
 
