@@ -104,7 +104,7 @@ function readTrx(path) {
 function readExpectations(path, variant) {
     const manifest = JSON.parse(readFileSync(path, 'utf8'));
     if (!Number.isSafeInteger(manifest.facts) || manifest.facts <= 0) throw new Error('Manifest facts must be a positive integer');
-    if (!Object.hasOwn(manifest.variants ?? {}, variant)) throw new Error(`Unknown variant: ${variant}`);
+    if (!Object.hasOwn(manifest.variants ?? {}, variant)) throw Object.assign(new Error(`Unknown variant: ${variant}`), { code: 'UNKNOWN_VARIANT' });
     const expected = manifest.variants[variant]?.expectedFailures;
     if (!isRecord(expected)) throw new Error('Manifest expectedFailures must be an object');
     return { facts: manifest.facts, expected };
@@ -116,7 +116,8 @@ function validateBaseManifest(path, variant, expected) {
     try {
         base = readExpectations(path, variant).expected;
     } catch (error) {
-        if (error.code === 'ENOENT') return [];
+        // A base without the manifest, or without this variant, is the first introduction of the leg.
+        if (error.code === 'ENOENT' || error.code === 'UNKNOWN_VARIANT') return [];
         throw error;
     }
     return Object.keys(expected)

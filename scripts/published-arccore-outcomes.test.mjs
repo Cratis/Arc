@@ -85,6 +85,11 @@ test('a missing base manifest skips the comparison for first introduction', () =
     assert.equal(result.status, 0, result.output);
 });
 
+test('a base manifest without the variant skips the comparison for first introduction', () => {
+    const result = check({ variant: 'Untrimmed', baseExpectations: {} });
+    assert.equal(result.status, 0, result.output);
+});
+
 test('an invalid base manifest cannot silently skip the comparison', () => {
     assert.equal(check({ baseExpectations: [] }).status, 2);
 });
