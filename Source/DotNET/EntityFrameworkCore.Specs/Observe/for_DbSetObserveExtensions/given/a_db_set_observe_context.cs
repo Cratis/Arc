@@ -72,6 +72,42 @@ public class QueryFailureInterceptor : DbCommandInterceptor
     }
 }
 
+/// <summary>
+/// Blocks the observation's main re-query (not its total-count query) until released, and counts how many times
+/// it ran. Lets a spec insert a second change while a first re-query is still in flight.
+/// </summary>
+public class SlowQueryInterceptor : DbCommandInterceptor
+{
+    readonly ManualResetEventSlim _blocked = new(false);
+    readonly ManualResetEventSlim _release = new(true);
+    int _armed;
+    int _executions;
+
+    public int Executions => Volatile.Read(ref _executions);
+
+    public void Arm() => Volatile.Write(ref _armed, 1);
+
+    public void Block() => _release.Reset();
+
+    public void Release() => _release.Set();
+
+    public bool WaitUntilBlocked(TimeSpan timeout) => _blocked.Wait(timeout);
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+    {
+        if (Volatile.Read(ref _armed) == 1 &&
+            command.CommandText.Contains("TestEntities", StringComparison.Ordinal) &&
+            !command.CommandText.Contains("COUNT(", StringComparison.OrdinalIgnoreCase))
+        {
+            Interlocked.Increment(ref _executions);
+            _blocked.Set();
+            _release.Wait();
+        }
+
+        return result;
+    }
+}
+
 public class ShadowKeyEntity
 {
     public string Name { get; set; } = string.Empty;
@@ -132,6 +168,7 @@ public class a_db_set_observe_context : Specification
     protected ILogger _logger;
     protected AuxiliaryCountInterceptor _auxiliaryCountInterceptor;
     protected QueryFailureInterceptor _queryFailureInterceptor;
+    protected SlowQueryInterceptor _slowQueryInterceptor;
     SqliteConnection _connection;
 
     void Establish()
@@ -148,6 +185,7 @@ public class a_db_set_observe_context : Specification
         // Set up service collection
         _auxiliaryCountInterceptor = new AuxiliaryCountInterceptor();
         _queryFailureInterceptor = new QueryFailureInterceptor();
+        _slowQueryInterceptor = new SlowQueryInterceptor();
         var services = new ServiceCollection();
         services.AddLogging(builder => builder
             .SetMinimumLevel(LogLevel.Warning)
@@ -169,7 +207,7 @@ public class a_db_set_observe_context : Specification
             var entityChangeTracker = serviceProvider.GetRequiredService<IEntityChangeTracker>();
             var interceptorLogger = serviceProvider.GetRequiredService<ILogger<ObserveInterceptor>>();
             options.UseSqlite(connection)
-                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger), _auxiliaryCountInterceptor, _queryFailureInterceptor);
+                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger), _auxiliaryCountInterceptor, _queryFailureInterceptor, _slowQueryInterceptor);
         });
 
         _serviceProvider = services.BuildServiceProvider();
@@ -189,7 +227,7 @@ public class a_db_set_observe_context : Specification
         var interceptorLogger = _serviceProvider.GetRequiredService<ILogger<ObserveInterceptor>>();
         var options = new DbContextOptionsBuilder<TestDbContext>()
             .UseSqlite(_connection)
-            .AddInterceptors(new ObserveInterceptor(_entityChangeTracker, interceptorLogger), _auxiliaryCountInterceptor, _queryFailureInterceptor)
+            .AddInterceptors(new ObserveInterceptor(_entityChangeTracker, interceptorLogger), _auxiliaryCountInterceptor, _queryFailureInterceptor, _slowQueryInterceptor)
             .Options;
 
         _dbContext = new TestDbContext(options);
