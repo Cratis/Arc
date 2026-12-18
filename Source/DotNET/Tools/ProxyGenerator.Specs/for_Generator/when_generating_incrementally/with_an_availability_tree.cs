@@ -19,6 +19,6 @@ public class with_an_availability_tree : given.a_previous_generation
         Result = await RunGenerator();
 
         Result.ExitCode.ShouldEqual(0);
-        File.ReadAllBytes(AvailabilityTree).ShouldEqual(original);
+        (await File.ReadAllBytesAsync(AvailabilityTree, TestContext.Current.CancellationToken)).ShouldEqual(original);
     }
 }
