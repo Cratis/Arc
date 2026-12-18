@@ -11,9 +11,8 @@ namespace Cratis.Arc.Screenplay.Analysis;
 /// Reads what an artifact requires of the caller.
 /// </summary>
 /// <remarks>
-/// Roles are declared in two shapes - the constructor form <c>[Roles("Librarian")]</c> and the named argument form
-/// <c>[Authorize(Roles = "Librarian")]</c> - and both are read. Reading only one of them silently drops half the
-/// authorization in an application, which is a bug the proxy generator has and this deliberately does not repeat.
+/// Roles may be declared by constructor arguments, a named <c>Roles</c> argument, or type arguments.
+/// For generic role attributes, an explicit named argument overrides the type arguments.
 /// A named policy is carried by its name alone, because the attribute says nothing else about it.
 /// </remarks>
 public static class AuthorizationReader
@@ -129,13 +128,14 @@ public static class AuthorizationReader
     }
 
     /// <summary>
-    /// Gets the roles of the role types a <c>[Roles&lt;TRole&gt;]</c> attribute is closed over.
+    /// Gets the roles of a generic roles attribute when no named argument overwrites them.
     /// </summary>
     /// <param name="attribute">The attribute to read.</param>
     /// <returns>The role names.</returns>
     static IEnumerable<string> RoleTypes(AttributeData attribute) =>
         attribute.AttributeClass is { IsGenericType: true } attributeClass &&
-        attributeClass.OriginalDefinition.FullMetadataName().StartsWith(WellKnownTypeNames.RolesAttribute + "`", StringComparison.Ordinal)
+        attributeClass.OriginalDefinition.FullMetadataName().StartsWith(WellKnownTypeNames.RolesAttribute + "`", StringComparison.Ordinal) &&
+        !attribute.NamedArguments.Any(argument => argument.Key == RolesProperty)
             ? attributeClass.TypeArguments.Select(RoleName)
             : [];
 
