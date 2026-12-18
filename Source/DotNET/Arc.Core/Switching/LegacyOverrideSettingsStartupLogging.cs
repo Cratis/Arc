@@ -15,4 +15,7 @@ internal static partial class LegacyOverrideSettingsStartupLogging
 
     [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:OverridePermission names no permission and grants nothing; declare AllowsOverrides on the rehearsal instead")]
     internal static partial void UnreadableOverridePermissionIgnored(this ILogger<LegacyOverrideSettingsStartup> logger);
+
+    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Switching:RehearsalRoles is configured and narrows rehearsal selection: outside Development a caller must also hold one of these roles. Declare who may select a rehearsal with AvailableFor or Authorize instead")]
+    internal static partial void LegacyRehearsalRolesNarrowSelection(this ILogger<LegacyOverrideSettingsStartup> logger);
 }

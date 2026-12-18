@@ -15,6 +15,7 @@ public class when_starting_with_the_25_59_override_settings : Specification
     (LogLevel Level, string Message)[] _roles = [];
     (LogLevel Level, string Message)[] _none = [];
     (LogLevel Level, string Message)[] _unreadable = [];
+    (LogLevel Level, string Message)[] _rehearsalRoles = [];
     readonly SwitchingOptions _named = new();
     bool _registered;
 
@@ -23,6 +24,7 @@ public class when_starting_with_the_25_59_override_settings : Specification
         _permission = await Start(new() { OverridePermission = AvailabilityOverridePermission.Widen });
         _roles = await Start(new() { OverrideRoles = "Tester" });
         _none = await Start(new());
+        _rehearsalRoles = await Start(new() { RehearsalRoles = "ReleaseManager" });
         var unreadable = new SwitchingOptions();
         unreadable.ReadLegacyOverridePermission("Everything");
         _unreadable = await Start(unreadable);
@@ -36,6 +38,9 @@ public class when_starting_with_the_25_59_override_settings : Specification
     [Fact] void should_warn_instead_of_failing_for_a_value_naming_no_permission() => _unreadable.Single().Message.ShouldContain("names no permission");
     [Fact] void should_not_echo_the_configured_value() => _unreadable.Single().Message.ShouldNotContain("Everything");
     [Fact] void should_read_a_named_permission() => _named.OverridePermission.ShouldEqual(AvailabilityOverridePermission.Narrow);
+    [Fact] void should_warn_when_rehearsal_roles_are_configured() => _rehearsalRoles.Single().Level.ShouldEqual(LogLevel.Warning);
+    [Fact] void should_say_rehearsal_roles_narrow_selection() => _rehearsalRoles.Single().Message.ShouldContain("narrows rehearsal selection");
+    [Fact] void should_not_echo_the_configured_rehearsal_roles() => _rehearsalRoles.Single().Message.ShouldNotContain("ReleaseManager");
     [Fact] void should_not_warn_without_the_settings() => _none.ShouldBeEmpty();
     [Fact] void should_register_the_warning_with_the_rehearsal_services() => _registered.ShouldBeTrue();
 
