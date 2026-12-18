@@ -67,6 +67,37 @@ Each availability call adds a gate, and every gate must hold. The rules are:
 
 For a decision the declarations cannot express, register your own `ISwitchingPolicy`. Arc asks it whether a caller may select a rehearsal (`AccessTo`) and how far the caller may override availability inside it (`OverridePermissionFor`). The application lock, `AllowRehearsalSwitching`, is checked before the policy is asked.
 
+### Moving a 25.59 policy
+
+A policy written against 25.59 implements `CanSelectRehearsal(principal, rehearsal)` and `OverridePermissionFor(principal)`. Both are still on `ISwitchingPolicy`, obsolete, for code that calls a policy through the interface. Their default bodies stand in when a policy does not implement them: `CanSelectRehearsal` asks `AccessTo` and is true only for `Selectable`, and the one-argument `OverridePermissionFor`, which has no rehearsal to decide for, returns `None`. The current members have no default: a policy that implements only the old ones no longer compiles, and an assembly built against 25.59 fails to load its type. Move each decision to the member that replaces it:
+
+| 25.59 member | Implement instead |
+| --- | --- |
+| `ValueTask<bool> CanSelectRehearsal(principal, rehearsal)` | `ValueTask<RehearsalAccess> AccessTo(principal, rehearsal, cancellationToken)`: return `Selectable`, or the refusal the caller sees, `NotAvailable` or `Forbidden` |
+| `ValueTask<AvailabilityOverridePermission> OverridePermissionFor(principal)` | `ValueTask<AvailabilityOverridePermission> OverridePermissionFor(principal, rehearsal, cancellationToken)`: the permission inside that rehearsal |
+
+```csharp
+public class ReleaseManagersOnly : ISwitchingPolicy
+{
+    // 25.59: public ValueTask<bool> CanSelectRehearsal(ClaimsPrincipal principal, RehearsalDefinition rehearsal)
+    public ValueTask<RehearsalAccess> AccessTo(ClaimsPrincipal principal, RehearsalDefinition rehearsal, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(principal.IsInRole("ReleaseManager") ? RehearsalAccess.Selectable : RehearsalAccess.Forbidden);
+
+    // 25.59: public ValueTask<AvailabilityOverridePermission> OverridePermissionFor(ClaimsPrincipal principal)
+    public ValueTask<AvailabilityOverridePermission> OverridePermissionFor(ClaimsPrincipal principal, RehearsalDefinition rehearsal, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(principal.IsInRole("ReleaseManager") ? AvailabilityOverridePermission.Narrow : AvailabilityOverridePermission.None);
+}
+```
+
+`RehearsalAccess` is in `Cratis.Arc.Rehearsals`. Keep the old members out of a new policy: the interface already provides them.
+
+The 25.59 `SwitchingPolicy(IOptions<ArcOptions>)` constructor is gone. The default policy evaluates the gates each rehearsal declares, and the role check described below, and takes `IServiceProvider`, `IRehearsalAccessor`, `ILogger<SwitchingPolicy>` and, optionally, `IHostEnvironment` from dependency injection. Code that constructed it to wrap or extend the 25.59 rules has two replacements:
+
+- Declare the rule on the rehearsal with `AvailableFor`, `Available`, `AvailableWhen`, `Authorize` and `AllowsOverrides`, and drop the custom policy.
+- When the rule needs code, implement `ISwitchingPolicy` and take `IOptions<ArcOptions>` or any other service in its own constructor.
+
+The default policy still reads the 25.59 setting `Cratis:Arc:Switching:RehearsalRoles`: outside Development a caller must pass the rehearsal's gates and also hold one of those roles. Arc does not apply this check to a policy of your own; delegate to `SwitchingPolicy.AccessTo` to reuse it. Arc logs a warning at startup while the setting is configured. Move the roles into the rehearsal's declarations and remove the setting.
+
 ## Who may override availability
 
 Outside Development, availability overrides are only possible inside a rehearsal that declares `AllowsOverrides`, for callers who pass its gates. Production always runs as declared: overrides sent with a production request are dropped.
