@@ -18,6 +18,7 @@ public class a_previous_generation : Specification
     protected Dictionary<string, byte[]> OriginalBytes;
     protected Dictionary<string, DateTime> OriginalTimes;
     protected (int ExitCode, string Output, string Error) Result;
+    protected virtual string? AvailabilityTree => null;
 
     async Task Establish()
     {
@@ -54,6 +55,7 @@ public class a_previous_generation : Specification
         }
         if (UseSourceFileAsOutputFile) startInfo.ArgumentList.Add("--use-source-file-as-output-file");
         if (useState) startInfo.ArgumentList.Add($"--state-file={StateFile}");
+        if (AvailabilityTree is { } tree) startInfo.ArgumentList.Add($"--availability-tree={tree}");
         foreach (var argument in extraArguments) startInfo.ArgumentList.Add(argument);
         foreach (var type in typeof(DeterministicProxyFirst).Assembly.GetTypes()
             .Where(type => type != typeof(DeterministicProxyFirst) && type != typeof(DeterministicProxySecond) && !AlsoIncluded.Contains(type)))
