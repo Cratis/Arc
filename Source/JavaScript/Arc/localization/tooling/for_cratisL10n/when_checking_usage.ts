@@ -51,6 +51,22 @@ it.each([['warn', 0, 'Warning'], ['error', 1, 'Error']] as const)('reports unref
     expect(result.stderr).not.toContain(`ID ${title} is not referenced`);
 });
 
+it.each([
+    ['grouped', "import { m } from '../generated/messages';\nm.hours._2nd_shift.title();"],
+    ['named', "import { hours__2nd_shift_title, hours_title } from '../generated/messages.js';\nhours__2nd_shift_title();"],
+])('counts %s accessor calls without counting generated definitions as references', (_, source) => {
+    const used = 'app.hours.2nd-shift.title';
+    project.write('localization.json', { languages: ['en'], default: 'en', usage: { unused: 'error' } });
+    project.write('Features/Hours/messages.en.json', { [used]: 'Second shift', [title]: 'Hours' });
+    expect(project.cli('build').status).toBe(0);
+    project.write('src/App.tsx', source);
+
+    const result = project.cli('check', '--usage');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(title);
+    expect(result.stderr).not.toContain(used);
+});
+
 it('rejects --usage with another command', () => {
     const result = project.cli('export', '--usage');
     expect(result.status).toBe(2);
