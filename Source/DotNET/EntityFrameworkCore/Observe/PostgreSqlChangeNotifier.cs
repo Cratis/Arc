@@ -23,8 +23,6 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
     /// </summary>
     static readonly TimeSpan _reconnectDelay = TimeSpan.FromSeconds(5);
 
-    readonly Lock _lock = new();
-
     NpgsqlConnection? _connection;
     CancellationTokenSource? _listenerCts;
     Task? _listenerTask;
@@ -32,7 +30,8 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
     string? _tableName;
     string? _schemaName;
     Action? _onChanged;
-    DateTime _lastNotification = DateTime.MinValue;
+    string _lastPayload = string.Empty;
+    TrailingEdgeDebouncer? _debouncer;
     bool _triggerCreated;
     bool _disposed;
 
@@ -46,6 +45,7 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
             ? $"table_change_{schemaName.ToLowerInvariant()}_{tableName.ToLowerInvariant()}"
             : $"table_change_{tableName.ToLowerInvariant()}";
         _onChanged = onChanged;
+        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged);
 
         await ConnectAndSubscribe(cancellationToken);
 
@@ -80,6 +80,9 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
         }
 
         await CleanupConnection();
+
+        _debouncer?.Dispose();
+        _debouncer = null;
 
         logger.StoppedListeningPostgreSql(_channelName ?? "unknown");
     }
@@ -266,18 +269,15 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
             return;
         }
 
-        // Debounce to prevent rapid-fire notifications
-        lock (_lock)
-        {
-            var now = DateTime.UtcNow;
-            if (now - _lastNotification < _debounceInterval)
-            {
-                return;
-            }
-            _lastNotification = now;
-        }
+        // Debounce rapid-fire notifications, but never drop one outright: a notification inside the window
+        // still guarantees one trailing re-query once the window elapses.
+        _lastPayload = e.Payload;
+        _debouncer?.Signal();
+    }
 
-        logger.ReceivedPostgreSqlNotification(e.Channel, e.Payload);
+    void NotifyChanged()
+    {
+        logger.ReceivedPostgreSqlNotification(_channelName ?? "unknown", _lastPayload);
         _onChanged?.Invoke();
     }
 }
