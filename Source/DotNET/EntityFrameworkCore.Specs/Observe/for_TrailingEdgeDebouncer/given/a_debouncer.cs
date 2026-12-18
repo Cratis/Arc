@@ -10,7 +10,7 @@ public class a_debouncer : Specification
     protected static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(50);
 
     protected FakeTimeProvider _time;
-    protected TrailingEdgeDebouncer _debouncer;
+    private protected TrailingEdgeDebouncer _debouncer;
     int _invocations;
 
     protected int Invocations => Volatile.Read(ref _invocations);

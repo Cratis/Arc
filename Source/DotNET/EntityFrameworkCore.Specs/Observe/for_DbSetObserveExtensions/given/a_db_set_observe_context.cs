@@ -96,6 +96,7 @@ public class SlowQueryInterceptor : DbCommandInterceptor
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
     {
         if (Volatile.Read(ref _armed) == 1 &&
+            command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) &&
             command.CommandText.Contains("TestEntities", StringComparison.Ordinal) &&
             !command.CommandText.Contains("COUNT(", StringComparison.OrdinalIgnoreCase))
         {

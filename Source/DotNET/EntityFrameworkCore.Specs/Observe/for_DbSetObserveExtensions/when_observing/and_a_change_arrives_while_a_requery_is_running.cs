@@ -14,9 +14,12 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe.for_DbSetObserveExtensions.when
 /// </summary>
 public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_context
 {
+    const string TableName = "TestEntities";
+
     readonly object _gate = new();
     ISubject<IEnumerable<TestEntity>> _subject;
     List<IEnumerable<TestEntity>> _received;
+    int _executionsAfterTheFirstChangeSettled;
 
     void Establish()
     {
@@ -43,17 +46,25 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
 
         _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(2)).ShouldBeTrue();
 
-        // A second change arrives on this (test) thread while the first change's re-query is blocked mid-flight.
-        // The coalescing state machine must mark it pending rather than drop it: this call returns at once, without
-        // running a query of its own, because the first re-query is still in flight and will loop once more for it.
-        InsertDirectlyIntoDatabase(new TestEntity { Name = "SecondEntity", IsActive = true });
+        // A second change arrives directly through the change tracker - the same path a database notifier uses -
+        // on this (test) thread, while the first change's re-query is blocked mid-flight. The coalescing state
+        // machine must mark it pending rather than drop it: this call returns at once, without running a query of
+        // its own or touching the shared connection, because the first re-query is still in flight and will loop
+        // once more for it.
+        _entityChangeTracker.NotifyChange(TableName);
 
         _slowQueryInterceptor.Release();
 
+        // SaveChanges only returns once its own synchronous change-detection chain - including the extra loop the
+        // pending notification above forces - has fully run, so this is a safe point to read the execution count.
         insertFirstEntity.Wait(TimeSpan.FromSeconds(2));
+        _executionsAfterTheFirstChangeSettled = _slowQueryInterceptor.Executions;
+
+        // The connection is free again; this write and its own triggered re-query run fully sequentially.
+        InsertDirectlyIntoDatabase(new TestEntity { Name = "SecondEntity", IsActive = true });
     }
 
-    [Fact] void should_have_run_the_query_more_than_once() => _slowQueryInterceptor.Executions.ShouldBeGreaterThan(1);
+    [Fact] void should_have_looped_the_first_requery_for_the_pending_notification() => _executionsAfterTheFirstChangeSettled.ShouldBeGreaterThan(1);
     [Fact] void should_reflect_the_first_change_in_the_final_emission() => LastNames().ShouldContain("FirstEntity");
     [Fact] void should_reflect_the_second_change_in_the_final_emission() => LastNames().ShouldContain("SecondEntity");
 

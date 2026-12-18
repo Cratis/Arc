@@ -27,7 +27,7 @@ sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvi
     bool _disposed;
 
     /// <summary>
-    /// Signals that a change happened. Invokes <paramref name="callback"/> at once when the interval has elapsed since
+    /// Signals that a change happened. Invokes the callback at once when the interval has elapsed since
     /// the last invocation, otherwise schedules a single trailing invocation for when the interval elapses.
     /// </summary>
     public void Signal()
@@ -64,7 +64,8 @@ sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvi
         }
     }
 
-    // Called holding _lock.
+    /// <summary>Called holding <see cref="_lock"/>.</summary>
+    /// <param name="due">The remaining time until the trailing invocation should fire.</param>
     void ScheduleTrailing(TimeSpan due)
     {
         _trailingScheduled = true;
