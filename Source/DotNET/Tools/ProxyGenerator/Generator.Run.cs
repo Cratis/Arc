@@ -214,7 +214,7 @@ public static partial class Generator
 
         async Task<bool> WriteAvailabilityTree(DiscoveredArtifacts artifacts)
         {
-            if (string.IsNullOrEmpty(settings.AvailabilityTreePath) || settings.Output.ComparesBytes)
+            if (string.IsNullOrEmpty(settings.AvailabilityTreePath))
             {
                 return true;
             }
@@ -227,8 +227,8 @@ public static partial class Generator
                 return false;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(treePath)!);
-            await File.WriteAllTextAsync(treePath, FileHeader.Format(settings.FileHeaderTemplate, treePath) + tree.Content);
+            if (!settings.Output.ComparesBytes) settings.Output.EnsureDirectory(Path.GetDirectoryName(treePath)!);
+            await settings.Output.WriteFile(treePath, FileHeader.Format(settings.FileHeaderTemplate, treePath) + tree.Content);
             settings.Message($"  Availability tree: {treePath}");
             return true;
         }

@@ -10,8 +10,9 @@ namespace Cratis.Arc.ProxyGenerator;
 /// Records the inputs and outputs of a successful proxy generation.
 /// </summary>
 /// <param name="Fingerprint">The generation input fingerprint.</param>
-/// <param name="Outputs">The generated output metadata.</param>
-internal sealed record GenerationState(string Fingerprint, GenerationState.Output[] Outputs)
+/// <param name="Outputs">The generated output metadata for files owned by orphan cleanup.</param>
+/// <param name="AvailabilityTree">The configured tree's metadata, tracked for drift but not owned by orphan cleanup.</param>
+internal sealed record GenerationState(string Fingerprint, GenerationState.Output[] Outputs, GenerationState.Output? AvailabilityTree = null)
 {
     /// <summary>
     /// Checks whether the recorded inputs and outputs still match.
@@ -25,8 +26,9 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
         {
             using var stream = File.OpenRead(stateFile);
             var state = JsonSerializer.Deserialize<GenerationState>(stream);
-            return state?.Fingerprint == fingerprint &&
-                state?.Outputs?.All(output => output?.Matches() == true) == true;
+            return state is not null && state.Fingerprint == fingerprint &&
+                state.Outputs?.All(output => output?.Matches() == true) == true &&
+                state.AvailabilityTree?.Matches() != false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
@@ -40,20 +42,19 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
     /// <param name="stateFile">The destination state file.</param>
     /// <param name="fingerprint">The generation input fingerprint.</param>
     /// <param name="producedFiles">The generated output paths.</param>
-    internal static void Save(string stateFile, string fingerprint, IEnumerable<string> producedFiles)
+    /// <param name="availabilityTreePath">The configured tree path, if any.</param>
+    internal static void Save(string stateFile, string fingerprint, IEnumerable<string> producedFiles, string? availabilityTreePath = null)
     {
         stateFile = Path.GetFullPath(stateFile);
         Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
-        var outputs = producedFiles.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-            .Select(path => new FileInfo(path))
-            .Select(file => new Output(file.FullName, file.Length, file.LastWriteTimeUtc, GetContentHash(file.FullName)))
-            .ToArray();
+        var outputs = producedFiles.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(ReadOutput).ToArray();
+        var availabilityTree = string.IsNullOrEmpty(availabilityTreePath) ? null : ReadOutput(availabilityTreePath);
         var temporaryFile = $"{stateFile}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var stream = new FileStream(temporaryFile, FileMode.CreateNew, FileAccess.Write))
             {
-                JsonSerializer.Serialize(stream, new GenerationState(fingerprint, outputs));
+                JsonSerializer.Serialize(stream, new GenerationState(fingerprint, outputs, availabilityTree));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporaryFile, stateFile, overwrite: true);
@@ -90,6 +91,12 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
         {
             File.Delete(stateFile);
         }
+    }
+
+    static Output ReadOutput(string path)
+    {
+        var file = new FileInfo(path);
+        return new(file.FullName, file.Length, file.LastWriteTimeUtc, GetContentHash(file.FullName));
     }
 
     static string GetContentHash(string path)
