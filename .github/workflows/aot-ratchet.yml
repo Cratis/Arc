@@ -71,8 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Trimmed is excluded until the ILLink IL1012 crash is fixed (dotnet/runtime#136383; Arc#3595).
-        variant: [Untrimmed, NativeAot]
+        variant: [Untrimmed, Trimmed, NativeAot]
     env:
       DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
@@ -205,8 +204,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Trimmed is excluded until the ILLink IL1012 crash is fixed (dotnet/runtime#136383; Arc#3595).
-        variant: [Untrimmed, NativeAot]
+        variant: [Untrimmed, Trimmed, NativeAot]
     env:
       DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"

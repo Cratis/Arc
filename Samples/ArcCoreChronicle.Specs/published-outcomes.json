@@ -4,6 +4,9 @@
     "Untrimmed": {
       "expectedFailures": {}
     },
+    "Trimmed": {
+      "expectedFailures": {}
+    },
     "NativeAot": {
       "expectedFailures": {
         "PublishedArcCoreChronicle › when reading my profile without a caller › should not be authorized": "https://github.com/Cratis/Chronicle/issues/5133",
