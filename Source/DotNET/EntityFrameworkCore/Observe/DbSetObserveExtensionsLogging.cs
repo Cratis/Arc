@@ -36,8 +36,8 @@ internal static partial class DbSetObserveExtensionsLogMessages
     [LoggerMessage(LogLevel.Warning, "Failed to start database notifier for entity type {EntityType}, falling back to in-process only")]
     internal static partial void DatabaseNotifierFailed(this ILogger<DbSetObserveExtensions.DbSetObserver> logger, string entityType, Exception ex);
 
-    [LoggerMessage(LogLevel.Debug, "Skipping query for entity type {EntityType} - cleanup in progress")]
-    internal static partial void SkippingQueryDuringCleanup(this ILogger<DbSetObserveExtensions.DbSetObserver> logger, string entityType);
+    [LoggerMessage(LogLevel.Debug, "Skipping query for entity type {EntityType} - observation has stopped")]
+    internal static partial void SkippingQueryAfterStop(this ILogger<DbSetObserveExtensions.DbSetObserver> logger, string entityType);
 
     [LoggerMessage(LogLevel.Information, "Observation for entity type {EntityType} is now watching for changes")]
     internal static partial void ObservationWatchingForChanges(this ILogger<DbSetObserveExtensions.DbSetObserver> logger, string entityType);
