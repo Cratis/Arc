@@ -24,7 +24,7 @@ namespace Cratis.Arc.Queries.ControllerBased;
 public class ControllerQueryPerformer(
     ControllerActionDescriptor actionDescriptor,
     IServiceProviderIsService serviceProviderIsService,
-    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget, IMvcAuthorizedQueryTarget
+    IAuthorizationEvaluator authorizationEvaluator) : IQueryPerformer, IFrameworkAuthorizationQueryTarget, IMvcAuthorizedQueryTarget, IQueryAuthorizationDeclaration
 {
     readonly Func<QueryContext, bool>? _authorizeFromScope;
     readonly ConcurrentDictionary<bool, bool> _endpointAuthorization = new();
@@ -125,6 +125,10 @@ public class ControllerQueryPerformer(
             await DisposeController(controller);
         }
     }
+
+    /// <inheritdoc/>
+    AuthorizationDeclaration IQueryAuthorizationDeclaration.DescribeAuthorization(AuthorizationDeclarations declarations) =>
+        ControllerAuthorizationDeclaration.DescribeQuery(declarations, AuthorizationMethod, Type);
 
     /// <inheritdoc/>
     bool IMvcAuthorizedQueryTarget.RequiresMvcAuthorization(IServiceProvider services, bool transportAppliesFallback)
