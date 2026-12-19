@@ -290,24 +290,32 @@ public static class DbSetObserveExtensions
         IDatabaseChangeNotifier? databaseNotifier = null;
         var faulted = 0;
 
+        // 0 = idle, 1 = a requery is running, 2 = a requery is running and another change arrived meanwhile.
+        var requeryState = 0;
+
         bool IsStopped() => cancellationToken.IsCancellationRequested || Volatile.Read(ref faulted) == 1;
 
-        // Common callback for both in-process and database-level changes
+        // Common callback for both in-process and database-level changes. Only the caller whose CAS transitions
+        // requeryState from idle to running acquires the semaphore and requeries; every other concurrent caller
+        // just marks "pending" and returns, so a change that arrives while a requery is already running is never
+        // dropped - the running requery loops once more for it instead of ending.
         void OnChangeDetected()
         {
-            if (IsStopped())
+            if (IsStopped() || !TryStartRequerying())
             {
                 return;
             }
 
-            // Prevent queries from running during cleanup
-            if (!queryExecutionSemaphore.Wait(0))
+            Exception? failure;
+            queryExecutionSemaphore.Wait();
+            try
             {
-                logger.SkippingQueryDuringCleanup(typeof(TEntity).Name);
-                return;
+                failure = RunRequeriesUntilIdle();
             }
-
-            var failure = RequeryHoldingSemaphore();
+            finally
+            {
+                queryExecutionSemaphore.Release();
+            }
 
             // Fault outside the semaphore: ending the observation runs Cleanup, which waits for it.
             if (failure is not null)
@@ -316,15 +324,55 @@ public static class DbSetObserveExtensions
             }
         }
 
-        Exception? RequeryHoldingSemaphore()
+        bool TryStartRequerying()
         {
-            try
+            var current = Volatile.Read(ref requeryState);
+            while (true)
+            {
+                var next = current == 0 ? 1 : 2;
+                var observed = Interlocked.CompareExchange(ref requeryState, next, current);
+                if (observed == current)
+                {
+                    return current == 0;
+                }
+
+                current = observed;
+            }
+        }
+
+        Exception? RunRequeriesUntilIdle()
+        {
+            while (true)
             {
                 if (IsStopped())
+                {
+                    logger.SkippingQueryAfterStop(typeof(TEntity).Name);
+                    Volatile.Write(ref requeryState, 0);
+                    return null;
+                }
+
+                var failure = Requery();
+                if (failure is not null)
+                {
+                    Volatile.Write(ref requeryState, 0);
+                    return failure;
+                }
+
+                // Idle unless another change arrived while this requery ran; that leaves requeryState at 2,
+                // so the CAS below fails and the loop requeries once more instead of going idle.
+                if (Interlocked.CompareExchange(ref requeryState, 0, 1) == 1)
                 {
                     return null;
                 }
 
+                Volatile.Write(ref requeryState, 1);
+            }
+        }
+
+        Exception? Requery()
+        {
+            try
+            {
                 logger.ChangeDetectedRequerying(typeof(TEntity).Name);
 
                 // The callback runs on the writer's or notifier's flow, so restore the subscriber's context
@@ -350,10 +398,6 @@ public static class DbSetObserveExtensions
                 // Terminal while still holding the semaphore, so no later change can emit after the error.
                 Volatile.Write(ref faulted, 1);
                 return ex;
-            }
-            finally
-            {
-                queryExecutionSemaphore.Release();
             }
         }
 
@@ -439,8 +483,10 @@ public static class DbSetObserveExtensions
             }
             finally
             {
+                // Never dispose the semaphore: a caller can still be blocked in queryExecutionSemaphore.Wait()
+                // in OnChangeDetected, racing to acquire it right as this release lets it through, and a disposed
+                // semaphore would throw ObjectDisposedException into that legitimate waiter.
                 queryExecutionSemaphore.Release();
-                queryExecutionSemaphore.Dispose();
             }
         }
     }

@@ -24,7 +24,6 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     /// </summary>
     static readonly TimeSpan _debounceInterval = TimeSpan.FromMilliseconds(50);
 
-    readonly Lock _lock = new();
     readonly SemaphoreSlim _subscriptionSemaphore = new(1, 1);
 
     string? _normalizedConnectionString;
@@ -37,7 +36,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     Action? _onChanged;
     CancellationToken _cancellationToken;
     CancellationTokenSource? _internalCancellationTokenSource;
-    DateTime _lastNotification = DateTime.MinValue;
+    TrailingEdgeDebouncer? _debouncer;
     bool _isSubscribing;
     bool _disposed;
     int _consecutiveFailures;
@@ -51,6 +50,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         _onChanged = onChanged;
         _cancellationToken = cancellationToken;
         _internalCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged);
 
         // Ensure Service Broker is enabled
         await serviceBrokerManager.EnsureEnabled(connectionString, cancellationToken);
@@ -119,6 +119,9 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                 _connection = null;
             }
         }
+
+        _debouncer?.Dispose();
+        _debouncer = null;
 
         logger.StoppedListeningSqlServer(_tableName ?? "unknown");
     }
@@ -320,29 +323,9 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
 
         if (isDataChange)
         {
-            // Debounce to prevent rapid-fire notifications
-            bool shouldNotify;
-            lock (_lock)
-            {
-                var now = DateTime.UtcNow;
-                shouldNotify = now - _lastNotification >= _debounceInterval;
-                if (shouldNotify)
-                {
-                    _lastNotification = now;
-                }
-            }
-
-            if (shouldNotify)
-            {
-                try
-                {
-                    _onChanged?.Invoke();
-                }
-                catch (Exception ex)
-                {
-                    logger.OnChangedCallbackError(ex);
-                }
-            }
+            // Debounce rapid-fire notifications, but never drop one outright: a notification inside the window
+            // still guarantees one trailing re-query once the window elapses.
+            _debouncer?.Signal();
         }
 
         // Re-subscribe after receiving a notification (SqlDependency is one-shot)
@@ -367,6 +350,18 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                     }
                 },
                 effectiveCancellationToken);
+        }
+    }
+
+    void NotifyChanged()
+    {
+        try
+        {
+            _onChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            logger.OnChangedCallbackError(ex);
         }
     }
 }

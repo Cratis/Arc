@@ -19,10 +19,10 @@ namespace Cratis.Arc.Chronicle.CodeAnalysis;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
 {
-    const string MongoCollection = "MongoDB.Driver.IMongoCollection`1";
-    const string EntityFrameworkSet = "Microsoft.EntityFrameworkCore.DbSet`1";
-    const string EntityFrameworkContext = "Microsoft.EntityFrameworkCore.DbContext";
-    const string Queryable = "System.Linq.IQueryable`1";
+    const string MongoCollectionName = "MongoDB.Driver.IMongoCollection`1";
+    const string EntityFrameworkSetName = "Microsoft.EntityFrameworkCore.DbSet`1";
+    const string EntityFrameworkContextName = "Microsoft.EntityFrameworkCore.DbContext";
+    const string QueryableName = "System.Linq.IQueryable`1";
 
     static readonly ImmutableHashSet<string> _mongoWrites = ImmutableHashSet.Create(
         StringComparer.Ordinal,
@@ -87,16 +87,21 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
+            var storage = new StorageSymbols(start.Compilation);
+            if (!storage.HasAny)
+            {
+                return;
+            }
             var backedTypes = new Lazy<ImmutableHashSet<INamedTypeSymbol>>(() => ChronicleStateSymbols.BackedTypes(start.Compilation));
-            start.RegisterOperationAction(operation => AnalyzeInvocation(operation, backedTypes), OperationKind.Invocation);
+            start.RegisterOperationAction(operation => AnalyzeInvocation(operation, storage, backedTypes), OperationKind.Invocation);
         });
     }
 
-    static void AnalyzeInvocation(OperationAnalysisContext context, Lazy<ImmutableHashSet<INamedTypeSymbol>> backedTypes)
+    static void AnalyzeInvocation(OperationAnalysisContext context, StorageSymbols storage, Lazy<ImmutableHashSet<INamedTypeSymbol>> backedTypes)
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
-        var model = WrittenModel(invocation, method, context.Compilation);
+        var model = WrittenModel(invocation, method, storage);
         if (model is null || !ChronicleStateSymbols.IsBacked(model, context.Compilation, backedTypes))
         {
             return;
@@ -108,26 +113,26 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
             model.Name));
     }
 
-    static ITypeSymbol? WrittenModel(IInvocationOperation invocation, IMethodSymbol method, Compilation compilation)
+    static ITypeSymbol? WrittenModel(IInvocationOperation invocation, IMethodSymbol method, StorageSymbols storage)
     {
         var receiver = Receiver(invocation, method);
         if (receiver is null)
         {
             return null;
         }
-        if (_mongoWrites.Contains(method.Name) && ElementOf(receiver, MongoCollection, compilation) is { } mongoModel)
+        if (_mongoWrites.Contains(method.Name) && ElementOf(receiver, storage.MongoCollection) is { } mongoModel)
         {
             return mongoModel;
         }
-        if (_entityFrameworkSetWrites.Contains(method.Name) && BaseElementOf(receiver, EntityFrameworkSet, compilation) is { } setModel)
+        if (_entityFrameworkSetWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && BaseElementOf(receiver, storage.EntityFrameworkSet) is { } setModel)
         {
             return setModel;
         }
-        if (_entityFrameworkBulkWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && ElementOf(receiver, Queryable, compilation) is { } queryModel)
+        if (_entityFrameworkBulkWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && ElementOf(receiver, storage.Queryable) is { } queryModel)
         {
             return queryModel;
         }
-        return _entityFrameworkContextWrites.Contains(method.Name) && IsContext(receiver, compilation) ? EntityArgument(invocation) : null;
+        return _entityFrameworkContextWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && IsContext(receiver, storage.EntityFrameworkContext) ? EntityArgument(invocation) : null;
     }
 
     static ITypeSymbol? Receiver(IInvocationOperation invocation, IMethodSymbol method)
@@ -136,46 +141,70 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         {
             return invocation.Instance.Type;
         }
-        if (!method.IsExtensionMethod || invocation.Arguments.Length == 0)
-        {
-            return null;
-        }
-        return Unwrap(invocation.Arguments[0].Value).Type;
+        return method.IsExtensionMethod ? FirstParameterArgument(invocation) : null;
     }
 
+    /// <summary>
+    /// Gets the type of the argument bound to the first parameter. Arguments are listed in evaluation order, so with
+    /// named arguments the first entry is not necessarily the first parameter.
+    /// </summary>
+    /// <param name="invocation">The invocation.</param>
+    /// <returns>The argument type, or <see langword="null"/> when no argument binds the first parameter.</returns>
+    static ITypeSymbol? FirstParameterArgument(IInvocationOperation invocation) =>
+        invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0) is { } argument ? Unwrap(argument.Value).Type : null;
+
+    /// <summary>
+    /// Removes implicit conversions to the parameter type. An explicit or user-defined conversion keeps its target type,
+    /// because that is the type the storage receives.
+    /// </summary>
+    /// <param name="operation">The argument value.</param>
+    /// <returns>The value without implicit conversions.</returns>
     static IOperation Unwrap(IOperation operation)
     {
-        while (operation is IConversionOperation conversion)
+        while (operation is IConversionOperation { Conversion.IsImplicit: true, Conversion.IsUserDefined: false } conversion)
         {
             operation = conversion.Operand;
         }
         return operation;
     }
 
-    static ITypeSymbol? EntityArgument(IInvocationOperation invocation) =>
-        invocation.Arguments.Length == 0 ? null : Unwrap(invocation.Arguments[0].Value).Type;
+    static ITypeSymbol? EntityArgument(IInvocationOperation invocation) => FirstParameterArgument(invocation);
 
-    static ITypeSymbol? ElementOf(ITypeSymbol type, string metadataName, Compilation compilation) =>
-        type.AllInterfaces.Concat(type is INamedTypeSymbol self ? [self] : [])
-            .FirstOrDefault(candidate => RawGuidResponseAnalysis.IsType(candidate, metadataName, compilation))?.TypeArguments[0];
-
-    static ITypeSymbol? BaseElementOf(ITypeSymbol type, string metadataName, Compilation compilation)
+    static ITypeSymbol? ElementOf(ITypeSymbol type, INamedTypeSymbol? definition)
     {
-        for (var current = type; current is not null; current = current.BaseType)
+        if (definition is null)
         {
-            if (current is INamedTypeSymbol named && RawGuidResponseAnalysis.IsType(named, metadataName, compilation))
+            return null;
+        }
+        return type.AllInterfaces.Concat(type is INamedTypeSymbol self ? [self] : [])
+            .FirstOrDefault(candidate => IsDefinition(candidate, definition))?.TypeArguments[0];
+    }
+
+    static ITypeSymbol? BaseElementOf(ITypeSymbol type, INamedTypeSymbol? definition)
+    {
+        if (definition is null)
+        {
+            return null;
+        }
+        for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
+        {
+            if (IsDefinition(current, definition))
             {
-                return named.TypeArguments[0];
+                return current.TypeArguments[0];
             }
         }
         return null;
     }
 
-    static bool IsContext(ITypeSymbol type, Compilation compilation)
+    static bool IsContext(ITypeSymbol type, INamedTypeSymbol? context)
     {
+        if (context is null)
+        {
+            return false;
+        }
         for (var current = type; current is not null; current = current.BaseType)
         {
-            if (RawGuidResponseAnalysis.IsType(current, EntityFrameworkContext, compilation))
+            if (IsDefinition(current, context))
             {
                 return true;
             }
@@ -183,6 +212,56 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    static bool IsEntityFrameworkMember(IMethodSymbol method) =>
-        method.ContainingNamespace?.ToDisplayString().StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true;
+    static bool IsDefinition(ITypeSymbol type, INamedTypeSymbol definition) =>
+        SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, definition);
+
+    /// <summary>
+    /// Checks whether Entity Framework declares the method, or the method overrides one it declares, so a same-named
+    /// method an application adds to its own context or set is not taken for a write.
+    /// </summary>
+    /// <param name="method">The invoked method.</param>
+    /// <returns>Whether Entity Framework declares the method.</returns>
+    static bool IsEntityFrameworkMember(IMethodSymbol method)
+    {
+        for (var current = method; current is not null; current = current.OverriddenMethod)
+        {
+            if (current.ContainingNamespace?.ToDisplayString().StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Holds the storage types the analyzer recognizes, resolved once per compilation.
+    /// </summary>
+    /// <param name="compilation">The compilation to resolve the types from.</param>
+    sealed class StorageSymbols(Compilation compilation)
+    {
+        /// <summary>
+        /// Gets the MongoDB collection interface, if referenced.
+        /// </summary>
+        public INamedTypeSymbol? MongoCollection { get; } = compilation.GetTypeByMetadataName(MongoCollectionName);
+
+        /// <summary>
+        /// Gets the Entity Framework set, if referenced.
+        /// </summary>
+        public INamedTypeSymbol? EntityFrameworkSet { get; } = compilation.GetTypeByMetadataName(EntityFrameworkSetName);
+
+        /// <summary>
+        /// Gets the Entity Framework context, if referenced.
+        /// </summary>
+        public INamedTypeSymbol? EntityFrameworkContext { get; } = compilation.GetTypeByMetadataName(EntityFrameworkContextName);
+
+        /// <summary>
+        /// Gets the queryable interface.
+        /// </summary>
+        public INamedTypeSymbol? Queryable { get; } = compilation.GetTypeByMetadataName(QueryableName);
+
+        /// <summary>
+        /// Gets a value indicating whether the compilation references a storage library the analyzer recognizes.
+        /// </summary>
+        public bool HasAny => MongoCollection is not null || EntityFrameworkSet is not null || EntityFrameworkContext is not null;
+    }
 }
