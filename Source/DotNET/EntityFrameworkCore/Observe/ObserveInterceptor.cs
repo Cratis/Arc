@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,9 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe;
 /// <param name="logger">The <see cref="ILogger"/> for diagnostics.</param>
 public sealed class ObserveInterceptor(IEntityChangeTracker changeTracker, ILogger<ObserveInterceptor> logger) : SaveChangesInterceptor
 {
-    HashSet<string> _changedTables = [];
+    // One interceptor instance serves every context built from the same options (pooled contexts included),
+    // so the tables captured while saving are kept per context. A context never saves concurrently with itself.
+    readonly ConditionalWeakTable<DbContext, HashSet<string>> _changedTables = new();
 
     /// <inheritdoc/>
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
@@ -33,14 +36,14 @@ public sealed class ObserveInterceptor(IEntityChangeTracker changeTracker, ILogg
     /// <inheritdoc/>
     public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
     {
-        NotifyChanges();
+        NotifyChanges(eventData.Context);
         return base.SavedChanges(eventData, result);
     }
 
     /// <inheritdoc/>
     public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
     {
-        NotifyChanges();
+        NotifyChanges(eventData.Context);
         return base.SavedChangesAsync(eventData, result, cancellationToken);
     }
 
@@ -56,7 +59,7 @@ public sealed class ObserveInterceptor(IEntityChangeTracker changeTracker, ILogg
         // Using table names instead of CLR types avoids issues with EF Core proxy classes
         // and ensures notifications match the registered observers.
         // This is important because deleted entities are detached after SaveChanges.
-        _changedTables = context.ChangeTracker.Entries()
+        var changedTables = context.ChangeTracker.Entries()
             .Where(e => e.State == EntityState.Added || e.State == EntityState.Modified || e.State == EntityState.Deleted)
             .Select(e =>
             {
@@ -68,19 +71,24 @@ public sealed class ObserveInterceptor(IEntityChangeTracker changeTracker, ILogg
             .Cast<string>()
             .ToHashSet();
 
-        logger.CapturedChangedTables(_changedTables.Count, string.Join(", ", _changedTables));
+        _changedTables.AddOrUpdate(context, changedTables);
+        logger.CapturedChangedTables(changedTables.Count, string.Join(", ", changedTables));
     }
 
-    void NotifyChanges()
+    void NotifyChanges(DbContext? context)
     {
-        logger.NotifyingChanges(_changedTables.Count, string.Join(", ", _changedTables));
+        if (context is null || !_changedTables.TryGetValue(context, out var changedTables))
+        {
+            return;
+        }
 
-        foreach (var tableName in _changedTables)
+        _changedTables.Remove(context);
+        logger.NotifyingChanges(changedTables.Count, string.Join(", ", changedTables));
+
+        foreach (var tableName in changedTables)
         {
             logger.NotifyingChangeForTable(tableName);
             changeTracker.NotifyChange(tableName);
         }
-
-        _changedTables.Clear();
     }
 }

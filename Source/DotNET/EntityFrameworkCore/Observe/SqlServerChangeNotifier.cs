@@ -141,7 +141,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     }
 
 #pragma warning disable CA2100 // Review SQL queries for security vulnerabilities - table name comes from EF Core metadata
-    async Task SetupDependency()
+    async Task SetupDependency(bool refreshAfterArming = false)
     {
         var effectiveCancellationToken = _internalCancellationTokenSource?.Token ?? _cancellationToken;
         if (effectiveCancellationToken.IsCancellationRequested || _disposed)
@@ -270,7 +270,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                         try
                         {
                             await Task.Delay(retryDelay, effectiveCancellationToken);
-                            await SetupDependency();
+                            await SetupDependency(refreshAfterArming: true);
                         }
                         catch
                         {
@@ -285,6 +285,14 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         {
             _isSubscribing = false;
             _subscriptionSemaphore.Release();
+        }
+
+        // A commit between the previous dependency firing (or failing) and this one being armed has no dependency
+        // to signal it, so requery once now that a new one is armed. This runs after the subscription is released,
+        // so a change the requery itself races with can still re-arm the dependency.
+        if (refreshAfterArming)
+        {
+            _debouncer?.Signal();
         }
     }
 #pragma warning restore CA2100
@@ -338,7 +346,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                     {
                         // Add delay before re-subscribing to prevent spin
                         await Task.Delay(_resubscribeDelay, effectiveCancellationToken);
-                        await SetupDependency();
+                        await SetupDependency(refreshAfterArming: true);
                     }
                     catch (OperationCanceledException)
                     {

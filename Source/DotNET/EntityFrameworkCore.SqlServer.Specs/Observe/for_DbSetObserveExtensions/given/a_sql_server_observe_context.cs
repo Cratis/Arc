@@ -31,6 +31,7 @@ public class a_sql_server_observe_context(SqlServerFixture fixture) : Specificat
     protected QueryContext _queryContext;
     protected ILogger _logger;
     protected string _databaseName;
+    protected CommitAfterFirstReadInterceptor _commitAfterFirstRead = new();
 
     void Establish()
     {
@@ -60,7 +61,7 @@ public class a_sql_server_observe_context(SqlServerFixture fixture) : Specificat
             var entityChangeTracker = serviceProvider.GetRequiredService<IEntityChangeTracker>();
             var interceptorLogger = serviceProvider.GetRequiredService<ILogger<ObserveInterceptor>>();
             options.UseSqlServer(GetConnectionString())
-                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger));
+                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger), _commitAfterFirstRead);
         });
 
         _serviceProvider = services.BuildServiceProvider();

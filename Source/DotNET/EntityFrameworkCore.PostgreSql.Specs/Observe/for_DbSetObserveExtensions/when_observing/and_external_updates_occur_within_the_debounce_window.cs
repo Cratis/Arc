@@ -9,19 +9,23 @@ namespace Cratis.Arc.EntityFrameworkCore.PostgreSql.Observe.for_DbSetObserveExte
 
 /// <summary>
 /// Two external updates landing closer together than the notifier's debounce window must both reach the
-/// subscriber. A leading-edge-only debounce drops the second notification outright, leaving the subscriber with
-/// the first update applied and the second missing until some unrelated later change arrives.
+/// subscriber. The second update commits inside the re-query for the first one, after its rows were read, so the
+/// first snapshot can never already hold both. A leading-edge-only debounce drops the second notification outright,
+/// leaving the subscriber with the first update applied and the second missing until some unrelated later change.
 /// </summary>
 /// <param name="fixture">The PostgreSQL fixture.</param>
 [Collection(PostgreSqlCollection.Name)]
 public class and_external_updates_occur_within_the_debounce_window(PostgreSqlFixture fixture) : a_postgresql_observe_context(fixture)
 {
+    readonly object _gate = new();
     ISubject<IEnumerable<TestEntity>> _subject;
-    List<IEnumerable<TestEntity>> _receivedUpdates;
+    List<List<TestEntity>> _receivedUpdates;
     ManualResetEventSlim _initialReceived;
     ManualResetEventSlim _bothUpdatesReceived;
     TestEntity _firstEntity;
     TestEntity _secondEntity;
+    bool _initialInTime;
+    bool _bothInTime;
 
     void Establish()
     {
@@ -45,35 +49,39 @@ public class and_external_updates_occur_within_the_debounce_window(PostgreSqlFix
                 return;
             }
 
-            _receivedUpdates.Add(list);
-
-            if (!_initialReceived.IsSet)
+            lock (_gate)
             {
-                _initialReceived.Set();
-                return;
+                _receivedUpdates.Add(list);
             }
 
+            _initialReceived.Set();
             if (list.Exists(e => e.Name == "FirstUpdated") && list.Exists(e => e.Name == "SecondUpdated"))
             {
                 _bothUpdatesReceived.Set();
             }
         });
 
-        // Wait for initial data
-        _initialReceived.Wait(TimeSpan.FromSeconds(10));
+        _initialInTime = _initialReceived.Wait(TimeSpan.FromSeconds(30));
 
-        LogInfo("Updating two rows close together, inside the notifier's debounce window...");
+        LogInfo("Committing the second update inside the re-query for the first one...");
+        _commitAfterFirstRead.Arm(() => UpdateDirectlyInDatabase(_secondEntity.Id, "SecondUpdated"));
         UpdateDirectlyInDatabase(_firstEntity.Id, "FirstUpdated");
 
-        // The gap between the two commits: inside the notifier's 50ms debounce window, reproducing the reported bug.
-        Thread.Sleep(20);
-        UpdateDirectlyInDatabase(_secondEntity.Id, "SecondUpdated");
-
-        // Wait for a trailing re-query to pick up the second update after the debounce window elapses.
-        _bothUpdatesReceived.Wait(TimeSpan.FromSeconds(30));
+        // A trailing re-query picks up the second update once the debounce window elapses.
+        _bothInTime = _bothUpdatesReceived.Wait(TimeSpan.FromSeconds(30));
     }
 
-    [Fact] void should_receive_initial_data() => _receivedUpdates.Count.ShouldBeGreaterThanOrEqual(1);
-    [Fact] void should_detect_the_first_update() => _receivedUpdates[^1].ShouldContain(e => e.Name == "FirstUpdated");
-    [Fact] void should_detect_the_second_update() => _receivedUpdates[^1].ShouldContain(e => e.Name == "SecondUpdated");
+    [Fact] void should_receive_initial_data() => _initialInTime.ShouldBeTrue();
+    [Fact] void should_have_emitted_a_snapshot_read_before_the_second_commit() => Received().Exists(list => list.Exists(e => e.Name == "FirstUpdated") && !list.Exists(e => e.Name == "SecondUpdated")).ShouldBeTrue();
+    [Fact] void should_receive_both_updates() => _bothInTime.ShouldBeTrue();
+    [Fact] void should_detect_the_first_update() => Received()[^1].ShouldContain(e => e.Name == "FirstUpdated");
+    [Fact] void should_detect_the_second_update() => Received()[^1].ShouldContain(e => e.Name == "SecondUpdated");
+
+    List<List<TestEntity>> Received()
+    {
+        lock (_gate)
+        {
+            return [.. _receivedUpdates];
+        }
+    }
 }

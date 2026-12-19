@@ -289,11 +289,12 @@ public static class DbSetObserveExtensions
         IDisposable? changeSubscription = null;
         IDatabaseChangeNotifier? databaseNotifier = null;
         var faulted = 0;
+        var stopping = 0;
 
         // 0 = idle, 1 = a requery is running, 2 = a requery is running and another change arrived meanwhile.
         var requeryState = 0;
 
-        bool IsStopped() => cancellationToken.IsCancellationRequested || Volatile.Read(ref faulted) == 1;
+        bool IsStopped() => cancellationToken.IsCancellationRequested || Volatile.Read(ref faulted) == 1 || Volatile.Read(ref stopping) == 1;
 
         // Common callback for both in-process and database-level changes. Only the caller whose CAS transitions
         // requeryState from idle to running acquires the semaphore and requeries; every other concurrent caller
@@ -451,6 +452,10 @@ public static class DbSetObserveExtensions
             {
                 return;
             }
+
+            // A running drain sees this at its next loop check and releases the semaphore instead of requerying
+            // for as long as changes keep arriving, which would block this wait forever.
+            Volatile.Write(ref stopping, 1);
             logger.CleaningUp();
 
             // Acquire the semaphore to ensure no queries are running

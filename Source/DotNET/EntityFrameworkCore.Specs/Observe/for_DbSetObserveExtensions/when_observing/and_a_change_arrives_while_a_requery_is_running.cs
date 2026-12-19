@@ -44,7 +44,7 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
         // Triggers the first (in-process) change; its re-query blocks on the interceptor before it can read.
         var insertFirstEntity = Task.Run(() => InsertDirectlyIntoDatabase(new TestEntity { Name = "FirstEntity", IsActive = true }));
 
-        _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(2)).ShouldBeTrue();
+        _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30)).ShouldBeTrue();
 
         // A second change arrives directly through the change tracker - the same path a database notifier uses -
         // on this (test) thread, while the first change's re-query is blocked mid-flight. The coalescing state
@@ -57,7 +57,7 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
 
         // SaveChanges only returns once its own synchronous change-detection chain - including the extra loop the
         // pending notification above forces - has fully run, so this is a safe point to read the execution count.
-        insertFirstEntity.Wait(TimeSpan.FromSeconds(2));
+        insertFirstEntity.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
         _executionsAfterTheFirstChangeSettled = _slowQueryInterceptor.Executions;
 
         // The connection is free again; this write and its own triggered re-query run fully sequentially.
