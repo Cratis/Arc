@@ -7,8 +7,10 @@
 // gate: the full analyzer run on main and in the pull request legs stays as strict as before.
 //
 // Usage: node scripts/affected-build.mjs [--base <ref>] [-- <command>]
-// Without a command it prints the MSBuild argument (nothing when the scope is full, so a build without it is unchanged).
-// With a command, such as `-- dotnet build Source/DotNET/Arc.Core`, it runs the command with the argument appended.
+// Without a command it prints a shell assignment of CratisAnalyzerProjects (nothing when the scope is full, so a build
+// without it is unchanged). With a command, such as `-- dotnet build Source/DotNET/Arc.Core`, it runs the command with
+// CratisAnalyzerProjects in its environment. The list goes through the environment, as in the pull request build, because
+// MSBuild splits a -p: value at its semicolons.
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { computeScope, loadProjects, loadShard2 } from './analyzer-scope.mjs';
@@ -19,9 +21,14 @@ export function changedPaths(diff, untracked) {
     return [...new Set(lines)];
 }
 
-/** The MSBuild argument for a scope, or an empty list when the scope is full. */
-export function analyzerArguments(scope) {
-    return scope.mode === 'affected' ? [`-p:CratisAnalyzerProjects=;${scope.names.join(';')};`] : [];
+/** The environment that limits the analyzers to a scope, or no variables when the scope is full. */
+export function analyzerEnvironment(scope) {
+    return scope.mode === 'affected' ? { CratisAnalyzerProjects: `;${scope.names.join(';')};` } : {};
+}
+
+/** The environment as POSIX shell assignments, each value single-quoted so its semicolons stay part of it. */
+export function shellAssignments(environment) {
+    return Object.entries(environment).map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`).join('\n');
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -48,11 +55,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         scope = { mode: 'full', names: [], shards: [1, 2] };
     }
 
-    const extra = analyzerArguments(scope);
+    const environment = analyzerEnvironment(scope);
     console.error(scope.mode === 'affected' ? `Analyzing ${scope.names.length} affected project(s): ${scope.names.join(', ')}` : 'Analyzing every project (full scope).');
     if (command.length === 0) {
-        console.log(extra.join(' '));
+        console.log(shellAssignments(environment));
     } else {
-        process.exit(spawnSync(command[0], [...command.slice(1), ...extra], { stdio: 'inherit' }).status ?? 1);
+        process.exit(spawnSync(command[0], command.slice(1), { stdio: 'inherit', env: { ...process.env, ...environment } }).status ?? 1);
     }
 }

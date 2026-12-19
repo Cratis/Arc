@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Cratis.Arc.Switching;
 
 /// <summary>
-/// Reports, at startup, the 25.59 override settings that no longer grant anything.
+/// Reports, at startup, the 25.59 switching settings: the override settings that no longer grant anything, and the rehearsal roles that narrow who may select a rehearsal.
 /// </summary>
 /// <param name="options">The Arc options.</param>
 /// <param name="logger">The startup logger.</param>
@@ -27,6 +27,11 @@ internal sealed class LegacyOverrideSettingsStartup(IOptions<ArcOptions> options
         if (switching.OverridePermission != AvailabilityOverridePermission.None || !string.IsNullOrWhiteSpace(switching.OverrideRoles))
         {
             logger.LegacyOverrideSettingsIgnored(switching.OverridePermission);
+        }
+
+        if (!string.IsNullOrWhiteSpace(switching.RehearsalRoles))
+        {
+            logger.LegacyRehearsalRolesNarrowSelection();
         }
 #pragma warning restore CS0618
 

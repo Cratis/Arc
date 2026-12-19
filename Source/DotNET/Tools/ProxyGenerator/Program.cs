@@ -165,7 +165,7 @@ if ((mode.Check || mode.ReportsValidation) && stateFile is not null)
     await Console.Error.WriteLineAsync(mode.Check ? "--state-file is ignored in --check mode" : "--state-file is ignored when reporting validation projection");
     stateFile = null;
 }
-var checkingOutput = mode.Check ? new CheckingGeneratedOutput(outputPath) : null;
+var checkingOutput = mode.Check ? new CheckingGeneratedOutput(outputPath, availabilityTreePath) : null;
 var projectionReport = mode.ReportsValidation ? new ValidationProjectionReport() : null;
 
 // All generation switches, including --client-validation, participate in the fingerprint.
@@ -254,7 +254,7 @@ catch
 }
 if (result && !hadErrors && fingerprint is not null && stateFile is not null)
 {
-    GenerationState.Save(stateFile, fingerprint, producedFiles!);
+    GenerationState.Save(stateFile, fingerprint, producedFiles!, availabilityTreePath);
 }
 else
 {

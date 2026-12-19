@@ -149,7 +149,7 @@ Before submitting documentation-only work, verify its links, anchors, and exampl
 These are opt-in and never change Release, CI or what a pull request must pass.
 
 - `-p:CratisDebugSingleTargetFramework=net11.0` builds the libraries for that one framework in Debug instead of both. Restore and build with the same value. Projects that pin their own framework (the net10.0-only OpenApi and build tools) keep it, so build graphs that contain them without the property.
-- `node scripts/affected-build.mjs -- dotnet build <project>` limits the analyzers to the projects your changes reach and everything that references them; every other project is still compiled. It prints the `CratisAnalyzerProjects` argument alone when run without a command, and adds nothing when it cannot place a change. The full analyzer run still happens in CI.
+- `node scripts/affected-build.mjs -- dotnet build <project>` limits the analyzers to the projects your changes reach and everything that references them; every other project is still compiled. Without a command it prints the `CratisAnalyzerProjects` assignment to `eval` in your shell, and adds nothing when it cannot place a change. The full analyzer run still happens in CI.
 - `-p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false` skips analyzers entirely for a compile-only check.
 
 ### Faster local frontend builds

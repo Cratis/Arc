@@ -57,7 +57,7 @@ public class EventsWithSchedulesCommandResponseValueHandler(
                 CommandTransactionAppender.CreateRoutedEvent(
                     schedule.EventSourceId ?? eventSourceId,
                     schedule.Event,
-                    routing,
+                    RoutingFor(schedule, eventSourceId, routing),
                     namedTags,
                     causation: eventLog.CreateCommandCausation(commandContext))))
             .ToArray();
@@ -80,4 +80,18 @@ public class EventsWithSchedulesCommandResponseValueHandler(
 
         return result.IsSuccess ? CommandResult.Success(commandContext.CorrelationId) : result.ToCommandResult(commandContext, eventLog.Id);
     }
+
+    /// <summary>
+    /// Gets the routing for a scheduled event. The command's stream id and subject describe the command's own event source, so a
+    /// schedule for another event source keeps the command's definition, stream name and tags but takes neither of them. Ids are
+    /// compared by value, so a typed id for the command's own event source counts as the same source.
+    /// </summary>
+    /// <param name="schedule">The <see cref="ScheduledAppend"/>.</param>
+    /// <param name="eventSourceId">The command's <see cref="EventSourceId"/>.</param>
+    /// <param name="routing">The command's <see cref="EventRouting"/>.</param>
+    /// <returns>The <see cref="EventRouting"/> for the scheduled event.</returns>
+    static EventRouting RoutingFor(ScheduledAppend schedule, EventSourceId eventSourceId, EventRouting routing) =>
+        schedule.EventSourceId is { } target && target.Value != eventSourceId.Value
+            ? routing with { EventStreamId = null, Subject = null }
+            : routing;
 }

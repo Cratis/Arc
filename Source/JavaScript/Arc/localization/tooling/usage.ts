@@ -1,7 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { accessorNames } from './accessors.js';
 import { entries, isRecord, readText, ValidationError, type EnglishCatalogs, type LocalizationProject } from './project.js';
 import type { Report } from './packs.js';
 
@@ -11,6 +12,9 @@ const skippedDirectories = new Set(['node_modules', '.git', '.yarn', '.ai-work',
 const translateCall = /\bt\(\s*(['"`])(app\.[^'"`$\s]+)\1/gu;
 // Any string literal that is exactly an app message ID counts as a use, so ids held in constants stay "used".
 const idLiteral = /(['"`])(app\.[A-Za-z0-9_-]+\.[^'"`$\s]+)\1/gu;
+const namedImport = /\bimport\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}\s*from\s*(['"])([^'"\r\n]+)\2/gu;
+const importBinding = /^\s*([\w$]+)(?:\s+as\s+([\w$]+))?\s*$/u;
+const accessorCall = /(?<![\w$.])([\w$]+(?:\s*\.\s*[\w$]+)*)\s*\(/gu;
 
 /** How unused message IDs are reported. */
 export type UnusedPolicy = false | 'warn' | 'error';
@@ -80,6 +84,57 @@ function lineOf(text: string, index: number): number {
     return line;
 }
 
+interface UsageSource {
+    readonly file: string;
+    readonly text: string;
+}
+
+interface GeneratedAccessors {
+    readonly path: string;
+    readonly ids: ReadonlyMap<string, string>;
+}
+
+function generatedAccessors(project: LocalizationProject, english: EnglishCatalogs, options: UsageOptions): GeneratedAccessors | undefined {
+    if (options.unused === false) return undefined;
+    const ids = new Map<string, string>();
+    for (const id of english.messages.keys()) {
+        const { name, path } = accessorNames(id);
+        ids.set(name, id);
+        ids.set(['m', ...path].join('.'), id);
+    }
+    return { path: join(project.generatedDir, 'messages'), ids };
+}
+
+function importedAccessors(source: UsageSource, accessors: GeneratedAccessors): ReadonlyMap<string, string> {
+    const directory = dirname(source.file);
+    const names = [...source.text.matchAll(namedImport)]
+        .filter(([, , , specifier]) => /^\.{1,2}\//u.test(specifier) && resolve(directory, specifier.replace(/\.[jt]s$/u, '')) === accessors.path)
+        .flatMap(([, names]) => names.split(','));
+    const bindings = new Map<string, string>();
+    for (const name of names) {
+        const binding = importBinding.exec(name);
+        if (binding) bindings.set(binding[2] ?? binding[1], binding[1]);
+    }
+    return bindings;
+}
+
+function* accessorReferences(source: UsageSource, accessors: GeneratedAccessors): Generator<string> {
+    const bindings = importedAccessors(source, accessors);
+    if (bindings.size === 0) return;
+    for (const [, expression] of source.text.matchAll(accessorCall)) {
+        const [local, ...members] = expression.split(/\s*\.\s*/u);
+        const exported = bindings.get(local);
+        if (!exported) continue;
+        const id = accessors.ids.get([exported, ...members].join('.'));
+        if (id) yield id;
+    }
+}
+
+function* messageReferences(source: UsageSource, accessors?: GeneratedAccessors): Generator<string> {
+    for (const match of source.text.matchAll(idLiteral)) yield match[2];
+    if (accessors) yield* accessorReferences(source, accessors);
+}
+
 /**
  * Checks that every `t('app.…')` call in the selected source files uses an ID the default-language catalog defines.
  * Optionally reports defined IDs that no selected file references.
@@ -93,13 +148,14 @@ export function checkUsage(
     const include = (options.include.length > 0 ? options.include : ['**']).map(globToRegExp);
     const exclude = options.exclude.map(globToRegExp);
     const referenced = new Set<string>();
+    const accessors = generatedAccessors(project, english, options);
     const ignored = new Set([project.generatedDir, join(project.root, 'locales')]);
     for (const file of sourceFiles(project.root, ignored)) {
         const path = relative(project.root, file).split(sep).join('/');
         if (!include.some(pattern => pattern.test(path)) || exclude.some(pattern => pattern.test(path))) continue;
         const text = readText(file);
         if (text === undefined) continue;
-        for (const match of text.matchAll(idLiteral)) referenced.add(match[2]);
+        for (const id of messageReferences({ file, text }, accessors)) referenced.add(id);
         for (const match of text.matchAll(translateCall)) {
             if (!english.messages.has(match[2])) {
                 diagnostics.error(`${path}:${lineOf(text, match.index)}: t('${match[2]}') uses a message ID that the ${project.defaultLocale} catalog does not define.`);

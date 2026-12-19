@@ -9,12 +9,24 @@ namespace Cratis.Arc.Availability.Suspensions;
 /// <summary>
 /// An in-memory <see cref="ISuspensionSource"/>.
 /// </summary>
+/// <remarks>
+/// Only the last decision per level, tenant or user and path is kept, so the last one made wins even when the clock moves back between two decisions.
+/// </remarks>
+/// <param name="time">The <see cref="TimeProvider"/> that stamps each decision.</param>
 [IgnoreConvention]
-public class InMemorySuspensionSource : ISuspensionSource
+public class InMemorySuspensionSource(TimeProvider time) : ISuspensionSource
 {
     readonly Lock _lock = new();
-    readonly List<(string? Key, PartSuspensionDecision Decision)> _decisions = [];
+    readonly Dictionary<(AudienceLevel Level, string? Key, string Path), PartSuspensionDecision> _decisions = [];
     readonly List<Func<SuspensionChange, ValueTask>> _handlers = [];
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InMemorySuspensionSource"/> class.
+    /// </summary>
+    public InMemorySuspensionSource()
+        : this(TimeProvider.System)
+    {
+    }
 
     /// <summary>
     /// Suspends a part.
@@ -39,7 +51,7 @@ public class InMemorySuspensionSource : ISuspensionSource
     {
         lock (_lock)
         {
-            IReadOnlyCollection<PartSuspensionDecision> result = [.. _decisions.Where(_ => IsFor(subject, _.Decision.Level, _.Key)).Select(_ => _.Decision)];
+            IReadOnlyCollection<PartSuspensionDecision> result = [.. _decisions.Where(_ => IsFor(subject, _.Key.Level, _.Key.Key)).Select(_ => _.Value)];
             return ValueTask.FromResult(result);
         }
     }
@@ -74,9 +86,12 @@ public class InMemorySuspensionSource : ISuspensionSource
     {
         Func<SuspensionChange, ValueTask>[] handlers;
         var effectiveKey = level == AudienceLevel.System ? null : key;
+
+        // Rehearsal names match without regard to case, so one rehearsal keeps one decision per path.
+        var storedKey = level == AudienceLevel.Rehearsal ? effectiveKey?.ToUpperInvariant() : effectiveKey;
         lock (_lock)
         {
-            _decisions.Add((effectiveKey, new PartSuspensionDecision(path, level, suspended, DateTimeOffset.UtcNow)));
+            _decisions[(level, storedKey, path)] = new PartSuspensionDecision(path, level, suspended, time.GetUtcNow());
             handlers = [.. _handlers];
         }
 

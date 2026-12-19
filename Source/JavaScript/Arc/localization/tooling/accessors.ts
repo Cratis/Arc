@@ -55,6 +55,12 @@ export function accessorName(segment: string): string {
     return validStart.test(name) ? name : `_${name}`;
 }
 
+/** The generated export name and member path below `m` for a message ID. */
+export function accessorNames(id: string): { name: string; path: string[] } {
+    const path = id.split('.').slice(1).map(accessorName);
+    return { name: path.join('_'), path };
+}
+
 /** Generates one function per message, named by the ID's path below `app`, and the `m` object that groups them. */
 export function generateAccessors(english: EnglishCatalogs, shapes: ReadonlyMap<string, string | undefined>, banner: string): string {
     const { ids, root } = accessorTree(english);
@@ -88,8 +94,7 @@ function accessorTree(english: EnglishCatalogs): { ids: Map<string, string>; roo
         conflict(ids.get(firstAccessor(taken))!, id, `need ${name} to be both a message and a group of messages`);
 
     for (const id of [...english.messages.keys()].sort()) {
-        const path = id.split('.').slice(1).map(accessorName);
-        const name = path.join('_');
+        const { name, path } = accessorNames(id);
         const duplicate = ids.get(name);
         if (duplicate) throw conflict(duplicate, id, `both map to the accessor ${name}`);
         ids.set(name, id);
