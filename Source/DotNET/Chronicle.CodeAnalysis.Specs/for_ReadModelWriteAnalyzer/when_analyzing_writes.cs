@@ -74,6 +74,12 @@ public class when_analyzing_writes
     public async Task should_ignore_reads(string member) =>
         await Verify($"public class Reader {{ {member} }}");
 
+    [Theory]
+    [InlineData("public void Keep(System.Collections.Generic.List<State> states, State state) { states.Add(state); }")]
+    [InlineData("public void Drop(System.Collections.Generic.List<State> states, State state) { states.Remove(state); }")]
+    public async Task should_ignore_a_same_named_write_on_a_receiver_that_is_not_storage(string member) =>
+        await Verify($"public class Keeper {{ {member} }}");
+
     [Fact]
     public async Task should_ignore_a_same_named_method_an_application_adds_to_its_context() =>
         await Verify("""
