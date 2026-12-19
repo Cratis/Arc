@@ -47,9 +47,28 @@ public class when_describing_controller_operations : Specification
     }
 
     [Fact]
+    public async Task should_keep_mvc_controller_roles_on_a_command_with_arc_roles()
+    {
+        await using var services = ServicesFor(typeof(ReviewsController), nameof(ReviewsController.Approve));
+        await services.GetRequiredService<AuthorizationConfigurationValidator>().Validate(Xunit.TestContext.Current.CancellationToken);
+
+        var operation = services.GetRequiredService<IAuthorizationManifest>().Current.Operations.Single();
+        operation.Roles.ShouldContain("Reviewer");
+    }
+
+    [Fact]
     public async Task should_reject_anonymous_and_authorize_on_the_same_query_action_at_startup()
     {
         await using var services = ServicesFor(typeof(ReportsController), nameof(ReportsController.Open));
+
+        var failure = await Catch.Exception(() => services.GetRequiredService<AuthorizationConfigurationValidator>().Validate(Xunit.TestContext.Current.CancellationToken));
+        failure.ShouldBeOfExactType<AmbiguousAuthorizationLevel>();
+    }
+
+    [Fact]
+    public async Task should_reject_an_inherited_query_anonymous_on_the_base_and_restricted_on_the_controller_at_startup()
+    {
+        await using var services = ServicesFor(typeof(GuardedArchiveController), nameof(GuardedArchiveController.Listed));
 
         var failure = await Catch.Exception(() => services.GetRequiredService<AuthorizationConfigurationValidator>().Validate(Xunit.TestContext.Current.CancellationToken));
         failure.ShouldBeOfExactType<AmbiguousAuthorizationLevel>();
@@ -164,6 +183,26 @@ public class when_describing_controller_operations : Specification
         [MvcAllowAnonymous]
         [MvcAuthorize(Policy = "ReadReports")]
         public string Open() => "open";
+    }
+
+    [MvcAllowAnonymous]
+    public abstract class PublicArchiveQueries : ControllerBase
+    {
+        [HttpGet]
+        public string Listed() => "listed";
+    }
+
+    [MvcAuthorize]
+    public class GuardedArchiveController : PublicArchiveQueries;
+
+    [MvcAuthorize(Roles = "Reviewer")]
+    public class ReviewsController : ControllerBase
+    {
+        [HttpPost]
+        [Roles("Drafter")]
+        public void Approve()
+        {
+        }
     }
 
     public abstract class ReportQueries : ControllerBase
