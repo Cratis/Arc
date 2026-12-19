@@ -44,27 +44,37 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
         // Triggers the first (in-process) change; its re-query blocks on the interceptor before it can read.
         var insertFirstEntity = Task.Run(() => InsertDirectlyIntoDatabase(new TestEntity { Name = "FirstEntity", IsActive = true }));
 
-        bool notifiedWhileBlocked;
+        var blockedInTime = false;
+        var notifiedWhileBlocked = false;
+        var notifySecondChange = Task.CompletedTask;
         try
         {
-            _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+            blockedInTime = _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30));
 
             // A second change arrives directly through the change tracker - the same path a database notifier uses -
             // while the first change's re-query is blocked mid-flight. The coalescing state machine must mark it
             // pending rather than drop it: this call returns at once, without running a query of its own or touching
             // the shared connection, because the first re-query is still in flight and will loop once more for it.
-            notifiedWhileBlocked = Task.Run(() => _entityChangeTracker.NotifyChange(TableName)).Wait(TimeSpan.FromSeconds(30));
+            if (blockedInTime)
+            {
+                notifySecondChange = Task.Run(() => _entityChangeTracker.NotifyChange(TableName));
+                notifiedWhileBlocked = notifySecondChange.Wait(TimeSpan.FromSeconds(30));
+            }
         }
         finally
         {
             _slowQueryInterceptor.Release();
         }
 
-        notifiedWhileBlocked.ShouldBeTrue();
-
+        // Join both workers before asserting, so no worker still uses the shared connection when the spec tears down.
         // SaveChanges only returns once its own synchronous change-detection chain - including the extra loop the
         // pending notification above forces - has fully run, so this is a safe point to read the execution count.
-        insertFirstEntity.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+        var insertedInTime = insertFirstEntity.Wait(TimeSpan.FromSeconds(30));
+        var notifyJoined = notifySecondChange.Wait(TimeSpan.FromSeconds(30));
+        blockedInTime.ShouldBeTrue();
+        notifiedWhileBlocked.ShouldBeTrue();
+        insertedInTime.ShouldBeTrue();
+        notifyJoined.ShouldBeTrue();
         _executionsAfterTheFirstChangeSettled = _slowQueryInterceptor.Executions;
 
         // The connection is free again; this write and its own triggered re-query run fully sequentially.
