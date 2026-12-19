@@ -132,6 +132,10 @@ public class ReportsController : ControllerBase
 
 Microsoft controller/action requirements compose according to ASP.NET Core rules; do not transfer Arc's method-overrides-type rule to them. See [ASP.NET Core authorization](https://learn.microsoft.com/aspnet/core/security/authorization/introduction).
 
+For controller commands, the authorization manifest reports anonymous access when either the controller or the action has Microsoft's `[AllowAnonymous]`. For controller queries, the manifest accounts for whichever transport is stricter: it reports anonymous access only when both MVC HTTP and the Arc hub query declaration allow it. Otherwise it includes requirements from both transports, using the concrete controller even for inherited actions. MVC's `[AllowAnonymous]` does not bypass validation of hub query declarations at startup.
+
+The manifest reports MVC named policies from the controller and action when MVC requires authorization. A bare `[Authorize]` marks the operation as restricted; the manifest has no separate entry for MVC's default policy. When MVC requires role matches at both levels, the flat role list cannot express that combination. The manifest intentionally prefers the action's declared roles, including Arc roles, to Microsoft roles declared on the controller. The manifest does not change what either transport enforces.
+
 ## Policy-based authorization
 
 Register ASP.NET Core policies before building the host. Arc also evaluates these policies on model-bound artifacts reached through mapped HTTP endpoints and hub subscriptions, independently of middleware. This is a **configuration fragment** in an existing ASP.NET host:

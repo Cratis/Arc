@@ -12,6 +12,17 @@ namespace Cratis.Arc.Queries;
 internal static class QueryAuthorizationTarget
 {
     /// <summary>
+    /// Gets the declaration published for a query performer.
+    /// </summary>
+    /// <param name="performer">The performer.</param>
+    /// <param name="declarations">Effective authorization declarations.</param>
+    /// <returns>The query's authorization declaration.</returns>
+    internal static AuthorizationDeclaration Describe(IQueryPerformer performer, AuthorizationDeclarations declarations) =>
+        performer is IQueryAuthorizationDeclaration target
+            ? target.DescribeAuthorization(declarations)
+            : DescribeMember(performer, declarations);
+
+    /// <summary>
     /// Gets the method or type governing an actual query performer.
     /// </summary>
     /// <param name="performer">The performer.</param>
@@ -43,4 +54,12 @@ internal static class QueryAuthorizationTarget
 
         return performer.Type;
     }
+
+    static AuthorizationDeclaration DescribeMember(IQueryPerformer performer, AuthorizationDeclarations declarations) =>
+        For(performer, declarations) switch
+        {
+            MethodInfo method => declarations.For(method),
+            Type type => declarations.For(type),
+            var member => throw new InvalidAuthorizationConfiguration($"Unsupported authorization target '{member}'.")
+        };
 }
