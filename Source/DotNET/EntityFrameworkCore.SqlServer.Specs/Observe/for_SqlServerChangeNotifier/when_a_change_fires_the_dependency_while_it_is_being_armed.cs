@@ -36,22 +36,23 @@ public class when_a_change_fires_the_dependency_while_it_is_being_armed(SqlServe
         _notifier = new SqlServerChangeNotifier(
             GetConnectionString(),
             _serviceProvider.GetRequiredService<IServiceBrokerManager>(),
-            _serviceProvider.GetRequiredService<ILogger<SqlServerChangeNotifier>>());
-
-        _notifier.DependencyChangeHandled = () => _handled.Release();
-
-        // The first setup commits and holds until the dependency it just armed has fired and its handler decided
-        // about re-arming. Every later setup is a re-arm.
-        _notifier.DependencyArmed = async () =>
+            _serviceProvider.GetRequiredService<ILogger<SqlServerChangeNotifier>>())
         {
-            if (Interlocked.Increment(ref _armings) == 1)
-            {
-                UpdateDirectlyInDatabase(_entity.Id, "DuringArming");
-                _handledWhileArming = await _handled.WaitAsync(_timeout);
-                return;
-            }
+            DependencyChangeHandled = () => _handled.Release(),
 
-            _rearmed.Release();
+            // The first setup commits and holds until the dependency it just armed has fired and its handler decided
+            // about re-arming. Every later setup is a re-arm.
+            DependencyArmed = async () =>
+            {
+                if (Interlocked.Increment(ref _armings) == 1)
+                {
+                    UpdateDirectlyInDatabase(_entity.Id, "DuringArming");
+                    _handledWhileArming = await _handled.WaitAsync(_timeout);
+                    return;
+                }
+
+                _rearmed.Release();
+            }
         };
     }
 
