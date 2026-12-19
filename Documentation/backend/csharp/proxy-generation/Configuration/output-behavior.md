@@ -74,7 +74,7 @@ By default, the generator manages `index.ts` exports for generated files. Disabl
 </PropertyGroup>
 ```
 
-This skips barrel creation/update, **not deletion**. Full output deletion still removes indexes, and orphan-directory cleanup can delete an `index.ts` even when this property is true. Keep a handwritten public barrel outside the generator's output tree if you need ownership isolation.
+This skips barrel creation/update, **not deletion**. Full output deletion still removes indexes, and orphan-directory cleanup can delete an `index.ts` that holds only comments and relative re-exports even when this property is true. Cleanup keeps an `index.ts` with any other statement. Keep a handwritten public barrel outside the generator's output tree if you need ownership isolation.
 
 ## File tracking limitation
 
@@ -99,7 +99,7 @@ proxygenerator assembly.dll output-path --skip-output-deletion --owns-output-dir
 ```
 
 :::danger
-`--owns-output-directory` deletes every marked proxy under `output-path` that this run did not generate, and may delete an `index.ts` in directories it empties. Never use it in a shared or frontend source tree.
+`--owns-output-directory` deletes every marked proxy under `output-path` that this run did not generate, and may delete an `index.ts` that holds only comments and relative re-exports in directories it empties. Never use it in a shared or frontend source tree.
 :::
 
 The MSBuild equivalent is opt-in and defaults to `false`:
