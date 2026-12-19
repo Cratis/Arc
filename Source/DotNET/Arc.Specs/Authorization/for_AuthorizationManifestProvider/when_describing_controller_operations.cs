@@ -53,7 +53,7 @@ public class when_describing_controller_operations : Specification
         await services.GetRequiredService<AuthorizationConfigurationValidator>().Validate(Xunit.TestContext.Current.CancellationToken);
 
         var operation = services.GetRequiredService<IAuthorizationManifest>().Current.Operations.Single();
-        operation.Roles.ShouldContain("Reviewer");
+        operation.ShouldEqual(new OperationAuthorization(OperationAuthorization.CommandKind, $"{typeof(ReviewsController).FullName}.{nameof(ReviewsController.Approve)}", ["Drafter", "Reviewer"], [], [], false));
     }
 
     [Fact]
