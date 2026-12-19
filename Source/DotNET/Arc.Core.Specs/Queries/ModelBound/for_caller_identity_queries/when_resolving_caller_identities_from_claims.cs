@@ -2,6 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Security.Claims;
+using Cratis.Arc.Identity.Callers;
+using Cratis.Arc.Identity.Callers.given;
+using Cratis.Arc.Tenancy;
 
 namespace Cratis.Arc.Queries.ModelBound.for_caller_identity_queries;
 
@@ -17,6 +20,7 @@ public class when_resolving_caller_identities_from_claims : given.a_caller_ident
     QueryResult _untrimmedSubject;
     QueryResult _servicePrincipal;
     QueryResult _onBehalfOf;
+    QueryResult _blankRepresentedUser;
 
     async Task Because()
     {
@@ -24,21 +28,29 @@ public class when_resolving_caller_identities_from_claims : given.a_caller_ident
         _whitespacePreferredUserNameAndName = await Perform<UserNameReadModel>(Principal(new Claim("preferred_username", "  "), new Claim(ClaimTypes.Name, " ")));
         _whitespaceSubject = await Perform<IdReadModel>(Principal(new Claim("sub", "  ")));
         _untrimmedSubject = await Perform<IdReadModel>(Principal(new Claim("sub", " user-1 ")));
-        _servicePrincipal = await Perform<IdReadModel>(Principal(new Claim("sub", "service-principal-id"), new Claim("azp", "client-id")));
+        var service = new VerifiedCallerBuilder(verified_facts.Catalog).Build(verified_facts.Service(), verified_facts.Installation, TenantId.NotSet).Caller!;
+        _servicePrincipal = await Perform<IdReadModel>(VerifiedCallerPrincipal.Create(service));
 
         var represented = new ClaimsIdentity([new Claim("sub", "represented-user"), new Claim("preferred_username", "represented")], "test")
         {
             Actor = new ClaimsIdentity([new Claim("sub", "acting-user"), new Claim("preferred_username", "actor")], "test")
         };
         _onBehalfOf = await Perform<BothReadModel>(new ClaimsPrincipal(represented));
+
+        var blankRepresented = new ClaimsIdentity([new Claim("sub", " "), new Claim("preferred_username", " ")], "test")
+        {
+            Actor = new ClaimsIdentity([new Claim("sub", "acting-user"), new Claim("preferred_username", "actor")], "test")
+        };
+        _blankRepresentedUser = await Perform<IdReadModel>(new ClaimsPrincipal(blankRepresented));
     }
 
     [Fact] void should_fall_back_to_the_name_for_an_empty_preferred_user_name() => _emptyPreferredUserName.Data.ShouldEqual(new UserNameReadModel("alice"));
     [Fact] void should_refuse_a_blank_user_name() => _whitespacePreferredUserNameAndName.IsAuthorized.ShouldBeFalse();
     [Fact] void should_refuse_a_whitespace_subject() => _whitespaceSubject.IsAuthorized.ShouldBeFalse();
     [Fact] void should_inject_a_non_blank_subject_untrimmed() => _untrimmedSubject.Data.ShouldEqual(new IdReadModel(" user-1 "));
-    [Fact] void should_inject_the_subject_of_a_service_principal() => _servicePrincipal.Data.ShouldEqual(new IdReadModel("service-principal-id"));
+    [Fact] void should_inject_the_subject_of_a_service_principal() => _servicePrincipal.Data.ShouldEqual(new IdReadModel(verified_facts.Service().ServicePrincipal!.Value));
     [Fact] void should_inject_the_represented_user_of_an_on_behalf_session() => _onBehalfOf.Data.ShouldEqual(new BothReadModel("represented-user", "represented"));
+    [Fact] void should_refuse_a_blank_represented_user_instead_of_using_the_actor() => _blankRepresentedUser.IsAuthorized.ShouldBeFalse();
 
     static ClaimsPrincipal Principal(params Claim[] claims) => new(new ClaimsIdentity(claims, "test"));
 
