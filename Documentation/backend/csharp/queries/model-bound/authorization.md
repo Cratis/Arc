@@ -90,9 +90,11 @@ public record MyProfile(string Id, string Name)
 ```
 
 - `CallerIdentityPart.Id` reads the `sub` claim. `CallerIdentityPart.UserName` reads `preferred_username`, falling back to the identity name, the same mapping as the [causing identity](../../core/authorization.md).
+- A claim that is empty or only whitespace counts as absent, so a blank `preferred_username` falls back to the identity name. A non-blank value is injected exactly as the principal carries it, without trimming.
+- In an on-behalf session the represented user is injected, never the acting identity on `ClaimsIdentity.Actor`. A service principal injects its own subject.
 - The parameter type is `string`, or `IdentityId` for the id and `IdentityUserName` for the user name. Any other type fails when the query is wired up.
 - The parameter is never bound from the request, is not a query argument, and is not generated into the TypeScript proxy. A value the client sends under that name is ignored, including by authorization policies.
-- If the primary identity is unauthenticated or does not supply the required value, Arc refuses hosted queries as unauthorized before validating query arguments or resolving dependencies.
+- If the primary identity is unauthenticated or does not supply a non-blank required value, Arc refuses hosted queries as unauthorized before validating query arguments or resolving dependencies.
 
 ## Observable authorization
 
