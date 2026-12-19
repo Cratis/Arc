@@ -229,7 +229,6 @@ public static class DbSetObserveExtensions
         where TEntity : class
     {
         var ignoreQueryContext = request.IgnoreQueryContext;
-        var completedCleanup = false;
         var logger = Internals.ServiceProvider.GetRequiredService<ILogger<DbSetObserver>>();
         var changeTracker = Internals.ServiceProvider.GetRequiredService<IEntityChangeTracker>();
         var notifierFactory = Internals.ServiceProvider.GetRequiredService<IDatabaseChangeNotifierFactory>();
@@ -448,14 +447,14 @@ public static class DbSetObserveExtensions
 
         void Cleanup()
         {
-            if (completedCleanup)
+            // The first caller owns cleanup: completing the subject and cancelling both lead back here, possibly
+            // concurrently or re-entrantly. A running drain also sees the flag at its next loop check and releases
+            // the semaphore instead of requerying for as long as changes keep arriving, which would block this wait forever.
+            if (Interlocked.Exchange(ref stopping, 1) == 1)
             {
                 return;
             }
 
-            // A running drain sees this at its next loop check and releases the semaphore instead of requerying
-            // for as long as changes keep arriving, which would block this wait forever.
-            Volatile.Write(ref stopping, 1);
             logger.CleaningUp();
 
             // Acquire the semaphore to ensure no queries are running
@@ -484,7 +483,6 @@ public static class DbSetObserveExtensions
                 cancellationTokenSource?.Dispose();
                 subject?.OnCompleted();
                 logger.ObservationCompleted(typeof(TEntity).Name);
-                completedCleanup = true;
             }
             finally
             {

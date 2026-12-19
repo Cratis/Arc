@@ -77,6 +77,8 @@ public class and_external_updates_occur_within_the_debounce_window(PostgreSqlFix
     [Fact] void should_detect_the_first_update() => Received()[^1].ShouldContain(e => e.Name == "FirstUpdated");
     [Fact] void should_detect_the_second_update() => Received()[^1].ShouldContain(e => e.Name == "SecondUpdated");
 
+    void Cleanup() => _subject?.OnCompleted();
+
     List<List<TestEntity>> Received()
     {
         lock (_gate)

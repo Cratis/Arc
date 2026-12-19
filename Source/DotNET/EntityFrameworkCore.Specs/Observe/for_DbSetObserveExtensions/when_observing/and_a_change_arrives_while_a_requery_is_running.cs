@@ -44,16 +44,23 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
         // Triggers the first (in-process) change; its re-query blocks on the interceptor before it can read.
         var insertFirstEntity = Task.Run(() => InsertDirectlyIntoDatabase(new TestEntity { Name = "FirstEntity", IsActive = true }));
 
-        _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+        bool notifiedWhileBlocked;
+        try
+        {
+            _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30)).ShouldBeTrue();
 
-        // A second change arrives directly through the change tracker - the same path a database notifier uses -
-        // on this (test) thread, while the first change's re-query is blocked mid-flight. The coalescing state
-        // machine must mark it pending rather than drop it: this call returns at once, without running a query of
-        // its own or touching the shared connection, because the first re-query is still in flight and will loop
-        // once more for it.
-        _entityChangeTracker.NotifyChange(TableName);
+            // A second change arrives directly through the change tracker - the same path a database notifier uses -
+            // while the first change's re-query is blocked mid-flight. The coalescing state machine must mark it
+            // pending rather than drop it: this call returns at once, without running a query of its own or touching
+            // the shared connection, because the first re-query is still in flight and will loop once more for it.
+            notifiedWhileBlocked = Task.Run(() => _entityChangeTracker.NotifyChange(TableName)).Wait(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            _slowQueryInterceptor.Release();
+        }
 
-        _slowQueryInterceptor.Release();
+        notifiedWhileBlocked.ShouldBeTrue();
 
         // SaveChanges only returns once its own synchronous change-detection chain - including the extra loop the
         // pending notification above forces - has fully run, so this is a safe point to read the execution count.

@@ -67,6 +67,8 @@ public class and_a_change_commits_before_the_dependency_is_rearmed(SqlServerFixt
     [Fact] void should_have_emitted_a_snapshot_read_before_the_second_commit() => Received().Exists(list => list.Exists(e => e.Name == "FirstUpdated") && !list.Exists(e => e.Name == "SecondUpdated")).ShouldBeTrue();
     [Fact] void should_detect_the_change_committed_before_rearming() => _bothInTime.ShouldBeTrue();
 
+    void Cleanup() => _subject?.OnCompleted();
+
     List<List<TestEntity>> Received()
     {
         lock (_gate)
