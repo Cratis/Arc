@@ -45,5 +45,6 @@ public class a_native_union_pipeline : a_command_pipeline
     public record ValueAwaited(Answer Value) { public ValueTask<Answer> Handle() => new(Value); }
     public record Wrapped(Nested Value) { public Nested Handle() => Value; }
     public record Tuple(Recorded Event, Answer Value) { public (Recorded, Answer) Handle() => (Event, Value); }
+    public record TupleWithNested(Recorded Event, Nested Value) { public (Recorded, Nested) Handle() => (Event, Value); }
 }
 #endif

@@ -1193,16 +1193,32 @@ public class CommandPipeline(
         // First pass: identify and set the response value
         // Handlers may check commandContext.Response, so we need to set it before checking possibility to handle
         var valuesToProcess = new List<object>();
-        (commandContext, result) = IdentifyTupleResponse(values, commandContext, correlationId, result);
+        int responseIndex;
+        (commandContext, result, responseIndex) = IdentifyTupleResponse(values, commandContext, correlationId, result);
 
         // Second pass: now that response is set, check which values can be handled
         // Some handlers may depend on commandContext.Response being set
-        foreach (var value in values)
+        var insertAt = -1;
+        for (var i = 0; i < values.Count; i++)
         {
-            if (CanHandleValue(value, commandContext))
+            if (CanHandleValue(values[i], commandContext))
             {
-                valuesToProcess.Add(value);
+                valuesToProcess.Add(values[i]);
             }
+            else if (i == responseIndex)
+            {
+                insertAt = valuesToProcess.Count;
+            }
+        }
+
+        // Fourth pass (#4250): runs after the recheck, so a wrapper accepted only there is never expanded. It never
+        // updates the context; the inner values are dispatched in the wrapper's place under the context they were probed with.
+        object? expandedResponse = null;
+        if (insertAt >= 0 && ExpandSelectedTuple(values[responseIndex], commandContext, correlationId) is { } expansion)
+        {
+            valuesToProcess.InsertRange(insertAt, expansion.Handled);
+            expandedResponse = expansion.Response;
+            result = expansion.Result;
         }
 
         // Third pass: handle all values that can be handled
@@ -1211,14 +1227,22 @@ public class CommandPipeline(
             result.MergeWith(await HandleValue(value, commandContext));
         }
 
+        if (expandedResponse is not null)
+        {
+            commandContext = commandContext with { Response = expandedResponse };
+        }
+
         return (commandContext, result);
     }
 
-    (CommandContext CommandContext, CommandResult Result) IdentifyTupleResponse(List<object> values, CommandContext commandContext, CorrelationId correlationId, CommandResult result)
+    (CommandContext CommandContext, CommandResult Result, int ResponseIndex) IdentifyTupleResponse(List<object> values, CommandContext commandContext, CorrelationId correlationId, CommandResult result)
     {
         object? responseValue = null;
-        foreach (var value in values)
+        var responseIndex = -1;
+        for (var i = 0; i < values.Count; i++)
         {
+            var value = values[i];
+
             // Check if this value should be the response (non-handled value)
             // We need to check this WITHOUT the response being set yet
             if (CanHandleValue(value, commandContext))
@@ -1234,11 +1258,12 @@ public class CommandPipeline(
             }
 
             responseValue = unwrappedValue;
+            responseIndex = i;
             commandContext = commandContext with { Response = unwrappedValue };
             result = CreateCommandResultWithResponse(correlationId, unwrappedValue);
         }
 
-        return (commandContext, result);
+        return (commandContext, result, responseIndex);
     }
 
     IEnumerable<object> ExtractValuesFromTupleInOrder(ITuple tuple)
@@ -1249,6 +1274,103 @@ public class CommandPipeline(
             {
                 yield return tuple[i]!;
             }
+        }
+    }
+
+    static readonly HashSet<Type> _valueTupleDefinitions =
+    [
+        typeof(ValueTuple<>),
+        typeof(ValueTuple<,>),
+        typeof(ValueTuple<,,>),
+        typeof(ValueTuple<,,,>),
+        typeof(ValueTuple<,,,,>),
+        typeof(ValueTuple<,,,,,>),
+        typeof(ValueTuple<,,,,,,>),
+        typeof(ValueTuple<,,,,,,,>)
+    ];
+
+    static bool IsWrapper(object value) => value switch
+    {
+#if NET11_0_OR_GREATER
+        IUnion => true,
+#endif
+        IMonadValue => true,
+        IOneOf => true,
+        _ => false
+    };
+
+    static bool IsValueTuple(object? value) =>
+        value is not null && value.GetType() is { IsGenericType: true } type && _valueTupleDefinitions.Contains(type.GetGenericTypeDefinition());
+
+    /// <summary>
+    /// Finds the values to dispatch inside a wrapper that no handler accepts and whose active value is a value tuple.
+    /// </summary>
+    /// <param name="wrapper">The unaccepted wrapper element that became the response.</param>
+    /// <param name="commandContext">The final command context, whose response is the wrapper's active value.</param>
+    /// <param name="correlationId">The correlation id of the command.</param>
+    /// <returns>The handled values, the single remaining response and its result; null when the shape stays as it is.</returns>
+    (List<object> Handled, object Response, CommandResult Result)? ExpandSelectedTuple(object wrapper, CommandContext commandContext, CorrelationId correlationId)
+    {
+        if (!IsWrapper(wrapper) || !IsValueTuple(commandContext.Response))
+        {
+            return null;
+        }
+
+        var handled = new List<object>();
+        var unhandled = new List<object>();
+        ClassifySelectedTuple((ITuple)commandContext.Response!, commandContext, handled, unhandled);
+        if (handled.Count == 0 || unhandled.Count == 0)
+        {
+            return null;
+        }
+
+        if (unhandled.Count > 1)
+        {
+            throw new MultipleUnhandledTupleValues([unhandled[0], unhandled[1]]);
+        }
+
+        return TryCreateCommandResultWithResponse(correlationId, unhandled[0], out var created) ? (handled, unhandled[0], created!) : null;
+    }
+
+    void ClassifySelectedTuple(ITuple tuple, CommandContext commandContext, List<object> handled, List<object> unhandled)
+    {
+        foreach (var value in ExtractValuesFromTupleInOrder(tuple))
+        {
+            if (CanHandleValue(value, commandContext))
+            {
+                handled.Add(value);
+                continue;
+            }
+
+            var active = UnwrapValue(value);
+            if (IsWrapper(value) && IsValueTuple(active))
+            {
+                var innerHandled = new List<object>();
+                var innerUnhandled = new List<object>();
+                ClassifySelectedTuple((ITuple)active, commandContext, innerHandled, innerUnhandled);
+                if (innerHandled.Count > 0)
+                {
+                    handled.AddRange(innerHandled);
+                    unhandled.AddRange(innerUnhandled);
+                    continue;
+                }
+            }
+
+            unhandled.Add(active);
+        }
+    }
+
+    bool TryCreateCommandResultWithResponse(CorrelationId correlationId, object response, out CommandResult? result)
+    {
+        try
+        {
+            result = CreateCommandResultWithResponse(correlationId, response);
+            return true;
+        }
+        catch (MissingCommandResultFactory)
+        {
+            result = null;
+            return false;
         }
     }
 
