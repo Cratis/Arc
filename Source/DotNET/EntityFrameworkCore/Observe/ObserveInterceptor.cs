@@ -15,8 +15,10 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe;
 /// <param name="logger">The <see cref="ILogger"/> for diagnostics.</param>
 public sealed class ObserveInterceptor(IEntityChangeTracker changeTracker, ILogger<ObserveInterceptor> logger) : SaveChangesInterceptor
 {
-    // One interceptor instance serves every context built from the same options (pooled contexts included),
-    // so the tables captured while saving are kept per context. A context never saves concurrently with itself.
+    /// <summary>
+    /// One interceptor instance serves every context built from the same options (pooled contexts included),
+    /// so the tables captured while saving are kept per context. A context never saves concurrently with itself.
+    /// </summary>
     readonly ConditionalWeakTable<DbContext, HashSet<string>> _changedTables = new();
 
     /// <inheritdoc/>
