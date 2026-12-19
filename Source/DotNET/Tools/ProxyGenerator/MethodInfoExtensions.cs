@@ -132,7 +132,7 @@ public static class MethodInfoExtensions
 
             // Named-argument form, e.g. [Authorize(Roles = "Librarian")].
             var rolesArg = attr.NamedArguments.FirstOrDefault(a => a.MemberName == "Roles");
-            if (rolesArg != default && rolesArg.TypedValue.Value is string rolesStr && !string.IsNullOrEmpty(rolesStr))
+            if (rolesArg.TypedValue.Value is string rolesStr)
             {
                 foreach (var role in rolesStr.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -140,8 +140,8 @@ public static class MethodInfoExtensions
                 }
             }
 
-            // Type form, e.g. [Roles<Librarian>] or [Roles<Librarian, Admin>], where the roles are the types the attribute is closed over.
-            if (attr.AttributeType.IsGenericType && attr.AttributeType.Name.StartsWith("RolesAttribute`", StringComparison.Ordinal))
+            // The type arguments supply the roles only if no named argument overwrites them.
+            if (rolesArg == default && attr.AttributeType.IsGenericType && attr.AttributeType.Name.StartsWith("RolesAttribute`", StringComparison.Ordinal))
             {
                 foreach (var roleType in attr.AttributeType.GetGenericArguments())
                 {

@@ -22,6 +22,8 @@ public class a_command_authorized_with_role_types : Specification
         [Role(Name = "archivist")]
         public class Archivist : Role;
 
+        public class Curator : Role;
+
         [Command]
         [Roles<Librarian>]
         public record AddBookByRoleType(string Title)
@@ -39,6 +41,27 @@ public class a_command_authorized_with_role_types : Specification
             {
             }
         }
+
+        [Command]
+        [Roles<Librarian>(Roles = "Editor")]
+        public record AddBookByNamedRole(string Title)
+        {
+            public void Handle() { }
+        }
+
+        [Command]
+        [Roles<Librarian>(Roles = "")]
+        public record AddBookWithNoRoles(string Title)
+        {
+            public void Handle() { }
+        }
+
+        [Command]
+        [Roles<Librarian, Archivist, Curator>(Roles = "Editor")]
+        public record AddBookByNamedRoleInsteadOfThreeRoleTypes(string Title)
+        {
+            public void Handle() { }
+        }
         """;
 
     ApplicationModelAnalysis _analysis;
@@ -51,4 +74,15 @@ public class a_command_authorized_with_role_types : Specification
     [Fact] void should_read_the_name_of_the_type() => Command("AddBookByRoleType").Authorization!.Roles.ShouldContainOnly(["Librarian"]);
     [Fact] void should_read_every_role_and_the_name_one_pins() => Command("AddBookByEitherRoleType").Authorization!.Roles.ShouldContainOnly(["Librarian", "archivist"]);
     [Fact] void should_report_nothing() => _analysis.Diagnostics.ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("AddBookByNamedRole", "Editor")]
+    [InlineData("AddBookWithNoRoles", "")]
+    [InlineData("AddBookByNamedRoleInsteadOfThreeRoleTypes", "Editor")]
+    void should_advertise_only_the_explicitly_named_roles(string command, string namedRoles)
+    {
+        var authorization = Command(command).Authorization!;
+        authorization.RequiresAuthentication.ShouldBeTrue();
+        authorization.Roles.ShouldContainOnly(namedRoles.Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
 }
