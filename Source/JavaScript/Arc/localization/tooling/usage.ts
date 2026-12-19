@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { createPathsMatcher, getTsconfig, type PathsMatcher } from 'get-tsconfig';
 import { accessorNames } from './accessors.js';
 import { entries, isRecord, readText, ValidationError, type EnglishCatalogs, type LocalizationProject } from './project.js';
 import type { Report } from './packs.js';
@@ -12,7 +13,9 @@ const skippedDirectories = new Set(['node_modules', '.git', '.yarn', '.ai-work',
 const translateCall = /\bt\(\s*(['"`])(app\.[^'"`$\s]+)\1/gu;
 // Any string literal that is exactly an app message ID counts as a use, so ids held in constants stay "used".
 const idLiteral = /(['"`])(app\.[A-Za-z0-9_-]+\.[^'"`$\s]+)\1/gu;
-const namedImport = /\bimport\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}\s*from\s*(['"])([^'"\r\n]+)\2/gu;
+const accessorImport = /\bimport\s*(?:[\w$]+\s*,\s*)?(?:\{([^{}]*)\}|\*\s+as\s+([\w$]+))\s*from\s*(['"])([^'"\r\n]+)\3/gu;
+const relativeSpecifier = /^\.{1,2}\//u;
+const moduleExtension = /\.[jt]s$/u;
 const importBinding = /^\s*([\w$]+)(?:\s+as\s+([\w$]+))?\s*$/u;
 const accessorCall = /(?<![\w$.])([\w$]+(?:\s*\.\s*[\w$]+)*)\s*\(/gu;
 
@@ -92,6 +95,7 @@ interface UsageSource {
 interface GeneratedAccessors {
     readonly path: string;
     readonly ids: ReadonlyMap<string, string>;
+    readonly matchPaths: PathsMatcher | null;
 }
 
 function generatedAccessors(project: LocalizationProject, english: EnglishCatalogs, options: UsageOptions): GeneratedAccessors | undefined {
@@ -102,18 +106,30 @@ function generatedAccessors(project: LocalizationProject, english: EnglishCatalo
         ids.set(name, id);
         ids.set(['m', ...path].join('.'), id);
     }
-    return { path: join(project.generatedDir, 'messages'), ids };
+    const tsconfig = getTsconfig(project.root);
+    return { path: join(project.generatedDir, 'messages'), ids, matchPaths: tsconfig && createPathsMatcher(tsconfig) };
 }
 
-function importedAccessors(source: UsageSource, accessors: GeneratedAccessors): ReadonlyMap<string, string> {
+function importsGeneratedModule(directory: string, specifier: string, accessors: GeneratedAccessors): boolean {
+    if (relativeSpecifier.test(specifier)) {
+        return resolve(directory, specifier.replace(moduleExtension, '')) === accessors.path;
+    }
+    return accessors.matchPaths?.(specifier).some(path => resolve(path.replace(moduleExtension, '')) === accessors.path) ?? false;
+}
+
+function importedAccessors(source: UsageSource, accessors: GeneratedAccessors): ReadonlyMap<string, string | null> {
     const directory = dirname(source.file);
-    const names = [...source.text.matchAll(namedImport)]
-        .filter(([, , , specifier]) => /^\.{1,2}\//u.test(specifier) && resolve(directory, specifier.replace(/\.[jt]s$/u, '')) === accessors.path)
-        .flatMap(([, names]) => names.split(','));
-    const bindings = new Map<string, string>();
-    for (const name of names) {
-        const binding = importBinding.exec(name);
-        if (binding) bindings.set(binding[2] ?? binding[1], binding[1]);
+    const bindings = new Map<string, string | null>();
+    for (const [, names, namespace, , specifier] of source.text.matchAll(accessorImport)) {
+        if (!importsGeneratedModule(directory, specifier, accessors)) continue;
+        if (namespace) {
+            bindings.set(namespace, null); // A namespace already qualifies the exported accessor name.
+            continue;
+        }
+        for (const name of names.split(',')) {
+            const binding = importBinding.exec(name);
+            if (binding) bindings.set(binding[2] ?? binding[1], binding[1]);
+        }
     }
     return bindings;
 }
@@ -124,8 +140,9 @@ function* accessorReferences(source: UsageSource, accessors: GeneratedAccessors)
     for (const [, expression] of source.text.matchAll(accessorCall)) {
         const [local, ...members] = expression.split(/\s*\.\s*/u);
         const exported = bindings.get(local);
-        if (!exported) continue;
-        const id = accessors.ids.get([exported, ...members].join('.'));
+        if (exported === undefined) continue;
+        if (exported !== null) members.unshift(exported);
+        const id = accessors.ids.get(members.join('.'));
         if (id) yield id;
     }
 }
