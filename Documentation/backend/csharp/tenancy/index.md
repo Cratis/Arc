@@ -5,6 +5,8 @@ description: Cratis Arc resolves the current tenant. Your application verifies m
 
 Cratis Arc tenancy gives request code a current tenant ID so one application can serve several customers or organizational units. Selecting that ID does not prove that the caller may use it, and it does not make every data store tenant-aware.
 
+In Cratis products, people see a tenant as their workspace. [Organization, workspace and namespace](/concepts/organization-workspace-namespace/) explains how a tenant relates to a customer's organization and to a Chronicle namespace.
+
 ## Why Tenancy Matters
 
 A request for tenant `acme` needs two answers before it reaches storage: may this caller use `acme`, and where does `acme`'s data live? A header or claim can supply the ID, but the application still needs an authorization decision and a storage design that agree with it.
