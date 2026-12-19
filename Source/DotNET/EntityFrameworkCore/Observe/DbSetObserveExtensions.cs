@@ -275,13 +275,69 @@ public static class DbSetObserveExtensions
             ObservationContext = observationContext
         };
 
-        // Subscribe to in-process changes (via SaveChanges interceptor) before the initial snapshot, so a commit that lands
-        // while the observation starts is never missed. Until the observation is ready a change is only recorded, and the
-        // observation requeries once for it when it is.
+#pragma warning disable CA2000 // Dispose objects before losing scope
+        var cancellationTokenSource = new CancellationTokenSource();
+        var queryExecutionSemaphore = new SemaphoreSlim(1, 1);
+#pragma warning restore CA2000 // Dispose objects before losing scope
+        var cancellationToken = cancellationTokenSource.Token;
+
+        // Listen for changes before the initial snapshot, so a commit that lands while the observation starts is never
+        // missed. Until the observation is ready a change is only recorded, and the observation requeries once for it then.
+        // 0 = starting, 1 = starting and a change arrived, 2 = ready.
+        var startState = 0;
+        Action? readyHandler = null;
+
+        void OnChangeWhileStartingOrReady()
+        {
+            var current = Volatile.Read(ref startState);
+            while (current != 2)
+            {
+                var observed = Interlocked.CompareExchange(ref startState, 1, current);
+                if (observed == current)
+                {
+                    return;
+                }
+
+                current = observed;
+            }
+
+            Volatile.Read(ref readyHandler)?.Invoke();
+        }
+
+        // Subscribe to in-process changes (via SaveChanges interceptor)
         var tableKey = schemaName is not null ? $"{schemaName}.{tableName}" : tableName;
-        var changedWhileStarting = 0;
-        Action changeHandler = () => Volatile.Write(ref changedWhileStarting, 1);
-        var changeSubscription = changeTracker.RegisterCallback(tableKey, () => Volatile.Read(ref changeHandler)());
+        var changeSubscription = changeTracker.RegisterCallback(tableKey, OnChangeWhileStartingOrReady);
+
+        // Subscribe to database-level changes (cross-process notifications)
+        // This is done SYNCHRONOUSLY to ensure SqlDependency is ready before the snapshot is read
+        IDatabaseChangeNotifier? databaseNotifier = null;
+        try
+        {
+            databaseNotifier = notifierFactory.Create(databaseType, connectionString);
+            databaseNotifier.StartListening(tableName, schemaName, columnNames, OnChangeWhileStartingOrReady, cancellationToken).GetAwaiter().GetResult();
+            logger.DatabaseNotifierStarted(typeof(TEntity).Name);
+        }
+        catch (Exception ex)
+        {
+            // Log but don't fail - fall back to in-process only
+            logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
+        }
+
+        // In a rehearsal or branch the query reads the tables of its layers too, so a change to any of them is a change.
+        var layerNotifiers = new List<IDatabaseChangeNotifier>();
+        foreach (var suffix in observer.Overlay.Suffixes)
+        {
+            try
+            {
+                var layerNotifier = notifierFactory.Create(databaseType, connectionString);
+                layerNotifiers.Add(layerNotifier);
+                layerNotifier.StartListening(OverlayTableNames.For(tableName, suffix, databaseType), schemaName, columnNames, OnChangeWhileStartingOrReady, cancellationToken).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
+            }
+        }
 
         ISubject<TResult> subject;
         try
@@ -293,16 +349,12 @@ public static class DbSetObserveExtensions
         catch
         {
             changeSubscription.Dispose();
+            DisposeNotifiers();
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Dispose();
             throw;
         }
 
-#pragma warning disable CA2000 // Dispose objects before losing scope
-        var cancellationTokenSource = new CancellationTokenSource();
-        var queryExecutionSemaphore = new SemaphoreSlim(1, 1);
-#pragma warning restore CA2000 // Dispose objects before losing scope
-        var cancellationToken = cancellationTokenSource.Token;
-
-        IDatabaseChangeNotifier? databaseNotifier = null;
         var faulted = 0;
         var stopping = 0;
 
@@ -417,43 +469,10 @@ public static class DbSetObserveExtensions
             }
         }
 
-        Volatile.Write(ref changeHandler, OnChangeDetected);
-
-        // Subscribe to database-level changes (cross-process notifications)
-        // This is done SYNCHRONOUSLY to ensure SqlDependency is ready before returning
-        try
-        {
-            databaseNotifier = notifierFactory.Create(databaseType, connectionString);
-            databaseNotifier.StartListening(tableName, schemaName, columnNames, OnChangeDetected, cancellationToken).GetAwaiter().GetResult();
-            logger.DatabaseNotifierStarted(typeof(TEntity).Name);
-        }
-        catch (Exception ex)
-        {
-            // Log but don't fail - fall back to in-process only
-            logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
-        }
-
-        // In a rehearsal or branch the query reads the tables of its layers too, so a change to any of them is a change.
-        var layerNotifiers = new List<IDatabaseChangeNotifier>();
-        foreach (var suffix in observer.Overlay.Suffixes)
-        {
-            try
-            {
-                var layerNotifier = notifierFactory.Create(databaseType, connectionString);
-                layerNotifiers.Add(layerNotifier);
-                layerNotifier.StartListening(OverlayTableNames.For(tableName, suffix, databaseType), schemaName, columnNames, OnChangeDetected, cancellationToken).GetAwaiter().GetResult();
-            }
-            catch (Exception ex)
-            {
-                logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
-            }
-        }
-
-        // The initial snapshot was taken before the database notifiers listened, so a commit from another process in between
-        // raised no notification. Requery once now that every notifier listens, and for an in-process change recorded while
-        // starting; off this thread so Observe does not wait for it. SQLite has no cross-process notifications, so no such gap.
-        var changedWhileStartingInProcess = Interlocked.Exchange(ref changedWhileStarting, 0) == 1;
-        if (changedWhileStartingInProcess || databaseType is DatabaseType.SqlServer or DatabaseType.PostgreSql)
+        // Ready: from here every change requeries directly. A change recorded while starting may not be in the snapshot,
+        // so requery once for it; off this thread so Observe does not wait for it.
+        Volatile.Write(ref readyHandler, OnChangeDetected);
+        if (Interlocked.Exchange(ref startState, 2) == 1)
         {
             _ = Task.Run(OnChangeDetected, CancellationToken.None);
         }
@@ -485,23 +504,8 @@ public static class DbSetObserveExtensions
             queryExecutionSemaphore.Wait();
             try
             {
-                changeSubscription?.Dispose();
-
-                foreach (var notifier in layerNotifiers.Append(databaseNotifier).OfType<IDatabaseChangeNotifier>())
-                {
-                    _ = Task.Run(async () =>
-                    {
-                        try
-                        {
-                            await notifier.DisposeAsync();
-                        }
-                        catch
-                        {
-                            // Ignore cleanup errors
-                        }
-                    });
-                }
-
+                changeSubscription.Dispose();
+                DisposeNotifiers();
                 cancellationTokenSource?.Cancel();
                 cancellationTokenSource?.Dispose();
                 subject?.OnCompleted();
@@ -513,6 +517,24 @@ public static class DbSetObserveExtensions
                 // in OnChangeDetected, racing to acquire it right as this release lets it through, and a disposed
                 // semaphore would throw ObjectDisposedException into that legitimate waiter.
                 queryExecutionSemaphore.Release();
+            }
+        }
+
+        void DisposeNotifiers()
+        {
+            foreach (var notifier in layerNotifiers.Append(databaseNotifier).OfType<IDatabaseChangeNotifier>())
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await notifier.DisposeAsync();
+                    }
+                    catch
+                    {
+                        // Ignore cleanup errors
+                    }
+                });
             }
         }
     }

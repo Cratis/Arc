@@ -48,6 +48,12 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     /// </summary>
     internal Func<Task>? DependencyArmed { get; set; }
 
+    /// <summary>
+    /// Gets or sets a callback that runs once a dependency notification has been handled, including the re-arm decision.
+    /// Lets specs wait for that decision.
+    /// </summary>
+    internal Action? DependencyChangeHandled { get; set; }
+
     /// <inheritdoc/>
     public async Task StartListening(string tableName, string? schemaName, IEnumerable<string> columnNames, Action onChanged, CancellationToken cancellationToken = default)
     {
@@ -156,9 +162,17 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
             return;
         }
 
-        // Prevent concurrent subscription attempts
+        // Prevent concurrent subscription attempts. The running setup may already have armed its dependency and seen it
+        // fire, so this re-arm is still owed: the running setup takes it when it completes, or, if it completed meanwhile,
+        // whichever side takes the flag first schedules it.
         if (!await _subscriptionSemaphore.WaitAsync(0, effectiveCancellationToken))
         {
+            Interlocked.Exchange(ref _rearmOwed, 1);
+            if (_subscriptionSemaphore.CurrentCount > 0 && Interlocked.Exchange(ref _rearmOwed, 0) == 1)
+            {
+                ScheduleRearm(effectiveCancellationToken);
+            }
+
             return;
         }
 
@@ -321,6 +335,18 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
 
     void OnDependencyChange(object sender, SqlNotificationEventArgs e)
     {
+        try
+        {
+            HandleDependencyChange(e);
+        }
+        finally
+        {
+            DependencyChangeHandled?.Invoke();
+        }
+    }
+
+    void HandleDependencyChange(SqlNotificationEventArgs e)
+    {
         logger.ReceivedSqlServerNotification(e.Type.ToString(), e.Info.ToString(), e.Source.ToString());
 
         var effectiveCancellationToken = _internalCancellationTokenSource?.Token ?? _cancellationToken;
@@ -369,7 +395,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         // even when the setup finishes between the check and the flag being set.
         if (_isSubscribing)
         {
-            Volatile.Write(ref _rearmOwed, 1);
+            Interlocked.Exchange(ref _rearmOwed, 1);
             if (_isSubscribing || Interlocked.Exchange(ref _rearmOwed, 0) == 0)
             {
                 return;
