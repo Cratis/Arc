@@ -52,13 +52,23 @@ it.each([['warn', 0, 'Warning'], ['error', 1, 'Error']] as const)('reports unref
 });
 
 it.each([
-    ['grouped', "import { m } from '../generated/messages';\nm.hours._2nd_shift.title();"],
-    ['named', "import { hours__2nd_shift_title, hours_title } from '../generated/messages.js';\nhours__2nd_shift_title();"],
-])('counts %s accessor calls without counting generated definitions as references', (_, source) => {
+    ['grouped', "import { m } from '../generated/messages';\nm.hours._2nd_shift.title();", {}],
+    ['named', "import { hours__2nd_shift_title, hours_title } from '../generated/messages.js';\nhours__2nd_shift_title();", {}],
+    ['aliased named', "import { m } from '@/generated/messages';\nm.hours._2nd_shift.title();", {
+        'tsconfig.json': { extends: './config/paths.json' },
+        'config/paths.json': { compilerOptions: { baseUrl: '..', paths: { '@/*': ['*'] } } },
+    }],
+    ['namespaced grouped', "import * as messages from '../generated/messages';\nmessages.m.hours._2nd_shift.title();", {}],
+    ['namespaced flat', "import * as messages from '../generated/messages.js';\nmessages.hours__2nd_shift_title();", {}],
+    ['aliased namespace', "import * as messages from '@messages';\nmessages.m.hours._2nd_shift.title();", {
+        'tsconfig.json': { compilerOptions: { paths: { '@messages': ['./generated/messages'] } } },
+    }],
+] as const)('counts %s accessor calls without counting generated definitions as references', (_, source, configs) => {
     const used = 'app.hours.2nd-shift.title';
     project.write('localization.json', { languages: ['en'], default: 'en', usage: { unused: 'error' } });
     project.write('Features/Hours/messages.en.json', { [used]: 'Second shift', [title]: 'Hours' });
     expect(project.cli('build').status).toBe(0);
+    for (const [file, config] of Object.entries(configs)) project.write(file, config);
     project.write('src/App.tsx', source);
 
     const result = project.cli('check', '--usage');
