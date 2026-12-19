@@ -5,7 +5,7 @@ description: Arc's Chronicle integration maps the active tenant to an event-stor
 
 Cratis Arc's Chronicle integration maps the active tenant to a Cratis Chronicle namespace, a named partition of event-store data. Namespace-aware client operations then use that partition without a tenant argument on each command. You still need to authorize access to the selected tenant and configure isolation for queries against other storage.
 
-Use this mapping when an event-sourced application serves multiple tenants. An unset or default Arc tenant selects Chronicle's default namespace; it does not cause the integration to reject the request.
+Use this mapping when an event-sourced application serves multiple tenants. An unset or default Arc tenant selects Chronicle's default namespace; it does not cause the integration to reject the request. For how tenants, workspaces and namespaces relate across Cratis products, see [Organization, workspace and namespace](/concepts/organization-workspace-namespace/).
 
 ## What you write
 
