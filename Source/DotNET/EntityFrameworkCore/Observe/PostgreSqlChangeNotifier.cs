@@ -45,7 +45,7 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
             ? $"table_change_{schemaName.ToLowerInvariant()}_{tableName.ToLowerInvariant()}"
             : $"table_change_{tableName.ToLowerInvariant()}";
         _onChanged = onChanged;
-        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged);
+        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged, ex => logger.PostgreSqlOnChangedCallbackError(_channelName ?? "unknown", ex));
 
         await ConnectAndSubscribe(cancellationToken);
 

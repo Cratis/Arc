@@ -25,6 +25,9 @@ internal static partial class DatabaseChangeNotifierLogMessages
     [LoggerMessage(LogLevel.Error, "PostgreSQL listener encountered an error")]
     internal static partial void PostgreSqlListenerError(this ILogger<PostgreSqlChangeNotifier> logger, Exception ex);
 
+    [LoggerMessage(LogLevel.Error, "Error in PostgreSQL change callback for channel {ChannelName}")]
+    internal static partial void PostgreSqlOnChangedCallbackError(this ILogger<PostgreSqlChangeNotifier> logger, string channelName, Exception ex);
+
     [LoggerMessage(LogLevel.Warning, "Insufficient privileges to create trigger on table {TableName} - ensure trigger exists manually")]
     internal static partial void PostgreSqlTriggerPermissionDenied(this ILogger<PostgreSqlChangeNotifier> logger, string tableName);
 
