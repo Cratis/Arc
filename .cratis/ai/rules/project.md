@@ -1,3 +1,5 @@
+First, read the shared rules at `.cratis/ai/rules/general.md` from the repository root.
+
 # Arc — project context
 
 Cratis Arc: the open-source (MIT) opinionated CQRS application framework for
