@@ -50,7 +50,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         _onChanged = onChanged;
         _cancellationToken = cancellationToken;
         _internalCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged, ex => logger.OnChangedCallbackError(ex));
+        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged, logger.OnChangedCallbackError);
 
         // Ensure Service Broker is enabled
         await serviceBrokerManager.EnsureEnabled(connectionString, cancellationToken);
