@@ -277,7 +277,14 @@ public sealed class PostgreSqlChangeNotifier(string connectionString, ILogger<Po
 
     void NotifyChanged()
     {
-        logger.ReceivedPostgreSqlNotification(_channelName ?? "unknown", _lastPayload);
-        _onChanged?.Invoke();
+        try
+        {
+            logger.ReceivedPostgreSqlNotification(_channelName ?? "unknown", _lastPayload);
+            _onChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            logger.PostgreSqlOnChangedCallbackError(_channelName ?? "unknown", ex);
+        }
     }
 }

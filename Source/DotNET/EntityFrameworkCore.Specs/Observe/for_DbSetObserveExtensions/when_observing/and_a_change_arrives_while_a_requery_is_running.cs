@@ -66,24 +66,43 @@ public class and_a_change_arrives_while_a_requery_is_running : a_db_set_observe_
             _slowQueryInterceptor.Release();
         }
 
-        // Join both workers before asserting, so no worker still uses the shared connection when the spec tears down.
-        // SaveChanges only returns once its own synchronous change-detection chain - including the extra loop the
-        // pending notification above forces - has fully run, so this is a safe point to read the execution count.
+        // Join both workers before asserting. The re-query is handed to the thread pool, so SaveChanges returns before
+        // it finishes: also wait for the emission of the first re-query and of the extra loop the pending notification
+        // forces (initial + two re-queries), so no re-query still uses the shared connection at the next write.
         var insertedInTime = insertFirstEntity.Wait(TimeSpan.FromSeconds(30));
         var notifyJoined = notifySecondChange.Wait(TimeSpan.FromSeconds(30));
         blockedInTime.ShouldBeTrue();
         notifiedWhileBlocked.ShouldBeTrue();
         insertedInTime.ShouldBeTrue();
         notifyJoined.ShouldBeTrue();
+        var loopedInTime = SpinWait.SpinUntil(HasReceivedTheInitialAndBothRequeries, TimeSpan.FromSeconds(30));
+        loopedInTime.ShouldBeTrue();
         _executionsAfterTheFirstChangeSettled = _slowQueryInterceptor.Executions;
 
         // The connection is free again; this write and its own triggered re-query run fully sequentially.
         InsertDirectlyIntoDatabase(new TestEntity { Name = "SecondEntity", IsActive = true });
+        SpinWait.SpinUntil(() => LastNamesOrEmpty().Contains("SecondEntity"), TimeSpan.FromSeconds(30)).ShouldBeTrue();
     }
 
     [Fact] void should_have_looped_the_first_requery_for_the_pending_notification() => _executionsAfterTheFirstChangeSettled.ShouldBeGreaterThan(1);
     [Fact] void should_reflect_the_first_change_in_the_final_emission() => LastNames().ShouldContain("FirstEntity");
     [Fact] void should_reflect_the_second_change_in_the_final_emission() => LastNames().ShouldContain("SecondEntity");
+
+    bool HasReceivedTheInitialAndBothRequeries()
+    {
+        lock (_gate)
+        {
+            return _received.Count >= 3;
+        }
+    }
+
+    List<string> LastNamesOrEmpty()
+    {
+        lock (_gate)
+        {
+            return _received.Count == 0 ? [] : _received[^1].Select(entity => entity.Name).ToList();
+        }
+    }
 
     IEnumerable<string> LastNames()
     {

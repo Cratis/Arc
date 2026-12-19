@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using Cratis.Arc.EntityFrameworkCore.Observe.for_DbSetObserveExtensions.given;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,8 +26,11 @@ public class and_composing_a_context_free_collection : a_composed_observation
         _primaryPage = primary.FirstAsync().Wait().ToList();
         _initialTotal = _queryContext.TotalItems;
 
+        // The re-query runs on the thread pool after SaveChanges returns, so wait for the emission carrying the insert.
+        var updated = auxiliary.Where(entities => entities.Any(entity => entity.Name == "Auxiliary D")).FirstAsync().ToTask();
         InsertAuxiliary("Auxiliary D", true);
-        _updatedAuxiliary = auxiliary.FirstAsync().Wait().ToList();
+        updated.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+        _updatedAuxiliary = updated.Result.ToList();
         _updatedTotal = _queryContext.TotalItems;
 
         auxiliary.OnCompleted();

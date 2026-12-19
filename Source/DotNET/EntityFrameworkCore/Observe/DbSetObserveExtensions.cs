@@ -374,6 +374,14 @@ public static class DbSetObserveExtensions
                 return;
             }
 
+            // Hand the drain to the thread pool so the notifying thread (a SaveChanges, the database listener or the
+            // debouncer timer) returns at once instead of being held for as long as changes keep arriving. The
+            // execution context is deliberately not flowed: Requery restores the subscriber's context itself.
+            ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+        }
+
+        void Drain()
+        {
             Exception? failure;
             queryExecutionSemaphore.Wait();
             try
@@ -474,7 +482,7 @@ public static class DbSetObserveExtensions
         Volatile.Write(ref readyHandler, OnChangeDetected);
         if (Interlocked.Exchange(ref startState, 2) == 1)
         {
-            _ = Task.Run(OnChangeDetected, CancellationToken.None);
+            OnChangeDetected();
         }
 
         // Subscribe to subject completion for cleanup
