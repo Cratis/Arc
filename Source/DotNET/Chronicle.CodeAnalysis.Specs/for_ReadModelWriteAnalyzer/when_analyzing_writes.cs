@@ -35,7 +35,7 @@ public class when_analyzing_writes
                 public System.Linq.IQueryProvider Provider => throw new NotImplementedException();
             }
 
-            public class DbContext { public void Add<T>(T entity) where T : class { } public int SaveChanges() => 0; }
+            public class DbContext { public void Add<T>(T entity) where T : class { } public void Update(object entity) { } public int SaveChanges() => 0; }
             public static class RelationalQueryableExtensions { public static int ExecuteDelete<T>(this System.Linq.IQueryable<T> source) => 0; }
         }
         """;
@@ -45,6 +45,7 @@ public class when_analyzing_writes
     [InlineData("public void Write(MongoDB.Driver.IMongoCollection<State> states) { states.DeleteMany(1); }", "DeleteMany")]
     [InlineData("public void Write(MongoDB.Driver.MongoCollectionBase<State> states) { states.InsertOne(default!); }", "InsertOne")]
     [InlineData("public void Write(MongoDB.Driver.IMongoCollection<State> states) { MongoDB.Driver.IMongoCollectionExtensions.ReplaceOne(states, 1, default!); }", "ReplaceOne")]
+    [InlineData("public void Write(MongoDB.Driver.IMongoCollection<State> states) { MongoDB.Driver.IMongoCollectionExtensions.ReplaceOne(replacement: default!, filter: 1, collection: states); }", "ReplaceOne")]
     public async Task should_report_a_mongo_write_to_a_backed_model(string member, string method) =>
         await Verify($"public class Writer {{ {member} }}", Diagnostic().WithArguments(method, "State"));
 
@@ -53,6 +54,8 @@ public class when_analyzing_writes
     [InlineData("public void Write(Microsoft.EntityFrameworkCore.DbSet<State> states) { states.Remove(default!); }", "Remove")]
     [InlineData("public void Write(Microsoft.EntityFrameworkCore.DbContext context) { context.Add(new State(new OwnerId(Guid.NewGuid()))); }", "Add")]
     [InlineData("public void Write(Microsoft.EntityFrameworkCore.DbSet<State> states) { Microsoft.EntityFrameworkCore.RelationalQueryableExtensions.ExecuteDelete(states); }", "ExecuteDelete")]
+    [InlineData("public void Write(Microsoft.EntityFrameworkCore.DbContext context, object value) { context.Update((State)value); }", "Update")]
+    [InlineData("public void Write(Microsoft.EntityFrameworkCore.DbContext context) { context.Add(entity: new State(new OwnerId(Guid.NewGuid()))); }", "Add")]
     public async Task should_report_an_entity_framework_write_to_a_backed_model(string member, string method) =>
         await Verify($"public class Writer {{ {member} }}", Diagnostic().WithArguments(method, "State"));
 
@@ -70,6 +73,17 @@ public class when_analyzing_writes
     [InlineData("public int Save(Microsoft.EntityFrameworkCore.DbContext context) => context.SaveChanges();")]
     public async Task should_ignore_reads(string member) =>
         await Verify($"public class Reader {{ {member} }}");
+
+    [Fact]
+    public async Task should_ignore_a_same_named_method_an_application_adds_to_its_context() =>
+        await Verify("""
+            public class CachingContext : Microsoft.EntityFrameworkCore.DbContext
+            {
+                readonly System.Collections.Generic.Dictionary<string, State> _cache = new();
+                public void Update(State state, string key) => _cache[key] = state;
+            }
+            public class Writer { public void Write(CachingContext context, State state) { context.Update(state, "key"); } }
+            """);
 
     static DiagnosticBuilder Diagnostic() => AnalyzerVerifier<ReadModelWriteAnalyzer>.Diagnostic("ARCCHR0041").WithSeverity(DiagnosticSeverity.Warning);
 

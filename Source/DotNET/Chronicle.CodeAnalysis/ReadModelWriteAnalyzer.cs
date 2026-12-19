@@ -119,7 +119,7 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         {
             return mongoModel;
         }
-        if (_entityFrameworkSetWrites.Contains(method.Name) && BaseElementOf(receiver, EntityFrameworkSet, compilation) is { } setModel)
+        if (_entityFrameworkSetWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && BaseElementOf(receiver, EntityFrameworkSet, compilation) is { } setModel)
         {
             return setModel;
         }
@@ -127,7 +127,7 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         {
             return queryModel;
         }
-        return _entityFrameworkContextWrites.Contains(method.Name) && IsContext(receiver, compilation) ? EntityArgument(invocation) : null;
+        return _entityFrameworkContextWrites.Contains(method.Name) && IsEntityFrameworkMember(method) && IsContext(receiver, compilation) ? EntityArgument(invocation) : null;
     }
 
     static ITypeSymbol? Receiver(IInvocationOperation invocation, IMethodSymbol method)
@@ -136,24 +136,34 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         {
             return invocation.Instance.Type;
         }
-        if (!method.IsExtensionMethod || invocation.Arguments.Length == 0)
-        {
-            return null;
-        }
-        return Unwrap(invocation.Arguments[0].Value).Type;
+        return method.IsExtensionMethod ? FirstParameterArgument(invocation) : null;
     }
 
+    /// <summary>
+    /// Gets the type of the argument bound to the first parameter. Arguments are listed in evaluation order, so with
+    /// named arguments the first entry is not necessarily the first parameter.
+    /// </summary>
+    /// <param name="invocation">The invocation.</param>
+    /// <returns>The argument type, or <see langword="null"/> when no argument binds the first parameter.</returns>
+    static ITypeSymbol? FirstParameterArgument(IInvocationOperation invocation) =>
+        invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0) is { } argument ? Unwrap(argument.Value).Type : null;
+
+    /// <summary>
+    /// Removes implicit conversions to the parameter type. An explicit or user-defined conversion keeps its target type,
+    /// because that is the type the storage receives.
+    /// </summary>
+    /// <param name="operation">The argument value.</param>
+    /// <returns>The value without implicit conversions.</returns>
     static IOperation Unwrap(IOperation operation)
     {
-        while (operation is IConversionOperation conversion)
+        while (operation is IConversionOperation { Conversion.IsImplicit: true, Conversion.IsUserDefined: false } conversion)
         {
             operation = conversion.Operand;
         }
         return operation;
     }
 
-    static ITypeSymbol? EntityArgument(IInvocationOperation invocation) =>
-        invocation.Arguments.Length == 0 ? null : Unwrap(invocation.Arguments[0].Value).Type;
+    static ITypeSymbol? EntityArgument(IInvocationOperation invocation) => FirstParameterArgument(invocation);
 
     static ITypeSymbol? ElementOf(ITypeSymbol type, string metadataName, Compilation compilation) =>
         type.AllInterfaces.Concat(type is INamedTypeSymbol self ? [self] : [])
@@ -183,6 +193,21 @@ public sealed class ReadModelWriteAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    static bool IsEntityFrameworkMember(IMethodSymbol method) =>
-        method.ContainingNamespace?.ToDisplayString().StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true;
+    /// <summary>
+    /// Checks whether Entity Framework declares the method, or the method overrides one it declares, so a same-named
+    /// method an application adds to its own context or set is not taken for a write.
+    /// </summary>
+    /// <param name="method">The invoked method.</param>
+    /// <returns>Whether Entity Framework declares the method.</returns>
+    static bool IsEntityFrameworkMember(IMethodSymbol method)
+    {
+        for (var current = method; current is not null; current = current.OverriddenMethod)
+        {
+            if (current.ContainingNamespace?.ToDisplayString().StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }
