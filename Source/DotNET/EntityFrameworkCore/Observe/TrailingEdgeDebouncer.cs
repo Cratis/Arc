@@ -9,19 +9,22 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe;
 /// </summary>
 /// <param name="interval">The window within which a call is coalesced into the trailing invocation.</param>
 /// <param name="callback">The action to invoke, at most once per window plus one trailing call.</param>
+/// <param name="onCallbackFailed">Receives any exception the callback throws and must not throw itself.</param>
 /// <param name="timeProvider">The <see cref="TimeProvider"/> to use. Defaults to <see cref="TimeProvider.System"/>.</param>
 /// <remarks>
 /// A leading-edge-only debounce drops a call that lands inside the window with nothing scheduled to run later: if
 /// the leading call already took its snapshot before the dropped call's change happened, that change is never
 /// observed. This type instead guarantees that a call inside the window always results in one more invocation once
 /// the window elapses, so a caller depending on the latest state is never left with a stale result.
+/// Callbacks are serialized, and none starts after <see cref="Dispose"/> returns.
 /// </remarks>
-sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvider? timeProvider = null) : IDisposable
+sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, Action<Exception> onCallbackFailed, TimeProvider? timeProvider = null) : IDisposable
 {
     readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     readonly Lock _lock = new();
+    readonly Lock _invocationLock = new();
 
-    DateTimeOffset _lastInvocation = DateTimeOffset.MinValue;
+    long? _lastInvocationTimestamp;
     ITimer? _trailingTimer;
     bool _trailingScheduled;
     bool _disposed;
@@ -39,18 +42,20 @@ sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvi
                 return;
             }
 
-            var now = _timeProvider.GetUtcNow();
-            var elapsed = now - _lastInvocation;
-            if (elapsed < interval)
+            if (_lastInvocationTimestamp is long last)
             {
-                ScheduleTrailing(interval - elapsed);
-                return;
+                var elapsed = _timeProvider.GetElapsedTime(last);
+                if (elapsed < interval)
+                {
+                    ScheduleTrailing(interval - elapsed);
+                    return;
+                }
             }
 
-            _lastInvocation = now;
+            _lastInvocationTimestamp = _timeProvider.GetTimestamp();
         }
 
-        callback();
+        Invoke();
     }
 
     /// <inheritdoc/>
@@ -61,6 +66,11 @@ sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvi
             _disposed = true;
             _trailingTimer?.Dispose();
             _trailingTimer = null;
+        }
+
+        lock (_invocationLock)
+        {
+            // Wait for any in-flight callback before returning.
         }
     }
 
@@ -89,9 +99,29 @@ sealed class TrailingEdgeDebouncer(TimeSpan interval, Action callback, TimeProvi
             }
 
             _trailingScheduled = false;
-            _lastInvocation = _timeProvider.GetUtcNow();
+            _lastInvocationTimestamp = _timeProvider.GetTimestamp();
         }
 
-        callback();
+        Invoke();
+    }
+
+    void Invoke()
+    {
+        lock (_invocationLock)
+        {
+            if (Volatile.Read(ref _disposed))
+            {
+                return;
+            }
+
+            try
+            {
+                callback();
+            }
+            catch (Exception ex)
+            {
+                onCallbackFailed(ex);
+            }
+        }
     }
 }
