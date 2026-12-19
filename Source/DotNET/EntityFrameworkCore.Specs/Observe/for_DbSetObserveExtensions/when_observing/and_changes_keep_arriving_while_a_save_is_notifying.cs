@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Cratis.Arc.EntityFrameworkCore.Observe.for_DbSetObserveExtensions.when_observing;
 
 /// <summary>
-/// The thread that reports a change - a SaveChanges, the database listener or the debouncer timer - must return at once,
-/// even while a re-query is running and further changes keep arriving; it must never be held to drain the re-queries.
+/// The thread that reports a change - a SaveChanges, the database listener or the debouncer timer - runs its own re-query,
+/// but is never held to drain the re-queries for changes that keep arriving meanwhile; other notifying threads return at once.
 /// </summary>
 public class and_changes_keep_arriving_while_a_save_is_notifying : a_db_set_observe_context
 {
@@ -19,11 +19,11 @@ public class and_changes_keep_arriving_while_a_save_is_notifying : a_db_set_obse
     readonly object _gate = new();
     ISubject<IEnumerable<TestEntity>> _subject;
     List<IEnumerable<TestEntity>> _received;
-    TimeSpan _firstNotifyDuration;
     TimeSpan _keepNotifyingDuration;
-    TimeSpan _saveDuration;
-    bool _stillBlockedWhenCallsReturned;
-    int _executionsWhenReleased;
+    TimeSpan _lateNotifyDuration;
+    bool _firstNotifyHeldByItsRequery;
+    bool _firstNotifyReturnedWhilePendingRequeryBlocked;
+    int _executionsWhenFirstNotifyReturned;
 
     void Establish()
     {
@@ -45,56 +45,63 @@ public class and_changes_keep_arriving_while_a_save_is_notifying : a_db_set_obse
         _slowQueryInterceptor.Arm();
         _slowQueryInterceptor.Block();
 
-        var worker = Task.CompletedTask;
+        var firstNotify = Task.CompletedTask;
         var blockedInTime = false;
-        var workerFinished = false;
+        var secondBlockedInTime = false;
         try
         {
-            var stopwatch = Stopwatch.StartNew();
-            _entityChangeTracker.NotifyChange(TableName);
-            _firstNotifyDuration = stopwatch.Elapsed;
+            firstNotify = Task.Run(() => _entityChangeTracker.NotifyChange(TableName));
             blockedInTime = _slowQueryInterceptor.WaitUntilBlocked(TimeSpan.FromSeconds(30));
+            _firstNotifyHeldByItsRequery = !firstNotify.IsCompleted;
 
-            // Changes keep arriving from another thread while the re-query is blocked, followed by a save.
-            worker = Task.Run(() =>
+            // Changes keep arriving from other threads while the first re-query is blocked; they only mark a re-query pending.
+            var notifying = Stopwatch.StartNew();
+            Task.Run(() =>
             {
-                var notifying = Stopwatch.StartNew();
                 for (var i = 0; i < 20; i++)
                 {
                     _entityChangeTracker.NotifyChange(TableName);
                 }
+            }).Wait(TimeSpan.FromSeconds(30));
+            _keepNotifyingDuration = notifying.Elapsed;
 
-                _keepNotifyingDuration = notifying.Elapsed;
-            });
-            workerFinished = worker.Wait(TimeSpan.FromSeconds(30));
-
-            // A save whose own notification must also return while the first re-query is still blocked. Its writes use
-            // a separate context; the blocked re-query only holds the interceptor, not the connection.
-            var saving = Stopwatch.StartNew();
+            var late = Stopwatch.StartNew();
             _entityChangeTracker.NotifyChange(TableName);
-            _saveDuration = saving.Elapsed;
+            _lateNotifyDuration = late.Elapsed;
 
-            _stillBlockedWhenCallsReturned = _slowQueryInterceptor.Executions == 1;
+            // The pending re-query blocks too; the first notification must return without waiting for it.
+            _slowQueryInterceptor.OnExecuting = () =>
+            {
+                if (_slowQueryInterceptor.Executions == 2)
+                {
+                    _slowQueryInterceptor.Block();
+                }
+            };
+            _slowQueryInterceptor.Release();
+
+            _firstNotifyReturnedWhilePendingRequeryBlocked = firstNotify.Wait(TimeSpan.FromSeconds(10));
+            secondBlockedInTime = SpinWait.SpinUntil(() => _slowQueryInterceptor.Executions >= 2, TimeSpan.FromSeconds(30));
+            _executionsWhenFirstNotifyReturned = _slowQueryInterceptor.Executions;
         }
         finally
         {
-            _executionsWhenReleased = _slowQueryInterceptor.Executions;
+            _slowQueryInterceptor.OnExecuting = null;
             _slowQueryInterceptor.Release();
         }
 
         blockedInTime.ShouldBeTrue();
-        workerFinished.ShouldBeTrue();
-        worker.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+        secondBlockedInTime.ShouldBeTrue();
+        firstNotify.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
 
-        // Initial emission plus the blocked re-query and the single extra loop the pending changes force.
+        // Initial emission plus the first re-query and the single extra loop the pending changes force.
         SpinWait.SpinUntil(() => ReceivedCount() >= 3, TimeSpan.FromSeconds(30)).ShouldBeTrue();
     }
 
-    [Fact] void should_return_from_the_first_notification_while_the_requery_runs() => _firstNotifyDuration.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    [Fact] void should_hold_the_first_notification_for_its_own_requery() => _firstNotifyHeldByItsRequery.ShouldBeTrue();
     [Fact] void should_return_from_repeated_notifications_while_the_requery_is_blocked() => _keepNotifyingDuration.ShouldBeLessThan(TimeSpan.FromSeconds(5));
-    [Fact] void should_return_from_a_late_notification_while_the_requery_is_blocked() => _saveDuration.ShouldBeLessThan(TimeSpan.FromSeconds(5));
-    [Fact] void should_have_kept_the_requery_blocked_until_released() => _stillBlockedWhenCallsReturned.ShouldBeTrue();
-    [Fact] void should_have_run_one_requery_while_blocked() => _executionsWhenReleased.ShouldEqual(1);
+    [Fact] void should_return_from_a_late_notification_while_the_requery_is_blocked() => _lateNotifyDuration.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    [Fact] void should_return_from_the_first_notification_without_draining_the_pending_changes() => _firstNotifyReturnedWhilePendingRequeryBlocked.ShouldBeTrue();
+    [Fact] void should_have_started_the_pending_requery_when_the_first_notification_returned() => _executionsWhenFirstNotifyReturned.ShouldEqual(2);
     [Fact] void should_loop_once_more_for_the_pending_changes() => _slowQueryInterceptor.Executions.ShouldEqual(2);
 
     int ReceivedCount()

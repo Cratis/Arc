@@ -374,19 +374,21 @@ public static class DbSetObserveExtensions
                 return;
             }
 
-            // Hand the drain to the thread pool so the notifying thread (a SaveChanges, the database listener or the
-            // debouncer timer) returns at once instead of being held for as long as changes keep arriving. The
-            // execution context is deliberately not flowed: Requery restores the subscriber's context itself.
-            ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+            // The notifying thread (a SaveChanges, the database listener or the debouncer timer) runs its own re-query,
+            // so a save returns after the observers have seen it and the re-query never overlaps the writer's next use of
+            // a shared connection. Changes that arrive meanwhile are drained on the thread pool, so the notifying thread
+            // is never held for longer than that one re-query however many changes keep arriving.
+            Drain(untilIdle: false);
         }
 
-        void Drain()
+        void Drain(bool untilIdle)
         {
             Exception? failure;
+            bool morePending;
             queryExecutionSemaphore.Wait();
             try
             {
-                failure = RunRequeriesUntilIdle();
+                (failure, morePending) = RunRequeries(untilIdle);
             }
             finally
             {
@@ -397,6 +399,14 @@ public static class DbSetObserveExtensions
             if (failure is not null)
             {
                 FaultSubject<TEntity, TResult>(subject, cancellationTokenSource, logger, failure);
+                return;
+            }
+
+            // requeryState stays "running" while the rest is queued, so further changes only mark it pending. The
+            // execution context is deliberately not flowed: Requery restores the subscriber's context itself.
+            if (morePending)
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(untilIdle: true), null);
             }
         }
 
@@ -416,7 +426,7 @@ public static class DbSetObserveExtensions
             }
         }
 
-        Exception? RunRequeriesUntilIdle()
+        (Exception? Failure, bool MorePending) RunRequeries(bool untilIdle)
         {
             while (true)
             {
@@ -424,24 +434,28 @@ public static class DbSetObserveExtensions
                 {
                     logger.SkippingQueryAfterStop(typeof(TEntity).Name);
                     Volatile.Write(ref requeryState, 0);
-                    return null;
+                    return (null, false);
                 }
 
                 var failure = Requery();
                 if (failure is not null)
                 {
                     Volatile.Write(ref requeryState, 0);
-                    return failure;
+                    return (failure, false);
                 }
 
                 // Idle unless another change arrived while this requery ran; that leaves requeryState at 2,
-                // so the CAS below fails and the loop requeries once more instead of going idle.
+                // so the CAS below fails and another requery runs for it instead of going idle.
                 if (Interlocked.CompareExchange(ref requeryState, 0, 1) == 1)
                 {
-                    return null;
+                    return (null, false);
                 }
 
                 Volatile.Write(ref requeryState, 1);
+                if (!untilIdle)
+                {
+                    return (null, true);
+                }
             }
         }
 
@@ -482,7 +496,7 @@ public static class DbSetObserveExtensions
         Volatile.Write(ref readyHandler, OnChangeDetected);
         if (Interlocked.Exchange(ref startState, 2) == 1)
         {
-            OnChangeDetected();
+            _ = Task.Run(OnChangeDetected, CancellationToken.None);
         }
 
         // Subscribe to subject completion for cleanup
