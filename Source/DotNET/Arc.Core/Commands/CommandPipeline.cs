@@ -432,6 +432,29 @@ public class CommandPipeline(
         return CommandResult.FromException(correlationId, exception);
     }
 
+    static bool IsWrapper(object value) => value switch
+    {
+#if NET11_0_OR_GREATER
+        IUnion => true,
+#endif
+        IMonadValue => true,
+        IOneOf => true,
+        _ => false
+    };
+
+    static bool IsValueTuple(object? value) =>
+        value?.GetType() is { IsGenericType: true } type && IsValueTupleDefinition(type.GetGenericTypeDefinition());
+
+    static bool IsValueTupleDefinition(Type definition) =>
+        definition == typeof(ValueTuple<>) ||
+        definition == typeof(ValueTuple<,>) ||
+        definition == typeof(ValueTuple<,,>) ||
+        definition == typeof(ValueTuple<,,,>) ||
+        definition == typeof(ValueTuple<,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,,,>);
+
     async Task<CommandResult> ExecuteHostedCore(object command, IServiceProvider requestServices, ValidationResultSeverity? allowedSeverity, Activity? activity, CancellationToken cancellationToken)
     {
         using var decisionPolicy = CommandDecisionPolicy.Begin(command.GetType(), requestServices);
@@ -1211,7 +1234,7 @@ public class CommandPipeline(
             }
         }
 
-        // Fourth pass (#4250): runs after the recheck, so a wrapper accepted only there is never expanded. It never
+        // Expansion (#4250): runs after the recheck, so a wrapper accepted only there is never expanded. It never
         // updates the context; the inner values are dispatched in the wrapper's place under the context they were probed with.
         object? expandedResponse = null;
         if (insertAt >= 0 && ExpandSelectedTuple(values[responseIndex], commandContext, correlationId) is { } expansion)
@@ -1277,31 +1300,6 @@ public class CommandPipeline(
         }
     }
 
-    static readonly HashSet<Type> _valueTupleDefinitions =
-    [
-        typeof(ValueTuple<>),
-        typeof(ValueTuple<,>),
-        typeof(ValueTuple<,,>),
-        typeof(ValueTuple<,,,>),
-        typeof(ValueTuple<,,,,>),
-        typeof(ValueTuple<,,,,,>),
-        typeof(ValueTuple<,,,,,,>),
-        typeof(ValueTuple<,,,,,,,>)
-    ];
-
-    static bool IsWrapper(object value) => value switch
-    {
-#if NET11_0_OR_GREATER
-        IUnion => true,
-#endif
-        IMonadValue => true,
-        IOneOf => true,
-        _ => false
-    };
-
-    static bool IsValueTuple(object? value) =>
-        value is not null && value.GetType() is { IsGenericType: true } type && _valueTupleDefinitions.Contains(type.GetGenericTypeDefinition());
-
     /// <summary>
     /// Finds the values to dispatch inside a wrapper that no handler accepts and whose active value is a value tuple.
     /// </summary>
@@ -1309,6 +1307,7 @@ public class CommandPipeline(
     /// <param name="commandContext">The final command context, whose response is the wrapper's active value.</param>
     /// <param name="correlationId">The correlation id of the command.</param>
     /// <returns>The handled values, the single remaining response and its result; null when the shape stays as it is.</returns>
+    /// <exception cref="MultipleUnhandledTupleValues">The selected tuple holds handled values and more than one unhandled value.</exception>
     (List<object> Handled, object Response, CommandResult Result)? ExpandSelectedTuple(object wrapper, CommandContext commandContext, CorrelationId correlationId)
     {
         if (!IsWrapper(wrapper) || !IsValueTuple(commandContext.Response))
