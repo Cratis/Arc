@@ -275,9 +275,26 @@ public static class DbSetObserveExtensions
             ObservationContext = observationContext
         };
 
-        entities.InitializeWithEntities(freshQuery.Execute());
-        var subject = createSubject(entities);
-        onNext(entities, subject);
+        // Subscribe to in-process changes (via SaveChanges interceptor) before the initial snapshot, so a commit that lands
+        // while the observation starts is never missed. Until the observation is ready a change is only recorded, and the
+        // observation requeries once for it when it is.
+        var tableKey = schemaName is not null ? $"{schemaName}.{tableName}" : tableName;
+        var changedWhileStarting = 0;
+        Action changeHandler = () => Volatile.Write(ref changedWhileStarting, 1);
+        var changeSubscription = changeTracker.RegisterCallback(tableKey, () => Volatile.Read(ref changeHandler)());
+
+        ISubject<TResult> subject;
+        try
+        {
+            entities.InitializeWithEntities(freshQuery.Execute());
+            subject = createSubject(entities);
+            onNext(entities, subject);
+        }
+        catch
+        {
+            changeSubscription.Dispose();
+            throw;
+        }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
         var cancellationTokenSource = new CancellationTokenSource();
@@ -285,7 +302,6 @@ public static class DbSetObserveExtensions
 #pragma warning restore CA2000 // Dispose objects before losing scope
         var cancellationToken = cancellationTokenSource.Token;
 
-        IDisposable? changeSubscription = null;
         IDatabaseChangeNotifier? databaseNotifier = null;
         var faulted = 0;
         var stopping = 0;
@@ -401,9 +417,7 @@ public static class DbSetObserveExtensions
             }
         }
 
-        // Subscribe to in-process changes (via SaveChanges interceptor)
-        var tableKey = schemaName is not null ? $"{schemaName}.{tableName}" : tableName;
-        changeSubscription = changeTracker.RegisterCallback(tableKey, OnChangeDetected);
+        Volatile.Write(ref changeHandler, OnChangeDetected);
 
         // Subscribe to database-level changes (cross-process notifications)
         // This is done SYNCHRONOUSLY to ensure SqlDependency is ready before returning
@@ -433,6 +447,15 @@ public static class DbSetObserveExtensions
             {
                 logger.DatabaseNotifierFailed(typeof(TEntity).Name, ex);
             }
+        }
+
+        // The initial snapshot was taken before the database notifiers listened, so a commit from another process in between
+        // raised no notification. Requery once now that every notifier listens, and for an in-process change recorded while
+        // starting; off this thread so Observe does not wait for it. SQLite has no cross-process notifications, so no such gap.
+        var changedWhileStartingInProcess = Interlocked.Exchange(ref changedWhileStarting, 0) == 1;
+        if (changedWhileStartingInProcess || databaseType is DatabaseType.SqlServer or DatabaseType.PostgreSql)
+        {
+            _ = Task.Run(OnChangeDetected, CancellationToken.None);
         }
 
         // Subscribe to subject completion for cleanup

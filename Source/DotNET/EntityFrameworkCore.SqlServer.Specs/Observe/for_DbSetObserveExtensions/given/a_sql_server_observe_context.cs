@@ -177,7 +177,11 @@ public class a_sql_server_observe_context(SqlServerFixture fixture) : Specificat
         _logger.LogInformation(message);
     }
 
-    string GetConnectionString()
+    /// <summary>
+    /// Gets the connection string for the test database.
+    /// </summary>
+    /// <returns>The connection string.</returns>
+    protected string GetConnectionString()
     {
         // Modify the connection string to use our test database
         var builder = new SqlConnectionStringBuilder(_fixture.ConnectionString)
