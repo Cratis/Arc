@@ -48,13 +48,12 @@ public class AuthorizationDeclarations(
     /// <param name="method">The declared method.</param>
     /// <returns>The declaration.</returns>
     /// <exception cref="InvalidAuthorizationConfiguration">A required scope is blank.</exception>
-    public AuthorizationDeclaration For(MethodInfo method) =>
-        ResolveMethod(method) with { RequiredScopes = RequiredScopesOf(method.DeclaringType, method) };
+    public AuthorizationDeclaration For(MethodInfo method) => For(method, method.DeclaringType);
 
     /// <summary>
-    /// Reads the scopes a method and its declaring type require, as one ordinal sorted set.
+    /// Reads the scopes a method and its effective type require, as one ordinal sorted set.
     /// </summary>
-    /// <param name="type">The declaring type, if any.</param>
+    /// <param name="type">The effective type, if any.</param>
     /// <param name="method">The method, if any.</param>
     /// <returns>The required scopes.</returns>
     /// <exception cref="InvalidAuthorizationConfiguration">A required scope is blank.</exception>
@@ -84,6 +83,16 @@ public class AuthorizationDeclarations(
 
         return [.. scopes];
     }
+
+    /// <summary>
+    /// Resolves the effective declaration on a method, falling back to the type on which it is used.
+    /// </summary>
+    /// <param name="method">The declared method.</param>
+    /// <param name="type">The effective type, if any.</param>
+    /// <returns>The declaration.</returns>
+    /// <exception cref="InvalidAuthorizationConfiguration">A required scope is blank.</exception>
+    internal AuthorizationDeclaration For(MethodInfo method, Type? type) =>
+        ResolveMethod(method, type) with { RequiredScopes = RequiredScopesOf(type, method) };
 
     static AuthorizationDeclaration Baseline(IEnumerable<AuthorizationRequirement> requirements) =>
         new(false, false, Copy(requirements));
@@ -126,7 +135,7 @@ public class AuthorizationDeclarations(
             requirements.SelectMany(result => result.Requirements).ToArray());
     }
 
-    AuthorizationDeclaration ResolveMethod(MethodInfo method)
+    AuthorizationDeclaration ResolveMethod(MethodInfo method, Type? type)
     {
         var declaration = Resolve(method, evaluator => evaluator.IsAnonymousAllowed(method), evaluator => evaluator.GetAuthorizationRequirements(method));
         if (declaration.IsExplicit)
@@ -134,7 +143,7 @@ public class AuthorizationDeclarations(
             return declaration;
         }
 
-        if (method.DeclaringType is { } type)
+        if (type is not null)
         {
             declaration = Resolve(type, evaluator => evaluator.IsAnonymousAllowed(type), evaluator => evaluator.GetAuthorizationRequirements(type));
             if (declaration.IsExplicit)
@@ -144,6 +153,6 @@ public class AuthorizationDeclarations(
         }
 
         return Baseline(_fallbackEvaluators.SelectMany(evaluator => evaluator.GetAuthorizationRequirements(method)
-            .Concat(method.DeclaringType is { } declaringType ? evaluator.GetAuthorizationRequirements(declaringType) : [])));
+            .Concat(type is not null ? evaluator.GetAuthorizationRequirements(type) : [])));
     }
 }
