@@ -244,11 +244,14 @@ public class ModelBoundQueryPerformer : IQueryPerformer, IFrameworkAuthorization
             return null;
         }
 
-        var value = part == CallerIdentityPart.Id
-            ? identity.Claims.FirstOrDefault(_ => _.Type == "sub")?.Value
-            : identity.Claims.FirstOrDefault(_ => _.Type == "preferred_username")?.Value ?? identity.Name;
-        return string.IsNullOrEmpty(value) ? null : value;
+        // A blank claim counts as absent: the user name falls back to the name, and a blank final value refuses the caller.
+        // A non-blank value is injected exactly as the principal carries it.
+        return part == CallerIdentityPart.Id
+            ? NonBlank(identity.Claims.FirstOrDefault(_ => _.Type == "sub")?.Value)
+            : NonBlank(identity.Claims.FirstOrDefault(_ => _.Type == "preferred_username")?.Value) ?? NonBlank(identity.Name);
     }
+
+    static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     static object ToParameterType(string value, Type type) =>
         type == typeof(IdentityId) ? new IdentityId(value) :
