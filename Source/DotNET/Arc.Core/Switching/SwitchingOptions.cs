@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Microsoft.Extensions.Configuration;
+
 namespace Cratis.Arc.Switching;
 
 /// <summary>
@@ -56,6 +58,22 @@ public class SwitchingOptions
     /// Gets a value indicating whether the configured <see cref="OverridePermission"/> names no permission. It is reported at startup instead of failing it.
     /// </summary>
     internal bool HasUnreadableOverridePermission { get; private set; }
+
+    /// <summary>
+    /// Reads the configured <see cref="OverridePermission"/> text, keeping text that names no permission for the startup report.
+    /// </summary>
+    /// <param name="section">The configuration section of the setting.</param>
+    /// <remarks>A section with child keys is not a scalar value and names no permission.</remarks>
+    internal void ReadLegacyOverridePermission(IConfigurationSection section)
+    {
+        if (section.GetChildren().Any())
+        {
+            HasUnreadableOverridePermission = true;
+            return;
+        }
+
+        ReadLegacyOverridePermission(section.Value);
+    }
 
     /// <summary>
     /// Reads the configured <see cref="OverridePermission"/> text, keeping text that names no permission for the startup report.
