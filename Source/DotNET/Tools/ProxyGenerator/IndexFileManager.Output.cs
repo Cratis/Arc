@@ -24,11 +24,11 @@ public static partial class IndexFileManager
         /// <returns>Whether to record the path after writing.</returns>
         public bool WillCreateBarrel(string path) => RecordedBarrels is not null && !Sink.ComparesBytes && !File.Exists(path);
 
-        /// <summary>Determines whether the index may be deleted or reported obsolete in check mode.</summary>
+        /// <summary>Determines whether generation may delete the index.</summary>
         /// <param name="path">The index path.</param>
         /// <returns>Whether the output may proceed to the other deletion checks.</returns>
-        public bool CanRemoveBarrel(string path) => Sink.ComparesBytes ||
-            (RecordedBarrels?.Contains(Path.GetFullPath(path)) == true && File.Exists(path) && HasOnlyGeneratedContent(path));
+        public bool CanRemoveBarrel(string path) => !Sink.ComparesBytes &&
+            RecordedBarrels?.Contains(Path.GetFullPath(path)) == true && File.Exists(path) && HasOnlyGeneratedContent(path);
 
         /// <summary>Determines whether normal generation would retain the existing exports.</summary>
         /// <param name="location">The index and its generated files.</param>

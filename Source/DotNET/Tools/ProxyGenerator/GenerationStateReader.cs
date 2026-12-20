@@ -25,7 +25,7 @@ internal static class GenerationStateReader
             var state = JsonSerializer.Deserialize<GenerationState>(stream);
             if (state?.Outputs is not { } outputs || outputs.Any(output => string.IsNullOrEmpty(output?.Path))) return ([], new(StringComparer.Ordinal));
             var barrels = (state.CreatedBarrels ?? []).Where(path => Path.GetFileName(path) == "index.ts")
-                .Select(Path.GetFullPath).ToHashSet(StringComparer.Ordinal);
+                .Select(Path.GetFullPath).Where(File.Exists).ToHashSet(StringComparer.Ordinal);
             return (outputs.Select(output => Path.GetFullPath(output.Path)).ToArray(), barrels);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)

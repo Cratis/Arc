@@ -26,6 +26,7 @@ public class with_a_hand_written_folder_barrel_under_the_output_path : Specifica
         Directory.CreateDirectory(listDir);
         _listIndexPath = Path.Combine(listDir, "index.ts");
         File.WriteAllText(_listIndexPath, ListBarrelContent);
+        File.WriteAllText(Path.Combine(listDir, "WidgetListItem.ts"), "export class WidgetListItem {}");
 
         _widgetsIndexPath = Path.Combine(_widgetsDir, "index.ts");
         File.WriteAllText(_widgetsIndexPath, "export * from './WidgetOne';\nexport * from './List';\n");
