@@ -207,7 +207,12 @@ public static partial class IndexFileManager
             inDirectory.OrphanedFileNames.Contains(fileName) && !ResolvesWithoutTheRemovedProxy(directory, fileName);
     }
 
-    // The removed proxy is the .ts file; the export may still resolve to another module form.
+    /// <summary>
+    /// Checks whether an export of a removed proxy still resolves to another module form, such as a declaration file or folder barrel.
+    /// </summary>
+    /// <param name="directory">The barrel's directory.</param>
+    /// <param name="fileName">The export's file name without extension.</param>
+    /// <returns><see langword="true"/> if the export still resolves; otherwise <see langword="false"/>.</returns>
     static bool ResolvesWithoutTheRemovedProxy(string directory, string fileName) =>
         _survivingModuleSuffixes.Any(suffix => File.Exists(Path.Combine(directory, fileName + suffix))) ||
         File.Exists(Path.Combine(directory, fileName, "index.ts")) ||
