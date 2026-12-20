@@ -27,5 +27,4 @@ public class and_handler_returns_a_tuple_with_a_one_of_selecting_a_tuple_whose_v
     [Fact] void should_have_attempted_the_failing_value_once() => _commandResponseValueHandlers.Received(1).Handle(Arg.Any<CommandContext>(), 2.5m);
     [Fact] void should_not_dispatch_the_later_inner_value() => _commandResponseValueHandlers.DidNotReceive().Handle(Arg.Any<CommandContext>(), 7L);
     [Fact] void should_not_dispatch_the_later_outer_value() => _commandResponseValueHandlers.DidNotReceive().Handle(Arg.Any<CommandContext>(), 9f);
-    [Fact] void should_not_update_the_context_for_the_inner_values() => _commandResponseValueHandlers.DidNotReceive().UpdateContext(Arg.Any<CommandContext>(), Arg.Is<object>(value => value.Equals(2.5m) || value.Equals(7L)));
 }

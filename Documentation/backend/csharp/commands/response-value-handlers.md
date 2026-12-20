@@ -22,7 +22,9 @@ After awaiting `Handle()`, the model-bound pipeline classifies its return value.
 
 A handler can also accept a `Result` or `OneOf` wrapper itself. For a tuple element, the wrapper is dispatched once to the handlers that accept it, as the wrapper, when its active value has no handler of its own. Its active value is then not processed separately. When the active value is handled, it is processed as described above and the wrapper is not. A wrapper that is returned on its own, outside a tuple, is always unwrapped.
 
-When a tuple element is a wrapper whose active value is a value tuple, no handler accepts the wrapper, and that tuple holds handled values, Arc dispatches those values in the wrapper's place, and its single remaining unhandled value becomes the response. A handled value next to two or more unhandled values causes `MultipleUnhandledTupleValues`. A selected tuple without handled values stays whole as the response. `System.Tuple` and plain nested tuples are never expanded. Values inside the wrapper never update the command context: an inner subject or tags do not apply to the inner events, which use the outer values' context, and during dispatch `CommandContext.Response` is still the wrapper's whole tuple.
+When a tuple element is a wrapper whose active value is a value tuple, no handler accepts the wrapper, and that tuple holds handled values, Arc dispatches those values in the wrapper's place, and its single remaining unhandled value becomes the response. A handled value next to two or more unhandled values causes `MultipleUnhandledTupleValues`. A selected tuple without handled values stays whole as the response. `System.Tuple` and plain nested tuples are never expanded.
+
+An expanded tuple cannot update the command context. If an inner value would update it, Arc refuses the command with `ContextUpdateInSelectedTuple` before dispatching any response values. Return context-updating values, such as a Chronicle subject or event tags, in the outer tuple instead.
 
 Multiple unhandled tuple values cause `MultipleUnhandledTupleValues` internally. `ICommandPipeline.Execute` catches this and normally returns an exception-bearing result, rather than throwing that exception to the caller. A null return supplies no response.
 
@@ -146,7 +148,7 @@ These markers describe supported static shapes; they do not register a runtime h
 | Filters, scope `Begin`, and before handler execution | No response yet. |
 | Simple-value `CanHandle` check | The candidate has not yet been assigned as a response. |
 | Tuple classification | Earlier elements may already have supplied a response; do not assume it exists. `CanHandle` may run repeatedly. |
-| Tuple value handler `Handle` | The single unhandled response has been selected, if any. For an expanded wrapper, `Response` is still the selected tuple; the returned response is its single unhandled value. |
+| Tuple value handler `Handle` | The single unhandled response has been selected, if any. Handlers for expanded values see the selected tuple's single unhandled value, which also becomes the returned response. Other outer values still see the whole selected tuple. |
 | Scope `Complete` after successful response processing | The selected response, including an unhandled simple value. |
 
 Keep `CanHandle` side-effect free and prefer type checks that do not depend on a response being present. Use the context passed to the callback; do not assume a previously captured ambient context has been replaced with the later record instance.
