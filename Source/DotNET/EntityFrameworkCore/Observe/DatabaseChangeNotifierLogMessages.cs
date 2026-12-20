@@ -65,6 +65,9 @@ internal static partial class DatabaseChangeNotifierLogMessages
     [LoggerMessage(LogLevel.Error, "Error in OnChanged callback")]
     internal static partial void OnChangedCallbackError(this ILogger<SqlServerChangeNotifier> logger, Exception ex);
 
+    [LoggerMessage(LogLevel.Error, "Error in SQL Server change notifier cancellation callback")]
+    internal static partial void SqlServerCancellationCallbackError(this ILogger<SqlServerChangeNotifier> logger, Exception ex);
+
     [LoggerMessage(LogLevel.Warning, "SQL Server notification error: Type={Type}, Info={Info}, Source={Source}")]
     internal static partial void SqlServerNotificationError(this ILogger<SqlServerChangeNotifier> logger, string type, string info, string source);
 

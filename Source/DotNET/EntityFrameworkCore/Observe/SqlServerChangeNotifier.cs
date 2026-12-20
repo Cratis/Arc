@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +13,8 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe;
 /// <param name="connectionString">The connection string to use.</param>
 /// <param name="serviceBrokerManager">The Service Broker manager.</param>
 /// <param name="logger">The logger.</param>
-public sealed partial class SqlServerChangeNotifier(string connectionString, IServiceBrokerManager serviceBrokerManager, ILogger<SqlServerChangeNotifier> logger) : IDatabaseChangeNotifier
+[SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The connection, command, debouncer and cancellation source are disposed by the teardown that DisposeAsync starts.")]
+public sealed class SqlServerChangeNotifier(string connectionString, IServiceBrokerManager serviceBrokerManager, ILogger<SqlServerChangeNotifier> logger) : IDatabaseChangeNotifier
 {
     /// <summary>
     /// Delay before re-subscribing after receiving a notification to prevent spin.
@@ -151,7 +153,7 @@ public sealed partial class SqlServerChangeNotifier(string connectionString, ISe
         }
         catch (AggregateException ex)
         {
-            LogCancellationCallbackError(logger, ex);
+            logger.SqlServerCancellationCallbackError(ex);
         }
         finally
         {
@@ -565,7 +567,4 @@ public sealed partial class SqlServerChangeNotifier(string connectionString, ISe
             _callbackThreadId = previousThreadId;
         }
     }
-
-    [LoggerMessage(LogLevel.Error, "Error in SQL Server change notifier cancellation callback")]
-    static partial void LogCancellationCallbackError(ILogger logger, Exception exception);
 }
