@@ -59,7 +59,7 @@ public static partial class IndexFileManager
         // Grouping once keeps this linear in the number of files, rather than a scan of every file per directory.
         var byDirectory = GroupByDirectory(generation.GeneratedFiles, generation.OrphanedFiles);
 
-        var output = new IndexOutput(generation.FileHeaderTemplate, scope.Message, scope.OutputPath, scope.Output, scope.WrittenFiles);
+        var output = new IndexOutput(generation.FileHeaderTemplate, scope.Message, scope.OutputPath, scope.Output, scope.RecordedBarrels);
         var writtenCount = allDirectories.Count(_ => UpdateDirectoryIndex(new IndexLocation(_, generation.GeneratedFiles), byDirectory, output));
         return (writtenCount, allDirectories.Count - writtenCount);
     }
@@ -159,15 +159,21 @@ public static partial class IndexFileManager
             return false;
         }
 
-        var newBarrel = output.WrittenFiles is not null && !File.Exists(indexPath);
+        var newBarrel = output.WillCreateBarrel(indexPath);
         output.Sink.WriteFile(indexPath, content).GetAwaiter().GetResult();
-        if (newBarrel) output.WrittenFiles?.Add(Path.GetFullPath(indexPath));
+        if (newBarrel) output.RecordedBarrels?.Add(Path.GetFullPath(indexPath));
         output.Message($"    Updated index: {GetRelativePath(output, indexPath)}");
         return true;
     }
 
     static void DeleteEmptyGeneratedIndex(IndexLocation location, IndexOutput output)
     {
+        // Checking may report an obsolete marked barrel but never deletes it from disk.
+        if (!output.CanRemoveBarrel(location.IndexPath))
+        {
+            return;
+        }
+
         if (!IsDeletableIndex(location))
         {
             return;

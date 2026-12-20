@@ -35,8 +35,9 @@ public static partial class Generator
     /// <param name="AvailabilityManifestPath">Optional path the availability manifest the build can see is written to.</param>
     /// <param name="EmitMirroredValidation">Whether to emit mirrored validators in proxies.</param>
     /// <param name="AvailabilityTreePath">Optional path the availability tree, the structure a client navigates for what is available, is written to.</param>
-    /// <param name="OwnsOutputDirectory">Whether the output root is generator-owned, so orphan cleanup and index scoping use generated markers instead of recorded ownership.</param>
-    /// <param name="WrittenFiles">Optional collection receiving the files this run actually wrote, however the run ends.</param>
+    /// <param name="OwnsOutputDirectory">Whether proxy orphan cleanup and index scoping ignore recorded output paths.</param>
+    /// <param name="WrittenFiles">Optional collection receiving the proxies this run actually wrote, however the run ends.</param>
+    /// <param name="RecordedBarrels">The recorded barrel paths, updated when this run creates new barrels.</param>
     sealed record GenerationSettings(
         string FileHeaderTemplate,
         string OutputPath,
@@ -66,5 +67,6 @@ public static partial class Generator
         bool EmitMirroredValidation = true,
         string? AvailabilityTreePath = null,
         bool OwnsOutputDirectory = false,
-        ICollection<string>? WrittenFiles = null);
+        ICollection<string>? WrittenFiles = null,
+        ISet<string>? RecordedBarrels = null);
 }
