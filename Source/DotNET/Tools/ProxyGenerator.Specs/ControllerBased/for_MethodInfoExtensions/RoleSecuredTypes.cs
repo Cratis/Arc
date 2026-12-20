@@ -33,6 +33,15 @@ public class RoleSecuredTypes
     [Roles<Librarian, PinnedAdministrator>]
     public void MultipleRolesFromTypes() { }
 
+    [Roles<Librarian>(Roles = "Editor")]
+    public void NamedRoleInsteadOfRoleType() { }
+
+    [Roles<Librarian>(Roles = "")]
+    public void NoRolesInsteadOfRoleType() { }
+
+    [Roles<Librarian, PinnedAdministrator>(Roles = "Editor")]
+    public void NamedRoleInsteadOfMultipleRoleTypes() { }
+
     public class Librarian : Role;
 
     [Role(Name = "admin")]

@@ -23,15 +23,19 @@ public class when_describing_controller_commands : Specification
         attributes.GetEnumerator().Returns(_ => new IAuthorizationAttributeEvaluator[] { new AuthorizationAttributeEvaluator(), new AspNetAuthorizationAttributeEvaluator() }.AsEnumerable().GetEnumerator());
 
         var actions = Substitute.For<IActionDescriptorCollectionProvider>();
-        actions.ActionDescriptors.Returns(new ActionDescriptorCollection([ActionFor(nameof(DocumentsController.Rename)), ActionFor(nameof(DocumentsController.All))], 1));
+        actions.ActionDescriptors.Returns(new ActionDescriptorCollection(
+            [ActionFor(nameof(DocumentsController.Rename)), ActionFor(nameof(DocumentsController.Archive)), ActionFor(nameof(DocumentsController.All))], 1));
         var services = new ServiceCollection().AddSingleton(actions).BuildServiceProvider();
 
         _result = [.. new ControllerCommandAuthorizationSource().OperationsFrom(services, new AuthorizationDeclarations(anonymous, attributes))];
     }
 
-    [Fact] void should_describe_only_the_command() => _result.Select(operation => operation.Name).ShouldEqual([$"{typeof(DocumentsController).FullName}.{nameof(DocumentsController.Rename)}"]);
+    [Fact] void should_describe_only_the_commands() => _result.Select(operation => operation.Name).ShouldEqual(
+        [$"{typeof(DocumentsController).FullName}.{nameof(DocumentsController.Rename)}", $"{typeof(DocumentsController).FullName}.{nameof(DocumentsController.Archive)}"]);
     [Fact] void should_describe_it_as_a_command() => _result[0].Kind.ShouldEqual(OperationAuthorization.CommandKind);
     [Fact] void should_name_the_roles_of_the_action() => _result[0].Roles.ShouldEqual<string>(["Editor"]);
+    [Fact] void should_name_the_roles_of_the_concrete_controller_for_the_inherited_action() => _result[1].Roles.ShouldEqual<string>(["Maintainer"]);
+    [Fact] void should_require_the_scopes_of_the_concrete_controller_for_the_inherited_action() => _result[1].Scopes.ShouldEqual<string>(["documents:archive", "documents:write"]);
 
     static ControllerActionDescriptor ActionFor(string method) => new()
     {
@@ -41,7 +45,18 @@ public class when_describing_controller_commands : Specification
         MethodInfo = typeof(DocumentsController).GetMethod(method)!
     };
 
-    public class DocumentsController : ControllerBase
+    public abstract class DocumentActions : ControllerBase
+    {
+        [HttpPost("archive")]
+        [RequiresScope("documents:archive")]
+        public void Archive()
+        {
+        }
+    }
+
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Maintainer")]
+    [RequiresScope("documents:write")]
+    public class DocumentsController : DocumentActions
     {
         [HttpPost("rename")]
         [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Editor")]

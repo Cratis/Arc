@@ -23,6 +23,6 @@ internal sealed class ControllerCommandAuthorizationSource : IOperationAuthoriza
             .Select(action => AuthorizationManifestComposition.OperationFrom(
                 OperationAuthorization.CommandKind,
                 $"{action.ControllerTypeInfo.FullName}.{action.MethodInfo.Name}",
-                declarations.For(action.MethodInfo)))
+                ControllerAuthorizationDeclaration.DescribeCommand(declarations, action.MethodInfo, action.ControllerTypeInfo.AsType())))
             .ToArray();
 }

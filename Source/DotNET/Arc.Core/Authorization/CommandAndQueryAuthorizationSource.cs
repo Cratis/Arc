@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Reflection;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Queries;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,12 +27,7 @@ internal sealed class CommandAndQueryAuthorizationSource : IOperationAuthorizati
 
         foreach (var performer in services.GetService<IQueryPerformerProviders>()?.Performers ?? [])
         {
-            var declaration = QueryAuthorizationTarget.For(performer, declarations) switch
-            {
-                MethodInfo method => declarations.For(method),
-                Type type => declarations.For(type),
-                var target => throw new InvalidAuthorizationConfiguration($"Unsupported authorization target '{target}'.")
-            };
+            var declaration = QueryAuthorizationTarget.Describe(performer, declarations);
             operations.Add(AuthorizationManifestComposition.OperationFrom(OperationAuthorization.QueryKind, performer.FullyQualifiedName.Value, declaration));
         }
 

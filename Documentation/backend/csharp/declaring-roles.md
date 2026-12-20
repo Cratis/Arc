@@ -117,7 +117,7 @@ The manifest holds:
 
 Everything is in a fixed order, so the same application always produces an equal manifest: roles by name, operations by kind and then name, and every list of names in ordinal order. Two manifests compare equal when their contents are equal, which lets a consumer tell a changed manifest from an unchanged one.
 
-`Roles` on an operation lists every role it names. Whether a caller needs one of them or several follows from the attributes, as described in [the attribute reference](attributes.md#authorization).
+`Roles` lists the roles reported for the operation, not whether a caller needs one or several of them. See [the attribute reference](attributes.md#authorization) and [authorization in controllers](asp-net-core/authorization.md#authorization-in-controllers) for how the requirements compose.
 
 ## Read it over HTTP
 
