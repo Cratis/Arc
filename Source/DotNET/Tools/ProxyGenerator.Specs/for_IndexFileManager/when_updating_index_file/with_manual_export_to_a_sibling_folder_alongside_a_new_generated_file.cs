@@ -42,10 +42,13 @@ public class with_manual_export_to_a_sibling_folder_alongside_a_new_generated_fi
             [Path.Combine(_tempDir, "CreateFacility.ts")] = new GeneratedFileMetadata("CreateFacility", DateTime.UtcNow, GeneratedFileMetadata.ComputeHash(""), true),
         };
 
-        _firstResult = IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
+        var scope = new GeneratedOutputScope(_tempDir, _messages.Add, new FileSystemGeneratedOutput(), RecordedBarrels: new HashSet<string>(StringComparer.Ordinal) { _indexPath });
+        var generation = new IndexFileManager.IndexGeneration(string.Empty, [_tempDir], dict, []);
+
+        _firstResult = IndexFileManager.UpdateScopedIndexFiles(generation, scope).WrittenCount > 0;
 
         // A second run against the now-rewritten file must be a no-op.
-        _secondResult = IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
+        _secondResult = IndexFileManager.UpdateScopedIndexFiles(generation, scope).WrittenCount > 0;
     }
 
     [Fact] void should_rewrite_index_on_first_run() => _firstResult.ShouldBeTrue();

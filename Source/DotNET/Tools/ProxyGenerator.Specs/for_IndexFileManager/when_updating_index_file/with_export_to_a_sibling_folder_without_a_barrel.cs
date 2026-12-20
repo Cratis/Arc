@@ -37,7 +37,10 @@ public class with_export_to_a_sibling_folder_without_a_barrel : Specification
             [Path.Combine(_tempDir, "RegisterFacility.ts")] = new GeneratedFileMetadata("RegisterFacility", DateTime.UtcNow, GeneratedFileMetadata.ComputeHash(""), false),
         };
 
-        _result = IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
+        var scope = new GeneratedOutputScope(_tempDir, _messages.Add, new FileSystemGeneratedOutput(), RecordedBarrels: new HashSet<string>(StringComparer.Ordinal) { _indexPath });
+        var generation = new IndexFileManager.IndexGeneration(string.Empty, [_tempDir], dict, []);
+
+        _result = IndexFileManager.UpdateScopedIndexFiles(generation, scope).WrittenCount > 0;
     }
 
     [Fact] void should_rewrite_index() => _result.ShouldBeTrue();

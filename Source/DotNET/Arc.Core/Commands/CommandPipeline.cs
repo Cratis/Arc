@@ -1227,9 +1227,11 @@ public class CommandPipeline(
         var insertAt = -1;
         for (var i = 0; i < values.Count; i++)
         {
-            if (CanHandleValue(values[i], commandContext))
+            var value = values[i];
+            if (CanHandleValue(value, commandContext))
             {
-                valuesToProcess.Add((values[i], commandContext));
+                RefuseDispatchedTupleContextUpdates(value, commandContext);
+                valuesToProcess.Add((value, commandContext));
             }
             else if (i == responseIndex)
             {
@@ -1326,13 +1328,7 @@ public class CommandPipeline(
         // As with the outer tuple, recheck every candidate once the response is known.
         var context = commandContext with { Response = unhandled[0] };
         var handled = candidates.Where(value => CanHandleValue(value, context)).ToList();
-        var probeValues = new CommandContextValues();
-        probeValues.Merge(context.Values);
-        var probe = context with { Values = probeValues };
-        foreach (var value in handled)
-        {
-            RefuseSelectedTupleContextUpdates(value, probe, context.Values);
-        }
+        RefuseSelectedTupleContextUpdates(handled, context);
 
         return (handled, context, CreateCommandResultWithResponse(correlationId, unhandled[0]));
     }
@@ -1368,6 +1364,37 @@ public class CommandPipeline(
         }
 
         return (candidates, unhandled, hasHandled);
+    }
+
+    void RefuseDispatchedTupleContextUpdates(object value, CommandContext context)
+    {
+        // Preflight fully handled selections before any tuple handler can perform a side effect.
+        if (IsWrapper(value) && GetDispatchedTuple(value, context) is { } selectedTuple)
+        {
+            RefuseSelectedTupleContextUpdates(ExtractValuesFromTupleInOrder(selectedTuple), context);
+        }
+    }
+
+    ITuple? GetDispatchedTuple(object value, CommandContext commandContext) => value switch
+    {
+        ITuple tuple => tuple,
+#if NET11_0_OR_GREATER
+        IUnion union => GetDispatchedTuple(CommandUnionValue.Active(union), commandContext),
+#endif
+        IMonadValue monad when RouteWrapper(monad, monad.Value!, commandContext) == WrapperRoute.Inner => GetDispatchedTuple(monad.Value!, commandContext),
+        IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, commandContext) == WrapperRoute.Inner => GetDispatchedTuple(oneOf.Value, commandContext),
+        _ => null
+    };
+
+    void RefuseSelectedTupleContextUpdates(IEnumerable<object> values, CommandContext context)
+    {
+        var probeValues = new CommandContextValues();
+        probeValues.Merge(context.Values);
+        var probe = context with { Values = probeValues };
+        foreach (var value in values)
+        {
+            RefuseSelectedTupleContextUpdates(value, probe, context.Values);
+        }
     }
 
     void RefuseSelectedTupleContextUpdates(object value, CommandContext probe, CommandContextValues originalValues)

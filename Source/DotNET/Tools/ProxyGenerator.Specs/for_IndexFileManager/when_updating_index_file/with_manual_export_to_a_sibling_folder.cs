@@ -38,9 +38,12 @@ public class with_manual_export_to_a_sibling_folder : Specification
             [Path.Combine(_tempDir, "RegisterFacility.ts")] = new GeneratedFileMetadata("RegisterFacility", DateTime.UtcNow, GeneratedFileMetadata.ComputeHash(""), false),
         };
 
+        var scope = new GeneratedOutputScope(_tempDir, _messages.Add, new FileSystemGeneratedOutput(), RecordedBarrels: new HashSet<string>(StringComparer.Ordinal) { _indexPath });
+        var generation = new IndexFileManager.IndexGeneration(string.Empty, [_tempDir], dict, []);
+
         // Run twice to prove the fix is idempotent — neither run should touch the file.
-        _firstResult = IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
-        _secondResult = IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
+        _firstResult = IndexFileManager.UpdateScopedIndexFiles(generation, scope).WrittenCount > 0;
+        _secondResult = IndexFileManager.UpdateScopedIndexFiles(generation, scope).WrittenCount > 0;
     }
 
     [Fact] void should_not_rewrite_index_on_first_run() => _firstResult.ShouldBeFalse();
