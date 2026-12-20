@@ -11,6 +11,7 @@ namespace Cratis.Arc.ProxyGenerator;
 public static partial class IndexFileManager
 {
     static readonly string[] _typeScriptExtensions = [".ts", ".tsx"];
+    static readonly string[] _survivingModuleSuffixes = [".tsx", ".d.ts", ".js", ".mts", ".cts"];
 
     /// <summary>
     /// Updates or creates an index.ts file for a directory, preserving manual edits.
@@ -186,7 +187,7 @@ public static partial class IndexFileManager
         if (inDirectory.OrphanedFileNames.Count == 0 || !File.Exists(indexPath)) return false;
 
         var lines = File.ReadAllLines(indexPath);
-        var retained = lines.Where(line => !IsRemovedReExport(line, inDirectory)).ToArray();
+        var retained = lines.Where(line => !IsRemovedReExport(line, inDirectory, location.Directory)).ToArray();
         if (retained.Length == lines.Length) return false;
 
         var content = retained.Length == 0 ? string.Empty : string.Join(Environment.NewLine, retained) + Environment.NewLine;
@@ -195,15 +196,22 @@ public static partial class IndexFileManager
         return true;
     }
 
-    static bool IsRemovedReExport(string line, DirectoryFiles inDirectory)
+    static bool IsRemovedReExport(string line, DirectoryFiles inDirectory, string directory)
     {
         var match = ExportRegex().Match(line);
         if (!match.Success) return false;
         var export = match.Groups["path"].Value;
         if (!export.StartsWith("./", StringComparison.Ordinal)) return false;
         var fileName = export[2..];
-        return fileName.Length > 0 && !fileName.Contains('/') && !fileName.Contains('.') && inDirectory.OrphanedFileNames.Contains(fileName);
+        return fileName.Length > 0 && !fileName.Contains('/') && !fileName.Contains('\\') &&
+            inDirectory.OrphanedFileNames.Contains(fileName) && !ResolvesWithoutTheRemovedProxy(directory, fileName);
     }
+
+    // The removed proxy is the .ts file; the export may still resolve to another module form.
+    static bool ResolvesWithoutTheRemovedProxy(string directory, string fileName) =>
+        _survivingModuleSuffixes.Any(suffix => File.Exists(Path.Combine(directory, fileName + suffix))) ||
+        File.Exists(Path.Combine(directory, fileName, "index.ts")) ||
+        File.Exists(Path.Combine(directory, fileName, "index.tsx"));
 
     static (List<string> Exports, List<string> ManualLines) ParseIndexFile(IndexLocation location)
     {
