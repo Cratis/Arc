@@ -1230,7 +1230,7 @@ public class CommandPipeline(
             var value = values[i];
             if (CanHandleValue(value, commandContext))
             {
-                RefuseDispatchedTupleContextUpdates(value, commandContext);
+                RefuseNestedContextUpdates(value, commandContext);
                 valuesToProcess.Add((value, commandContext));
             }
             else if (i == responseIndex)
@@ -1366,24 +1366,24 @@ public class CommandPipeline(
         return (candidates, unhandled, hasHandled);
     }
 
-    void RefuseDispatchedTupleContextUpdates(object value, CommandContext context)
+    void RefuseNestedContextUpdates(object value, CommandContext context)
     {
-        // Preflight fully handled selections before any tuple handler can perform a side effect.
-        if (IsWrapper(value) && GetDispatchedTuple(value, context) is { } selectedTuple)
+        // Outer values already updated the live context. Probe only the values dispatched beneath them.
+        if (value is ITuple || IsWrapper(value))
         {
-            RefuseSelectedTupleContextUpdates(ExtractValuesFromTupleInOrder(selectedTuple), context);
+            RefuseSelectedTupleContextUpdates(DispatchedChildren(value, context), context);
         }
     }
 
-    ITuple? GetDispatchedTuple(object value, CommandContext commandContext) => value switch
+    IEnumerable<object> DispatchedChildren(object value, CommandContext context) => value switch
     {
-        ITuple tuple => tuple,
+        ITuple tuple => ExtractValuesFromTupleInOrder(tuple),
 #if NET11_0_OR_GREATER
-        IUnion union => GetDispatchedTuple(CommandUnionValue.Active(union), commandContext),
+        IUnion union => [CommandUnionValue.Active(union)],
 #endif
-        IMonadValue monad when RouteWrapper(monad, monad.Value!, commandContext) == WrapperRoute.Inner => GetDispatchedTuple(monad.Value!, commandContext),
-        IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, commandContext) == WrapperRoute.Inner => GetDispatchedTuple(oneOf.Value, commandContext),
-        _ => null
+        IMonadValue monad when RouteWrapper(monad, monad.Value!, context) == WrapperRoute.Inner => [monad.Value!],
+        IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, context) == WrapperRoute.Inner => [oneOf.Value],
+        _ => []
     };
 
     void RefuseSelectedTupleContextUpdates(IEnumerable<object> values, CommandContext context)
@@ -1405,26 +1405,9 @@ public class CommandPipeline(
             throw new ContextUpdateInSelectedTuple(value.GetType());
         }
 
-        switch (value)
+        foreach (var child in DispatchedChildren(value, probe))
         {
-            case ITuple tuple:
-                foreach (var element in ExtractValuesFromTupleInOrder(tuple))
-                {
-                    RefuseSelectedTupleContextUpdates(element, probe, originalValues);
-                }
-
-                break;
-#if NET11_0_OR_GREATER
-            case IUnion union:
-                RefuseSelectedTupleContextUpdates(CommandUnionValue.Active(union), probe, originalValues);
-                break;
-#endif
-            case IMonadValue monad when RouteWrapper(monad, monad.Value!, probe) == WrapperRoute.Inner:
-                RefuseSelectedTupleContextUpdates(monad.Value!, probe, originalValues);
-                break;
-            case IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, probe) == WrapperRoute.Inner:
-                RefuseSelectedTupleContextUpdates(oneOf.Value, probe, originalValues);
-                break;
+            RefuseSelectedTupleContextUpdates(child, probe, originalValues);
         }
     }
 
