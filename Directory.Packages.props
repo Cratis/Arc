@@ -122,9 +122,9 @@
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.235" />
     <!-- Specifications -->
     <PackageVersion Include="Cratis.Specifications.XUnit.v3" Version="5.3.0" />
-    <!-- Held at 4.0.2 (with xunit.v3.extensibility.core): 4.0.3 reports xUnit1073 for the unused collection definition in ProxyGenerator.Specs and breaks the Screenplay.Embedded xunit consumer fixture compile (SP0024). -->
-    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.2" />
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.2" />
+    <!-- Cratis.Specifications.XUnit.v3 5.4.1 requires xunit.v3.extensibility.core 4.0.4 or later, so the hold at 4.0.2 (4.0.3 reported xUnit1073 for the unused collection definition in ProxyGenerator.Specs and broke the Screenplay.Embedded xunit consumer fixture compile, SP0024) is lifted; the fixture keeps its own pin. -->
+    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <!-- Required at runtime by the Roslyn testing XUnit verifiers; compile assets are excluded where referenced. -->
     <PackageVersion Include="xunit.assert" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
