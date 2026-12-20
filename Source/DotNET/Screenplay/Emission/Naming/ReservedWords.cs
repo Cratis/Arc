@@ -31,7 +31,7 @@ public record ReservedWords(string Block, IReadOnlySet<string> Words)
         });
 
     /// <summary>
-    /// The words the body of an <c>event</c> reads as a directive.
+    /// The words the body of an <see langword="event"/> reads as a directive.
     /// </summary>
     public static readonly ReservedWords InEvent = new("event", new HashSet<string>(StringComparer.Ordinal) { "tag" });
 
