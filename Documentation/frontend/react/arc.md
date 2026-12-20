@@ -64,7 +64,7 @@ The backend must accept the same prefix. For ASP.NET Core, see [hosting with `Us
 
 ### Multiple microservices in one frontend
 
-Nested providers create separate context values, caches, and messengers, and hook-created commands/queries receive some per-instance settings. However, bindings also write **module-global** transport/header/identity configuration. Multiplexed observables use one shared multiplexer; switching its service/configuration key disposes the previous one.
+Nested providers create separate context values, caches, and messengers, and hook-created commands/queries receive some per-instance settings. The **module-global** transport/header/identity configuration (`Globals` and the root identity provider), which a command or query constructed with `new` outside React reads, belongs to the outermost `<Arc>`: a nested provider, such as one a host gives a plugged-in part with its own `apiBasePath`, never writes it, so it cannot redirect the host's commands to the part. Create commands and queries for a nested part through hooks (`useCommand`, the generated `.use()`), which take that provider's settings. Multiplexed observables use one shared multiplexer; switching its service/configuration key disposes the previous one.
 
 Do not use nested `<Arc>` providers as a guarantee of independent authenticated hubs or isolated identity contexts. Defaults are not inherited either: an inner provider with no `apiBasePath` uses `''`, not its parent's value. Simultaneous services with different origins or credentials need an independently verified integration. Isolated multiplexer ownership and global configuration removal are runtime follow-up candidates, not behavior promised by the current provider.
 
