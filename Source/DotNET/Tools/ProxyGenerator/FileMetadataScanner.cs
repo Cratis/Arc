@@ -147,10 +147,9 @@ public static class FileMetadataScanner
     {
         var indexPath = Path.Combine(directory, "index.ts");
         if (!File.Exists(indexPath)) return true;
-        if (!scope.Owns(indexPath)) return false;
+        if (scope.RecordedBarrels?.Contains(Path.GetFullPath(indexPath)) != true) return false;
 
-        // A barrel carries no marker, and recorded ownership also covers hand-written barrels a run merged exports into,
-        // so only one with nothing hand-written in it may go.
+        // Even a barrel the generator created may have gained hand-written code.
         if (!IndexFileManager.HasOnlyGeneratedContent(indexPath)) return false;
         scope.Output.DeleteFile(indexPath);
         scope.Message($"    Deleted index: {scope.RelativePath(indexPath)}");

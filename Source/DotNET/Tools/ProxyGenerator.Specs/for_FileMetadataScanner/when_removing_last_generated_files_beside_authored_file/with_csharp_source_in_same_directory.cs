@@ -25,7 +25,9 @@ public class with_csharp_source_in_same_directory : Specification
         File.WriteAllText(_barrel, string.Empty);
     }
 
-    void Because() => _removed = FileMetadataScanner.RemoveOrphanedFiles(_root, [_proxy], _ => { });
+    void Because() => _removed = FileMetadataScanner.RemoveOrphanedFiles(
+        [_proxy],
+        new GeneratedOutputScope(_root, _ => { }, new FileSystemGeneratedOutput(), RecordedBarrels: new HashSet<string>(StringComparer.Ordinal) { Path.GetFullPath(_barrel) }));
 
     [Fact] void should_remove_the_proxy() => _removed.ShouldEqual(1);
     [Fact] void should_remove_the_barrel() => File.Exists(_barrel).ShouldBeFalse();

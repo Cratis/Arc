@@ -13,11 +13,22 @@ public static partial class IndexFileManager
     /// <param name="Message">Logger to use for outputting messages.</param>
     /// <param name="OutputPath">The base output path for relative path calculation.</param>
     /// <param name="GeneratedOutput">Optional artifact output boundary.</param>
-    /// <param name="WrittenFiles">Optional collection receiving each barrel as soon as it is written.</param>
-    sealed record IndexOutput(string FileHeaderTemplate, Action<string> Message, string OutputPath, IGeneratedOutput? GeneratedOutput = null, ICollection<string>? WrittenFiles = null)
+    /// <param name="RecordedBarrels">The recorded barrel paths, updated when the generator creates a barrel.</param>
+    sealed record IndexOutput(string FileHeaderTemplate, Action<string> Message, string OutputPath, IGeneratedOutput? GeneratedOutput = null, ISet<string>? RecordedBarrels = null)
     {
         /// <summary>Gets the artifact output boundary.</summary>
         public IGeneratedOutput Sink { get; } = GeneratedOutput ?? new FileSystemGeneratedOutput();
+
+        /// <summary>Determines whether writing the index will create a barrel to record.</summary>
+        /// <param name="path">The index path.</param>
+        /// <returns>Whether to record the path after writing.</returns>
+        public bool WillCreateBarrel(string path) => RecordedBarrels is not null && !Sink.ComparesBytes && !File.Exists(path);
+
+        /// <summary>Determines whether generation may delete the index.</summary>
+        /// <param name="path">The index path.</param>
+        /// <returns>Whether the output may proceed to the other deletion checks.</returns>
+        public bool CanRemoveBarrel(string path) => !Sink.ComparesBytes &&
+            RecordedBarrels?.Contains(Path.GetFullPath(path)) == true && File.Exists(path) && HasOnlyGeneratedContent(path);
 
         /// <summary>Determines whether normal generation would retain the existing exports.</summary>
         /// <param name="location">The index and its generated files.</param>

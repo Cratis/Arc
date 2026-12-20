@@ -5,6 +5,9 @@ on:
     - cron: '1 5 * * 1'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   update:
     uses: Cratis/Workflows/.github/workflows/update-packages.yml@main

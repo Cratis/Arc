@@ -432,6 +432,32 @@ public class CommandPipeline(
         return CommandResult.FromException(correlationId, exception);
     }
 
+    static bool IsWrapper(object value) => value switch
+    {
+#if NET11_0_OR_GREATER
+        IUnion => true,
+#endif
+        IMonadValue => true,
+        IOneOf => true,
+        _ => false
+    };
+
+    static bool IsValueTuple(object? value) =>
+        value?.GetType() is { IsGenericType: true } type && IsValueTupleDefinition(type.GetGenericTypeDefinition());
+
+    static bool IsValueTupleDefinition(Type definition) =>
+        definition == typeof(ValueTuple<>) ||
+        definition == typeof(ValueTuple<,>) ||
+        definition == typeof(ValueTuple<,,>) ||
+        definition == typeof(ValueTuple<,,,>) ||
+        definition == typeof(ValueTuple<,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,,>) ||
+        definition == typeof(ValueTuple<,,,,,,,>);
+
+    static bool ContextValuesMatch(CommandContextValues actual, CommandContextValues original) =>
+        actual.Count == original.Count && actual.All(pair => original.TryGetValue(pair.Key, out var previous) && Equals(previous, pair.Value));
+
     async Task<CommandResult> ExecuteHostedCore(object command, IServiceProvider requestServices, ValidationResultSeverity? allowedSeverity, Activity? activity, CancellationToken cancellationToken)
     {
         using var decisionPolicy = CommandDecisionPolicy.Begin(command.GetType(), requestServices);
@@ -1192,33 +1218,50 @@ public class CommandPipeline(
 
         // First pass: identify and set the response value
         // Handlers may check commandContext.Response, so we need to set it before checking possibility to handle
-        var valuesToProcess = new List<object>();
-        (commandContext, result) = IdentifyTupleResponse(values, commandContext, correlationId, result);
+        var valuesToProcess = new List<(object Value, CommandContext Context)>();
+        int responseIndex;
+        (commandContext, result, responseIndex) = IdentifyTupleResponse(values, commandContext, correlationId, result);
 
         // Second pass: now that response is set, check which values can be handled
         // Some handlers may depend on commandContext.Response being set
-        foreach (var value in values)
+        var insertAt = -1;
+        for (var i = 0; i < values.Count; i++)
         {
-            if (CanHandleValue(value, commandContext))
+            if (CanHandleValue(values[i], commandContext))
             {
-                valuesToProcess.Add(value);
+                valuesToProcess.Add((values[i], commandContext));
+            }
+            else if (i == responseIndex)
+            {
+                insertAt = valuesToProcess.Count;
             }
         }
 
-        // Third pass: handle all values that can be handled
-        foreach (var value in valuesToProcess)
+        // Expand only after the recheck, so a wrapper accepted only there is still dispatched without expansion.
+        if (insertAt >= 0 && ExpandSelectedTuple(values[responseIndex], commandContext, correlationId) is { } expansion)
         {
-            result.MergeWith(await HandleValue(value, commandContext));
+            valuesToProcess.InsertRange(insertAt, expansion.Handled.Select(value => (value, expansion.Context)));
+            commandContext = expansion.Context;
+            result = expansion.Result;
+        }
+
+        // Third pass: handle all values under the final context of the tuple they came from.
+        foreach (var (value, context) in valuesToProcess)
+        {
+            result.MergeWith(await HandleValue(value, context));
         }
 
         return (commandContext, result);
     }
 
-    (CommandContext CommandContext, CommandResult Result) IdentifyTupleResponse(List<object> values, CommandContext commandContext, CorrelationId correlationId, CommandResult result)
+    (CommandContext CommandContext, CommandResult Result, int ResponseIndex) IdentifyTupleResponse(List<object> values, CommandContext commandContext, CorrelationId correlationId, CommandResult result)
     {
         object? responseValue = null;
-        foreach (var value in values)
+        var responseIndex = -1;
+        for (var i = 0; i < values.Count; i++)
         {
+            var value = values[i];
+
             // Check if this value should be the response (non-handled value)
             // We need to check this WITHOUT the response being set yet
             if (CanHandleValue(value, commandContext))
@@ -1234,11 +1277,12 @@ public class CommandPipeline(
             }
 
             responseValue = unwrappedValue;
+            responseIndex = i;
             commandContext = commandContext with { Response = unwrappedValue };
             result = CreateCommandResultWithResponse(correlationId, unwrappedValue);
         }
 
-        return (commandContext, result);
+        return (commandContext, result, responseIndex);
     }
 
     IEnumerable<object> ExtractValuesFromTupleInOrder(ITuple tuple)
@@ -1249,6 +1293,111 @@ public class CommandPipeline(
             {
                 yield return tuple[i]!;
             }
+        }
+    }
+
+    /// <summary>
+    /// Finds the values to dispatch inside a wrapper that no handler accepts and whose active value is a value tuple.
+    /// </summary>
+    /// <param name="wrapper">The unaccepted wrapper element that became the response.</param>
+    /// <param name="commandContext">The final command context, whose response is the wrapper's active value.</param>
+    /// <param name="correlationId">The correlation id of the command.</param>
+    /// <returns>The handled values, their final context and the command result; null when the shape stays as it is.</returns>
+    /// <exception cref="MultipleUnhandledTupleValues">The selected tuple holds handled values and more than one unhandled value.</exception>
+    /// <exception cref="ContextUpdateInSelectedTuple">A handled value would update the command context.</exception>
+    (List<object> Handled, CommandContext Context, CommandResult Result)? ExpandSelectedTuple(object wrapper, CommandContext commandContext, CorrelationId correlationId)
+    {
+        if (!IsWrapper(wrapper) || !IsValueTuple(commandContext.Response))
+        {
+            return null;
+        }
+
+        var (candidates, unhandled, hasHandled) = ClassifySelectedTuple((ITuple)commandContext.Response!, commandContext with { Response = null });
+        if (!hasHandled || unhandled.Count == 0)
+        {
+            return null;
+        }
+
+        if (unhandled.Count > 1)
+        {
+            throw new MultipleUnhandledTupleValues([unhandled[0], unhandled[1]]);
+        }
+
+        // As with the outer tuple, recheck every candidate once the response is known.
+        var context = commandContext with { Response = unhandled[0] };
+        var handled = candidates.Where(value => CanHandleValue(value, context)).ToList();
+        var probeValues = new CommandContextValues();
+        probeValues.Merge(context.Values);
+        var probe = context with { Values = probeValues };
+        foreach (var value in handled)
+        {
+            RefuseSelectedTupleContextUpdates(value, probe, context.Values);
+        }
+
+        return (handled, context, CreateCommandResultWithResponse(correlationId, unhandled[0]));
+    }
+
+    (List<object> Candidates, List<object> Unhandled, bool HasHandled) ClassifySelectedTuple(ITuple tuple, CommandContext probe)
+    {
+        var candidates = new List<object>();
+        var unhandled = new List<object>();
+        var hasHandled = false;
+        foreach (var value in ExtractValuesFromTupleInOrder(tuple))
+        {
+            if (CanHandleValue(value, probe))
+            {
+                candidates.Add(value);
+                hasHandled = true;
+                continue;
+            }
+
+            var active = UnwrapValue(value);
+            if (IsWrapper(value) && IsValueTuple(active) &&
+                ClassifySelectedTuple((ITuple)active, probe) is { HasHandled: true } inner)
+            {
+                candidates.AddRange(inner.Candidates);
+                unhandled.AddRange(inner.Unhandled);
+                hasHandled = true;
+                probe = probe with { Response = inner.Unhandled.LastOrDefault() ?? probe.Response };
+                continue;
+            }
+
+            candidates.Add(value);
+            unhandled.Add(active);
+            probe = probe with { Response = active };
+        }
+
+        return (candidates, unhandled, hasHandled);
+    }
+
+    void RefuseSelectedTupleContextUpdates(object value, CommandContext probe, CommandContextValues originalValues)
+    {
+        valueHandlers.UpdateContext(probe, value);
+        if (!ContextValuesMatch(probe.Values, originalValues))
+        {
+            throw new ContextUpdateInSelectedTuple(value.GetType());
+        }
+
+        switch (value)
+        {
+            case ITuple tuple:
+                foreach (var element in ExtractValuesFromTupleInOrder(tuple))
+                {
+                    RefuseSelectedTupleContextUpdates(element, probe, originalValues);
+                }
+
+                break;
+#if NET11_0_OR_GREATER
+            case IUnion union:
+                RefuseSelectedTupleContextUpdates(CommandUnionValue.Active(union), probe, originalValues);
+                break;
+#endif
+            case IMonadValue monad when RouteWrapper(monad, monad.Value!, probe) == WrapperRoute.Inner:
+                RefuseSelectedTupleContextUpdates(monad.Value!, probe, originalValues);
+                break;
+            case IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, probe) == WrapperRoute.Inner:
+                RefuseSelectedTupleContextUpdates(oneOf.Value, probe, originalValues);
+                break;
         }
     }
 
