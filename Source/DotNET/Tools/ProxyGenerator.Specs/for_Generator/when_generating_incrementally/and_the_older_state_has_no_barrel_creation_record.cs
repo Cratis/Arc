@@ -10,12 +10,14 @@ public class and_the_older_state_has_no_barrel_creation_record : given.a_previou
 {
     const string Comment = "// Keep this barrel for future exports.";
     const string HandwrittenLine = "export * from './Other'; const keep = 'x';";
+    const string ParentExport = "export * from '../shared';";
+    const string ExtensionExport = "export * from './Button.js';";
     string _barrel;
 
     void Establish()
     {
         _barrel = Path.Combine(Path.GetDirectoryName(GeneratedFile)!, "index.ts");
-        File.AppendAllLines(_barrel, [Comment, HandwrittenLine]);
+        File.AppendAllLines(_barrel, [Comment, HandwrittenLine, ParentExport, ExtensionExport]);
         var state = JsonNode.Parse(File.ReadAllText(StateFile))!.AsObject();
         state.Remove(nameof(GenerationState.CreatedBarrels));
         File.WriteAllText(StateFile, state.ToJsonString());
@@ -25,5 +27,5 @@ public class and_the_older_state_has_no_barrel_creation_record : given.a_previou
 
     [Fact] void should_succeed() => Result.ExitCode.ShouldEqual(0);
     [Fact] void should_delete_the_removed_proxy() => File.Exists(GeneratedFile).ShouldBeFalse();
-    [Fact] void should_retain_the_barrel_with_only_its_handwritten_lines() => File.ReadAllLines(_barrel).ShouldEqual([Comment, HandwrittenLine]);
+    [Fact] void should_retain_the_barrel_with_only_its_handwritten_lines() => File.ReadAllLines(_barrel).ShouldEqual([Comment, HandwrittenLine, ParentExport, ExtensionExport]);
 }

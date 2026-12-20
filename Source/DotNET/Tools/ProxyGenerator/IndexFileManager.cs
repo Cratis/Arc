@@ -180,10 +180,13 @@ public static partial class IndexFileManager
     static bool PruneStaleExports(IndexLocation location, DirectoryFiles inDirectory, IndexOutput output)
     {
         var indexPath = location.IndexPath;
-        if (!File.Exists(indexPath)) return false;
+
+        // Only exports of proxies this run removed are pruned: any other export may still resolve in ways the
+        // generator cannot see (other folders, .js or .d.ts targets), so a barrel without the record is left as is.
+        if (inDirectory.OrphanedFileNames.Count == 0 || !File.Exists(indexPath)) return false;
 
         var lines = File.ReadAllLines(indexPath);
-        var retained = lines.Where(line => !IsRemovedReExport(line, inDirectory, location)).ToArray();
+        var retained = lines.Where(line => !IsRemovedReExport(line, inDirectory)).ToArray();
         if (retained.Length == lines.Length) return false;
 
         var content = retained.Length == 0 ? string.Empty : string.Join(Environment.NewLine, retained) + Environment.NewLine;
@@ -192,12 +195,14 @@ public static partial class IndexFileManager
         return true;
     }
 
-    static bool IsRemovedReExport(string line, DirectoryFiles inDirectory, IndexLocation location)
+    static bool IsRemovedReExport(string line, DirectoryFiles inDirectory)
     {
         var match = ExportRegex().Match(line);
+        if (!match.Success) return false;
         var export = match.Groups["path"].Value;
-        return match.Success && export.StartsWith('.') && TypeScriptModuleSpecifier.CanWriteSingleQuoted(export) &&
-            ShouldPruneExport(export, inDirectory, location);
+        if (!export.StartsWith("./", StringComparison.Ordinal)) return false;
+        var fileName = export[2..];
+        return fileName.Length > 0 && !fileName.Contains('/') && !fileName.Contains('.') && inDirectory.OrphanedFileNames.Contains(fileName);
     }
 
     static (List<string> Exports, List<string> ManualLines) ParseIndexFile(IndexLocation location)
