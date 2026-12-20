@@ -31,7 +31,10 @@ public class with_stale_export_to_nonexistent_file : Specification
             [Path.Combine(_tempDir, "FileA.ts")] = new GeneratedFileMetadata("SourceA", DateTime.UtcNow, GeneratedFileMetadata.ComputeHash(""), false),
         };
 
-        IndexFileManager.UpdateIndexFile(_tempDir, dict, [], _messages.Add, _tempDir);
+        var scope = new GeneratedOutputScope(_tempDir, _messages.Add, new FileSystemGeneratedOutput(), RecordedBarrels: new HashSet<string>(StringComparer.Ordinal) { _indexPath });
+        var generation = new IndexFileManager.IndexGeneration(string.Empty, [_tempDir], dict, []);
+
+        IndexFileManager.UpdateScopedIndexFiles(generation, scope);
     }
 
     [Fact] void should_keep_existing_export_for_file_on_disk() => File.ReadAllText(_indexPath).ShouldContain("export * from './FileA';");

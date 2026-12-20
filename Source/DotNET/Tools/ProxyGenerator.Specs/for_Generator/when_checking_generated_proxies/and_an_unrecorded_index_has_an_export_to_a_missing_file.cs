@@ -3,7 +3,7 @@
 
 namespace Cratis.Arc.ProxyGenerator.for_Generator.when_checking_generated_proxies;
 
-public class and_an_index_has_a_stale_export : given.a_generated_output
+public class and_an_unrecorded_index_has_an_export_to_a_missing_file : given.a_generated_output
 {
     string _index;
     void Establish()
@@ -14,7 +14,7 @@ public class and_an_index_has_a_stale_export : given.a_generated_output
 
     async Task Because() => await RunCheck();
 
-    [Fact] void should_report_changed_index() => Result.Output.ShouldContain($"changed: {Path.GetRelativePath(OutputPath, _index).Replace('\\', '/')}");
-    [Fact] void should_report_drift() => Result.ExitCode.ShouldEqual(2);
+    [Fact] void should_not_report_the_index_as_changed() => Result.Output.ShouldNotContain($"changed: {Path.GetRelativePath(OutputPath, _index).Replace('\\', '/')}");
+    [Fact] void should_find_no_drift() => Result.ExitCode.ShouldEqual(0);
     [Fact] void should_not_mutate_the_tree() => VerifyUnchanged();
 }

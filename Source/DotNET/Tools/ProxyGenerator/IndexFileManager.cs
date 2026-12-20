@@ -61,7 +61,7 @@ public static partial class IndexFileManager
         var byDirectory = GroupByDirectory(generation.GeneratedFiles, generation.OrphanedFiles);
 
         var output = new IndexOutput(generation.FileHeaderTemplate, scope.Message, scope.OutputPath, scope.Output, scope.RecordedBarrels);
-        var writtenCount = allDirectories.Count(_ => UpdateDirectoryIndex(new IndexLocation(_, generation.GeneratedFiles), byDirectory, output));
+        var writtenCount = allDirectories.Count(_ => UpdateDirectoryIndex(new IndexLocation(_, generation.GeneratedFiles, scope.RecordedBarrels), byDirectory, output));
         return (writtenCount, allDirectories.Count - writtenCount);
     }
 
@@ -182,12 +182,10 @@ public static partial class IndexFileManager
     {
         var indexPath = location.IndexPath;
 
-        // Only exports of proxies this run removed are pruned: any other export may still resolve in ways the
-        // generator cannot see (other folders, .js or .d.ts targets), so a barrel without the record is left as is.
         if (inDirectory.OrphanedFileNames.Count == 0 || !File.Exists(indexPath)) return false;
 
         var lines = File.ReadAllLines(indexPath);
-        var retained = lines.Where(line => !IsRemovedReExport(line, inDirectory, location.Directory)).ToArray();
+        var retained = lines.Where(line => !IsRemovedReExportLine(line, inDirectory, location.Directory)).ToArray();
         if (retained.Length == lines.Length) return false;
 
         var content = retained.Length == 0 ? string.Empty : string.Join(Environment.NewLine, retained) + Environment.NewLine;
@@ -196,11 +194,14 @@ public static partial class IndexFileManager
         return true;
     }
 
-    static bool IsRemovedReExport(string line, DirectoryFiles inDirectory, string directory)
+    static bool IsRemovedReExportLine(string line, DirectoryFiles inDirectory, string directory)
     {
         var match = ExportRegex().Match(line);
-        if (!match.Success) return false;
-        var export = match.Groups["path"].Value;
+        return match.Success && IsRemovedReExport(match.Groups["path"].Value, inDirectory, directory);
+    }
+
+    static bool IsRemovedReExport(string export, DirectoryFiles inDirectory, string directory)
+    {
         if (!export.StartsWith("./", StringComparison.Ordinal)) return false;
         var fileName = export[2..];
         return fileName.Length > 0 && !fileName.Contains('/') && !fileName.Contains('\\') &&
@@ -246,13 +247,19 @@ public static partial class IndexFileManager
     }
 
     /// <summary>
-    /// Checks whether an existing export points at a file that is neither on disk nor tracked as generated.
+    /// Checks whether a recorded barrel's export points at a file that is neither on disk nor tracked as generated.
     /// </summary>
     /// <param name="export">The export path as written in the index.</param>
     /// <param name="location">The index.ts directory and the generated files tracked for this run.</param>
     /// <returns><see langword="true"/> if the export is stale; otherwise <see langword="false"/>.</returns>
     static bool IsStaleExport(string export, IndexLocation location)
     {
+        // Handwritten exports can resolve to modules that the generator does not track, such as .js or .d.ts targets.
+        if (!location.IsRecorded)
+        {
+            return false;
+        }
+
         // Only interpret a safe relative specifier as a file path. Unsafe exports are handled when writing.
         if (!export.StartsWith('.') || !TypeScriptModuleSpecifier.CanWriteSingleQuoted(export))
         {
@@ -290,8 +297,9 @@ public static partial class IndexFileManager
         return finalExports;
     }
 
-    static bool ShouldPruneExport(string export, DirectoryFiles inDirectory, IndexLocation location) =>
-        inDirectory.OrphanedFileNames.Contains(export.TrimStart('.', '/')) || IsStaleExport(export, location);
+    static bool ShouldPruneExport(string export, DirectoryFiles inDirectory, IndexLocation location) => location.IsRecorded
+        ? inDirectory.OrphanedFileNames.Contains(export.TrimStart('.', '/')) || IsStaleExport(export, location)
+        : IsRemovedReExport(export, inDirectory, location.Directory);
 
     /// <summary>
     /// Finds the best position: before the first export that's alphabetically greater, otherwise the end.
@@ -505,11 +513,19 @@ public static partial class IndexFileManager
     /// </summary>
     /// <param name="Directory">The directory containing the index.ts file.</param>
     /// <param name="GeneratedFiles">Dictionary of generated file paths (full paths) to their metadata.</param>
-    sealed record IndexLocation(string Directory, IDictionary<string, GeneratedFileMetadata> GeneratedFiles)
+    /// <param name="RecordedBarrels">The barrel paths recorded as generated.</param>
+    sealed record IndexLocation(string Directory, IDictionary<string, GeneratedFileMetadata> GeneratedFiles, ISet<string>? RecordedBarrels = null)
     {
         /// <summary>
         /// Gets the path of the index.ts file.
         /// </summary>
-        public string IndexPath => Path.Combine(Directory, "index.ts");
+        public string IndexPath => GetIndexPath(Directory);
+
+        /// <summary>
+        /// Gets a value indicating whether the barrel was recorded as generated.
+        /// </summary>
+        public bool IsRecorded { get; } = RecordedBarrels?.Contains(Path.GetFullPath(GetIndexPath(Directory))) == true;
+
+        static string GetIndexPath(string directory) => Path.Combine(directory, "index.ts");
     }
 }

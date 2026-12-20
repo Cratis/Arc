@@ -2,40 +2,32 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Microsoft.Data.SqlClient;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cratis.Arc.EntityFrameworkCore.Observe.for_SqlServerChangeNotifier.given;
 
-public class a_listening_notifier : Specification
+public class a_listening_notifier : a_notifier
 {
-    protected static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
-
-    protected SqlServerChangeNotifier _notifier;
     protected CancellationToken _listeningToken;
     protected Func<CancellationToken, Task> _rearm = _ => Task.CompletedTask;
+    protected Action _onChanged = () => { };
     Action<SqlNotificationEventArgs>? _notify;
 
     async Task Establish()
     {
-        _notifier = new SqlServerChangeNotifier(string.Empty, Substitute.For<IServiceBrokerManager>(), NullLogger<SqlServerChangeNotifier>.Instance)
+        _notifier.DependencySetup = (notify, token) =>
         {
-            DependencySetup = (notify, token) =>
+            if (_notify is not null)
             {
-                if (_notify is not null)
-                {
-                    return _rearm(token);
-                }
-
-                _notify = notify;
-                _listeningToken = token;
-                return Task.CompletedTask;
+                return _rearm(token);
             }
+
+            _notify = notify;
+            _listeningToken = token;
+            return Task.CompletedTask;
         };
 
-        await _notifier.StartListening("TestEntities", "dbo", ["Id"], () => { });
+        await _notifier.StartListening("TestEntities", "dbo", ["Id"], () => _onChanged());
     }
 
-    protected void NotifyChange() => _notify?.Invoke(new(SqlNotificationType.Change, SqlNotificationInfo.Update, SqlNotificationSource.Data));
-
-    async Task Destroy() => await _notifier.DisposeAsync().AsTask().WaitAsync(_timeout);
+    protected void NotifyChange(SqlNotificationInfo info = SqlNotificationInfo.Update) => _notify?.Invoke(new(SqlNotificationType.Change, info, SqlNotificationSource.Data));
 }

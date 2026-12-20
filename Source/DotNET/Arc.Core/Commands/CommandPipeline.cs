@@ -1227,9 +1227,11 @@ public class CommandPipeline(
         var insertAt = -1;
         for (var i = 0; i < values.Count; i++)
         {
-            if (CanHandleValue(values[i], commandContext))
+            var value = values[i];
+            if (CanHandleValue(value, commandContext))
             {
-                valuesToProcess.Add((values[i], commandContext));
+                RefuseNestedContextUpdates(value, commandContext);
+                valuesToProcess.Add((value, commandContext));
             }
             else if (i == responseIndex)
             {
@@ -1326,13 +1328,7 @@ public class CommandPipeline(
         // As with the outer tuple, recheck every candidate once the response is known.
         var context = commandContext with { Response = unhandled[0] };
         var handled = candidates.Where(value => CanHandleValue(value, context)).ToList();
-        var probeValues = new CommandContextValues();
-        probeValues.Merge(context.Values);
-        var probe = context with { Values = probeValues };
-        foreach (var value in handled)
-        {
-            RefuseSelectedTupleContextUpdates(value, probe, context.Values);
-        }
+        RefuseSelectedTupleContextUpdates(handled, context);
 
         return (handled, context, CreateCommandResultWithResponse(correlationId, unhandled[0]));
     }
@@ -1370,6 +1366,37 @@ public class CommandPipeline(
         return (candidates, unhandled, hasHandled);
     }
 
+    void RefuseNestedContextUpdates(object value, CommandContext context)
+    {
+        // Outer values already updated the live context. Probe only the values dispatched beneath them.
+        if (value is ITuple || IsWrapper(value))
+        {
+            RefuseSelectedTupleContextUpdates(DispatchedChildren(value, context), context);
+        }
+    }
+
+    IEnumerable<object> DispatchedChildren(object value, CommandContext context) => value switch
+    {
+        ITuple tuple => ExtractValuesFromTupleInOrder(tuple),
+#if NET11_0_OR_GREATER
+        IUnion union => [CommandUnionValue.Active(union)],
+#endif
+        IMonadValue monad when RouteWrapper(monad, monad.Value!, context) == WrapperRoute.Inner => [monad.Value!],
+        IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, context) == WrapperRoute.Inner => [oneOf.Value],
+        _ => []
+    };
+
+    void RefuseSelectedTupleContextUpdates(IEnumerable<object> values, CommandContext context)
+    {
+        var probeValues = new CommandContextValues();
+        probeValues.Merge(context.Values);
+        var probe = context with { Values = probeValues };
+        foreach (var value in values)
+        {
+            RefuseSelectedTupleContextUpdates(value, probe, context.Values);
+        }
+    }
+
     void RefuseSelectedTupleContextUpdates(object value, CommandContext probe, CommandContextValues originalValues)
     {
         valueHandlers.UpdateContext(probe, value);
@@ -1378,26 +1405,9 @@ public class CommandPipeline(
             throw new ContextUpdateInSelectedTuple(value.GetType());
         }
 
-        switch (value)
+        foreach (var child in DispatchedChildren(value, probe))
         {
-            case ITuple tuple:
-                foreach (var element in ExtractValuesFromTupleInOrder(tuple))
-                {
-                    RefuseSelectedTupleContextUpdates(element, probe, originalValues);
-                }
-
-                break;
-#if NET11_0_OR_GREATER
-            case IUnion union:
-                RefuseSelectedTupleContextUpdates(CommandUnionValue.Active(union), probe, originalValues);
-                break;
-#endif
-            case IMonadValue monad when RouteWrapper(monad, monad.Value!, probe) == WrapperRoute.Inner:
-                RefuseSelectedTupleContextUpdates(monad.Value!, probe, originalValues);
-                break;
-            case IOneOf oneOf when RouteWrapper(oneOf, oneOf.Value, probe) == WrapperRoute.Inner:
-                RefuseSelectedTupleContextUpdates(oneOf.Value, probe, originalValues);
-                break;
+            RefuseSelectedTupleContextUpdates(child, probe, originalValues);
         }
     }
 
