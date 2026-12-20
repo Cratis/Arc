@@ -13,7 +13,7 @@ public class and_an_owned_output_directory_has_a_handwritten_barrel : given.a_pr
     void Establish()
     {
         _barrel = Path.Combine(Path.GetDirectoryName(GeneratedFile)!, "index.ts");
-        _barrelContent = "export const handwritten = 1;\n";
+        _barrelContent = "// Handwritten barrel documentation.\n";
         File.WriteAllText(_barrel, _barrelContent);
     }
 

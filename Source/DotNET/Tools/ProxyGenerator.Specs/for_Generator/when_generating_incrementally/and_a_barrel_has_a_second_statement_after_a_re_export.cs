@@ -9,7 +9,7 @@ public class and_a_barrel_has_a_second_statement_after_a_re_export : given.a_bar
 {
     protected override string BarrelContent => "export * from './Other'; const keep = 'x';\n";
 
-    async Task Because() => Result = await RunGenerator(false, "--owns-output-directory", "--skip-index-generation", $"--exclude-type={typeof(DeterministicProxyFirst).FullName}", $"--exclude-type={typeof(DeterministicProxySecond).FullName}");
+    async Task Because() => Result = await RunGenerator(true, "--owns-output-directory", "--skip-index-generation", $"--exclude-type={typeof(DeterministicProxyFirst).FullName}", $"--exclude-type={typeof(DeterministicProxySecond).FullName}");
 
     [Fact] void should_succeed() => Result.ExitCode.ShouldEqual(0);
     [Fact] void should_keep_the_barrel() => File.ReadAllText(Barrel).ShouldEqual(BarrelContent);

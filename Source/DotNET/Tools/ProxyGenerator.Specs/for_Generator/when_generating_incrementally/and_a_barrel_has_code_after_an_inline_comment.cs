@@ -9,7 +9,7 @@ public class and_a_barrel_has_code_after_an_inline_comment : given.a_barrel_besi
 {
     protected override string BarrelContent => "/* note */ export const keep = 1;\n";
 
-    async Task Because() => Result = await RunGenerator(false, "--owns-output-directory", "--skip-index-generation", $"--exclude-type={typeof(DeterministicProxyFirst).FullName}", $"--exclude-type={typeof(DeterministicProxySecond).FullName}");
+    async Task Because() => Result = await RunGenerator(true, "--owns-output-directory", "--skip-index-generation", $"--exclude-type={typeof(DeterministicProxyFirst).FullName}", $"--exclude-type={typeof(DeterministicProxySecond).FullName}");
 
     [Fact] void should_succeed() => Result.ExitCode.ShouldEqual(0);
     [Fact] void should_keep_the_barrel() => File.ReadAllText(Barrel).ShouldEqual(BarrelContent);

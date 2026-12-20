@@ -3,14 +3,9 @@
 
 namespace Cratis.Arc.ProxyGenerator.for_IndexFileManager.when_updating_index_file;
 
-/// <summary>
-/// When a directory has no generated files and the existing index.ts WAS created
-/// by the proxy generator (has the @generated marker), it should be deleted to clean up.
-/// </summary>
-public class with_no_files_but_generated_index : Specification
+public class with_no_files_and_an_unrecorded_index_with_a_generated_marker : Specification
 {
     string _tempDir;
-    List<string> _messages;
     string _indexPath;
 
     void Establish()
@@ -23,19 +18,16 @@ public class with_no_files_but_generated_index : Specification
         // Write an index.ts that has the generated marker
         var metadata = new GeneratedFileMetadata("SourceA", DateTime.UtcNow, GeneratedFileMetadata.ComputeHash("export * from './FileA';"), true);
         File.WriteAllText(_indexPath, $"{metadata.ToCommentLine()}\nexport * from './FileA';\n");
-
-        _messages = [];
     }
 
     void Because() => IndexFileManager.UpdateIndexFile(
         _tempDir,
         new Dictionary<string, GeneratedFileMetadata>(),
         [],
-        _messages.Add,
+        _ => { },
         _tempDir);
 
-    [Fact] void should_delete_generated_index_file() => File.Exists(_indexPath).ShouldBeFalse();
-    [Fact] void should_log_deletion() => _messages.ShouldContain(m => m.Contains("Deleted"));
+    [Fact] void should_keep_the_unrecorded_index() => File.Exists(_indexPath).ShouldBeTrue();
 
     void Cleanup()
     {

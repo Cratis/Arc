@@ -173,7 +173,7 @@ var fingerprint = stateFile is null ? null : GenerationFingerprint.Compute(
     assemblyFile,
     args.Where(arg => !arg.StartsWith("--state-file=", StringComparison.Ordinal)),
     fileHeaderTemplate);
-var previousFiles = GenerationStateReader.ReadProducedFiles(stateFile);
+var (previousFiles, recordedBarrels) = GenerationStateReader.ReadOwnership(stateFile);
 if (stateFile is not null)
 {
     if (fingerprint is not null && GenerationState.IsUpToDate(stateFile, fingerprint))
@@ -181,19 +181,23 @@ if (stateFile is not null)
         Console.WriteLine($"  Proxies are up to date; skipping discovery (state: {stateFile})");
         return 0;
     }
-    GenerationState.Invalidate(stateFile, previousFiles);
+    GenerationState.Invalidate(stateFile, previousFiles.Concat(recordedBarrels), recordedBarrels);
 }
 
 var hadErrors = false;
 var producedFiles = stateFile is null ? null : new List<string>();
 var writtenFiles = stateFile is null ? null : new List<string>();
+var previousBarrelCount = recordedBarrels.Count;
 
 // A failed run keeps owning what it actually wrote, never the files it merely planned.
 void PersistFailure()
 {
-    if (stateFile is not null && writtenFiles is { Count: > 0 })
+    if (stateFile is null || writtenFiles is null) return;
+
+    var createdBarrels = recordedBarrels.Count != previousBarrelCount;
+    if (writtenFiles.Count > 0 || createdBarrels)
     {
-        GenerationState.Invalidate(stateFile, previousFiles.Concat(writtenFiles));
+        GenerationState.Invalidate(stateFile, previousFiles.Concat(writtenFiles).Concat(recordedBarrels), recordedBarrels);
     }
 }
 
@@ -235,7 +239,8 @@ try
         emitMirroredValidation,
         availabilityTreePath,
         ownsOutputDirectory,
-        writtenFiles);
+        writtenFiles,
+        stateFile is null ? null : recordedBarrels);
     if (mode.Check || mode.ReportsValidation)
     {
         return result && !hadErrors ? await mode.Complete(checkingOutput, projectionReport) : ProxyGeneratorExitCodes.Error;
@@ -254,7 +259,7 @@ catch
 }
 if (result && !hadErrors && fingerprint is not null && stateFile is not null)
 {
-    GenerationState.Save(stateFile, fingerprint, producedFiles!, availabilityTreePath);
+    GenerationState.Save(stateFile, fingerprint, producedFiles!, availabilityTreePath, recordedBarrels);
 }
 else
 {
