@@ -12,7 +12,7 @@ namespace Cratis.Arc.EntityFrameworkCore.Observe;
 /// <param name="connectionString">The connection string to use.</param>
 /// <param name="serviceBrokerManager">The Service Broker manager.</param>
 /// <param name="logger">The logger.</param>
-public sealed class SqlServerChangeNotifier(string connectionString, IServiceBrokerManager serviceBrokerManager, ILogger<SqlServerChangeNotifier> logger) : IDatabaseChangeNotifier
+public sealed partial class SqlServerChangeNotifier(string connectionString, IServiceBrokerManager serviceBrokerManager, ILogger<SqlServerChangeNotifier> logger) : IDatabaseChangeNotifier
 {
     /// <summary>
     /// Delay before re-subscribing after receiving a notification to prevent spin.
@@ -25,8 +25,9 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     static readonly TimeSpan _debounceInterval = TimeSpan.FromMilliseconds(50);
 
     readonly Lock _subscriptionLock = new();
+    readonly Func<string, bool> _startDependency = SqlDependency.Start;
+    readonly Func<string, bool> _stopDependency = SqlDependency.Stop;
 
-    string? _normalizedConnectionString;
     SqlConnection? _connection;
     SqlCommand? _command;
     SqlDependency? _dependency;
@@ -37,9 +38,32 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     CancellationTokenSource? _internalCancellationTokenSource;
     TrailingEdgeDebouncer? _debouncer;
     TaskCompletionSource? _setupCompleted;
+    Task? _teardown;
+    int _listenerReferences;
+    int _callbackThreadId;
     bool _rearmOwed;
     volatile bool _disposed;
     int _consecutiveFailures;
+
+    /// <summary>
+    /// Initializes a notifier with replacements for SQL dependency listener registration.
+    /// </summary>
+    /// <param name="connectionString">The connection string to use.</param>
+    /// <param name="serviceBrokerManager">The Service Broker manager.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="startDependency">Starts or takes a reference to the dependency listener.</param>
+    /// <param name="stopDependency">Releases a reference to the dependency listener.</param>
+    internal SqlServerChangeNotifier(
+        string connectionString,
+        IServiceBrokerManager serviceBrokerManager,
+        ILogger<SqlServerChangeNotifier> logger,
+        Func<string, bool> startDependency,
+        Func<string, bool> stopDependency)
+        : this(connectionString, serviceBrokerManager, logger)
+    {
+        _startDependency = startDependency;
+        _stopDependency = stopDependency;
+    }
 
     /// <summary>
     /// Gets or sets a callback that runs once a new dependency is armed, while its setup is still in progress.
@@ -71,6 +95,12 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                 throw new InvalidOperationException("A SQL Server dependency setup is already in progress.");
             }
 
+            if (_teardown is { IsCompleted: false })
+            {
+                throw new InvalidOperationException("The SQL Server dependency listener is still stopping.");
+            }
+
+            _teardown = null;
             _tableName = tableName;
             _schemaName = schemaName;
             _columnList = columnList;
@@ -86,34 +116,73 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     }
 
     /// <inheritdoc/>
-    public async Task StopListening()
+    public Task StopListening() => BeginTeardown(dispose: false);
+
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync() => new(BeginTeardown(dispose: true));
+
+    Task BeginTeardown(bool dispose)
     {
-        Task? cancel;
-        Task? setup;
         lock (_subscriptionLock)
         {
-            // CancelAsync marks the token cancelled before returning, closing admission to new re-arms.
-            cancel = _internalCancellationTokenSource?.CancelAsync();
-            setup = _setupCompleted?.Task;
-        }
+            _disposed |= dispose;
+            if (_teardown is null)
+            {
+                // CancelAsync marks the token cancelled before returning, closing admission to new re-arms.
+                var cancel = _internalCancellationTokenSource?.CancelAsync();
+                var setup = _setupCompleted?.Task;
+                _teardown = Task.Run(() => Teardown(cancel, setup));
+            }
 
-        if (cancel is not null)
-        {
-            await cancel;
+            // Setup or debouncer disposal may be waiting for this callback to return. Only the callback
+            // itself skips the wait; any other caller joins the same teardown.
+            return _callbackThreadId == Environment.CurrentManagedThreadId ? Task.CompletedTask : _teardown;
         }
+    }
 
-        if (setup is not null)
-        {
-            await setup;
-        }
-
+    async Task Teardown(Task? cancel, Task? setup)
+    {
         try
         {
-            SqlDependency.Stop(_normalizedConnectionString ?? connectionString);
+            if (cancel is not null)
+            {
+                await cancel;
+            }
         }
-        catch
+        catch (AggregateException ex)
         {
-            // Ignore errors during cleanup
+            LogCancellationCallbackError(logger, ex);
+        }
+        finally
+        {
+            if (setup is not null)
+            {
+                await setup;
+            }
+
+            await ReleaseResources();
+        }
+    }
+
+    async Task ReleaseResources()
+    {
+        if (_dependency is not null)
+        {
+            _dependency.OnChange -= OnDependencyChange;
+            _dependency = null;
+        }
+
+        while (_listenerReferences > 0)
+        {
+            _listenerReferences--;
+            try
+            {
+                _stopDependency(connectionString);
+            }
+            catch
+            {
+                // Ignore errors during cleanup
+            }
         }
 
         if (_command is not null)
@@ -151,25 +220,10 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
 
         _debouncer?.Dispose();
         _debouncer = null;
+        _internalCancellationTokenSource?.Dispose();
+        _internalCancellationTokenSource = null;
 
         logger.StoppedListeningSqlServer(_tableName ?? "unknown");
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        lock (_subscriptionLock)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-        }
-
-        await StopListening();
-        _internalCancellationTokenSource?.Dispose();
     }
 
     async Task StartDependencyListener(CancellationToken cancellationToken)
@@ -178,12 +232,10 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         await serviceBrokerManager.EnsureEnabled(connectionString, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Store the EXACT connection string as-is
-        // SqlDependency.Start() and new SqlConnection() MUST use the identical string
-        _normalizedConnectionString = connectionString;
-
-        // Start SqlDependency
-        SqlDependency.Start(_normalizedConnectionString);
+        // Use the same connection string for Start, Stop and SqlConnection. A successful Start takes a
+        // reference even when it returns false to indicate that a compatible listener already exists.
+        _startDependency(connectionString);
+        _listenerReferences++;
 
         // Give SqlDependency time to initialize Service Broker infrastructure
         await Task.Delay(100, cancellationToken);
@@ -195,17 +247,17 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (starting)
+            {
+                await StartDependencyListener(cancellationToken);
+            }
+
             if (DependencySetup is { } setup)
             {
                 await setup(HandleDependencyChange, cancellationToken);
             }
             else
             {
-                if (starting)
-                {
-                    await StartDependencyListener(cancellationToken);
-                }
-
                 await SetupDependency(cancellationToken);
             }
 
@@ -302,7 +354,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                     }
                 }
 
-                _connection = new SqlConnection(_normalizedConnectionString ?? connectionString);
+                _connection = new SqlConnection(connectionString);
                 await _connection.OpenAsync(effectiveCancellationToken);
 
                 // Set the required SET options for SqlDependency on the CONNECTION
@@ -447,7 +499,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
 
         lock (_subscriptionLock)
         {
-            if (_disposed || _internalCancellationTokenSource is not { IsCancellationRequested: false } source)
+            if (_disposed || _teardown is not null || _internalCancellationTokenSource is not { IsCancellationRequested: false } source)
             {
                 return;
             }
@@ -493,6 +545,13 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
 
     void NotifyChanged()
     {
+        if (_disposed || _internalCancellationTokenSource is not { IsCancellationRequested: false })
+        {
+            return;
+        }
+
+        var previousThreadId = _callbackThreadId;
+        _callbackThreadId = Environment.CurrentManagedThreadId;
         try
         {
             _onChanged?.Invoke();
@@ -501,5 +560,12 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         {
             logger.OnChangedCallbackError(ex);
         }
+        finally
+        {
+            _callbackThreadId = previousThreadId;
+        }
     }
+
+    [LoggerMessage(LogLevel.Error, "Error in SQL Server change notifier cancellation callback")]
+    static partial void LogCancellationCallbackError(ILogger logger, Exception exception);
 }
