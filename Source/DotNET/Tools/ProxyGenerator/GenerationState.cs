@@ -10,9 +10,10 @@ namespace Cratis.Arc.ProxyGenerator;
 /// Records the inputs and outputs of a successful proxy generation.
 /// </summary>
 /// <param name="Fingerprint">The generation input fingerprint.</param>
-/// <param name="Outputs">The generated output metadata for files owned by orphan cleanup.</param>
+/// <param name="Outputs">The output metadata used for incremental generation.</param>
 /// <param name="AvailabilityTree">The configured tree's metadata, tracked for drift but not owned by orphan cleanup.</param>
-internal sealed record GenerationState(string Fingerprint, GenerationState.Output[] Outputs, GenerationState.Output? AvailabilityTree = null)
+/// <param name="CreatedBarrels">The paths of barrels created by this generator, excluding pre-existing merge targets.</param>
+internal sealed record GenerationState(string Fingerprint, GenerationState.Output[] Outputs, GenerationState.Output? AvailabilityTree = null, string[]? CreatedBarrels = null)
 {
     /// <summary>
     /// Checks whether the recorded inputs and outputs still match.
@@ -43,18 +44,20 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
     /// <param name="fingerprint">The generation input fingerprint.</param>
     /// <param name="producedFiles">The generated output paths.</param>
     /// <param name="availabilityTreePath">The configured tree path, if any.</param>
-    internal static void Save(string stateFile, string fingerprint, IEnumerable<string> producedFiles, string? availabilityTreePath = null)
+    /// <param name="createdBarrels">The recorded barrel paths, if any.</param>
+    internal static void Save(string stateFile, string fingerprint, IEnumerable<string> producedFiles, string? availabilityTreePath = null, IEnumerable<string>? createdBarrels = null)
     {
         stateFile = Path.GetFullPath(stateFile);
         Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
         var outputs = producedFiles.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(ReadOutput).ToArray();
         var availabilityTree = string.IsNullOrEmpty(availabilityTreePath) ? null : ReadOutput(availabilityTreePath);
+        var barrels = createdBarrels?.Where(File.Exists).Order(StringComparer.Ordinal).ToArray();
         var temporaryFile = $"{stateFile}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var stream = new FileStream(temporaryFile, FileMode.CreateNew, FileAccess.Write))
             {
-                JsonSerializer.Serialize(stream, new GenerationState(fingerprint, outputs, availabilityTree));
+                JsonSerializer.Serialize(stream, new GenerationState(fingerprint, outputs, availabilityTree, barrels));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporaryFile, stateFile, overwrite: true);
@@ -70,7 +73,8 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
     /// </summary>
     /// <param name="stateFile">The state file.</param>
     /// <param name="ownedFiles">The output paths this generator owns.</param>
-    internal static void Invalidate(string stateFile, IEnumerable<string> ownedFiles)
+    /// <param name="createdBarrels">The recorded barrel paths, if any.</param>
+    internal static void Invalidate(string stateFile, IEnumerable<string> ownedFiles, IEnumerable<string>? createdBarrels = null)
     {
         stateFile = Path.GetFullPath(stateFile);
         var owned = ownedFiles.Where(File.Exists).Distinct(StringComparer.Ordinal).ToArray();
@@ -78,7 +82,7 @@ internal sealed record GenerationState(string Fingerprint, GenerationState.Outpu
         {
             if (owned.Length > 0)
             {
-                Save(stateFile, string.Empty, owned);
+                Save(stateFile, string.Empty, owned, createdBarrels: createdBarrels);
                 return;
             }
         }

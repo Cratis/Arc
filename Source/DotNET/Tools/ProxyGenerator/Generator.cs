@@ -83,7 +83,8 @@ public static partial class Generator
         bool emitMirroredValidation = true,
         string? availabilityTreePath = null,
         bool ownsOutputDirectory = false,
-        ICollection<string>? writtenFiles = null) =>
+        ICollection<string>? writtenFiles = null,
+        ISet<string>? recordedBarrels = null) =>
         new GenerationRun(new GenerationSettings(
             fileHeaderTemplate,
             outputPath,
@@ -113,5 +114,6 @@ public static partial class Generator
             emitMirroredValidation,
             availabilityTreePath,
             ownsOutputDirectory,
-            writtenFiles)).Execute(assemblyFile);
+            writtenFiles,
+            recordedBarrels)).Execute(assemblyFile);
 }

@@ -99,7 +99,7 @@ proxygenerator assembly.dll output-path --skip-output-deletion --owns-output-dir
 ```
 
 :::danger
-`--owns-output-directory` deletes every marked proxy under `output-path` that this run did not generate, and may delete an `index.ts` that holds only comments and relative re-exports in directories it empties. Never use it in a shared or frontend source tree.
+`--owns-output-directory` deletes every marked proxy under `output-path` that this run did not generate. Barrel cleanup still requires a creation record from `--state-file`. Never use this option in a shared or frontend source tree.
 :::
 
 The MSBuild equivalent is opt-in and defaults to `false`:
@@ -116,4 +116,4 @@ Direct executable calls always discover types unless given `--state-file=<path>`
 proxygenerator assembly.dll output-path --skip-output-deletion --state-file=obj/proxies.state.json
 ```
 
-Choose a state file outside the generated output directory and use a separate file for each target framework, configuration and generation owner. Calls without `--state-file` keep the existing generation behavior.
+Choose a state file outside the generated output directory and use a separate file for each target framework, configuration and generation owner. Calls without `--state-file` cannot record barrel creation, so orphan cleanup leaves barrels in place.

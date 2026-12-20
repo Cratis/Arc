@@ -296,7 +296,7 @@ public static partial class Generator
         IEnumerable<string> RemoveOrphanedFiles()
         {
             var stopwatch = Stopwatch.StartNew();
-            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles);
+            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles, settings.RecordedBarrels);
             var orphanedFiles = OwnedFiles is null
                 ? FileMetadataScanner.FindOrphanedFiles(settings.OutputPath, _generatedFiles)
                 : FileMetadataScanner.FindOrphanedFiles(settings.OutputPath, _generatedFiles, scope);
@@ -321,7 +321,7 @@ public static partial class Generator
             var stopwatch = Stopwatch.StartNew();
             var distinctDirectories = _directories.Distinct().ToList();
             var generation = new IndexFileManager.IndexGeneration(settings.FileHeaderTemplate, distinctDirectories, _generatedFiles, orphanedFiles);
-            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles, settings.Output.ComparesBytes ? null : settings.WrittenFiles);
+            var scope = new GeneratedOutputScope(settings.OutputPath, settings.Message, settings.Output, OwnedFiles, settings.RecordedBarrels);
             var (writtenCount, skippedCount) = IndexFileManager.UpdateScopedIndexFiles(generation, scope);
             var skippedInfo = skippedCount > 0 ? $" ({skippedCount} unchanged)" : string.Empty;
             settings.Message($"  {writtenCount} index files written{skippedInfo} in {stopwatch.Elapsed}");
