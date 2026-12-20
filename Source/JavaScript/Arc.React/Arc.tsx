@@ -6,6 +6,7 @@ import { IdentityProvider } from './identity/index.js';
 import { AvailabilityProvider } from './availability/AvailabilityProvider.js';
 import { Bindings } from './Bindings.js';
 import { ArcConfiguration, ArcContext } from './ArcContext.js';
+import { ArcNestingContext } from './ArcNesting.js';
 import { Constructor } from '@cratis/fundamentals';
 import { GetHttpHeaders, EventSourceFactory, Globals, ObservableQueryTransferMode } from '@cratis/arc';
 import { QueryTransportMethod, ObservableQueryDiagnostics, getSharedMultiplexer } from '@cratis/arc/queries';
@@ -21,7 +22,7 @@ import { useArcRootLocale } from './localization/useArcRootLocale.js';
 import { ObservableQueryHeadersContext } from './configureRequestDefaults.js';
 import { createArcScope } from './createArcScope.js';
 import type React from 'react';
-import { useRef, useCallback, useEffect, useInsertionEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useRef, useCallback, useContext, useEffect, useInsertionEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 /**
  * Properties for the Arc context component.
@@ -171,7 +172,8 @@ export const Arc = (props: ArcProps) => {
     useInsertionEffect(() => { committedConfiguration.current = configuration; }, [configuration]);
     const scoped = store !== undefined;
     const scope = useMemo(() => scoped ? createArcScope(() => committedConfiguration.current) : undefined, [scoped]);
-    const configureGlobalFallback = initializeGlobalFallback(configuration);
+    const nested = useContext(ArcNestingContext);
+    const configureGlobalFallback = !nested && initializeGlobalFallback(configuration);
     useInsertionEffect(() => () => { void scope?.container.dispose(); }, [scope]);
 
     useEffect(() => applicationContext.registerScope(sliceScope), [applicationContext, sliceScope]);
@@ -189,31 +191,33 @@ export const Arc = (props: ArcProps) => {
     }, [queryCache]);
 
     return (
-        <ObservableQueryHeadersContext.Provider value={getQueryHeaders}>
-            <ArcContext.Provider value={{
-                ...configuration,
-                container: scope?.container,
-                clientFactory: scope?.clientFactory,
-                expectedRehearsal: scope?.expectedRehearsal,
-            }}>
-                <MessengerScopeContext.Provider value={configuration.messenger}>
-                    <QueryInstanceCacheContext.Provider value={queryCache}>
-                        <IdentityProvider
-                            httpHeadersCallback={props.httpHeadersCallback}
-                            detailsType={props.detailsType}
-                            provider={scope?.identity}
-                            configureGlobalFallback={configureGlobalFallback}
-                        >
-                            <CommandScope>
-                                <SliceScopeContext.Provider value={sliceScope}>
-                                    {props.availability ? <AvailabilityProvider>{props.children}</AvailabilityProvider> : props.children}
-                                </SliceScopeContext.Provider>
-                            </CommandScope>
-                        </IdentityProvider>
-                    </QueryInstanceCacheContext.Provider>
-                </MessengerScopeContext.Provider>
-            </ArcContext.Provider>
-        </ObservableQueryHeadersContext.Provider>);
+        <ArcNestingContext.Provider value={true}>
+            <ObservableQueryHeadersContext.Provider value={getQueryHeaders}>
+                <ArcContext.Provider value={{
+                    ...configuration,
+                    container: scope?.container,
+                    clientFactory: scope?.clientFactory,
+                    expectedRehearsal: scope?.expectedRehearsal,
+                }}>
+                    <MessengerScopeContext.Provider value={configuration.messenger}>
+                        <QueryInstanceCacheContext.Provider value={queryCache}>
+                            <IdentityProvider
+                                httpHeadersCallback={props.httpHeadersCallback}
+                                detailsType={props.detailsType}
+                                provider={scope?.identity}
+                                configureGlobalFallback={configureGlobalFallback}
+                            >
+                                <CommandScope>
+                                    <SliceScopeContext.Provider value={sliceScope}>
+                                        {props.availability ? <AvailabilityProvider>{props.children}</AvailabilityProvider> : props.children}
+                                    </SliceScopeContext.Provider>
+                                </CommandScope>
+                            </IdentityProvider>
+                        </QueryInstanceCacheContext.Provider>
+                    </MessengerScopeContext.Provider>
+                </ArcContext.Provider>
+            </ObservableQueryHeadersContext.Provider>
+        </ArcNestingContext.Provider>);
 };
 
 function initializeGlobalFallback(configuration: ArcConfiguration): boolean {
