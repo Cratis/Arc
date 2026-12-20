@@ -85,6 +85,8 @@ public class SlowQueryInterceptor : DbCommandInterceptor
 
     public int Executions => Volatile.Read(ref _executions);
 
+    public Action? OnExecuting { get; set; }
+
     public void Arm() => Volatile.Write(ref _armed, 1);
 
     public void Block() => _release.Reset();
@@ -102,6 +104,7 @@ public class SlowQueryInterceptor : DbCommandInterceptor
         {
             Interlocked.Increment(ref _executions);
             _blocked.Set();
+            OnExecuting?.Invoke();
             _release.Wait();
         }
 

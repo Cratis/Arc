@@ -149,8 +149,9 @@ public static class FileMetadataScanner
         if (!File.Exists(indexPath)) return true;
         if (!scope.Owns(indexPath)) return false;
 
-        // Without recorded ownership a barrel carries no marker, so only one with nothing hand-written in it may go.
-        if (scope.PreviousFiles is null && !IndexFileManager.HasOnlyGeneratedContent(indexPath)) return false;
+        // A barrel carries no marker, and recorded ownership also covers hand-written barrels a run merged exports into,
+        // so only one with nothing hand-written in it may go.
+        if (!IndexFileManager.HasOnlyGeneratedContent(indexPath)) return false;
         scope.Output.DeleteFile(indexPath);
         scope.Message($"    Deleted index: {scope.RelativePath(indexPath)}");
         return true;

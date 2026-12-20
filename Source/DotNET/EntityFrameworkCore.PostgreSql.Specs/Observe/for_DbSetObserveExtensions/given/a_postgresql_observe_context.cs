@@ -32,6 +32,7 @@ public class a_postgresql_observe_context(PostgreSqlFixture fixture) : Specifica
     protected QueryContext _queryContext;
     protected ILogger _logger;
     protected string _databaseName;
+    protected CommitAfterFirstReadInterceptor _commitAfterFirstRead = new();
 
     void Establish()
     {
@@ -62,7 +63,7 @@ public class a_postgresql_observe_context(PostgreSqlFixture fixture) : Specifica
             var entityChangeTracker = serviceProvider.GetRequiredService<IEntityChangeTracker>();
             var interceptorLogger = serviceProvider.GetRequiredService<ILogger<ObserveInterceptor>>();
             options.UseNpgsql(GetConnectionString())
-                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger));
+                   .AddInterceptors(new ObserveInterceptor(entityChangeTracker, interceptorLogger), _commitAfterFirstRead);
         });
 
         _serviceProvider = services.BuildServiceProvider();

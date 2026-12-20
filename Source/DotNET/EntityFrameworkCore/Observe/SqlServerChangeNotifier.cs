@@ -37,9 +37,22 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     CancellationToken _cancellationToken;
     CancellationTokenSource? _internalCancellationTokenSource;
     TrailingEdgeDebouncer? _debouncer;
-    bool _isSubscribing;
+    volatile bool _isSubscribing;
+    int _rearmOwed;
     bool _disposed;
     int _consecutiveFailures;
+
+    /// <summary>
+    /// Gets or sets a callback that runs once a new dependency is armed, while its setup is still in progress.
+    /// Lets specs commit a change inside that window.
+    /// </summary>
+    internal Func<Task>? DependencyArmed { get; set; }
+
+    /// <summary>
+    /// Gets or sets a callback that runs once a dependency notification has been handled, including the re-arm decision.
+    /// Lets specs wait for that decision.
+    /// </summary>
+    internal Action? DependencyChangeHandled { get; set; }
 
     /// <inheritdoc/>
     public async Task StartListening(string tableName, string? schemaName, IEnumerable<string> columnNames, Action onChanged, CancellationToken cancellationToken = default)
@@ -50,7 +63,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         _onChanged = onChanged;
         _cancellationToken = cancellationToken;
         _internalCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged);
+        _debouncer = new TrailingEdgeDebouncer(_debounceInterval, NotifyChanged, logger.OnChangedCallbackError);
 
         // Ensure Service Broker is enabled
         await serviceBrokerManager.EnsureEnabled(connectionString, cancellationToken);
@@ -141,7 +154,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
     }
 
 #pragma warning disable CA2100 // Review SQL queries for security vulnerabilities - table name comes from EF Core metadata
-    async Task SetupDependency()
+    async Task SetupDependency(bool refreshAfterArming = false)
     {
         var effectiveCancellationToken = _internalCancellationTokenSource?.Token ?? _cancellationToken;
         if (effectiveCancellationToken.IsCancellationRequested || _disposed)
@@ -149,9 +162,17 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
             return;
         }
 
-        // Prevent concurrent subscription attempts
+        // Prevent concurrent subscription attempts. The running setup may already have armed its dependency and seen it
+        // fire, so this re-arm is still owed: the running setup takes it when it completes, or, if it completed meanwhile,
+        // whichever side takes the flag first schedules it.
         if (!await _subscriptionSemaphore.WaitAsync(0, effectiveCancellationToken))
         {
+            Interlocked.Exchange(ref _rearmOwed, 1);
+            if (_subscriptionSemaphore.CurrentCount > 0 && Interlocked.Exchange(ref _rearmOwed, 0) == 1)
+            {
+                ScheduleRearm(effectiveCancellationToken);
+            }
+
             return;
         }
 
@@ -251,6 +272,11 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
             }
 #pragma warning restore MA0042, RCS1261
 
+            if (DependencyArmed is not null)
+            {
+                await DependencyArmed();
+            }
+
             // Reset failure counter on success
             _consecutiveFailures = 0;
             logger.SqlServerDependencySetupSuccess(_tableName ?? "unknown");
@@ -258,6 +284,9 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
         catch (Exception ex)
         {
             _consecutiveFailures++;
+
+            // The retry below arms a new dependency and refreshes, which covers a re-arm owed during this attempt.
+            Interlocked.Exchange(ref _rearmOwed, 0);
             logger.SqlServerDependencySetupFailed(_tableName ?? "unknown", ex, _consecutiveFailures);
 
             // If we're having repeated failures, increase the retry delay
@@ -270,7 +299,7 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
                         try
                         {
                             await Task.Delay(retryDelay, effectiveCancellationToken);
-                            await SetupDependency();
+                            await SetupDependency(refreshAfterArming: true);
                         }
                         catch
                         {
@@ -286,10 +315,37 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
             _isSubscribing = false;
             _subscriptionSemaphore.Release();
         }
+
+        // A commit between the previous dependency firing (or failing) and this one being armed has no dependency
+        // to signal it, so requery once now that a new one is armed. This runs after the subscription is released,
+        // so a change the requery itself races with can still re-arm the dependency.
+        if (refreshAfterArming)
+        {
+            _debouncer?.Signal();
+        }
+
+        // The dependency armed above can fire before this setup finished; its handler then skipped the re-arm,
+        // leaving nothing armed. Run the re-arm it owed now.
+        if (Interlocked.Exchange(ref _rearmOwed, 0) == 1)
+        {
+            ScheduleRearm(effectiveCancellationToken);
+        }
     }
 #pragma warning restore CA2100
 
     void OnDependencyChange(object sender, SqlNotificationEventArgs e)
+    {
+        try
+        {
+            HandleDependencyChange(e);
+        }
+        finally
+        {
+            DependencyChangeHandled?.Invoke();
+        }
+    }
+
+    void HandleDependencyChange(SqlNotificationEventArgs e)
     {
         logger.ReceivedSqlServerNotification(e.Type.ToString(), e.Info.ToString(), e.Source.ToString());
 
@@ -328,29 +384,53 @@ public sealed class SqlServerChangeNotifier(string connectionString, IServiceBro
             _debouncer?.Signal();
         }
 
-        // Re-subscribe after receiving a notification (SqlDependency is one-shot)
-        if (!effectiveCancellationToken.IsCancellationRequested && !_disposed && !_isSubscribing)
+        if (effectiveCancellationToken.IsCancellationRequested || _disposed)
         {
-            _ = Task.Run(
-                async () =>
-                {
-                    try
-                    {
-                        // Add delay before re-subscribing to prevent spin
-                        await Task.Delay(_resubscribeDelay, effectiveCancellationToken);
-                        await SetupDependency();
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Expected when stopping
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.SqlServerResubscribeError(ex);
-                    }
-                },
-                effectiveCancellationToken);
+            return;
         }
+
+        // Re-subscribe after receiving a notification (SqlDependency is one-shot). While a setup is running, this
+        // notification may come from the dependency that setup just armed, so record the re-arm as owed and let the
+        // setup run it when it completes. Whichever side takes the flag schedules the re-arm, so it runs exactly once
+        // even when the setup finishes between the check and the flag being set.
+        if (_isSubscribing)
+        {
+            Interlocked.Exchange(ref _rearmOwed, 1);
+            if (_isSubscribing || Interlocked.Exchange(ref _rearmOwed, 0) == 0)
+            {
+                return;
+            }
+        }
+
+        ScheduleRearm(effectiveCancellationToken);
+    }
+
+    void ScheduleRearm(CancellationToken effectiveCancellationToken)
+    {
+        if (effectiveCancellationToken.IsCancellationRequested || _disposed)
+        {
+            return;
+        }
+
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    // Add delay before re-subscribing to prevent spin
+                    await Task.Delay(_resubscribeDelay, effectiveCancellationToken);
+                    await SetupDependency(refreshAfterArming: true);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected when stopping
+                }
+                catch (Exception ex)
+                {
+                    logger.SqlServerResubscribeError(ex);
+                }
+            },
+            effectiveCancellationToken);
     }
 
     void NotifyChanged()
