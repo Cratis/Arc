@@ -1,6 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Docker.DotNet;
+using Docker.DotNet.Models;
+using DotNet.Testcontainers.Images;
 using Testcontainers.MsSql;
 
 namespace Cratis.Arc.EntityFrameworkCore.SqlServer;
@@ -16,6 +19,8 @@ public class SqlServerFixture : IAsyncLifetime
 {
     const string Password = "YourStrong@Passw0rd";
 
+    const string Image = "mcr.microsoft.com/mssql/server:2022-latest";
+
     MsSqlContainer _container = null!;
 
     /// <summary>
@@ -26,14 +31,19 @@ public class SqlServerFixture : IAsyncLifetime
     /// <inheritdoc/>
     public async ValueTask InitializeAsync()
     {
-        _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
-            .WithPassword(Password)
-            .WithEnvironment("ACCEPT_EULA", "Y")
-            .WithEnvironment("MSSQL_SA_PASSWORD", Password)
-            .WithPortBinding(1433, true)
-            .Build();
-
-        await _container.StartAsync();
+        _container = Build(PullPolicy.Missing);
+        try
+        {
+            await _container.StartAsync();
+        }
+        catch (DockerImageNotFoundException)
+        {
+            // The image can vanish from the runner's cache between the existence check and container creation
+            // (a concurrent prune), so pull it explicitly once and try again.
+            await _container.DisposeAsync();
+            _container = Build(PullPolicy.Always);
+            await _container.StartAsync();
+        }
     }
 
     /// <inheritdoc/>
@@ -41,6 +51,15 @@ public class SqlServerFixture : IAsyncLifetime
     {
         await _container.DisposeAsync();
     }
+
+    static MsSqlContainer Build(Func<ImageInspectResponse, bool> pullPolicy) =>
+        new MsSqlBuilder(Image)
+            .WithImagePullPolicy(pullPolicy)
+            .WithPassword(Password)
+            .WithEnvironment("ACCEPT_EULA", "Y")
+            .WithEnvironment("MSSQL_SA_PASSWORD", Password)
+            .WithPortBinding(1433, true)
+            .Build();
 }
 
 /// <summary>
