@@ -23,7 +23,7 @@ public class SpecificationDebugGuardAnalyzer : DiagnosticAnalyzer
     /// <summary>Analyzer config option holding <c>;</c> or <c>,</c> separated directory name patterns (<c>*</c> wildcard).</summary>
     public const string PathPatternsOption = "arc_spec_debug_guard_path_patterns";
 
-    /// <summary>Analyzer config option; when <c>true</c> the project is a dedicated specification project and exempt.</summary>
+    /// <summary>Analyzer config option; when <see langword="true"/> the project is a dedicated specification project and exempt.</summary>
     public const string DedicatedProjectOption = "arc_spec_debug_guard_dedicated_project";
 
     const string DefaultPathPatterns = "for_*;Specs";
