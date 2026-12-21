@@ -58,6 +58,20 @@ public class when_selecting_queries
         result.Diagnostics.Any(_ => _.Id == "ARC0026").ShouldBeTrue();
     }
 
+    [Fact]
+    public void should_reject_a_marked_getter_on_a_plain_class()
+    {
+        var result = GeneratorTestHelper.RunGenerator("""
+            using Cratis.Arc.Queries.ModelBound;
+            namespace TestApp;
+            public class Counter
+            {
+                public static int Count { [Query] get => 1; }
+            }
+            """);
+        result.Diagnostics.Any(_ => _.Id == "ARC0026").ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

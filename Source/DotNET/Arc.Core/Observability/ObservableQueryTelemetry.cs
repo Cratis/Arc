@@ -79,7 +79,7 @@ internal sealed class ObservableQueryTelemetry : IDisposable
     /// </summary>
     /// <returns>The <see cref="Push"/> to complete once the result is written.</returns>
     /// <remarks>
-    /// Call this once the emission is admitted, so that an emission a guard drops records nothing.
+    /// The span can start before the frame check. A refused frame can have a span, but is not recorded as delivered.
     /// </remarks>
     internal Push BeginPush()
     {

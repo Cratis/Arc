@@ -17,24 +17,19 @@ namespace Cratis.Arc.MongoDB;
 /// </summary>
 public static class MongoDBDefaults
 {
-    static readonly Lock _lock = new();
-
-    static bool _initialized;
+    static readonly OneTimeInitialization _initialization = new();
 
     /// <summary>
     /// Initializes the MongoDB defaults.
     /// </summary>
     /// <param name="builder">An instance of a <see cref="IMongoDBBuilder"/> used for configuring the defaults.</param>
-    public static void Initialize(IMongoDBBuilder builder)
-    {
-        lock (_lock)
+    /// <remarks>
+    /// Runs once per process. If it fails, the failure is thrown, and every later call throws
+    /// <see cref="MongoDBDefaultsInitializationFailed"/> rather than letting a host run without the defaults.
+    /// </remarks>
+    /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
+    public static void Initialize(IMongoDBBuilder builder) => _initialization.Run(() =>
         {
-            if (_initialized)
-            {
-                return;
-            }
-            _initialized = true;
-
             var conventionPackFilters = builder
                 .ConventionPackFilters
                 .Select(_ => (Activator.CreateInstance(_) as ICanFilterMongoDBConventionPacksForType)!)
@@ -87,8 +82,7 @@ public static class MongoDBDefaults
 
             RegisterDerivedTypeDiscriminatorConventions();
             RegisterClassMaps(builder);
-        }
-    }
+        });
 
     /// <summary>
     /// Registers the class maps of an <see cref="IMongoDBBuilder"/>.

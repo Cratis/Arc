@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "bf9174a850576cbd6c66e28a881d1341caa23c6c",
+  "builtAt": "1b7884e0c5eb84b27077460424e148479eea9f76",
   "project": "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs/EntityFrameworkCore.PostgreSql.Specs.csproj",
   "granularity": "class",
   "files": [

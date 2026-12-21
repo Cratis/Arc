@@ -95,14 +95,6 @@ public class ApplicationModelAnalyzer(IUserInterfaceFiles userInterfaceFiles) : 
 
         var declaredSources = Commands.StageEventSourceDeclarations.Read(whole, catalogs, options);
         var readMode = ProtectedReads.DeclaredMode(ordered);
-        if (slices.Count == 0 && declaredSources.Length == 0 && !failedToCompile && readMode is null)
-        {
-            diagnostics.Information(
-                ScreenplayDiagnosticCodes.AnalysisUnavailable,
-                "The source declares nothing that can be expressed, so the generated document describes nothing",
-                domain);
-        }
-
         var availability = AvailabilityDeclarations.In(ordered, catalogs, diagnostics);
         var model = new ApplicationModel(
             domain,
@@ -135,6 +127,15 @@ public class ApplicationModelAnalyzer(IUserInterfaceFiles userInterfaceFiles) : 
         // Complete both declaration and validation discovery before reporting or materializing their contracts.
         TypesTheDocumentCannotName.Report(whole.Types, diagnostics, domain);
         model = model with { Concepts = whole.Types.Concepts, Types = whole.Types.Types };
+
+        // Decided once declarations are registered: a project that only declares a concept still emits that concept.
+        if (slices.Count == 0 && declaredSources.Length == 0 && !failedToCompile && readMode is null && !model.Concepts.Any())
+        {
+            diagnostics.Information(
+                ScreenplayDiagnosticCodes.AnalysisUnavailable,
+                "The source declares nothing that can be expressed, so the generated document describes nothing",
+                domain);
+        }
 
         return new(UuidComparisonVersionAdmission.Apply(DateComparisonVersionAdmission.Apply(model, options.MaximumExecutableModelVersion, diagnostics), options.MaximumExecutableModelVersion, diagnostics), diagnostics.All);
     }

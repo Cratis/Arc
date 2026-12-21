@@ -40,4 +40,9 @@ internal sealed record ObservableQuerySubscriptionContext(
     /// Gets the optional hub callback for an overflow notice independent of the subscription token.
     /// </summary>
     public Func<string, Task>? OnBacklogOverflow { get; init; }
+
+    /// <summary>
+    /// Gets the optional hub callback for checking each result under the connection's write lock.
+    /// </summary>
+    public Func<QueryResult, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<ObservableQueryFrameOutcome>>? OnCheckedNext { get; init; }
 }

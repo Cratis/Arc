@@ -139,7 +139,7 @@ public record RoleDeclaration
     }
 
     /// <summary>
-    /// Gets the carried roles, treating a <see langword="null"/> set through <c>init</c> as none.
+    /// Gets the carried roles, treating a <see langword="null"/> set through <see langword="init"/> as none.
     /// </summary>
     /// <param name="declaration">The declaration.</param>
     /// <returns>The carried roles.</returns>

@@ -286,7 +286,8 @@ public partial class ObservableQueryDemultiplexer
                 CloseOnRejectedCredential = () => CloseRejectedWebSocket(connection),
                 SupportsUnavailable = connection.SupportsUnavailable,
                 Scope = scope,
-                Send = (outgoing, operationToken) => SendWebSocketMessage(connection, outgoing, operationToken)
+                Send = (outgoing, operationToken) => SendWebSocketMessage(connection, outgoing, operationToken),
+                SendChecked = (outgoing, check, operationToken) => SendWebSocketFrame(connection, outgoing, check, operationToken)
             };
         }
         catch
@@ -362,7 +363,14 @@ public partial class ObservableQueryDemultiplexer
         }
     }
 
-    async Task<bool> SendWebSocketMessage(WebSocketConnection connection, ObservableQueryHubMessage message, CancellationToken token)
+    async Task<bool> SendWebSocketMessage(WebSocketConnection connection, ObservableQueryHubMessage message, CancellationToken token) =>
+        (await SendWebSocketFrame(connection, message, null, token)).Sent;
+
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> SendWebSocketFrame(
+        WebSocketConnection connection,
+        ObservableQueryHubMessage message,
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
+        CancellationToken token)
     {
         var webSocket = connection.WebSocket;
         var writeLock = connection.WriteLock;
@@ -372,13 +380,13 @@ public partial class ObservableQueryDemultiplexer
         {
             if (webSocket.State != WebSocketState.Open)
             {
-                return false;
+                return (false, ObservableQueryFrameOutcome.Passed);
             }
 
             await writeLock.WaitAsync(token);
             lockHeld = true;
 
-            return await WriteWebSocketMessage(webSocket, message, connection.KeepAliveTracker, token);
+            return await WriteWebSocketMessage(connection, message, check, token);
         }
         catch (Exception ex) when (
             token.IsCancellationRequested &&
@@ -398,21 +406,35 @@ public partial class ObservableQueryDemultiplexer
             }
         }
 
-        return false;
+        return (false, ObservableQueryFrameOutcome.Passed);
     }
 
-    async Task<bool> WriteWebSocketMessage(IWebSocket webSocket, ObservableQueryHubMessage message, KeepAliveTracker keepAliveTracker, CancellationToken token)
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> WriteWebSocketMessage(
+        WebSocketConnection connection,
+        ObservableQueryHubMessage message,
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
+        CancellationToken token)
     {
+        var webSocket = connection.WebSocket;
         if (webSocket.State != WebSocketState.Open)
         {
-            return false;
+            return (false, ObservableQueryFrameOutcome.Passed);
+        }
+
+        if (check is not null)
+        {
+            var outcome = await CheckFrame(check, token);
+            if (!outcome.CanWrite)
+            {
+                return (false, outcome);
+            }
         }
 
         var json = JsonSerializer.SerializeToUtf8Bytes(message, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
         await webSocket.Send(new ArraySegment<byte>(json), System.Net.WebSockets.WebSocketMessageType.Text, true, token);
         token.ThrowIfCancellationRequested();
-        keepAliveTracker.RecordMessageSent();
-        return true;
+        connection.KeepAliveTracker.RecordMessageSent();
+        return (true, ObservableQueryFrameOutcome.Passed);
     }
 
     Task RunWebSocketKeepAlive(WebSocketConnection connection, CancellationToken token) =>
