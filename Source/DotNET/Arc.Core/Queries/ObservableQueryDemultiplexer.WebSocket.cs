@@ -390,10 +390,10 @@ public partial class ObservableQueryDemultiplexer
 
         if (check is not null)
         {
-            var verdict = await check(token);
-            if (verdict != ObservableQueryEmissionVerdict.Allow)
+            var outcome = await CheckFrame(check, token);
+            if (!outcome.CanWrite)
             {
-                return (false, new ObservableQueryFrameOutcome(verdict));
+                return (false, outcome);
             }
         }
 

@@ -366,10 +366,10 @@ public partial class ObservableQueryDemultiplexer
     {
         if (check is not null)
         {
-            var verdict = await check(operationToken);
-            if (verdict != ObservableQueryEmissionVerdict.Allow)
+            var outcome = await CheckFrame(check, operationToken);
+            if (!outcome.CanWrite)
             {
-                return (false, new ObservableQueryFrameOutcome(verdict));
+                return (false, outcome);
             }
         }
 

@@ -400,10 +400,11 @@ public partial class ObservableQueryDemultiplexer(
             {
                 var request = new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, interceptionScope.ServiceProvider, !state.HasDeliveredEmission);
                 var outcome = await SendCheckedFrame(subscription, result, request, subscriptionToken);
-                if (outcome.IsRefused)
+                if (!outcome.CanWrite)
                 {
                     // Compute the next change set from the last delivered baseline, not the withheld frame.
                     state.PreviousItems = baseline;
+                    outcome.CheckError?.Throw();
                     var verdict = outcome.Refusal!.Value;
                     state.IsTerminated = IsTerminalGuardVerdict(verdict);
                     await ApplyGuardVerdict(verdict, queryId, onGuardTermination, subscriptionToken);
@@ -538,6 +539,7 @@ public partial class ObservableQueryDemultiplexer(
             {
                 var request = new GuardRequest(queryId, identity, correlationId, guardServiceProvider, !hasDeliveredEmission);
                 var outcome = await SendCheckedFrame(subscription, result, request, token);
+                outcome.CheckError?.Throw();
                 if (outcome.IsRefused)
                 {
                     return await ApplyGuardVerdict(outcome.Refusal!.Value, queryId, onGuardTermination, token) == GuardOutcome.Stop;

@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Identity.Callers;
 using Cratis.Execution;
@@ -21,6 +22,21 @@ public partial class ObservableQueryDemultiplexer
 
     static bool IsTerminalGuardVerdict(ObservableQueryEmissionVerdict verdict) =>
         verdict is ObservableQueryEmissionVerdict.DenyAndTerminate or ObservableQueryEmissionVerdict.Unavailable;
+
+    static async Task<ObservableQueryFrameOutcome> CheckFrame(
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>> check,
+        CancellationToken token)
+    {
+        try
+        {
+            var verdict = await check(token);
+            return verdict == ObservableQueryEmissionVerdict.Allow ? ObservableQueryFrameOutcome.Passed : new(verdict);
+        }
+        catch (Exception error) when (!IsFatal(error))
+        {
+            return new ObservableQueryFrameOutcome(null, ExceptionDispatchInfo.Capture(error));
+        }
+    }
 
     static void AddOwnedResources(StreamingQuerySubscription lifetime, SemaphoreSlim emissionGate, IServiceScope interceptionScope)
     {
@@ -111,14 +127,13 @@ public partial class ObservableQueryDemultiplexer
             return await onCheckedNext(result, t => GuardEmission(request, t), token);
         }
 
-        var verdict = await GuardEmission(request, token);
-        if (verdict != ObservableQueryEmissionVerdict.Allow)
+        var outcome = await CheckFrame(t => GuardEmission(request, t), token);
+        if (outcome.CanWrite)
         {
-            return new ObservableQueryFrameOutcome(verdict);
+            await subscription.OnNext(result, token);
         }
 
-        await subscription.OnNext(result, token);
-        return ObservableQueryFrameOutcome.Passed;
+        return outcome;
     }
 
     async Task<ObservableQueryEmissionVerdict> GuardEmission(GuardRequest request, CancellationToken token)

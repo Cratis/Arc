@@ -508,6 +508,7 @@ public partial class ObservableQueryDemultiplexer
                 target.Context, guardServices, snapshotIdentity.Principal ?? target.Context.User, snapshotIdentity.AuthorizedTenant, accessor: httpRequestContextAccessor);
             var guardRequest = new GuardRequest(target.QueryId, snapshotIdentity, queryResult.CorrelationId, guardServices, IsFirstEmission: true, IsSnapshot: true);
             var outcome = await callbacks.OnCheckedNext(CreateSnapshotResult(queryResult), t => GuardEmission(guardRequest, t), token);
+            outcome.CheckError?.Throw();
             if (outcome.IsRefused)
             {
                 await ApplyGuardVerdict(outcome.Refusal!.Value, target.QueryId, callbacks.OnGuardTermination, token);
