@@ -65,6 +65,7 @@ public class ClientObservableSSE<T>(
         try
         {
             telemetry.Start();
+
             // Rx observers are Action<T> delegates, so async void is the only way to await inside them; exceptions are handled in the callbacks.
 #pragma warning disable MA0147
             subscription = Subject.Subscribe(Next, Error, Complete);
