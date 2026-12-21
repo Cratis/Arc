@@ -9,6 +9,7 @@ using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
 using Cratis.Arc.Observability;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Reflection;
 using Cratis.Strings;
@@ -205,6 +206,7 @@ public partial class ObservableQueryDemultiplexer
                     (result, operationToken) => DeliverResult(session, result, operationToken, isPush: true),
                     (id, errorMsg, operationToken) => DeliverError(session, id, errorMsg, operationToken),
                     (id, operationToken) => DeliverTermination(session, id, ObservableQueryEmissionVerdict.DenyAndTerminate, operationToken),
+                    (id, operationToken) => RefuseRejectedCredential(session, id, operationToken),
                     (id, verdict, operationToken) => DeliverTermination(session, id, verdict, operationToken),
                     () => TerminateSubscription(session.Subscriptions, session.QueryId, operation),
                     message => DeliverBacklogError(session, message)),
@@ -272,6 +274,15 @@ public partial class ObservableQueryDemultiplexer
         if (!await session.Send(error, deadline.Token))
         {
             await CancelQuietly(session.ConnectionCancellation);
+        }
+    }
+
+    async Task RefuseRejectedCredential(SubscriptionSession session, string id, CancellationToken operationToken)
+    {
+        await DeliverTermination(session, id, ObservableQueryEmissionVerdict.DenyAndTerminate, operationToken);
+        if (session.WasUnauthorized && session.CloseOnRejectedCredential is { } close)
+        {
+            await close();
         }
     }
 
@@ -368,6 +379,12 @@ public partial class ObservableQueryDemultiplexer
         {
             logger.QueryNotInEndpointGroupScope(query.Name.Value, queryId);
             await NotifyAndComplete(callbacks, () => callbacks.OnError(queryId, "An error occurred while preparing the subscription.", token));
+            return null;
+        }
+
+        if (await HasRejectedCallerCredential(query.Name, requestContext, token))
+        {
+            await callbacks.OnRejectedCredential(queryId, token);
             return null;
         }
 
@@ -544,6 +561,15 @@ public partial class ObservableQueryDemultiplexer
         return false;
     }
 
+    Task<bool> HasRejectedCallerCredential(FullyQualifiedQueryName queryName, IHttpRequestContext context, CancellationToken cancellationToken)
+    {
+        var catalog = context.RequestServices?.GetService<IQueryPerformerProviders>() ?? serviceProvider.GetService<IQueryPerformerProviders>();
+        return catalog is not null && catalog.TryGetPerformersFor(queryName, out var performer) &&
+            performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound
+            ? RejectedCredential.IsPresent(context, modelBound.AuthorizationMethod, cancellationToken)
+            : Task.FromResult(false);
+    }
+
     bool AllowsAnonymousQuery(FullyQualifiedQueryName queryName, IServiceProvider requestServices)
     {
         if (_anonymousQueries.TryGetValue(queryName, out var anonymous))
@@ -659,6 +685,7 @@ public partial class ObservableQueryDemultiplexer
         Func<QueryResult, CancellationToken, Task> OnPush,
         Func<string, string, CancellationToken, Task> OnError,
         Func<string, CancellationToken, Task> OnUnauthorized,
+        Func<string, CancellationToken, Task> OnRejectedCredential,
         Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
         Action OnCompleted,
         Func<string, Task> OnBacklogOverflow);
@@ -690,6 +717,7 @@ public partial class ObservableQueryDemultiplexer
         public required ObservableQuerySubscriptionServiceScope Scope { get; init; }
         public required Func<ObservableQueryHubMessage, CancellationToken, Task<bool>> Send { get; init; }
         public required bool SupportsUnavailable { get; init; }
+        public Func<Task>? CloseOnRejectedCredential { get; init; }
         public bool WasUnauthorized { get; set; }
         public ObservableQueryTelemetry? Telemetry { get; set; }
     }

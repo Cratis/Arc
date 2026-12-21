@@ -1,0 +1,31 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using System.Reflection;
+
+namespace Cratis.Arc.Http;
+
+/// <summary>Preserves the distinction between missing and rejected credentials through request admission.</summary>
+internal static class RejectedCredential
+{
+    static readonly object _itemKey = new();
+
+    /// <summary>Records a rejection without changing the selected principal.</summary>
+    /// <param name="context">The request context.</param>
+    internal static void Mark(IHttpRequestContext context) => context.Items[_itemKey] = true;
+
+    /// <summary>Checks the request for a credential rejection relevant to the operation.</summary>
+    /// <param name="context">The request context.</param>
+    /// <param name="target">The operation under admission.</param>
+    /// <param name="cancellationToken">The cancellation token for the check.</param>
+    /// <returns>Whether an applicable credential was rejected.</returns>
+    internal static Task<bool> IsPresent(IHttpRequestContext context, MemberInfo target, CancellationToken cancellationToken) =>
+        context is ICheckRejectedCredential host
+            ? host.HasRejectedCredential(target, cancellationToken)
+            : Task.FromResult(IsMarked(context));
+
+    /// <summary>Checks whether standalone authentication recorded a rejection.</summary>
+    /// <param name="context">The request context.</param>
+    /// <returns>Whether a rejection was recorded.</returns>
+    internal static bool IsMarked(IHttpRequestContext context) => context.Items?.ContainsKey(_itemKey) == true;
+}

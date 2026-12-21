@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Reflection;
+
 namespace Cratis.Arc.Http;
 
 /// <summary>
@@ -45,4 +47,10 @@ public record EndpointMetadata(
     /// the endpoint groups of the port the request arrived on, rather than belonging to one group itself.
     /// </summary>
     public bool ServesEveryEndpointGroup { get; init; }
+
+    /// <summary>Gets the operation that must refuse rejected credentials before dispatch, or null if none.</summary>
+    internal MemberInfo? RejectCredentialsFor { get; init; }
+
+    /// <summary>Gets a value indicating whether this transport must retain credential rejections for subscription admission.</summary>
+    internal bool CheckCredentialsAtSubscription { get; init; }
 }

@@ -133,7 +133,10 @@ public static class QueryEndpointMapper
             ResponseType: typeof(QueryResult),
             ExcludeFromApiDescription: placement.EndpointGroup is not null || !reader.IncludeInApiDescription || performer.IsExcludedFromDiscovery())
         {
-            EndpointGroup = placement.EndpointGroup
+            EndpointGroup = placement.EndpointGroup,
+            RejectCredentialsFor = performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound
+                ? modelBound.AuthorizationMethod
+                : null
         };
     }
 

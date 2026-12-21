@@ -60,7 +60,8 @@ public static class ObservableQueryDemultiplexerEndpointMapper
             ["Cratis Observable Query Demultiplexer"],
             AllowAnonymous: true)
         {
-            ServesEveryEndpointGroup = true
+            ServesEveryEndpointGroup = true,
+            CheckCredentialsAtSubscription = true
         };
 
         mapper.MapGet(
@@ -87,7 +88,8 @@ public static class ObservableQueryDemultiplexerEndpointMapper
             ["Cratis Observable Query Demultiplexer"],
             AllowAnonymous: true)
         {
-            ServesEveryEndpointGroup = true
+            ServesEveryEndpointGroup = true,
+            CheckCredentialsAtSubscription = true
         };
 
         mapper.MapGet(
@@ -114,7 +116,8 @@ public static class ObservableQueryDemultiplexerEndpointMapper
             ["Cratis Observable Query Demultiplexer"],
             AllowAnonymous: true)
         {
-            ServesEveryEndpointGroup = true
+            ServesEveryEndpointGroup = true,
+            CheckCredentialsAtSubscription = true
         };
 
         mapper.MapPost(

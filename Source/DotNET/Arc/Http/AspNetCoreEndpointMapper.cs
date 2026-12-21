@@ -112,6 +112,13 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
                 return;
             }
 
+            if (metadata?.RejectCredentialsFor is { } target &&
+                await RejectedCredential.IsPresent(context, target, context.RequestAborted))
+            {
+                context.SetStatusCode(StatusCodes.Status401Unauthorized);
+                return;
+            }
+
             await handler(context);
         };
 

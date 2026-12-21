@@ -135,6 +135,31 @@ public partial class ObservableQueryDemultiplexer
         }
     }
 
+    static async Task CloseRejectedWebSocket(WebSocketConnection connection)
+    {
+        if (connection.WebSocket is not ICanCloseWebSocketOutput output)
+        {
+            await CancelQuietly(connection.Cancellation);
+            return;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(connection.Cancellation.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        await connection.WriteLock.WaitAsync(deadline.Token);
+        try
+        {
+            if (connection.WebSocket.State == WebSocketState.Open)
+            {
+                // Close the sending side without racing the connection's outstanding receive.
+                await output.CloseOutput(WebSocketCloseStatus.PolicyViolation, deadline.Token);
+            }
+        }
+        finally
+        {
+            connection.WriteLock.Release();
+        }
+    }
+
     async Task ReadWebSocketMessages(WebSocketConnection connection, CancellationToken token)
     {
         var webSocket = connection.WebSocket;
@@ -251,6 +276,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = request,
                 Operation = operation,
                 Protocol = "WebSocket",
+                CloseOnRejectedCredential = () => CloseRejectedWebSocket(connection),
                 SupportsUnavailable = connection.SupportsUnavailable,
                 Scope = scope,
                 Send = (outgoing, operationToken) => SendWebSocketMessage(connection, outgoing, operationToken)

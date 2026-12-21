@@ -72,7 +72,7 @@ public partial class ObservableQueryDemultiplexer
             if (sent && subscription is not null)
             {
                 using var receipt = OperationContextScope.Begin(context.RequestServices);
-                await SubscribeSse(context, state, subscription);
+                await SubscribeSse(context, state, subscription, closeOnRejectedCredential: true);
             }
 
             // Block until the client disconnects or the server shuts down.
@@ -126,7 +126,7 @@ public partial class ObservableQueryDemultiplexer
         var state = ResolveOwnedConnection(context, body.ConnectionId);
         if (state is null)
         {
-            context.SetStatusCode(404);
+            context.SetStatusCode(await HasRejectedSseCredential(context, body.Request) ? 401 : 404);
             return;
         }
 
@@ -253,7 +253,18 @@ public partial class ObservableQueryDemultiplexer
         return null;
     }
 
-    async Task<bool> SubscribeSse(IHttpRequestContext context, SSEConnectionState state, ObservableQuerySSESubscribeRequest body)
+    async Task<bool> HasRejectedSseCredential(IHttpRequestContext context, ObservableQuerySubscriptionRequest request)
+    {
+        var queryName = new FullyQualifiedQueryName(request.QueryName);
+        return IsServedOnRequestPort(queryName, context) &&
+            await HasRejectedCallerCredential(queryName, context, context.RequestAborted);
+    }
+
+    async Task<bool> SubscribeSse(
+        IHttpRequestContext context,
+        SSEConnectionState state,
+        ObservableQuerySSESubscribeRequest body,
+        bool closeOnRejectedCredential = false)
     {
         // Reserve this query id before awaiting the query pipeline. Revision ordering makes duplicates idempotent,
         // ignores stale work, and lets an unsubscribe tombstone arrive before its delayed subscribe.
@@ -264,7 +275,7 @@ public partial class ObservableQueryDemultiplexer
             state.CancellationToken);
         if (operation is null)
         {
-            return false;
+            return await HasRejectedSseCredential(context, body.Request);
         }
 
         logger.ClientSubscribed(body.Request.QueryName, body.QueryId);
@@ -287,6 +298,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = body.Request,
                 Operation = operation,
                 Protocol = "SSE",
+                CloseOnRejectedCredential = closeOnRejectedCredential ? () => CancelQuietly(state.CancellationTokenSource) : null,
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken)

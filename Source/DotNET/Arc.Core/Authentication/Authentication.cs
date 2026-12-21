@@ -42,17 +42,19 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
     /// <inheritdoc/>
     public async Task<AuthenticationResult> HandleAuthentication(IHttpRequestContext context)
     {
-        var allowsAnonymous = context.AllowsAnonymous();
-        foreach (var handler in handlers)
+        var metadata = context.GetEndpointMetadata();
+        var checkRemaining = metadata?.RejectCredentialsFor is not null || metadata?.CheckCredentialsAtSubscription == true;
+        using var applicable = handlers.Where(handler => metadata?.AllowAnonymous != true || handler.AppliesToAnonymousEndpoints).GetEnumerator();
+        while (applicable.MoveNext())
         {
-            if (allowsAnonymous && !handler.AppliesToAnonymousEndpoints)
-            {
-                continue;
-            }
-
-            var result = await handler.HandleAuthentication(context);
+            var result = await applicable.Current.HandleAuthentication(context);
             if (result.IsAuthenticated)
             {
+                if (checkRemaining && result.Failure is null)
+                {
+                    await CheckRemainingCredentials(applicable, context);
+                }
+
                 return await Enrich(result, context);
             }
 
@@ -63,6 +65,19 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
         }
 
         return AuthenticationResult.Anonymous;
+    }
+
+    static async Task CheckRemainingCredentials(IEnumerator<IAuthenticationHandler> handlers, IHttpRequestContext context)
+    {
+        while (handlers.MoveNext())
+        {
+            if ((await handlers.Current.HandleAuthentication(context)).Failure is not null)
+            {
+                // Preserve the selected identity for ordinary anonymous subscriptions on the shared transport.
+                RejectedCredential.Mark(context);
+                return;
+            }
+        }
     }
 
     async Task<AuthenticationResult> Enrich(AuthenticationResult result, IHttpRequestContext context)

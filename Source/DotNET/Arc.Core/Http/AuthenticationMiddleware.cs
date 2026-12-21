@@ -39,13 +39,18 @@ public class AuthenticationMiddleware(IAuthentication authentication)
             context.User = result.Principal!;
         }
 
-        // Anonymous endpoints are always allowed through, even without valid credentials.
-        if (metadata?.AllowAnonymous == true)
+        if (result.Failure is not null)
+        {
+            RejectedCredential.Mark(context);
+        }
+
+        var mustRefuse = metadata?.RejectCredentialsFor is not null && RejectedCredential.IsMarked(context);
+        if (metadata?.AllowAnonymous == true && !mustRefuse)
         {
             return true;
         }
 
-        if (!result.IsAuthenticated)
+        if (!result.IsAuthenticated || mustRefuse)
         {
             context.SetStatusCode(HttpStatusCode.Unauthorized);
             await context.Write("Unauthorized", context.RequestAborted);

@@ -10,7 +10,7 @@ namespace Cratis.Arc.AspNetCore.Http;
 /// Implementation of <see cref="IWebSocket"/> for ASP.NET Core WebSockets.
 /// </summary>
 /// <param name="webSocket">The underlying <see cref="WebSocket"/>.</param>
-public class AspNetCoreWebSocket(WebSocket webSocket) : IWebSocket
+public class AspNetCoreWebSocket(WebSocket webSocket) : IWebSocket, ICanCloseWebSocketOutput
 {
     /// <inheritdoc/>
     public WebSocketState State => webSocket.State;
@@ -32,6 +32,10 @@ public class AspNetCoreWebSocket(WebSocket webSocket) : IWebSocket
     {
         return webSocket.CloseAsync(closeStatus, statusDescription, cancellationToken);
     }
+
+    /// <inheritdoc/>
+    Task ICanCloseWebSocketOutput.CloseOutput(WebSocketCloseStatus status, CancellationToken cancellationToken) =>
+        webSocket.CloseOutputAsync(status, null, cancellationToken);
 
     /// <inheritdoc/>
     public void Dispose()

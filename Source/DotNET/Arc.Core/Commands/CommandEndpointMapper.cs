@@ -132,7 +132,8 @@ public static class CommandEndpointMapper
             ResponseType: typeof(CommandResult),
             ExcludeFromApiDescription: shape.ExcludeFromApiDescription)
         {
-            EndpointGroup = shape.EndpointGroup
+            EndpointGroup = shape.EndpointGroup,
+            RejectCredentialsFor = shape.CommandType
         };
 
         mapper.MapPost(route.Url, context => HandleCommandRequest(context, shape.CommandType, route.ValidateOnly), metadata);
