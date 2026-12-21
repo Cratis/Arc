@@ -77,10 +77,17 @@ public class CommandResult
     /// </summary>
     /// <remarks>
     /// Only meaningful when <see cref="IsRetryable"/> is true. HTTP mirrors the delay in the
-    /// <c>Retry-After</c> header as delta-seconds, rounded up.
+    /// <c>Retry-After</c> header as delta-seconds, rounded up. Any value is accepted when set, but the value read back,
+    /// serialized and sent in the header is clamped to the range zero to <see cref="MaxRetryAfter"/>: a negative delay
+    /// reads as <see cref="TimeSpan.Zero"/> and a longer one as <see cref="MaxRetryAfter"/>.
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public TimeSpan? RetryAfter { get => IsRetryable ? field : null; set; }
+    public TimeSpan? RetryAfter { get => IsRetryable ? ClampRetryAfter(field) : null; set; }
+
+    /// <summary>
+    /// Gets the longest <see cref="RetryAfter"/> a result reports, one hour.
+    /// </summary>
+    public static TimeSpan MaxRetryAfter { get; } = TimeSpan.FromHours(1);
 
     /// <summary>
     /// Gets or sets a value indicating whether no command handler was registered, so execution or validation did not run.
@@ -252,8 +259,12 @@ public class CommandResult
         IsAuthorized = IsAuthorized && commandResults.All(r => r.IsAuthorized);
         AuthorizationConfigurationFailed |= commandResults.Any(result => result.AuthorizationConfigurationFailed);
         var retryAfter = commandResults.Select(result => result.RetryAfter).Append(RetryAfter).Max();
-        IsRetryable |= commandResults.Any(result => result.IsRetryable);
-        RetryAfter = retryAfter;
+
+        // A temporary refusal only makes the whole result retryable when nothing in it is a permanent failure:
+        // retrying cannot resolve an invalid, unauthorized or failed command, and must not be advertised as if it could.
+        var merged = commandResults.Append(this).ToArray();
+        IsRetryable = merged.Any(result => result.IsRetryable) && !merged.Any(IsPermanentFailure);
+        RetryAfter = IsRetryable ? retryAfter : null;
         IsMissingHandler |= commandResults.Any(result => result.IsMissingHandler);
         if (string.IsNullOrEmpty(AuthorizationFailureReason))
         {
@@ -275,6 +286,12 @@ public class CommandResult
             ExceptionStackTrace = ExceptionStackTrace[Environment.NewLine.Length..];
         }
     }
+
+    static bool IsPermanentFailure(CommandResult result) =>
+        !result.IsAuthorized || !result.IsValid || (result.HasExceptions && !result.IsRetryable);
+
+    static TimeSpan? ClampRetryAfter(TimeSpan? delay) =>
+        delay is { } value ? (value < TimeSpan.Zero ? TimeSpan.Zero : value > MaxRetryAfter ? MaxRetryAfter : value) : null;
 
     /// <summary>
     /// Creates a <see cref="CommandResult"/> for an authorization configuration or evaluation failure.

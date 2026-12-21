@@ -290,7 +290,7 @@ sensitive.
 | `exceptionStackTrace` | String | Empty when redacted or absent. |
 | `authorizationFailureReason` | String | Empty when absent. |
 | `isRetryable` | Boolean | C#: true when the failure is temporary and the same request can succeed when retried. A retryable result is an error, never a denial: `isAuthorized` stays true. |
-| `retryAfter` | String (TimeSpan `[d.]hh:mm:ss[.fffffff]`) | C#: present only on a retryable result that has a server delay hint; omitted otherwise. |
+| `retryAfter` | String (TimeSpan `[d.]hh:mm:ss[.fffffff]`) | C#: present only on a retryable result that has a server delay hint; omitted otherwise. Clamped to between zero and one hour. |
 | `isValid` | Boolean | True only when `validationResults` is empty, regardless of severity. |
 | `hasExceptions` | Boolean | True when `exceptionMessages` is nonempty. |
 | `isSuccess` | Boolean | Authorized, valid, and exception-free. |
@@ -353,6 +353,7 @@ On C#, a result is retryable when, for example, an availability decision could n
 made, a context value it needs was unavailable, or Chronicle temporarily refused an
 append. The body carries `isRetryable: true`, so a client can retry the same request later.
 A retryable command result with a delay also sends `Retry-After` in delta-seconds, rounded up.
+A command result that mixes a temporary refusal with a permanent failure (validation, authorization, a constraint violation or an exception) is not retryable and answers with the permanent failure's status and no `Retry-After`. A command that already committed a write is not retryable either, because retrying would repeat it.
 
 A malformed or wrong-typed request body is a client error, not a server fault: it becomes
 a validation failure carrying the `malformedRequest` reason without echoing arbitrary parser messages.
