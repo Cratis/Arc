@@ -24,5 +24,5 @@ public class over_sse_without_guards : a_guarded_sse_connection
 
     [Fact]
     void should_include_the_missed_item_in_the_next_delta() =>
-        delta_write_failure.AddedIds(QueryResultsFor(FirstQueryId).Last()).ShouldEqual([2, 3]);
+        delta_write_failure.AddedIds(QueryResultsFor(FirstQueryId)[^1]).ShouldEqual([2, 3]);
 }

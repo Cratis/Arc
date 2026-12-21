@@ -231,7 +231,7 @@ public partial class ObservableQueryDemultiplexer
         return session.WasUnauthorized;
     }
 
-    Task DeliverResult(SubscriptionSession session, QueryResult result, CancellationToken operationToken, bool isPush = false) =>
+    Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> DeliverResult(SubscriptionSession session, QueryResult result, CancellationToken operationToken, bool isPush = false) =>
         DeliverCheckedResult(session, result, null, operationToken, isPush);
 
     async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> DeliverCheckedResult(
