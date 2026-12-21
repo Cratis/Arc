@@ -353,7 +353,7 @@ On C#, a result is retryable when, for example, an availability decision could n
 made, a context value it needs was unavailable, or Chronicle temporarily refused an
 append. The body carries `isRetryable: true`, so a client can retry the same request later.
 A retryable command result with a delay also sends `Retry-After` in delta-seconds, rounded up.
-A command result that mixes a temporary refusal with a permanent failure (validation, authorization, a constraint violation or an exception) is not retryable and answers with the permanent failure's status and no `Retry-After`. A command that already committed a write is not retryable either, because retrying would repeat it.
+A command result that mixes a temporary refusal with a permanent failure (validation, authorization, a constraint violation or an exception) is not retryable and answers with the permanent failure's status and no `Retry-After`. A command that already committed a write, on any event sequence or through an inner command, or whose commit outcome is unknown, is not retryable either, because retrying would repeat it. Neither is a command whose operations ran and could not be compensated after the refusal.
 
 A malformed or wrong-typed request body is a client error, not a server fault: it becomes
 a validation failure carrying the `malformedRequest` reason without echoing arbitrary parser messages.
