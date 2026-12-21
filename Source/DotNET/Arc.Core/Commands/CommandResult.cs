@@ -19,6 +19,11 @@ namespace Cratis.Arc.Commands;
 public class CommandResult
 {
     /// <summary>
+    /// Gets the longest <see cref="RetryAfter"/> a result reports, one hour.
+    /// </summary>
+    public static TimeSpan MaxRetryAfter { get; } = TimeSpan.FromHours(1);
+
+    /// <summary>
     /// Gets the <see cref="CorrelationId"/> associated with the command.
     /// </summary>
     public CorrelationId CorrelationId { get; init; } = CorrelationId.NotSet;
@@ -83,11 +88,6 @@ public class CommandResult
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TimeSpan? RetryAfter { get => IsRetryable ? ClampRetryAfter(field) : null; set; }
-
-    /// <summary>
-    /// Gets the longest <see cref="RetryAfter"/> a result reports, one hour.
-    /// </summary>
-    public static TimeSpan MaxRetryAfter { get; } = TimeSpan.FromHours(1);
 
     /// <summary>
     /// Gets or sets a value indicating whether no command handler was registered, so execution or validation did not run.
@@ -287,12 +287,6 @@ public class CommandResult
         }
     }
 
-    static bool IsPermanentFailure(CommandResult result) =>
-        !result.IsAuthorized || !result.IsValid || (result.HasExceptions && !result.IsRetryable);
-
-    static TimeSpan? ClampRetryAfter(TimeSpan? delay) =>
-        delay is { } value ? (value < TimeSpan.Zero ? TimeSpan.Zero : value > MaxRetryAfter ? MaxRetryAfter : value) : null;
-
     /// <summary>
     /// Creates a <see cref="CommandResult"/> for an authorization configuration or evaluation failure.
     /// </summary>
@@ -318,6 +312,12 @@ public class CommandResult
     protected internal virtual void ClearResponse()
     {
     }
+
+    static bool IsPermanentFailure(CommandResult result) =>
+        !result.IsAuthorized || !result.IsValid || (result.HasExceptions && !result.IsRetryable);
+
+    static TimeSpan? ClampRetryAfter(TimeSpan? delay) =>
+        delay is { } value ? (value < TimeSpan.Zero ? TimeSpan.Zero : value > MaxRetryAfter ? MaxRetryAfter : value) : null;
 }
 
 /// <summary>
