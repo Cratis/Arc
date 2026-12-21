@@ -30,4 +30,6 @@ public class with_errors : given.all_dependencies
     [Fact] void should_have_two_exception_messages() => _result.ExceptionMessages.Count().ShouldEqual(2);
     [Fact] void should_include_first_error() => _result.ExceptionMessages.ShouldContain("First error");
     [Fact] void should_include_second_error() => _result.ExceptionMessages.ShouldContain("Second error");
+    [Fact] void should_not_be_retryable() => _result.IsRetryable.ShouldBeFalse();
+    [Fact] void should_not_carry_a_retry_delay() => _result.RetryAfter.ShouldBeNull();
 }

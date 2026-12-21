@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Net;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Exceptions;
@@ -138,4 +139,14 @@ public static class EndpointRouteHelper
             _ => HttpStatusCode.InternalServerError
         };
     }
+
+    /// <summary>
+    /// Formats a command's retry delay as an HTTP delta-seconds value, rounded up.
+    /// </summary>
+    /// <param name="result">The command result.</param>
+    /// <returns>The header value, or null if there is no valid retry delay.</returns>
+    internal static string? GetRetryAfterHeader(CommandResult result) =>
+        result.IsRetryable && result.RetryAfter is { } delay && delay >= TimeSpan.Zero
+            ? ((long)Math.Ceiling(delay.TotalSeconds)).ToString(CultureInfo.InvariantCulture)
+            : null;
 }

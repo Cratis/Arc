@@ -28,6 +28,10 @@ public static class CommandHttpResponseExtensions
         {
             foreach (var header in mapping.Headers) response.Headers[header.Key] = header.Value;
         }
+        if (!response.HasStarted && EndpointRouteHelper.GetRetryAfterHeader(commandResult) is { } retryAfter)
+        {
+            response.Headers.RetryAfter = retryAfter;
+        }
     }
 
     static bool HasHttpFailure(CommandResult result) => !result.IsAuthorized || !result.IsValid || result.IsRetryable || result.HasExceptions;
