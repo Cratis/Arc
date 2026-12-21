@@ -316,6 +316,8 @@ public partial class ObservableQueryDemultiplexer(
             }
             catch (Exception error) when (!IsFatal(error))
             {
+                // The emission may have been lost before it was sent, so provider changes cannot bridge to the next one.
+                state.PreviousEmissionWasSent = false;
                 logger.SubscriptionError(queryId, error);
                 if (await ReportErrorQuietly(subscription, error, subscriptionToken))
                 {
