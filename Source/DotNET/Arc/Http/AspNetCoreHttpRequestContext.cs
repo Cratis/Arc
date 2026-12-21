@@ -116,8 +116,8 @@ public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpReques
     JsonSerializerOptions JsonSerializerOptions => _jsonOptions ??= httpContext.RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
 
     /// <inheritdoc/>
-    Task<bool> ICheckRejectedCredential.HasRejectedCredential(MemberInfo target, CancellationToken cancellationToken) =>
-        AspNetCoreRejectedCredential.IsPresent(httpContext, target, cancellationToken);
+    Task<bool> ICheckRejectedCredential.HasRejectedCredential(MemberInfo target, bool hostPolicyOnly, CancellationToken cancellationToken) =>
+        AspNetCoreRejectedCredential.IsPresent(httpContext, target, hostPolicyOnly, cancellationToken);
 
     /// <inheritdoc/>
     public IReadOnlyList<string> GetQueryValues(string name) => httpContext.Request.Query[name].Select(value => value ?? string.Empty).ToArray();

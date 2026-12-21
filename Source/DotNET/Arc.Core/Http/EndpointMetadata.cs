@@ -51,6 +51,12 @@ public record EndpointMetadata(
     /// <summary>Gets the operation that must refuse rejected credentials before dispatch, or null if none.</summary>
     internal MemberInfo? RejectCredentialsFor { get; init; }
 
+    /// <summary>Gets a value indicating whether only a host policy can make this operation require authorization.</summary>
+    internal bool RejectCredentialsOnlyWithHostPolicy { get; init; }
+
     /// <summary>Gets a value indicating whether this transport must retain credential rejections for subscription admission.</summary>
     internal bool CheckCredentialsAtSubscription { get; init; }
+
+    /// <summary>Gets a value indicating whether a credential rejection ends HTTP admission.</summary>
+    internal bool RefusesRejectedCredentials => RejectCredentialsFor is not null || RequireAuthentication;
 }

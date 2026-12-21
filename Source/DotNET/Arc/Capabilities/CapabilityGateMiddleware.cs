@@ -4,7 +4,9 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.AspNetCore.Http;
+using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Callers;
+using Cratis.Arc.Queries;
 using Cratis.Arc.Tenancy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
@@ -61,10 +63,10 @@ internal sealed class CapabilityGateMiddleware(
             return;
         }
 
-        if (await ConflictsWithAnotherPrincipal(context, caller))
+        if (await ProductCredentialRefusal(context, caller) is { } productRefusal)
         {
-            logger.CallerRefused(CallerRefusal.AmbiguousPrincipal);
-            await Refuse(context, new CapabilityRefusal(CallerRefusal.AmbiguousPrincipal.HttpStatus(), CallerRefusal.AmbiguousPrincipal));
+            logger.CallerRefused(productRefusal);
+            await Refuse(context, new CapabilityRefusal(productRefusal.HttpStatus(), productRefusal));
             return;
         }
 
@@ -91,6 +93,30 @@ internal sealed class CapabilityGateMiddleware(
         context.Items[VerifiedCallerPrincipal.ItemKey] = principal;
         context.Items[CapabilityCallers.ItemKey] = CapabilityCallerProjection.From(caller, group, CapabilityProtocol.Rest);
         await next(context);
+    }
+
+    static async Task<CallerRefusal?> ProductCredentialRefusal(HttpContext context, VerifiedCaller caller)
+    {
+        if (!DefersCredentialCheckUntilSubscription(context) &&
+            await AspNetCoreRejectedCredential.IsPresent(context, null, hostPolicyOnly: false, context.RequestAborted))
+        {
+            return CallerRefusal.SourceRefused;
+        }
+
+        return await ConflictsWithAnotherPrincipal(context, caller) ? CallerRefusal.AmbiguousPrincipal : null;
+    }
+
+    static bool DefersCredentialCheckUntilSubscription(HttpContext context)
+    {
+        if (context.GetEndpoint() is { } endpoint)
+        {
+            return endpoint.Metadata.GetMetadata<EndpointMetadata>()?.CheckCredentialsAtSubscription == true;
+        }
+
+        // The default gate runs before routing. These are the fixed hub routes, not per-query upgrades.
+        return context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute ||
+            context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.SseRoute ||
+            context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute;
     }
 
     static bool HasNoResolvedTenant(HttpContext context)

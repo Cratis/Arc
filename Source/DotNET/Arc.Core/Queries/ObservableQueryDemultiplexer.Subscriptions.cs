@@ -5,11 +5,11 @@ using System.Reactive.Subjects;
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.Authorization;
+using Cratis.Arc.Capabilities;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
 using Cratis.Arc.Observability;
-using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Tenancy;
 using Cratis.Reflection;
 using Cratis.Strings;
@@ -382,7 +382,7 @@ public partial class ObservableQueryDemultiplexer
             return null;
         }
 
-        if (await HasRejectedCallerCredential(query.Name, requestContext, token))
+        if (await HasRejectedOperationCredential(query.Name, requestContext, token))
         {
             await callbacks.OnRejectedCredential(queryId, token);
             return null;
@@ -561,13 +561,24 @@ public partial class ObservableQueryDemultiplexer
         return false;
     }
 
-    Task<bool> HasRejectedCallerCredential(FullyQualifiedQueryName queryName, IHttpRequestContext context, CancellationToken cancellationToken)
+    Task<bool> HasRejectedOperationCredential(FullyQualifiedQueryName queryName, IHttpRequestContext context, CancellationToken cancellationToken)
     {
         var catalog = context.RequestServices?.GetService<IQueryPerformerProviders>() ?? serviceProvider.GetService<IQueryPerformerProviders>();
-        return catalog is not null && catalog.TryGetPerformersFor(queryName, out var performer) &&
-            performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound
-            ? RejectedCredential.IsPresent(context, modelBound.AuthorizationMethod, cancellationToken)
-            : Task.FromResult(false);
+        if (catalog is null || !catalog.TryGetPerformersFor(queryName, out var performer))
+        {
+            return Task.FromResult(false);
+        }
+
+        var target = QueryEndpointAccess.CredentialTarget(performer, serviceProvider);
+        var gated = context.Items is { } items && CapabilityRequestContext.GetCaller(items) is not null;
+        if (target is not null || gated)
+        {
+            return RejectedCredential.IsPresent(context, target ?? performer.Type, hostPolicyOnly: false, cancellationToken);
+        }
+
+        return AllowsAnonymousQuery(queryName, context.RequestServices)
+            ? Task.FromResult(false)
+            : RejectedCredential.IsPresent(context, performer.Type, hostPolicyOnly: true, cancellationToken);
     }
 
     bool AllowsAnonymousQuery(FullyQualifiedQueryName queryName, IServiceProvider requestServices)

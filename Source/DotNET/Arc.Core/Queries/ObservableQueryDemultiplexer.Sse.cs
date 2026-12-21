@@ -257,7 +257,7 @@ public partial class ObservableQueryDemultiplexer
     {
         var queryName = new FullyQualifiedQueryName(request.QueryName);
         return IsServedOnRequestPort(queryName, context) &&
-            await HasRejectedCallerCredential(queryName, context, context.RequestAborted);
+            await HasRejectedOperationCredential(queryName, context, context.RequestAborted);
     }
 
     async Task<bool> SubscribeSse(

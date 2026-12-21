@@ -124,19 +124,20 @@ public static class QueryEndpointMapper
     static EndpointMetadata BuildMetadata(QueryEndpointTarget target, IServiceProvider services)
     {
         var (reader, performer, placement) = target;
+        var allowsAnonymous = QueryEndpointAccess.AllowsAnonymous(performer, services);
+        var credentialTarget = QueryEndpointAccess.CredentialTarget(performer, services);
         return new EndpointMetadata(
             EndpointNameFor(reader, performer),
             $"{reader.EndpointNamePrefix} {performer.Name} query",
             [.. new[] { string.Join('.', placement.LocationForTag) }.Where(tag => !string.IsNullOrEmpty(tag))],
-            QueryEndpointAccess.AllowsAnonymous(performer, services),
+            allowsAnonymous,
             RequestBodyType: reader.RequestBodyType,
             ResponseType: typeof(QueryResult),
             ExcludeFromApiDescription: placement.EndpointGroup is not null || !reader.IncludeInApiDescription || performer.IsExcludedFromDiscovery())
         {
             EndpointGroup = placement.EndpointGroup,
-            RejectCredentialsFor = performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound
-                ? modelBound.AuthorizationMethod
-                : null
+            RejectCredentialsFor = credentialTarget ?? (allowsAnonymous ? null : performer.Type),
+            RejectCredentialsOnlyWithHostPolicy = credentialTarget is null
         };
     }
 

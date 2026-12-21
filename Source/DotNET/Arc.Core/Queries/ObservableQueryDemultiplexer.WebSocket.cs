@@ -145,18 +145,25 @@ public partial class ObservableQueryDemultiplexer
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(connection.Cancellation.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        await connection.WriteLock.WaitAsync(deadline.Token);
         try
         {
-            if (connection.WebSocket.State == WebSocketState.Open)
+            await connection.WriteLock.WaitAsync(deadline.Token);
+            try
             {
-                // Close the sending side without racing the connection's outstanding receive.
-                await output.CloseOutput(WebSocketCloseStatus.PolicyViolation, deadline.Token);
+                if (connection.WebSocket.State == WebSocketState.Open)
+                {
+                    // Close the sending side without racing the connection's outstanding receive.
+                    await output.CloseOutput(WebSocketCloseStatus.PolicyViolation, deadline.Token);
+                }
+            }
+            finally
+            {
+                connection.WriteLock.Release();
             }
         }
-        finally
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            connection.WriteLock.Release();
+            await CancelQuietly(connection.Cancellation);
         }
     }
 

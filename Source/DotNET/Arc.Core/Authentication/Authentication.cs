@@ -43,11 +43,13 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
     public async Task<AuthenticationResult> HandleAuthentication(IHttpRequestContext context)
     {
         var metadata = context.GetEndpointMetadata();
-        var checkRemaining = metadata?.RejectCredentialsFor is not null || metadata?.CheckCredentialsAtSubscription == true;
+        var checkRemaining = metadata is { RefusesRejectedCredentials: true } or { CheckCredentialsAtSubscription: true };
         using var applicable = handlers.Where(handler => metadata?.AllowAnonymous != true || handler.AppliesToAnonymousEndpoints).GetEnumerator();
         while (applicable.MoveNext())
         {
-            var result = await applicable.Current.HandleAuthentication(context);
+            var result = checkRemaining
+                ? await AuthenticateForAdmission(applicable.Current, context)
+                : await applicable.Current.HandleAuthentication(context);
             if (result.IsAuthenticated)
             {
                 if (checkRemaining && result.Failure is null)
@@ -71,12 +73,24 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
     {
         while (handlers.MoveNext())
         {
-            if ((await handlers.Current.HandleAuthentication(context)).Failure is not null)
+            if ((await AuthenticateForAdmission(handlers.Current, context)).Failure is not null)
             {
                 // Preserve the selected identity for ordinary anonymous subscriptions on the shared transport.
                 RejectedCredential.Mark(context);
                 return;
             }
+        }
+    }
+
+    static async Task<AuthenticationResult> AuthenticateForAdmission(IAuthenticationHandler handler, IHttpRequestContext context)
+    {
+        try
+        {
+            return await handler.HandleAuthentication(context);
+        }
+        catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
+        {
+            return AuthenticationResult.Failed("Authentication did not complete");
         }
     }
 

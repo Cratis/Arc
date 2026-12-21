@@ -17,15 +17,23 @@ internal static class RejectedCredential
     /// <summary>Checks the request for a credential rejection relevant to the operation.</summary>
     /// <param name="context">The request context.</param>
     /// <param name="target">The operation under admission.</param>
+    /// <param name="hostPolicyOnly">Whether only the host's policy requires authorization.</param>
     /// <param name="cancellationToken">The cancellation token for the check.</param>
     /// <returns>Whether an applicable credential was rejected.</returns>
-    internal static Task<bool> IsPresent(IHttpRequestContext context, MemberInfo target, CancellationToken cancellationToken) =>
+    internal static Task<bool> IsPresent(IHttpRequestContext context, MemberInfo target, bool hostPolicyOnly, CancellationToken cancellationToken) =>
         context is ICheckRejectedCredential host
-            ? host.HasRejectedCredential(target, cancellationToken)
+            ? host.HasRejectedCredential(target, hostPolicyOnly, cancellationToken)
             : Task.FromResult(IsMarked(context));
 
     /// <summary>Checks whether standalone authentication recorded a rejection.</summary>
     /// <param name="context">The request context.</param>
     /// <returns>Whether a rejection was recorded.</returns>
     internal static bool IsMarked(IHttpRequestContext context) => context.Items?.ContainsKey(_itemKey) == true;
+
+    /// <summary>Distinguishes a failed authentication attempt from request cancellation or an unrecoverable fault.</summary>
+    /// <param name="exception">The exception from the authentication attempt.</param>
+    /// <returns>Whether to refuse the request instead of propagating the exception.</returns>
+    internal static bool CanRefuse(Exception exception) => exception is not (OperationCanceledException or
+        OutOfMemoryException or StackOverflowException or AccessViolationException or AppDomainUnloadedException or
+        BadImageFormatException or CannotUnloadAppDomainException or InvalidProgramException);
 }

@@ -8,6 +8,7 @@ using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Approvals;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Validation;
 using Cratis.Execution;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,7 +53,13 @@ public static class CommandEndpointMapper
             var excludeFromApiDescription = endpointGroup is not null || handler.CommandType.IsDefined(typeof(ExcludeFromDiscoveryAttribute), true);
             var allowAnonymous = handler.AllowsAnonymousAccess || GuestPolicyEndpointAccess.ForCommand(handler.CommandType, serviceProvider);
 
-            var shape = new CommandEndpointShape(handler.CommandType, location, allowAnonymous, endpointGroup, excludeFromApiDescription);
+            var shape = new CommandEndpointShape(
+                handler.CommandType,
+                location,
+                allowAnonymous,
+                endpointGroup,
+                excludeFromApiDescription,
+                DependsOnIdentity(handler, serviceProvider));
 
             MapCommandEndpoint(
                 mapper,
@@ -116,6 +123,18 @@ public static class CommandEndpointMapper
         }
     }
 
+    static bool DependsOnIdentity(ICommandHandler handler, IServiceProvider services)
+    {
+        if (handler.Parameters.Any(parameter => parameter.IsDefined(typeof(CallerIdentityAttribute), false)))
+        {
+            return true;
+        }
+
+        using var scope = services.CreateScope();
+        var declaration = scope.ServiceProvider.GetService<AuthorizationDeclarations>()?.For(handler.CommandType);
+        return declaration is { Requirements.Count: > 0 } or { RequiredScopes.Count: > 0 };
+    }
+
     static void MapCommandEndpoint(IEndpointMapper mapper, CommandEndpointShape shape, CommandEndpointRoute route)
     {
         if (mapper.EndpointExists(route.Name))
@@ -133,7 +152,8 @@ public static class CommandEndpointMapper
             ExcludeFromApiDescription: shape.ExcludeFromApiDescription)
         {
             EndpointGroup = shape.EndpointGroup,
-            RejectCredentialsFor = shape.CommandType
+            RejectCredentialsFor = shape.DependsOnIdentity || !shape.AllowAnonymous ? shape.CommandType : null,
+            RejectCredentialsOnlyWithHostPolicy = !shape.DependsOnIdentity
         };
 
         mapper.MapPost(route.Url, context => HandleCommandRequest(context, shape.CommandType, route.ValidateOnly), metadata);
@@ -265,7 +285,7 @@ public static class CommandEndpointMapper
         }
     }
 
-    sealed record CommandEndpointShape(Type CommandType, IEnumerable<string> Location, bool AllowAnonymous, string? EndpointGroup, bool ExcludeFromApiDescription);
+    sealed record CommandEndpointShape(Type CommandType, IEnumerable<string> Location, bool AllowAnonymous, string? EndpointGroup, bool ExcludeFromApiDescription, bool DependsOnIdentity);
 
     sealed record CommandEndpointRoute(string Url, string Name, string Summary, bool ValidateOnly);
 

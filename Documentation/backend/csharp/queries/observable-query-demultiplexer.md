@@ -193,6 +193,8 @@ The hub transport endpoints themselves allow anonymous access so one connection 
 
 The same [model-bound authorization](model-bound/authorization.md) rules apply to a subscription as to a one-shot request. WebSocket credentials come from the live upgrade request; SSE credentials come from the live subscribe POST in the legacy flow or the live stream GET in single-request mode. Consistently send the application's normal credentials on connection/control requests.
 
+For a query that requires authorization or binds caller identity, a rejected credential ends admission even when another scheme authenticated the request. A per-query WebSocket endpoint returns HTTP 401 before upgrade. The shared WebSocket and single-request SSE GET send a terminal `Unauthorized` frame and close; a subscribe POST returns HTTP 401. This does not change admission for ordinary anonymous queries.
+
 The SSE control handlers verify that the POST caller is the caller that opened the GET stream. The identity is captured once when the stream opens - while that request is still in flight, so the retained context is never read again - and each subscribe and unsubscribe is compared against it on the identity identifier claim and authentication state. A mismatch returns 404, exactly as an unknown connection ID does, so the endpoints never confirm that another caller's connection exists.
 
 The display name is not part of that comparison, because it is mutable and a stream held open across a token refresh would otherwise stop accepting its own caller's control requests. The tenant is not part of it either: a control POST is authorized with the tenant resolved from that POST, not the one the connection was opened with.

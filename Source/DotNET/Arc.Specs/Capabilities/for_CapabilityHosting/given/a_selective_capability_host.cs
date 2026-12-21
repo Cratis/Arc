@@ -64,6 +64,7 @@ public class a_selective_capability_host : Specification
         {
             builder.Services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter>(new PathBaseBeforeArc()));
         }
+        ConfigureServices(builder.Services);
         var app = builder.Build();
         if (LatePathBase)
         {
@@ -81,6 +82,10 @@ public class a_selective_capability_host : Specification
         app.MapGet("/legacy/{id}", (HttpContext context, ICapabilityCallers callers, string id) => Outside(context, callers));
         ConfigureEndpoints(app);
         return app;
+    }
+
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
     }
 
     protected virtual void ConfigurePipeline(WebApplication app)

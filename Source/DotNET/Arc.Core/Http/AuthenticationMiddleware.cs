@@ -44,7 +44,7 @@ public class AuthenticationMiddleware(IAuthentication authentication)
             RejectedCredential.Mark(context);
         }
 
-        var mustRefuse = metadata?.RejectCredentialsFor is not null && RejectedCredential.IsMarked(context);
+        var mustRefuse = metadata?.RefusesRejectedCredentials == true && RejectedCredential.IsMarked(context);
         if (metadata?.AllowAnonymous == true && !mustRefuse)
         {
             return true;

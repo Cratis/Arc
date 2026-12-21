@@ -33,6 +33,11 @@ public class through_the_http_hosts
     const string _route = "/spec/caller-bound";
     const string _anonymousRoute = "/spec/ordinary-anonymous";
     const string _commandRoute = "/spec/anonymous-command";
+    const string _protectedCommandRoute = "/spec/protected-command";
+    const string _callerCommandRoute = "/spec/caller-command";
+    const string _protectedQueryRoute = "/spec/protected-query";
+    const string _throwingScheme = "Throwing";
+    const string _throwingQueryRoute = "/spec/throwing-query";
     const string _queryId = "caller-bound";
     const string _bearer = "Bearer";
     const string _cookies = "Cookies";
@@ -44,7 +49,8 @@ public class through_the_http_hosts
         Missing = 0,
         Rejected = 1,
         Valid = 2,
-        CookieOnly = 3
+        CookieOnly = 3,
+        HandlerThrows = 4
     }
 
     [Theory]
@@ -56,6 +62,8 @@ public class through_the_http_hosts
     [InlineData(false, Credential.Valid, HttpStatusCode.OK)]
     [InlineData(true, Credential.CookieOnly, HttpStatusCode.OK)]
     [InlineData(false, Credential.CookieOnly, HttpStatusCode.OK)]
+    [InlineData(true, Credential.HandlerThrows, HttpStatusCode.Unauthorized)]
+    [InlineData(false, Credential.HandlerThrows, HttpStatusCode.Unauthorized)]
     public async Task should_admit_only_a_query_with_an_authenticated_caller(bool aspNet, Credential credential, HttpStatusCode expectedDirectStatus)
     {
         var token = global::Xunit.TestContext.Current.CancellationToken;
@@ -67,13 +75,21 @@ public class through_the_http_hosts
         {
             var uri = address ?? new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
             using var client = new HttpClient { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(10) };
-            if (credential is Credential.Rejected or Credential.Valid)
+            if (credential is Credential.Rejected or Credential.Valid or Credential.HandlerThrows)
             {
                 client.DefaultRequestHeaders.Add("Authorization", $"Bearer {credential}");
             }
-            if (credential is Credential.Rejected or Credential.CookieOnly)
+            if (credential is Credential.Rejected or Credential.CookieOnly or Credential.HandlerThrows)
             {
                 client.DefaultRequestHeaders.Add("Cookie", "spec=valid");
+            }
+
+            if (credential == Credential.HandlerThrows)
+            {
+                using var refused = await client.GetAsync(aspNet ? _throwingQueryRoute : _protectedQueryRoute, token);
+                refused.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+                probe.QueryCalls.ShouldEqual(0);
+                return;
             }
 
             using var direct = await client.GetAsync(_route, token);
@@ -82,7 +98,11 @@ public class through_the_http_hosts
             ordinary.StatusCode.ShouldEqual(HttpStatusCode.OK);
 
             using var command = await client.PostAsJsonAsync(_commandRoute, new { }, token);
-            command.StatusCode.ShouldEqual(credential == Credential.Rejected ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
+            command.StatusCode.ShouldEqual(HttpStatusCode.OK);
+            if (credential == Credential.Rejected)
+            {
+                await VerifyRejectedOperations(client, token);
+            }
 
             var allowed = expectedDirectStatus == HttpStatusCode.OK;
             var expectedFrame = allowed ? ObservableQueryHubMessageType.QueryResult : ObservableQueryHubMessageType.Unauthorized;
@@ -91,7 +111,7 @@ public class through_the_http_hosts
             await VerifySsePost(client, expectedFrame, json, token);
             await VerifySseGet(client, expectedFrame, credential == Credential.Rejected, json, token);
             probe.QueryCalls.ShouldEqual(allowed ? 4 : 0);
-            probe.CommandCalls.ShouldEqual(credential == Credential.Rejected ? 0 : 1);
+            probe.CommandCalls.ShouldEqual(1);
         }
         finally
         {
@@ -101,6 +121,27 @@ public class through_the_http_hosts
         }
     }
 
+    static async Task VerifyRejectedOperations(HttpClient client, CancellationToken token)
+    {
+        using var protectedCommand = await client.PostAsJsonAsync(_protectedCommandRoute, new { }, token);
+        using var callerCommand = await client.PostAsJsonAsync(_callerCommandRoute, new { }, token);
+        using var protectedQuery = await client.GetAsync(_protectedQueryRoute, token);
+        protectedCommand.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+        callerCommand.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+        protectedQuery.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+
+        using var socket = new ClientWebSocket();
+        socket.Options.CollectHttpResponseDetails = true;
+        foreach (var header in client.DefaultRequestHeaders)
+        {
+            socket.Options.SetRequestHeader(header.Key, header.Value.Single());
+        }
+
+        var uri = new UriBuilder(client.BaseAddress!) { Scheme = "ws", Path = _route }.Uri;
+        await Assert.ThrowsAsync<WebSocketException>(() => socket.ConnectAsync(uri, token));
+        socket.HttpStatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+    }
+
     static (IHost Host, Uri? Address) BuildAspNet(ExecutionProbe probe)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -108,9 +149,10 @@ public class through_the_http_hosts
         builder.AddCratisArc(configureBuilder: arc => arc.WithoutControllers());
         builder.Services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, Credentials>(_bearer, _ => { })
-            .AddScheme<AuthenticationSchemeOptions, Credentials>(_cookies, _ => { });
+            .AddScheme<AuthenticationSchemeOptions, Credentials>(_cookies, _ => { })
+            .AddScheme<AuthenticationSchemeOptions, Credentials>(_throwingScheme, _ => { });
         builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder(_bearer, _cookies).RequireAuthenticatedUser().Build());
-        RegisterArtifacts(builder.Services, probe);
+        RegisterArtifacts(builder.Services, probe, includeThrowingScheme: true);
 
         var app = builder.Build();
         app.UseWebSockets();
@@ -136,24 +178,32 @@ public class through_the_http_hosts
         return (builder.Build().UseCratisArc(), address);
     }
 
-    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe)
+    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe, bool includeThrowingScheme = false)
     {
         services.Configure<ArcOptions>(options => options.Query.SingleRequestSubscribe = true);
         services.AddSingleton(probe);
-        var command = new ModelBoundCommandHandler(typeof(AnonymousCommand), typeof(AnonymousCommand).GetMethod(nameof(AnonymousCommand.Handle))!);
+        var handlers = new[] { typeof(AnonymousCommand), typeof(ProtectedCommand), typeof(CallerCommand) }
+            .Select(type => new ModelBoundCommandHandler(type, type.GetMethod(nameof(AnonymousCommand.Handle))!)).ToArray();
         var commands = Substitute.For<ICommandHandlerProviders>();
-        commands.Handlers.Returns([command]);
-        commands.TryGetHandlerFor(Arg.Any<AnonymousCommand>(), out Arg.Any<ICommandHandler?>()).Returns(call =>
+        commands.Handlers.Returns(handlers);
+        commands.TryGetHandlerFor(Arg.Any<object>(), out Arg.Any<ICommandHandler?>()).Returns(call =>
         {
-            call[1] = command;
-            return true;
+            var handler = handlers.SingleOrDefault(candidate => candidate.CommandType == call[0].GetType());
+            call[1] = handler;
+            return handler is not null;
         });
         services.AddSingleton(commands);
         services.AddSingleton(Substitute.For<ICommandKeys>());
         services.AddSingleton<IQueryPerformerProviders>(provider =>
         {
             var type = typeof(Queries);
-            var performers = new[] { nameof(Queries.CallerBound), nameof(Queries.Anonymous) }.Select(name => new ModelBoundQueryPerformer(
+            var names = new List<string> { nameof(Queries.CallerBound), nameof(Queries.Anonymous), nameof(Queries.Protected) };
+            if (includeThrowingScheme)
+            {
+                names.Add(nameof(Queries.Throwing));
+            }
+
+            var performers = names.Select(name => new ModelBoundQueryPerformer(
                 type,
                 type.FullName!,
                 type.GetMethod(name)!,
@@ -275,6 +325,18 @@ public class through_the_http_hosts
         public void Handle(ExecutionProbe probe) => probe.RecordCommand();
     }
 
+    [Path(_protectedCommandRoute), Authorization.Authorize]
+    public record ProtectedCommand
+    {
+        public void Handle(ExecutionProbe probe) => probe.RecordCommand();
+    }
+
+    [Path(_callerCommandRoute), Authorization.AllowAnonymous]
+    public record CallerCommand
+    {
+        public void Handle([CallerIdentity(CallerIdentityPart.Id)] string callerId, ExecutionProbe probe) => probe.RecordCommand();
+    }
+
     public record Queries
     {
         [Path(_route), Authorization.AllowAnonymous]
@@ -282,6 +344,16 @@ public class through_the_http_hosts
         {
             probe.RecordQuery();
             return callerId;
+        }
+
+        [Path(_throwingQueryRoute), Authorization.Authorize(AuthenticationSchemes = _throwingScheme)]
+        public static string Throwing(ExecutionProbe probe) => Protected(probe);
+
+        [Path(_protectedQueryRoute), Authorization.Authorize]
+        public static string Protected(ExecutionProbe probe)
+        {
+            probe.RecordQuery();
+            return "protected";
         }
 
         [Path(_anonymousRoute), Authorization.AllowAnonymous]
@@ -305,6 +377,7 @@ public class through_the_http_hosts
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync() => Task.FromResult(Scheme.Name switch
         {
+            _throwingScheme when Request.Headers.Authorization == "Bearer HandlerThrows" => throw new InvalidOperationException(),
             _bearer when Request.Headers.Authorization == "Bearer Rejected" => AuthenticateResult.Fail("Rejected"),
             _bearer when Request.Headers.Authorization == "Bearer Valid" => AuthenticateResult.Success(new AuthenticationTicket(Principal(Scheme.Name), Scheme.Name)),
             _cookies when Request.Cookies["spec"] == "valid" => AuthenticateResult.Success(new AuthenticationTicket(Principal(Scheme.Name), Scheme.Name)),
@@ -325,6 +398,7 @@ public class through_the_http_hosts
         public Task<ArcAuthentication.AuthenticationResult> HandleAuthentication(IHttpRequestContext context) => Task.FromResult(
             context.Headers.GetValueOrDefault("Authorization") switch
             {
+                "Bearer HandlerThrows" => throw new InvalidOperationException(),
                 "Bearer Rejected" => ArcAuthentication.AuthenticationResult.Failed("Rejected"),
                 "Bearer Valid" => ArcAuthentication.AuthenticationResult.Succeeded(Principal(_bearer)),
                 _ => ArcAuthentication.AuthenticationResult.Anonymous

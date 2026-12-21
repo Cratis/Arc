@@ -4,6 +4,7 @@
 using Cratis.Arc;
 using Cratis.Arc.AspNetCore.EndpointGroups;
 using Cratis.Arc.AspNetCore.Http;
+using Cratis.Arc.Capabilities;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Http;
 using Cratis.Arc.Introspection;
@@ -112,8 +113,7 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
                 return;
             }
 
-            if (metadata?.RejectCredentialsFor is { } target &&
-                await RejectedCredential.IsPresent(context, target, context.RequestAborted))
+            if (await RefusesCredential(httpContext, metadata, context.RequestAborted))
             {
                 context.SetStatusCode(StatusCodes.Status401Unauthorized);
                 return;
@@ -131,7 +131,24 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
             builder.WithMetadata(new EndpointGroupMetadata(metadata?.EndpointGroup));
         }
 
+        if (metadata?.CheckCredentialsAtSubscription == true)
+        {
+            builder.WithMetadata(metadata);
+        }
+
         ApplyMetadata(builder, metadata);
+    }
+
+    static Task<bool> RefusesCredential(HttpContext context, EndpointMetadata? metadata, CancellationToken cancellationToken)
+    {
+        var gated = metadata?.CheckCredentialsAtSubscription != true && CapabilityRequestContext.GetCaller(context.Items) is not null;
+        return gated || metadata?.RefusesRejectedCredentials == true
+            ? AspNetCoreRejectedCredential.IsPresent(
+                context,
+                metadata?.RejectCredentialsFor,
+                hostPolicyOnly: !gated && metadata?.RejectCredentialsOnlyWithHostPolicy == true,
+                cancellationToken)
+            : Task.FromResult(false);
     }
 
     void ApplyMetadata(RouteHandlerBuilder builder, EndpointMetadata? metadata)
