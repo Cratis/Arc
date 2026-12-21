@@ -35,6 +35,17 @@ public class a_delta_subscription : an_observable_query_demultiplexer
     /// <returns>A <see cref="Task"/> that completes once every snapshot has been sent.</returns>
     protected async Task Emit(params IEnumerable<Item>[] snapshots)
     {
+        Subscribe();
+        foreach (var snapshot in snapshots)
+        {
+            await EmitAndWait(snapshot);
+        }
+    }
+
+    /// <summary>
+    /// Attaches the delta subscription to the subject.
+    /// </summary>
+    protected void Subscribe() =>
         _subscription = _hub.SubscribeToStreamingData(
             new ObservableQuerySubscriptionContext(
                 Substitute.For<IHttpRequestContext>(),
@@ -56,11 +67,16 @@ public class a_delta_subscription : an_observable_query_demultiplexer
                 CancellationToken.None),
             _subject);
 
-        foreach (var (snapshot, index) in snapshots.Select((snapshot, index) => (snapshot, index)))
-        {
-            _subject.OnNext(snapshot);
-            await WaitFor(() => _results.Count == index + 1);
-        }
+    /// <summary>
+    /// Emits a snapshot and waits for its result.
+    /// </summary>
+    /// <param name="snapshot">The snapshot to emit.</param>
+    /// <returns>A <see cref="Task"/> that completes once the result has been sent.</returns>
+    protected async Task EmitAndWait(IEnumerable<Item> snapshot)
+    {
+        var expectedResults = _results.Count + 1;
+        _subject.OnNext(snapshot);
+        await WaitFor(() => _results.Count == expectedResults);
     }
 
     /// <summary>

@@ -20,6 +20,11 @@ public class a_guarded_sse_connection : a_guarded_connection
     protected CancellationTokenSource _connectionCancellation;
     protected string _connectionId;
 
+    /// <summary>
+    /// What the stream does once a message has been recorded; a spec returns an incomplete task to hold the writer.
+    /// </summary>
+    protected Func<string, Task> _beforeWriteCompletes = _ => Task.CompletedTask;
+
     void Establish()
     {
         _messages = [];
@@ -37,9 +42,10 @@ public class a_guarded_sse_connection : a_guarded_connection
         _connectionContext.Write(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                _messages.Enqueue(callInfo.Arg<string>());
+                var message = callInfo.Arg<string>();
+                _messages.Enqueue(message);
                 _signals.Signal();
-                return Task.CompletedTask;
+                return _beforeWriteCompletes(message);
             });
     }
 
