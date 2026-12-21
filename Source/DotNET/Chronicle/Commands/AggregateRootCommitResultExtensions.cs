@@ -44,7 +44,7 @@ public static class AggregateRootCommitResultExtensions
             && result.Errors.Any()
             && !result.ConstraintViolations.Any()
             && !result.ConcurrencyViolations.Any()
-            && !validationResults.Any(validation => validation.Severity == ValidationResultSeverity.Error);
+            && !validationResults.Exists(validation => validation.Severity == ValidationResultSeverity.Error);
 
         return new Arc.Commands.CommandResult
         {

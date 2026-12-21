@@ -550,7 +550,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             FreshIdentifiers = commitResult.FreshIdentifiers,
             Errors = commitResult.Errors,
             IsRetryable = true,
-            RetryAfter = refusals.Select(_ => _.Result.RetryAfter).Max()
+            RetryAfter = refusals.Max(_ => _.Result.RetryAfter)
         };
     }
 
@@ -759,7 +759,12 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         return frame.Controller is null && CommandTransaction.TryGetActive(out inheritedUnit);
     }
 
-    // A temporary refusal wrote nothing, so unlike any other append error it leaves no uncertainty about the outcome.
+    /// <summary>
+    /// Checks whether an append was refused temporarily. A temporary refusal wrote nothing, so unlike any other append error
+    /// it leaves no uncertainty about the outcome.
+    /// </summary>
+    /// <param name="result">The append result.</param>
+    /// <returns><see langword="true"/> if the append was refused temporarily; otherwise <see langword="false"/>.</returns>
     static bool IsTemporarilyRefused(IAppendResult result) =>
         result.IsRetryable && !result.HasConstraintViolations && !result.HasConcurrencyViolations;
 
