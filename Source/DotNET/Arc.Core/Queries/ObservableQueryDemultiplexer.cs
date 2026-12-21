@@ -266,7 +266,11 @@ public partial class ObservableQueryDemultiplexer(
         {
             // BehaviorSubject can replay synchronously from inside Subscribe. The lifetime therefore exists before
             // observer attachment, and SetProducer disposes an observer whose replay terminated the operation.
+
+            // Rx observers are Action<T> delegates, so async void is the only way to await inside them; exceptions are handled in the callbacks.
+#pragma warning disable MA0147
             lifetime.SetProducer(subject.Subscribe(OnEmission, OnSubscriptionError, OnSubscriptionCompleted));
+#pragma warning restore MA0147
         }
         catch
         {
