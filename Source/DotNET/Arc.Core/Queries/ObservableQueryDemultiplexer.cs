@@ -234,7 +234,7 @@ public partial class ObservableQueryDemultiplexer(
         ISubject<T> subject,
         Type? enumerableItemType)
     {
-        var (context, queryId, paging, transferMode, correlationId, identity, onNext, onError, onGuardTermination, onCompleted, authorizedQueryContext, token) = subscription;
+        var (context, queryId, paging, transferMode, correlationId, identity, _, onError, onGuardTermination, onCompleted, authorizedQueryContext, token) = subscription;
 
         // The pipeline's context survives its AsyncLocal boundary. Keep the instance so provider updates to
         // TotalItems remain visible on later emissions; custom pipelines can still use the ambient context.
@@ -395,32 +395,29 @@ public partial class ObservableQueryDemultiplexer(
             var interceptedData = await readModelInterceptors.InterceptEmission(typeof(T), data, interceptionScope.ServiceProvider);
             subscriptionToken.ThrowIfCancellationRequested();
 
-            var baseline = state.PreviousItems;
             var changes = ComputeEmissionChanges(state, data, interceptedData);
             var result = CreateSubjectResult(state, interceptedData, changes);
 
             subscriptionToken.ThrowIfCancellationRequested();
-            if (emissionGuards.HasGuards)
+            var request = emissionGuards.HasGuards
+                ? new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, interceptionScope.ServiceProvider, !state.HasDeliveredEmission)
+                : (GuardRequest?)null;
+            var (sent, outcome) = await SendEmissionFrame(subscription, result, request, subscriptionToken);
+            state.PreviousEmissionWasSent = sent;
+            if (!outcome.CanWrite)
             {
-                var request = new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, interceptionScope.ServiceProvider, !state.HasDeliveredEmission);
-                var outcome = await SendCheckedFrame(subscription, result, request, subscriptionToken);
-                if (!outcome.CanWrite)
-                {
-                    // Compute the next change set from the last delivered baseline, not the withheld frame.
-                    state.PreviousItems = baseline;
-                    outcome.CheckError?.Throw();
-                    var verdict = outcome.Refusal!.Value;
-                    state.IsTerminated = IsTerminalGuardVerdict(verdict);
-                    await ApplyGuardVerdict(verdict, queryId, onGuardTermination, subscriptionToken);
-                    return;
-                }
-            }
-            else
-            {
-                await onNext(result, subscriptionToken);
+                outcome.CheckError?.Throw();
+                var verdict = outcome.Refusal!.Value;
+                state.IsTerminated = IsTerminalGuardVerdict(verdict);
+                await ApplyGuardVerdict(verdict, queryId, onGuardTermination, subscriptionToken);
+                return;
             }
 
-            state.HasDeliveredEmission = true;
+            if (sent)
+            {
+                state.PreviousItems = changes.CurrentItems ?? state.PreviousItems;
+                state.HasDeliveredEmission = true;
+            }
         }
 
         async void OnSubscriptionError(Exception error)
@@ -542,7 +539,7 @@ public partial class ObservableQueryDemultiplexer(
             if (emissionGuards.HasGuards && guardServiceProvider is not null)
             {
                 var request = new GuardRequest(queryId, identity, correlationId, guardServiceProvider, !hasDeliveredEmission);
-                var outcome = await SendCheckedFrame(subscription, result, request, token);
+                var (_, outcome) = await SendEmissionFrame(subscription, result, request, token);
                 outcome.CheckError?.Throw();
                 if (outcome.IsRefused)
                 {

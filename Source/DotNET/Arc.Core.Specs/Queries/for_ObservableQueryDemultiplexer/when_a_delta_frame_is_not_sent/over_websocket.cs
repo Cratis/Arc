@@ -14,12 +14,13 @@ public class over_websocket : a_guarded_websocket_connection
     {
         _transferMode = "delta";
         _streamingData = _scenario.Items;
+        _scenario.ObserveDeliveries(_healthTracker, FirstQueryId);
         _beforeSendCompletes = message => message.Type == ObservableQueryHubMessageType.QueryResult
             ? delta_write_failure.WriteAttempt(CountQueryResultsFor(FirstQueryId))
             : Task.CompletedTask;
     }
 
-    Task Because() => RunConnection(() => _scenario.Emit(attempt => WaitFor(() => CountQueryResultsFor(FirstQueryId) == attempt)));
+    Task Because() => RunConnection(() => _scenario.Emit(withKnownChanges: true));
 
     [Fact]
     void should_include_the_missed_item_in_the_next_delta()
