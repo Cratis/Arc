@@ -34,7 +34,21 @@ internal static class QueryEndpointAccess
         }
 
         using var scope = services.CreateScope();
-        var declarations = scope.ServiceProvider.GetService<AuthorizationDeclarations>();
+        return ScopedCredentialTarget(performer, scope.ServiceProvider);
+    }
+
+    /// <summary>Finds the operation to check for rejected credentials, using services that are already scoped.</summary>
+    /// <param name="performer">The query performer.</param>
+    /// <param name="scopedServices">Scoped services that resolve the query's authorization declaration.</param>
+    /// <returns>The operation to check, or null for an ordinary anonymous query.</returns>
+    internal static MemberInfo? ScopedCredentialTarget(IQueryPerformer performer, IServiceProvider scopedServices)
+    {
+        if (performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound)
+        {
+            return modelBound.AuthorizationMethod;
+        }
+
+        var declarations = scopedServices.GetService<AuthorizationDeclarations>();
         if (declarations is null)
         {
             return null;

@@ -569,23 +569,23 @@ public partial class ObservableQueryDemultiplexer
             return Task.FromResult(false);
         }
 
-        var target = QueryEndpointAccess.CredentialTarget(performer, serviceProvider);
+        var access = AccessFor(queryName, performer);
         var gated = context.Items is { } items && CapabilityRequestContext.GetCaller(items) is not null;
-        if (target is not null || gated)
+        if (access.CredentialTarget is not null || gated)
         {
-            return RejectedCredential.IsPresent(context, target ?? performer.Type, hostPolicyOnly: false, cancellationToken);
+            return RejectedCredential.IsPresent(context, access.CredentialTarget ?? performer.Type, hostPolicyOnly: false, cancellationToken);
         }
 
-        return AllowsAnonymousQuery(queryName, context.RequestServices)
+        return access.AllowsAnonymous
             ? Task.FromResult(false)
             : RejectedCredential.IsPresent(context, performer.Type, hostPolicyOnly: true, cancellationToken);
     }
 
     bool AllowsAnonymousQuery(FullyQualifiedQueryName queryName, IServiceProvider requestServices)
     {
-        if (_anonymousQueries.TryGetValue(queryName, out var anonymous))
+        if (_queryAccess.TryGetValue(queryName, out var access))
         {
-            return anonymous;
+            return access.AllowsAnonymous;
         }
 
         var catalog = requestServices?.GetService<IQueryPerformerProviders>() ?? serviceProvider.GetService<IQueryPerformerProviders>();
@@ -594,15 +594,26 @@ public partial class ObservableQueryDemultiplexer
             return false;
         }
 
-        return _anonymousQueries.GetOrAdd(
+        return AccessFor(queryName, performer).AllowsAnonymous;
+    }
+
+    /// <summary>
+    /// Resolve anonymous access and the operation to check for rejected credentials once per query, in one scope, not per subscription.
+    /// </summary>
+    /// <param name="queryName">The query.</param>
+    /// <param name="performer">The query performer.</param>
+    /// <returns>The query's access metadata.</returns>
+    QueryAccess AccessFor(FullyQualifiedQueryName queryName, IQueryPerformer performer) =>
+        _queryAccess.GetOrAdd(
             queryName,
             static (_, state) =>
             {
                 using var scope = state.ServiceProvider.CreateScope();
-                return QueryEndpointAccess.AllowsAnonymous(state.Performer, scope.ServiceProvider);
+                return new QueryAccess(
+                    QueryEndpointAccess.AllowsAnonymous(state.Performer, scope.ServiceProvider),
+                    QueryEndpointAccess.ScopedCredentialTarget(state.Performer, scope.ServiceProvider));
             },
             (ServiceProvider: serviceProvider, Performer: performer));
-    }
 
     /// <summary>
     /// Creates the identity a subscription keeps for as long as it lives.
