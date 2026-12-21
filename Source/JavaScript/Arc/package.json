@@ -163,16 +163,16 @@
         "up": "yarn g:up"
     },
     "dependencies": {
-        "@cratis/fundamentals": "^7.34.4",
-        "get-tsconfig": "^4.14.3",
-        "intl-messageformat": "^10.7.18",
+        "@cratis/fundamentals": "^7.39.2",
+        "get-tsconfig": "^4.14.8",
+        "intl-messageformat": "^13.0.0",
         "jsonc-parser": "^3.3.1",
         "rxjs": "^7.8.2",
-        "semver": "^7.7.3"
+        "semver": "^7.8.6"
     },
     "devDependencies": {
-        "@cratis/fundamentals": "7.34.4",
-        "@rollup/plugin-json": "^6.1.0",
+        "@cratis/fundamentals": "7.39.2",
+        "@rollup/plugin-json": "^6.2.0",
         "@types/semver": "^7.8.0"
     }
 }
