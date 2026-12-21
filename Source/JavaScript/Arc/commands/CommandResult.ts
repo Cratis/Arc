@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { Guid } from '@cratis/fundamentals';
+import { Guid, TimeSpan } from '@cratis/fundamentals';
 import { ICommandResult } from './ICommandResult.js';
 import { ValidationResult, type ValidationMessageArguments } from '../validation/ValidationResult.js';
 import { readMappedFailureFeedback, readMessageArguments, readMessageId, type PublicFailureFeedback } from '../resultFeedback.js';
@@ -63,6 +63,7 @@ type ServerCommandResult = {
     exceptionStackTrace: string;
     authorizationFailureReason: string;
     isRetryable?: boolean;
+    retryAfter?: unknown;
     errorCode?: string;
     feedback?: unknown;
     isMissingHandler?: boolean;
@@ -84,6 +85,20 @@ const failedResult: ServerCommandResult = {
     authorizationFailureReason: '',
     response: null,
 };
+
+function readRetryAfter(value: unknown): TimeSpan | undefined {
+    if (value instanceof TimeSpan) {
+        return value;
+    }
+    if (typeof value === 'string') {
+        try {
+            return TimeSpan.parse(value);
+        } catch {
+            return undefined;
+        }
+    }
+    return undefined;
+}
 
 /**
  * Represents the result from executing a {@link ICommand}.
@@ -148,6 +163,9 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
     readonly isRetryable: boolean;
 
     /** @inheritdoc */
+    readonly retryAfter?: TimeSpan;
+
+    /** @inheritdoc */
     readonly errorCode?: string;
 
     /** @inheritdoc */
@@ -186,6 +204,8 @@ export class CommandResult<TResponse = object> implements ICommandResult<TRespon
         this.authorizationFailureReason = result.authorizationFailureReason;
         // Older servers do not report retryable failures; none of their results are.
         this.isRetryable = result.isRetryable ?? false;
+        // Older servers send no delay.
+        this.retryAfter = this.isRetryable ? readRetryAfter(result.retryAfter) : undefined;
         this.errorCode = result.errorCode;
         this.feedback = readMappedFailureFeedback(result);
 

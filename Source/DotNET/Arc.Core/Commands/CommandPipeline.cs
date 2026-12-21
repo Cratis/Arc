@@ -153,6 +153,7 @@ public class CommandPipeline(
                 AuthorizationConfigurationFailed = result.AuthorizationConfigurationFailed,
                 Recovery = result.Recovery,
                 IsRetryable = result.IsRetryable,
+                RetryAfter = result.RetryAfter,
                 IsMissingHandler = result.IsMissingHandler,
                 OperationOutcomes = result.OperationOutcomes,
                 Response = response is TResult typedResponse ? typedResponse : default

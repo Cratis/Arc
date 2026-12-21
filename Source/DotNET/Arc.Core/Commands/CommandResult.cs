@@ -73,6 +73,16 @@ public class CommandResult
     public bool IsRetryable { get; set; }
 
     /// <summary>
+    /// Gets or sets the server's hint for the minimum wait before resending the same request.
+    /// </summary>
+    /// <remarks>
+    /// Only meaningful when <see cref="IsRetryable"/> is true. HTTP mirrors the delay in the
+    /// <c>Retry-After</c> header as delta-seconds, rounded up.
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeSpan? RetryAfter { get => IsRetryable ? field : null; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether no command handler was registered, so execution or validation did not run.
     /// </summary>
     public bool IsMissingHandler { get; set; }
@@ -155,6 +165,20 @@ public class CommandResult
     public static CommandResult Retryable(CorrelationId correlationId, string message) => new() { CorrelationId = correlationId, IsRetryable = true, ExceptionMessages = [message] };
 
     /// <summary>
+    /// Creates a new <see cref="CommandResult"/> representing a temporary failure with a retry delay.
+    /// </summary>
+    /// <param name="correlationId">The <see cref="CorrelationId"/> associated with the command.</param>
+    /// <param name="message">The message describing the failure.</param>
+    /// <param name="retryAfter">The minimum wait before resending the same request.</param>
+    /// <returns>A <see cref="CommandResult"/>.</returns>
+    public static CommandResult Retryable(CorrelationId correlationId, string message, TimeSpan retryAfter)
+    {
+        var result = Retryable(correlationId, message);
+        result.RetryAfter = retryAfter;
+        return result;
+    }
+
+    /// <summary>
     /// Creates a new <see cref="CommandResult"/> representing a missing handler.
     /// </summary>
     /// <param name="correlationId">The <see cref="CorrelationId"/> associated with the command.</param>
@@ -227,7 +251,9 @@ public class CommandResult
     {
         IsAuthorized = IsAuthorized && commandResults.All(r => r.IsAuthorized);
         AuthorizationConfigurationFailed |= commandResults.Any(result => result.AuthorizationConfigurationFailed);
+        var retryAfter = commandResults.Select(result => result.RetryAfter).Append(RetryAfter).Max();
         IsRetryable |= commandResults.Any(result => result.IsRetryable);
+        RetryAfter = retryAfter;
         IsMissingHandler |= commandResults.Any(result => result.IsMissingHandler);
         if (string.IsNullOrEmpty(AuthorizationFailureReason))
         {

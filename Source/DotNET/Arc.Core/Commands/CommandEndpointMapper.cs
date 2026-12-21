@@ -164,6 +164,10 @@ public static class CommandEndpointMapper
 
         var statusCode = EndpointRouteHelper.GetStatusCode(commandResult);
         context.SetStatusCode(statusCode);
+        if (EndpointRouteHelper.GetRetryAfterHeader(commandResult) is { } retryAfter)
+        {
+            context.SetResponseHeader("Retry-After", retryAfter);
+        }
         if (ExceptionResponseMapping.ResponseFor(commandResult) is { } response)
         {
             foreach (var header in response.Headers) context.SetResponseHeader(header.Key, header.Value);

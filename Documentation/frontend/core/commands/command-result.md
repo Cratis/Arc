@@ -20,6 +20,7 @@ interface ICommandResult<TResponse = object> {
     readonly exceptionMessages: string[];
     readonly authorizationFailureReason: string;
     readonly isRetryable?: boolean;
+    readonly retryAfter?: TimeSpan;
     readonly errorCode?: string;
     readonly feedback?: PublicFailureFeedback;
     readonly isMissingHandler?: boolean;
@@ -154,6 +155,16 @@ Reports a temporary failure: the same command can succeed when sent again later.
 const result = await command.execute();
 if (result.isRetryable) {
     // Offer the user to try again, or retry with backoff
+}
+```
+
+A retryable result can carry `retryAfter`, the server's minimum wait before resending
+the same request. It is a `TimeSpan` and is absent when the server sends no delay (including
+older servers). To schedule a retry, use your retry callback and a fallback delay in milliseconds:
+
+```typescript
+if (result.isRetryable) {
+    setTimeout(retry, result.retryAfter?.totalMilliseconds ?? fallback);
 }
 ```
 
