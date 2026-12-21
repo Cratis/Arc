@@ -289,7 +289,8 @@ public partial class ObservableQueryDemultiplexer
                 Protocol = "SSE",
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
-                Send = (message, operationToken) => SendSseMessage(state, message, operationToken)
+                Send = (message, operationToken) => SendSseMessage(state, message, operationToken),
+                SendChecked = (message, check, operationToken) => SendSseFrame(state, message, check, operationToken)
             };
             return await EstablishSubscription(session, context);
         }
@@ -300,7 +301,14 @@ public partial class ObservableQueryDemultiplexer
         }
     }
 
-    async Task<bool> SendSseMessage(SSEConnectionState state, ObservableQueryHubMessage message, CancellationToken operationToken)
+    async Task<bool> SendSseMessage(SSEConnectionState state, ObservableQueryHubMessage message, CancellationToken operationToken) =>
+        (await SendSseFrame(state, message, null, operationToken)).Sent;
+
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> SendSseFrame(
+        SSEConnectionState state,
+        ObservableQueryHubMessage message,
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
+        CancellationToken operationToken)
     {
         var writeLock = state.WriteLock;
         var cts = state.CancellationTokenSource;
@@ -311,11 +319,7 @@ public partial class ObservableQueryDemultiplexer
             await writeLock.WaitAsync(operationToken);
             writeLockHeld = true;
 
-            var json = JsonSerializer.Serialize(message, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
-            await state.Context.Write($"data: {json}\n\n", operationToken);
-            operationToken.ThrowIfCancellationRequested();
-            state.KeepAliveTracker.RecordMessageSent();
-            return true;
+            return await WriteSseMessage(state, message, check, operationToken);
         }
         catch (HttpListenerException)
         {
@@ -351,7 +355,29 @@ public partial class ObservableQueryDemultiplexer
             }
         }
 
-        return false;
+        return (false, ObservableQueryFrameOutcome.Passed);
+    }
+
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> WriteSseMessage(
+        SSEConnectionState state,
+        ObservableQueryHubMessage message,
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
+        CancellationToken operationToken)
+    {
+        if (check is not null)
+        {
+            var verdict = await check(operationToken);
+            if (verdict != ObservableQueryEmissionVerdict.Allow)
+            {
+                return (false, new ObservableQueryFrameOutcome(verdict));
+            }
+        }
+
+        var json = JsonSerializer.Serialize(message, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
+        await state.Context.Write($"data: {json}\n\n", operationToken);
+        operationToken.ThrowIfCancellationRequested();
+        state.KeepAliveTracker.RecordMessageSent();
+        return (true, ObservableQueryFrameOutcome.Passed);
     }
 
     Task RunSseKeepAlive(SSEConnectionState state) =>

@@ -100,52 +100,25 @@ public partial class ObservableQueryDemultiplexer
         return result;
     }
 
-    /// <summary>
-    /// Asks the emission guards, when any are registered, whether an emission may be delivered.
-    /// </summary>
-    /// <remarks>
-    /// This runs before the delta baseline moves. Advancing the baseline first would fold a withheld emission's
-    /// changes into "already delivered", so a later allowed emission would compute its ChangeSet against state the
-    /// client never received and silently lose those changes.
-    /// </remarks>
-    /// <param name="state">The <see cref="SubjectEmissionState"/> of the subscription.</param>
-    /// <param name="guardServiceProvider">The <see cref="IServiceProvider"/> handed to the guards.</param>
-    /// <param name="onGuardTermination">Called with the verdict when a guard ends the stream.</param>
-    /// <param name="token">The <see cref="CancellationToken"/> ending the subscription.</param>
-    /// <returns>True when the emission may be delivered; otherwise false.</returns>
-    async Task<bool> AdmitSubjectEmission(
-        SubjectEmissionState state,
-        IServiceProvider guardServiceProvider,
-        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> onGuardTermination,
-        CancellationToken token)
-    {
-        if (!emissionGuards.HasGuards)
-        {
-            return true;
-        }
-
-        var request = new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, guardServiceProvider, !state.HasDeliveredEmission);
-        var verdict = await GuardEmission(request, token);
-        if (IsTerminalGuardVerdict(verdict))
-        {
-            state.IsTerminated = true;
-        }
-
-        return await ApplyGuardVerdict(verdict, request.QueryId, onGuardTermination, token) == GuardOutcome.Deliver;
-    }
-
-    async Task<GuardOutcome> EvaluateGuard(
+    async Task<ObservableQueryFrameOutcome> SendCheckedFrame(
+        ObservableQuerySubscriptionContext subscription,
+        QueryResult result,
         GuardRequest request,
-        Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> onGuardTermination,
         CancellationToken token)
     {
-        if (request.ServiceProvider is null)
+        if (subscription.OnCheckedNext is { } onCheckedNext)
         {
-            return GuardOutcome.Deliver;
+            return await onCheckedNext(result, t => GuardEmission(request, t), token);
         }
 
         var verdict = await GuardEmission(request, token);
-        return await ApplyGuardVerdict(verdict, request.QueryId, onGuardTermination, token);
+        if (verdict != ObservableQueryEmissionVerdict.Allow)
+        {
+            return new ObservableQueryFrameOutcome(verdict);
+        }
+
+        await subscription.OnNext(result, token);
+        return ObservableQueryFrameOutcome.Passed;
     }
 
     async Task<ObservableQueryEmissionVerdict> GuardEmission(GuardRequest request, CancellationToken token)
@@ -156,7 +129,7 @@ public partial class ObservableQueryDemultiplexer
             identity.CreateArguments(),
             identity.Principal,
             request.CorrelationId,
-            request.ServiceProvider!,
+            request.ServiceProvider,
             request.IsFirstEmission,
             token)
         {
@@ -336,7 +309,7 @@ public partial class ObservableQueryDemultiplexer
         string QueryId,
         ObservableQuerySubscriptionIdentity Identity,
         CorrelationId CorrelationId,
-        IServiceProvider? ServiceProvider,
+        IServiceProvider ServiceProvider,
         bool IsFirstEmission,
         bool IsSnapshot = false);
 

@@ -7,7 +7,7 @@ Licensed under the MIT license. See LICENSE file in the project root for full li
 
 An emission guard in Cratis Arc rechecks access before a query update reaches the caller. Use one when a session can end or membership can change while an observable query stays open; subscription-time authorization alone does not check those later changes.
 
-Implement `IGuardObservableQueryEmission` to check the current session or permission before delivery. Arc calls guards for observable emissions on the multiplexed hub, direct WebSocket and Server-Sent Events (SSE) connections, and HTTP snapshots. Guards also check non-streaming query results delivered through the hub. [Read-model interception](read-model-interception.md) runs before the guard, so the access decision applies before the intercepted result leaves the server.
+Implement `IGuardObservableQueryEmission` to check the current session or permission before delivery. Arc calls guards for observable emissions on the multiplexed hub, direct WebSocket and Server-Sent Events (SSE) connections, and HTTP snapshots. On the hub (WebSocket and SSE), Arc evaluates guards immediately before writing each data frame, after any earlier frame on the connection has been written. This includes the first stream frame and non-streaming query results. [Read-model interception](read-model-interception.md) runs before the guard, so the access decision applies before the intercepted result leaves the server.
 
 A guard runs when there is a result to deliver, not on a timer. It can stop the next delivery after access changes; it does not by itself disconnect an idle subscription at the instant a session expires.
 
@@ -130,7 +130,7 @@ Keep the scope small, using primitives or records of primitive values. Arc snaps
 
 For an HTTP observable snapshot, `Allow` returns intercepted data with **200 OK** and `DenyAndTerminate` returns **403 Forbidden** without data. `Suppress` returns **202 Accepted** without data if you did not request waiting. With `waitForFirstResult=true`, Arc keeps evaluating emissions until one is allowed, the query is denied, the check returns `Unavailable`, or the original deadline expires with **408 Request Timeout**. Suppression does not restart the deadline; every candidate for this snapshot carries `IsFirstEmission=true`.
 
-For a non-streaming query delivered through the hub, the guard receives `IsSnapshot=true` and `IsFirstEmission=true`. `Allow` sends the one-shot result; `DenyAndTerminate` sends `Unauthorized` without data (and SSE subscribe returns 401). `Suppress` sends no result, error, or denial frame and ends the operation: there is no stream to evaluate again. The SSE subscribe POST returns 200 for suppression, not an indication that data arrived. `Unavailable` follows the same rules for hub snapshots and streams.
+For a non-streaming query delivered through the hub, Arc checks the frame at write time with `IsSnapshot=true` and `IsFirstEmission=true`. `Allow` sends the one-shot result; `DenyAndTerminate` sends `Unauthorized` without data (and SSE subscribe returns 401). `Suppress` sends no result, error, or denial frame and ends the operation: there is no stream to evaluate again. The SSE subscribe POST returns 200 for suppression, not an indication that data arrived. `Unavailable` follows the same rules for hub snapshots and streams.
 
 `Suppress` does **not** move the delta baseline. The client never saw the withheld emission, so the next delivered `ChangeSet` is still computed against the last state it actually received — nothing goes missing.
 
@@ -150,6 +150,8 @@ See [hub negotiation and retry behavior](observable-query-demultiplexer.md#tempo
 ## What the guard is told
 
 `ObservableQueryEmissionContext` carries the fully qualified query name, the coerced query arguments, the captured `SubscriptionScope` (or `null`), the caller's `ClaimsPrincipal`, the correlation id, whether this is the first emission on the subscription, `IsSnapshot` (true only for non-streaming hub results; false for stream emissions and HTTP observable snapshots), the subscription's cancellation token, and the `IServiceProvider` to resolve from. Each guard receives its own copy of the scope and arguments; mutation by one guard cannot change another guard's input or a later emission.
+
+`IsSnapshot` describes the kind of frame, not whether a guard has already checked it. Returning `Allow` without checking a snapshot permits that result without applying the guard’s access policy.
 
 For the single-query WebSocket transport, `IsFirstEmission` stays true until a complete transport write is confirmed. A closed socket, cancellation before writing, or an unconfirmed write does not advance that hint or increment delivered-push telemetry. A completed write is not an acknowledgment that the client received or consumed the message.
 
@@ -172,6 +174,8 @@ Honor the context's `CancellationToken` in asynchronous lookups. An `OperationCa
 ## Cost
 
 Delivery waits for the guard on every emission of every subscription. Choose a lookup that meets your revocation needs without unnecessary work: a local revocation list or short-lived cache may avoid a remote lookup, but stale entries delay an access change taking effect.
+
+On the hub (WebSocket and SSE), the guard runs while the connection’s output is held. A slow guard delays frames from every other subscription and keep-alive pings on that connection. Prefer a fast local cache when it fits your access policy, and pass the guard context’s `CancellationToken` to I/O so it can stop when the subscription ends.
 
 Arc resolves guards with `GetServiceOrCreateInstance`. Unless you explicitly register the concrete type, a guard such as `SessionMustStillBeActive` is constructed for each emission and is not tracked for disposal. Its name does not match Arc's `IFoo → Foo` registration convention. Keep the constructor trivial and put shared state, such as a cache, in an injected service rather than rebuilding it in the guard.
 

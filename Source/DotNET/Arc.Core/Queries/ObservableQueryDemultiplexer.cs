@@ -391,16 +391,30 @@ public partial class ObservableQueryDemultiplexer(
             var interceptedData = await readModelInterceptors.InterceptEmission(typeof(T), data, interceptionScope.ServiceProvider);
             subscriptionToken.ThrowIfCancellationRequested();
 
-            if (!await AdmitSubjectEmission(state, interceptionScope.ServiceProvider, onGuardTermination, subscriptionToken))
-            {
-                return;
-            }
-
+            var baseline = state.PreviousItems;
             var changes = ComputeEmissionChanges(state, data, interceptedData);
             var result = CreateSubjectResult(state, interceptedData, changes);
 
             subscriptionToken.ThrowIfCancellationRequested();
-            await onNext(result, subscriptionToken);
+            if (emissionGuards.HasGuards)
+            {
+                var request = new GuardRequest(state.QueryId, state.Identity, state.CorrelationId, interceptionScope.ServiceProvider, !state.HasDeliveredEmission);
+                var outcome = await SendCheckedFrame(subscription, result, request, subscriptionToken);
+                if (outcome.IsRefused)
+                {
+                    // Compute the next change set from the last delivered baseline, not the withheld frame.
+                    state.PreviousItems = baseline;
+                    var verdict = outcome.Refusal!.Value;
+                    state.IsTerminated = IsTerminalGuardVerdict(verdict);
+                    await ApplyGuardVerdict(verdict, queryId, onGuardTermination, subscriptionToken);
+                    return;
+                }
+            }
+            else
+            {
+                await onNext(result, subscriptionToken);
+            }
+
             state.HasDeliveredEmission = true;
         }
 
@@ -517,19 +531,23 @@ public partial class ObservableQueryDemultiplexer(
         {
             var intercepted = await readModelInterceptors.InterceptEmission(typeof(T), item, emissionServices);
             token.ThrowIfCancellationRequested();
-            var outcome = await EvaluateGuard(
-                new GuardRequest(queryId, identity, correlationId, emissionGuards.HasGuards ? guardServiceProvider : null, !hasDeliveredEmission),
-                onGuardTermination,
-                token);
-            if (outcome != GuardOutcome.Deliver)
-            {
-                return outcome == GuardOutcome.Stop;
-            }
-
             var result = CreateDeliverableResult(correlationId, intercepted, paging);
 
             token.ThrowIfCancellationRequested();
-            await onNext(result, token);
+            if (emissionGuards.HasGuards && guardServiceProvider is not null)
+            {
+                var request = new GuardRequest(queryId, identity, correlationId, guardServiceProvider, !hasDeliveredEmission);
+                var outcome = await SendCheckedFrame(subscription, result, request, token);
+                if (outcome.IsRefused)
+                {
+                    return await ApplyGuardVerdict(outcome.Refusal!.Value, queryId, onGuardTermination, token) == GuardOutcome.Stop;
+                }
+            }
+            else
+            {
+                await onNext(result, token);
+            }
+
             token.ThrowIfCancellationRequested();
             hasDeliveredEmission = true;
             return false;
