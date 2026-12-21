@@ -42,6 +42,7 @@ namespace Cratis.Arc.Chronicle.Commands;
 public class TransactionalCommandScope : ICommandOperationExecutionScope, ICommandInvocationExecutionScope
 {
     static readonly AsyncLocal<TransactionFrame?> _frames = new();
+    static readonly AsyncLocal<CommitObservation?> _committingFlow = new();
     static readonly ConcurrentDictionary<Type, bool> _guardedGeneratedParameters = new();
     static readonly ConditionalWeakTable<CommandContextValues, CommitObservation> _observations = new();
 
@@ -207,14 +208,14 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             return;
         }
 
-        observation.Committing = true;
+        BeginCommitting(observation);
         try
         {
             await unit.Commit();
         }
         finally
         {
-            observation.Committing = false;
+            EndCommitting(observation);
         }
 
         if (unit.GetAppendErrors().Any() && ClassifyRefusedCommit(unit, observation) == CommandCommitDisposition.NotCommitted)
@@ -329,7 +330,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
 
         CommandTransaction.Current = unitOfWork;
 #pragma warning disable CA2000 // The owned transaction holds the subscriptions and disposes them when the command completes.
-        frame.Owned = new OwnedTransaction(unitOfWork, owner, new CompositeDisposable(SubscribeToAppends(serviceProvider, observer)), failedAppends, observation);
+        frame.Owned = new OwnedTransaction(unitOfWork, owner, SubscribeToAppends(serviceProvider, observer), failedAppends, observation);
 #pragma warning restore CA2000
         frame.UnitOfWork = unitOfWork;
         RefuseImmediateAppendsForOccurrence(frame, unitOfWork);
@@ -340,40 +341,35 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         RegisterEnrollmentContributor(context, frame, unitOfWork);
     }
 
-    static IEnumerable<IDisposable> SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer)
+    static CompositeDisposable SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer)
     {
-        if (serviceProvider.GetService<IEventLog>()?.AppendOperations is { } eventLog)
-        {
-            yield return eventLog.Subscribe(observer.Observe);
-        }
-
-        // A write to another sequence is final too, so a retry would repeat it. Its failures do not fail the command here.
-        var eventStore = ResolveEventStore(serviceProvider);
-        if (eventStore is null)
-        {
-            yield break;
-        }
-
-        foreach (var sequenceId in (EventSequenceId[])[EventSequenceId.Outbox, EventSequenceId.System])
-        {
-            if (eventStore.GetEventSequence(sequenceId)?.AppendOperations is { } appendOperations)
-            {
-                yield return appendOperations.Subscribe(observer.ObserveOtherSequence);
-            }
-        }
-    }
-
-    static IEventStore? ResolveEventStore(IServiceProvider serviceProvider)
-    {
+        var subscriptions = new CompositeDisposable();
         try
         {
-            return serviceProvider.GetService<IEventStore>();
+            if (serviceProvider.GetService<IEventLog>()?.AppendOperations is { } eventLog)
+            {
+                subscriptions.Add(eventLog.Subscribe(observer.Observe));
+            }
+
+            // A write to another sequence is final too, so a retry would repeat it. Its failures do not fail the command here.
+            if (serviceProvider.GetService<IEventStore>() is { } eventStore)
+            {
+                foreach (var sequenceId in (EventSequenceId[])[EventSequenceId.Outbox, EventSequenceId.System])
+                {
+                    if (eventStore.GetEventSequence(sequenceId)?.AppendOperations is { } appendOperations)
+                    {
+                        subscriptions.Add(appendOperations.Subscribe(observer.ObserveOtherSequence));
+                    }
+                }
+            }
         }
-        catch (InvalidOperationException)
+        catch
         {
-            // The host registers its own event log without a configured event store, so there is no other sequence to watch.
-            return null;
+            subscriptions.Dispose();
+            throw;
         }
+
+        return subscriptions;
     }
 
     static void RefuseImmediateAppendsForOccurrence(TransactionFrame frame, IUnitOfWork unitOfWork)
@@ -435,18 +431,19 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
     {
         lock (observation)
         {
-            if (!observation.CompletionObserved && observation.UnitOfWork.IsCompleted)
+            // An append outside this unit is not undone by its rollback. A confirmed temporary refusal wrote nothing.
+            var committed = observation.ImmediateCommitted || observation.ExternalCommitted ||
+                observation.Disposition is CommandCommitDisposition.Committed or CommandCommitDisposition.Mixed;
+            var outcomeUnknown = observation.ImmediateOutcomeUnknown || observation.ExternalOutcomeUnknown ||
+                observation.Disposition is CommandCommitDisposition.Unknown or CommandCommitDisposition.Mixed ||
+                (!observation.CompletionObserved && observation.UnitOfWork.IsCompleted);
+            return (committed, outcomeUnknown) switch
             {
-                return CommandCommitDisposition.Unknown;
-            }
-
-            if (observation.ImmediateCommitted)
-            {
-                return observation.ImmediateUncertain || observation.Disposition == CommandCommitDisposition.Unknown
-                    ? CommandCommitDisposition.Mixed : CommandCommitDisposition.Committed;
-            }
-
-            return observation.ImmediateUncertain ? CommandCommitDisposition.Unknown : observation.Disposition;
+                (true, true) => CommandCommitDisposition.Mixed,
+                (true, false) => CommandCommitDisposition.Committed,
+                (false, true) => CommandCommitDisposition.Unknown,
+                (false, false) => observation.Disposition
+            };
         }
     }
 
@@ -544,21 +541,8 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
 
     static void ClearRetryWhenWritesMayHaveCommitted(CommandResult result, OwnedTransaction owned)
     {
-        // Retrying re-runs the whole command, so it is only safe when nothing it wrote can have committed.
-        // An immediate append that succeeded, or one whose outcome is unknown, a write to another sequence or by an inner
-        // command that committed independently, or a unit completed outside this scope (an early aggregate commit)
-        // is a write a retry would duplicate.
-        var observation = owned.Observation;
-        bool writesMayHaveCommitted;
-        lock (observation)
-        {
-            writesMayHaveCommitted = observation.ImmediateCommitted
-                || observation.ImmediateOutcomeUnknown
-                || observation.ExternalWriteMayHaveCommitted
-                || (owned.UnitOfWork.IsCompleted && !observation.CompletionObserved);
-        }
-
-        if (writesMayHaveCommitted)
+        // Retrying re-runs the whole command, so compensation and retry share the same evidence about writes.
+        if (DispositionOf(owned.Observation) != CommandCommitDisposition.NotCommitted)
         {
             result.IsRetryable = false;
             result.RetryAfter = null;
@@ -685,7 +669,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         owned.Observation.Disposition = CommandCommitDisposition.Unknown;
 
         // Keep observing through the commit so a temporary refusal of the unit's own append keeps its retry outcome.
-        owned.Observation.Committing = true;
+        BeginCommitting(owned.Observation);
         try
         {
             if (refusal is not null)
@@ -707,7 +691,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         }
         finally
         {
-            owned.Observation.Committing = false;
+            EndCommitting(owned.Observation);
         }
         occurrenceExecution?.Committed(unit);
         owned.Observation.CompletionObserved = true;
@@ -716,6 +700,28 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             : unit.GetConstraintViolations().Any() || unit.GetConcurrencyViolations().Any()
                 ? CommandCommitDisposition.NotCommitted
                 : hasEvents ? CommandCommitDisposition.Committed : CommandCommitDisposition.NotCommitted;
+    }
+
+    static void BeginCommitting(CommitObservation observation)
+    {
+        // Completion has already left the command's frame by the time the unit commits, so the commit's own flow is
+        // marked instead: the refusal of that append is this command's own and must be attributed to it.
+        lock (observation)
+        {
+            observation.Committing = true;
+        }
+
+        _committingFlow.Value = observation;
+    }
+
+    static void EndCommitting(CommitObservation observation)
+    {
+        lock (observation)
+        {
+            observation.Committing = false;
+        }
+
+        _committingFlow.Value = null;
     }
 
     static CommandCommitDisposition ClassifyRefusedCommit(IUnitOfWork unit, CommitObservation observation)
@@ -833,14 +839,21 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
     {
         // An inner pipeline command commits independently of the controller's unit. If it committed, or its outcome is
         // unknown, the controller can no longer be retried without repeating that commit.
-        if (frame.Controller?.Owned is not { } controller || frame.Owned is not { } inner || DispositionOf(inner.Observation) == CommandCommitDisposition.NotCommitted)
+        if (frame.Controller?.Owned is not { } controller || frame.Owned is not { } inner)
+        {
+            return;
+        }
+
+        var disposition = DispositionOf(inner.Observation);
+        if (disposition == CommandCommitDisposition.NotCommitted)
         {
             return;
         }
 
         lock (controller.Observation)
         {
-            controller.Observation.ExternalWriteMayHaveCommitted = true;
+            controller.Observation.ExternalCommitted |= disposition is CommandCommitDisposition.Committed or CommandCommitDisposition.Mixed;
+            controller.Observation.ExternalOutcomeUnknown |= disposition is CommandCommitDisposition.Unknown or CommandCommitDisposition.Mixed;
         }
     }
 
@@ -937,26 +950,21 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
                 // concurrent command's and must not fail this one. An unattributed failure (no correlation on the
                 // result) is treated as this command's when it was made from inside this command's own flow; the
                 // log is shared by the whole process, so one made by another writer is not (Cratis/Arc#3493).
-                var ownFlow = IsWithin(frame);
+                var ownFlow = IsOwnFlow();
                 var attributable = appended.Where(_ => IsAttributable(frame, _.Result.CorrelationId, commandCorrelation, ownFlow)).ToArray();
-                if (observation.Committing)
-                {
-                    // The unit's own commit append: it is not an immediate append, so it must not change what the
-                    // immediate-append observations report. Only its temporary refusals are kept, to give the commit
-                    // failure its retry outcome.
-                    lock (observation)
-                    {
-                        observation.CommitRefusals.AddRange(attributable.Where(_ => !_.Result.IsSuccess && IsTemporarilyRefused(_.Result)));
-                    }
-
-                    return;
-                }
-
-                failedAppends.AddRange(attributable.Where(_ => !_.Result.IsSuccess));
                 lock (observation)
                 {
+                    if (observation.Committing)
+                    {
+                        // The unit's own commit append: it is not an immediate append, so it must not change what the
+                        // immediate-append observations report. Only its temporary refusals are kept, to give the commit
+                        // failure its retry outcome.
+                        observation.CommitRefusals.AddRange(attributable.Where(_ => !_.Result.IsSuccess && IsTemporarilyRefused(_.Result)));
+                        return;
+                    }
+
+                    failedAppends.AddRange(attributable.Where(_ => !_.Result.IsSuccess));
                     observation.ImmediateCommitted |= attributable.Any(_ => _.Result.IsSuccess);
-                    observation.ImmediateUncertain |= attributable.Any(_ => !_.Result.IsSuccess && _.Result.Errors.Any());
                     observation.ImmediateOutcomeUnknown |= attributable.Any(_ => !_.Result.IsSuccess && _.Result.Errors.Any() && !IsTemporarilyRefused(_.Result));
                 }
             }
@@ -964,13 +972,17 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
 
         public void ObserveOtherSequence(IEnumerable<AppendedEventWithResult> appended)
         {
-            var ownFlow = IsWithin(frame);
+            var ownFlow = IsOwnFlow();
             var attributable = appended.Where(_ => IsAttributable(frame, _.Result.CorrelationId, commandCorrelation, ownFlow)).ToArray();
             lock (observation)
             {
-                observation.ExternalWriteMayHaveCommitted |= attributable.Any(_ => _.Result.IsSuccess || (_.Result.Errors.Any() && !IsTemporarilyRefused(_.Result)));
+                var unknown = attributable.Any(_ => !_.Result.IsSuccess && _.Result.Errors.Any() && !IsTemporarilyRefused(_.Result));
+                observation.ExternalCommitted |= attributable.Any(_ => _.Result.IsSuccess);
+                observation.ExternalOutcomeUnknown |= unknown;
             }
         }
+
+        bool IsOwnFlow() => IsWithin(frame) || ReferenceEquals(_committingFlow.Value, observation);
     }
 
     sealed class CommitObservation(IUnitOfWork unitOfWork)
@@ -979,9 +991,10 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         public CommandCommitDisposition Disposition { get; set; } = CommandCommitDisposition.NotCommitted;
         public bool CompletionObserved { get; set; }
         public bool ImmediateCommitted { get; set; }
-        public bool ImmediateUncertain { get; set; }
         public bool ImmediateOutcomeUnknown { get; set; }
-        public bool ExternalWriteMayHaveCommitted { get; set; }
+        public bool ExternalCommitted { get; set; }
+        public bool ExternalOutcomeUnknown { get; set; }
+
         public bool Committing { get; set; }
         public List<AppendedEventWithResult> CommitRefusals { get; } = [];
     }
