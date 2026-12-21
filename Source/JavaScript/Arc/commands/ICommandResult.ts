@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { Guid } from '@cratis/fundamentals';
+import { Guid, TimeSpan } from '@cratis/fundamentals';
 import type { PublicFailureFeedback } from '../resultFeedback.js';
 import { ValidationResult } from '../validation/ValidationResult.js';
 
@@ -54,6 +54,12 @@ import { ValidationResult } from '../validation/ValidationResult.js';
       * Servers that do not report it are read as false.
       */
      readonly isRetryable?: boolean;
+
+     /**
+      * Gets the server's hint for the minimum wait before retrying the same request.
+      * Only present on retryable results with a delay; older servers omit it.
+      */
+     readonly retryAfter?: TimeSpan;
 
      /** Gets the stable public failure code, if the server mapped the exception. */
      readonly errorCode?: string;

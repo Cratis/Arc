@@ -16,13 +16,20 @@ public static class AppendResultExtensions
     /// <summary>
     /// Converts an append result using its constraint and concurrency outcomes.
     /// </summary>
+    /// <remarks>
+    /// A refusal the kernel marks as transient (<see cref="IAppendResult.IsRetryable"/>) becomes a retryable command result,
+    /// unless the append also reported constraint or concurrency violations, which retrying the same request cannot resolve.
+    /// A retryable command result also carries any delay supplied by the kernel.
+    /// </remarks>
     /// <param name="result">The append result.</param>
     /// <returns>The command result.</returns>
     public static CommandResult ToCommandResult(this IAppendResult result)
     {
         var commandResult = new CommandResult
         {
-            CorrelationId = result.CorrelationId
+            CorrelationId = result.CorrelationId,
+            IsRetryable = result.IsRetryable && !result.HasConstraintViolations && !result.HasConcurrencyViolations,
+            RetryAfter = result.RetryAfter
         };
 
         if (result.HasErrors)

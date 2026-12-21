@@ -290,6 +290,7 @@ sensitive.
 | `exceptionStackTrace` | String | Empty when redacted or absent. |
 | `authorizationFailureReason` | String | Empty when absent. |
 | `isRetryable` | Boolean | C#: true when the failure is temporary and the same request can succeed when retried. A retryable result is an error, never a denial: `isAuthorized` stays true. |
+| `retryAfter` | String (TimeSpan `[d.]hh:mm:ss[.fffffff]`) | C#: present only on a retryable result that has a server delay hint; omitted otherwise. |
 | `isValid` | Boolean | True only when `validationResults` is empty, regardless of severity. |
 | `hasExceptions` | Boolean | True when `exceptionMessages` is nonempty. |
 | `isSuccess` | Boolean | Authorized, valid, and exception-free. |
@@ -348,9 +349,10 @@ kind of failure: success first, then authorization failure (403), then validatio
 failure (400), then not-ready (202), then retryable failure (503), then exception (500).
 A failed result never exposes a response value.
 
-On C#, a result is retryable when an availability decision could not be made or a
-context value it needs was unavailable. The body carries `isRetryable: true`, so a client
-can retry the same request later.
+On C#, a result is retryable when, for example, an availability decision could not be
+made, a context value it needs was unavailable, or Chronicle temporarily refused an
+append. The body carries `isRetryable: true`, so a client can retry the same request later.
+A retryable command result with a delay also sends `Retry-After` in delta-seconds, rounded up.
 
 A malformed or wrong-typed request body is a client error, not a server fault: it becomes
 a validation failure carrying the `malformedRequest` reason without echoing arbitrary parser messages.
@@ -579,9 +581,9 @@ has to work on both. Do not send a name, and do not assume it affects queries.
 ### Admission control and request limits
 
 - **C#**: there is no connection or subscription admission control and no request-body
-  size gate in Arc itself. 429, `Retry-After`, and 413 are not produced by Arc; any such
-  response comes from the surrounding host or infrastructure. Arc's only 503 is a
-  [retryable result](#http-statuses), which carries no `Retry-After` header.
+  size gate in Arc itself. 429 and 413 responses come from the surrounding host or
+  infrastructure. A [retryable command result](#http-statuses) carries a `Retry-After`
+  header when the result has a delay.
 - **JVM**: the host bounds concurrent Arc operations, physical observable connections,
   subscriptions per connection, outbound frames, inbound WebSocket message bytes,
   connection lifetime, and retained revision tombstones. Exhaustion fails closed: 503 with
