@@ -95,6 +95,18 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         }
     }
 
+    static Task<bool> RefusesCredential(HttpContext context, EndpointMetadata? metadata, CancellationToken cancellationToken)
+    {
+        var gated = metadata?.CheckCredentialsAtSubscription != true && CapabilityRequestContext.GetCaller(context.Items) is not null;
+        return gated || metadata?.RefusesRejectedCredentials == true
+            ? AspNetCoreRejectedCredential.IsPresent(
+                context,
+                metadata?.RejectCredentialsFor,
+                hostPolicyOnly: !gated && metadata?.RejectCredentialsOnlyWithHostPolicy == true,
+                cancellationToken)
+            : Task.FromResult(false);
+    }
+
     void Map(string httpMethod, string pattern, Func<IHttpRequestContext, Task> handler, EndpointMetadata? metadata)
     {
         var servesEveryEndpointGroup = metadata?.ServesEveryEndpointGroup == true;
@@ -137,18 +149,6 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         }
 
         ApplyMetadata(builder, metadata);
-    }
-
-    static Task<bool> RefusesCredential(HttpContext context, EndpointMetadata? metadata, CancellationToken cancellationToken)
-    {
-        var gated = metadata?.CheckCredentialsAtSubscription != true && CapabilityRequestContext.GetCaller(context.Items) is not null;
-        return gated || metadata?.RefusesRejectedCredentials == true
-            ? AspNetCoreRejectedCredential.IsPresent(
-                context,
-                metadata?.RejectCredentialsFor,
-                hostPolicyOnly: !gated && metadata?.RejectCredentialsOnlyWithHostPolicy == true,
-                cancellationToken)
-            : Task.FromResult(false);
     }
 
     void ApplyMetadata(RouteHandlerBuilder builder, EndpointMetadata? metadata)
