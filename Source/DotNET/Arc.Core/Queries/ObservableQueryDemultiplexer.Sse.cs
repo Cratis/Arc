@@ -193,6 +193,28 @@ public partial class ObservableQueryDemultiplexer
     }
 
     /// <summary>
+    /// Reads the verdict of a credential check that ran before the subscription was reserved.
+    /// </summary>
+    /// <param name="credentialCheck">The credential check.</param>
+    /// <param name="context">The request.</param>
+    /// <returns>Whether the credential was rejected. False when the check failed.</returns>
+    /// <remarks>
+    /// A failed check is not a verdict. Preparing the subscription awaits the same check, so the failure is reported
+    /// for the query and never admits it.
+    /// </remarks>
+    static async Task<bool> IsRejected(Task<bool> credentialCheck, IHttpRequestContext context)
+    {
+        try
+        {
+            return await credentialCheck;
+        }
+        catch (Exception exception) when (!IsFatal(exception) && !context.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Admits a GET that runs a query. Browsers do not preflight it, so it is opt-in and limited to same-origin or listed origins.
     /// </summary>
     /// <param name="context">The <see cref="IHttpRequestContext"/> of the request.</param>
@@ -258,28 +280,6 @@ public partial class ObservableQueryDemultiplexer
         var queryName = new FullyQualifiedQueryName(request.QueryName);
         return IsServedOnRequestPort(queryName, context) &&
             await HasRejectedOperationCredential(queryName, context, context.RequestAborted);
-    }
-
-    /// <summary>
-    /// Reads the verdict of a credential check that ran before the subscription was reserved.
-    /// </summary>
-    /// <param name="credentialCheck">The credential check.</param>
-    /// <param name="context">The request.</param>
-    /// <returns>Whether the credential was rejected. False when the check failed.</returns>
-    /// <remarks>
-    /// A failed check is not a verdict. Preparing the subscription awaits the same check, so the failure is reported
-    /// for the query and never admits it.
-    /// </remarks>
-    static async Task<bool> IsRejected(Task<bool> credentialCheck, IHttpRequestContext context)
-    {
-        try
-        {
-            return await credentialCheck;
-        }
-        catch (Exception exception) when (!IsFatal(exception) && !context.RequestAborted.IsCancellationRequested)
-        {
-            return false;
-        }
     }
 
     async Task<bool> SubscribeSse(
