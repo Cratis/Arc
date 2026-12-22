@@ -4,7 +4,6 @@
 using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Events;
-using Cratis.Arc.Screenplay.Analysis.Types;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
@@ -20,15 +19,6 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// <param name="models">The semantic models resolving source declarations.</param>
 internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext context, SemanticModels models)
 {
-    static readonly string[] _protectionMarkings =
-    [
-        WellKnownTypeNames.PiiAttribute,
-        WellKnownTypeNames.EncryptedAttribute,
-        WellKnownTypeNames.NotAuditedAttribute
-    ];
-
-    HashSet<SubjectId>? _memberMarkedConcepts;
-
     /// <summary>
     /// Reads the command's identifier, its productions for the stated events, and their concept declarations.
     /// </summary>
@@ -97,42 +87,6 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         _ => true
     };
 
-    static bool IsProtectedType(INamedTypeSymbol wrapper)
-    {
-        for (INamedTypeSymbol? type = wrapper; type is not null; type = type.BaseType)
-        {
-            if (_protectionMarkings.Any(marking => type.HasAttribute(marking)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    static IEnumerable<INamedTypeSymbol> SourceTypes(INamespaceOrTypeSymbol scope)
-    {
-        if (scope is INamedTypeSymbol { DeclaringSyntaxReferences.Length: > 0 } type)
-        {
-            yield return type;
-        }
-
-        var children = scope is INamespaceSymbol space
-            ? space.GetNamespaceMembers().Concat<INamespaceOrTypeSymbol>(space.GetTypeMembers())
-            : scope.GetTypeMembers();
-        foreach (var nested in children.SelectMany(SourceTypes))
-        {
-            yield return nested;
-        }
-    }
-
-    static IEnumerable<INamedTypeSymbol> CarriedTypes(ITypeSymbol type) => type switch
-    {
-        IArrayTypeSymbol array => CarriedTypes(array.ElementType),
-        INamedTypeSymbol named => named.TypeArguments.SelectMany(CarriedTypes).Prepend(named),
-        _ => []
-    };
-
     Location? ProductionSource(INamedTypeSymbol command, INamedTypeSymbol eventType)
     {
         var handlers = command.GetMembers(CommandReader.HandleMethod).OfType<IMethodSymbol>()
@@ -159,26 +113,13 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
             wrapper.FindBase(WellKnownTypeNames.ConceptAs) is not { TypeArguments: [var backing] } ||
             context.SubjectForType(wrapper) is not { } subject ||
             AuthoredLocation(wrapper) is not { } source ||
-            IsProtectedConcept(wrapper, subject))
+            models.ProtectedConcepts.Contains(wrapper))
         {
             return [];
         }
 
         return DotNetConceptFacts.Emit(wrapper, backing, subject, evidence.For(source, "The source concept declares this backing type"));
     }
-
-    bool IsProtectedConcept(INamedTypeSymbol wrapper, SubjectId subject) => IsProtectedType(wrapper) ||
-        (_memberMarkedConcepts ??= ReadMemberMarkedConcepts()).Contains(subject);
-
-    HashSet<SubjectId> ReadMemberMarkedConcepts() => context.Projects
-        .SelectMany(project => SourceTypes(project.Compilation.Assembly.GlobalNamespace))
-        .SelectMany(type => type.GetMembers().OfType<IPropertySymbol>().Concat(type.DeclaredProperties()))
-        .Where(property => _protectionMarkings.Any(marking => MemberAttributes.Has(property, marking)))
-        .SelectMany(property => CarriedTypes(property.Type).Concat(CarriedTypes(UnderlyingTypes.Of(property.Type))))
-        .Where(type => !type.IsGenericType && type.FindBase(WellKnownTypeNames.ConceptAs) is not null)
-        .Select(models.SourceOf)
-        .Select(context.SubjectForType).OfType<SubjectId>()
-        .ToHashSet();
 
     Location? AuthoredLocation(ISymbol symbol) => FirstLocation(symbol.Locations);
 
