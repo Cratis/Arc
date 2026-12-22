@@ -67,7 +67,8 @@ internal static class AspNetCoreRejectedCredential
         if (policy.AuthenticationSchemes.Count == 0)
         {
             context.RequestAborted.ThrowIfCancellationRequested();
-            if (context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null)
+            if (!CapabilityProductSchemes.HasVerifiedRawPat(context) &&
+                context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null)
             {
                 return true;
             }
@@ -93,13 +94,17 @@ internal static class AspNetCoreRejectedCredential
     {
         try
         {
-            return !await CapabilityProductSchemes.DoesNotApply(context, scheme) &&
-                (await authentication.AuthenticateAsync(context, scheme)).Failure is not null;
+            if ((await authentication.AuthenticateAsync(context, scheme)).Failure is null)
+            {
+                return false;
+            }
         }
         catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
         {
-            return true;
+            // A scheme that throws rejected the request, unless only the verified PAT made it do so.
         }
+
+        return await CapabilityProductSchemes.RejectsAnotherCredential(context, scheme);
     }
 
     static async Task<HashSet<string>> SelectSchemes(

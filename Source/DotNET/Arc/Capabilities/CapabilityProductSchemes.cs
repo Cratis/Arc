@@ -1,19 +1,16 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using Cratis.Arc.AspNetCore.Http;
+using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Callers;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.Net.Http.Headers;
 
 namespace Cratis.Arc.Capabilities;
 
-/// <summary>Identifies product schemes whose credential source is unambiguous.</summary>
+/// <summary>Separates the verified PAT of a capability request from the credentials the product's own schemes read.</summary>
 internal static class CapabilityProductSchemes
 {
-    static readonly JwtBearerEvents _defaultEvents = new();
     static readonly object _verifiedRawPatKey = new();
 
     /// <summary>Identifies a PAT presentation distinct from JWT syntax.</summary>
@@ -27,34 +24,46 @@ internal static class CapabilityProductSchemes
     /// <param name="context">The capability request.</param>
     internal static void MarkVerifiedRawPat(HttpContext context) => context.Items[_verifiedRawPatKey] = true;
 
-    /// <summary>Checks whether the scheme cannot authenticate the presented credential.</summary>
-    /// <param name="context">The request with the verified capability credential.</param>
+    /// <summary>Checks whether the capability gate verified the only bearer on the request as a raw PAT.</summary>
+    /// <param name="context">The capability request.</param>
+    /// <returns>Whether the bearer is a verified raw PAT.</returns>
+    internal static bool HasVerifiedRawPat(HttpContext context) => context.Items.ContainsKey(_verifiedRawPatKey);
+
+    /// <summary>Checks whether a scheme that rejected the request did so for another credential than the verified raw PAT.</summary>
+    /// <param name="context">The request the scheme rejected.</param>
     /// <param name="scheme">The configured scheme name.</param>
-    /// <returns>Whether the only presented credential is a verified raw PAT and the scheme only reads standard JWTs.</returns>
-    internal static async Task<bool> DoesNotApply(HttpContext context, string scheme)
+    /// <returns>True unless the bearer is a verified raw PAT and the scheme rejects nothing else on the request.</returns>
+    /// <remarks>
+    /// Arc verified the PAT, so a scheme for another kind of credential has no say in it. Asking the scheme again without
+    /// the PAT works for every handler, its events and the schemes it forwards to, and still finds a rejected credential elsewhere.
+    /// </remarks>
+    internal static async Task<bool> RejectsAnotherCredential(HttpContext context, string scheme)
     {
-        if (!context.Items.ContainsKey(_verifiedRawPatKey))
+        if (!HasVerifiedRawPat(context))
         {
-            return false;
+            return true;
         }
 
+        // Handlers keep their result for the service scope, so only a new scope evaluates the scheme again. It lives until the
+        // response completes, because a handler may have registered response callbacks.
+        var scope = context.RequestServices.CreateAsyncScope();
+        context.Response.RegisterForDisposeAsync(scope);
         var services = context.RequestServices;
-        var provider = services.GetRequiredService<IAuthenticationSchemeProvider>();
-        if ((await provider.GetSchemeAsync(scheme))?.HandlerType != typeof(JwtBearerHandler))
+        var authorization = context.Request.Headers.Authorization;
+        try
         {
-            return false;
+            context.RequestServices = scope.ServiceProvider;
+            context.Request.Headers.Remove(HeaderNames.Authorization);
+            return (await scope.ServiceProvider.GetRequiredService<IAuthenticationService>().AuthenticateAsync(context, scheme)).Failure is not null;
         }
-
-        var options = services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(scheme);
-        return options.ForwardAuthenticate is null && options.ForwardDefault is null && options.ForwardDefaultSelector is null &&
-            !options.UseSecurityTokenValidators && options.TokenHandlers.Count == 1 && options.TokenHandlers[0].GetType() == typeof(JsonWebTokenHandler) &&
-            options.TokenValidationParameters.TokenReader is null && UsesBuiltInCredentialEvents(options) &&
-            IsRawPat(services.GetRequiredService<CredentialPresentationGate>().Inspect(new AspNetCoreHttpRequestContext(context)));
+        catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
+        {
+            return true;
+        }
+        finally
+        {
+            context.Request.Headers.Authorization = authorization;
+            context.RequestServices = services;
+        }
     }
-
-    static bool UsesBuiltInCredentialEvents(JwtBearerOptions options) =>
-        options.EventsType is null && (options.Events is null ||
-            (options.Events.GetType() == typeof(JwtBearerEvents) &&
-                options.Events.OnMessageReceived == _defaultEvents.OnMessageReceived &&
-                options.Events.OnAuthenticationFailed == _defaultEvents.OnAuthenticationFailed));
 }

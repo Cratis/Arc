@@ -198,12 +198,19 @@ internal sealed class CapabilityGateMiddleware(
         var others = AuthenticatedRequestPrincipals(context);
 
         var defaultScheme = await context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync();
-        if (defaultScheme is not null && !await CapabilityProductSchemes.DoesNotApply(context, defaultScheme.Name))
+        if (defaultScheme is not null)
         {
-            var result = await context.AuthenticateAsync(defaultScheme.Name);
-            if (result.Succeeded && result.Principal is { } principal)
+            try
             {
-                others.Add(principal);
+                var result = await context.AuthenticateAsync(defaultScheme.Name);
+                if (result.Succeeded && result.Principal is { } principal)
+                {
+                    others.Add(principal);
+                }
+            }
+            catch (Exception exception) when (CapabilityProductSchemes.HasVerifiedRawPat(context) && RejectedCredential.CanRefuse(exception))
+            {
+                // The credential check decides whether this failure matters. A scheme that throws authenticates no other principal.
             }
         }
 
