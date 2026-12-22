@@ -22,6 +22,8 @@ public abstract class UnitOfWorkWithNamedTags : IUnitOfWork
     public abstract bool IsCompleted { get; }
     public abstract CorrelationId CorrelationId { get; }
     public abstract bool IsSuccess { get; }
+    public abstract bool IsRetryable { get; }
+    public abstract TimeSpan? RetryAfter { get; }
     public abstract bool HasEnrolledDecisionReads { get; }
     public abstract bool IsEnforcingReadProtection { get; }
     public abstract ReadProtectionFrame EnforceReadProtection();
