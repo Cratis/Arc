@@ -1,0 +1,107 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Cratis.Arc.Screenplay.for_ScreenplayGenerator.given;
+using Cratis.Arc.Screenplay.Generation;
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
+
+namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
+
+public class when_a_scenario_states_identity_the_facts_cannot_retain : Specification
+{
+    const string ScenarioPath = "Projects/Registration/RegisterProject/when_rejecting_a_duplicate.cs";
+
+    const string Slice = """
+        using Cratis.Arc.Commands.ModelBound;
+        using Cratis.Chronicle.Events;
+        using Cratis.Chronicle.Keys;
+
+        namespace Projects.Projects.Registration.RegisterProject;
+
+        [EventType]
+        public record ProjectRegistered(string Name);
+
+        [Command]
+        public record RegisterProject([Key] string Name)
+        {
+            public ProjectRegistered Handle() => new(Name);
+        }
+        """;
+
+    const string Scenario = """
+        using System.Threading.Tasks;
+        using Cratis.Arc.Chronicle.Testing.Commands;
+        using Cratis.Arc.Testing.Commands;
+        using Cratis.Chronicle.Events;
+        using Cratis.Chronicle.Testing.EventSequences;
+        using Projects.Projects.Registration.RegisterProject;
+        using Xunit;
+
+        namespace Projects.Projects.Registration.RegisterProject.when_rejecting_a_duplicate;
+
+        public class when_rejecting_a_duplicate
+        {
+            readonly CommandScenario<RegisterProject> _scenario = new();
+            readonly EventSourceId _otherId = EventSourceId.New();
+            Result _result = null!;
+
+            CommandScenarioSourceGivenBuilder<RegisterProject> Held => _scenario.Given.ForEventSource("other");
+
+            void Establish() => GIVEN;
+
+            async Task Because() => _result = await _scenario.Execute(new RegisterProject("project"));
+
+            [Fact] void should_not_succeed() => _result.ShouldHaveValidationErrors();
+        }
+        """;
+
+    [Theory]
+    [InlineData("""_scenario.Given.ForEventSource("project").OnRoute(new object()).Events(new ProjectRegistered("Prior"))""")]
+    [InlineData("""Held.Events(new ProjectRegistered("Prior"))""")]
+    public void should_block_at_the_step_that_loses_identity(string given)
+    {
+        var contribution = Analyze(given);
+
+        contribution.Facts.ShouldBeEmpty();
+        var diagnostic = contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001");
+        diagnostic.Source!.StartLine.ShouldEqual(Array.FindIndex(Scenario.Split('\n'), line => line.Contains("void Establish()", StringComparison.Ordinal)) + 1);
+    }
+
+    [Theory]
+    [InlineData("""_scenario.Given.ForEventSource(_otherId).Events(new ProjectRegistered("Prior"))""")]
+    [InlineData("""_scenario.AllowGeneration()""")]
+    [InlineData("""_scenario.PinGeneratedValue("receipt", "pinned")""")]
+    public void should_block_the_scenario(string given)
+    {
+        var contribution = Analyze(given);
+
+        contribution.Facts.ShouldBeEmpty();
+        contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
+    }
+
+    [Fact]
+    public void should_not_block_on_the_source_of_the_command_itself()
+    {
+        var contribution = Analyze("""_scenario.Given.ForEventSource("project").Events(new ProjectRegistered("Prior"))""");
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        contribution.Facts.OfType<SpecificationStepFact>()
+            .Single(_ => _.Definition.Phase == SpecificationStepPhase.Given).Definition.EventSource.ShouldBeNull();
+    }
+
+    static AdapterContribution Analyze(string given)
+    {
+        var compilation = Analyzed.Compile(
+        [
+            ("Projects/Registration/RegisterProject/RegisterProject.cs", Slice),
+            (ScenarioPath, Scenario.Replace("GIVEN", given, StringComparison.Ordinal)),
+            ("Testing/Pins.cs", GeneratedValueSources.Pins),
+            (IntegrationTesting.Path, IntegrationTesting.Source)
+        ]);
+
+        return new ArcSpecificationFactAdapter().Analyze(
+            new DotNetAnalysisContext([SourceProjects.Create("Projects", DotNetProjectRole.Application, compilation)]),
+            new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
+    }
+}

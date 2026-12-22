@@ -1012,6 +1012,15 @@ Values are the exception for the compatibility document generator, because a val
 
 The literal event source an event or command step states travels with the step. Generation writes it as `for <value>` when the contributed facts also establish the identity type it binds to: the command's identifier property, and for an event the command that produces it. The adapter does not contribute that evidence itself, so on its facts alone Generation leaves the scenario out with `GEN0100`. An event source that cannot be restated exactly, and any explicit stream route, blocks the scenario with `ARCSP0001`.
 
+Other identity the adapter cannot retain also blocks a command scenario with `ARCSP0001`:
+
+- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)`.
+- A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
+- An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
+- A scenario that calls `PinGeneratedValue` or `AllowGeneration`.
+
+Two cases are not recovered yet, and the omission is not reported: event sources in read-model scenarios, and the event source of a read model given to a command scenario.
+
 The adapter retains scenario-, step-, value-, and rejection-level source ranges separately from the existing Arc model. This does not change legacy model equality or the current `.play` generator's compatibility output. It creates one fixed `DotNetSourceStructures` snapshot and asks `DotNetSourcePlacementDerivation` to place all exact targets together. Application and specification projects therefore use the application target's source placement, read-model and query targets retain `StateView` placement, and folder/namespace disagreement or invalid source policy produces a typed `DOTNETSP####` diagnostic instead of a guessed placement. Generation attaches a scenario only through that exact target placement and lowers it only after complete atomic admission.
 
 This distinction is deliberate: the compatibility generator keeps existing consumers stable, while the neutral adapter provides the fail-closed evidence required for render→recover semantic fidelity.
