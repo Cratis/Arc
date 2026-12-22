@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Generation;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
+using Microsoft.CodeAnalysis;
 
 namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
 
@@ -115,6 +116,7 @@ internal static class IdentityScenarios
     /// <param name="statedSources">Whether each scenario asserts an event with an explicit source, or a rejection, which states no source.</param>
     /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
     /// <param name="identity">The command identifier and event source expressions, when the event carries only its label.</param>
+    /// <param name="separateReferences">Whether each scenario project loads its own copies of the packages, as projects restored separately do.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
     public static AdapterContribution Analyze(
         string commandInputs,
@@ -123,7 +125,8 @@ internal static class IdentityScenarios
         string handler,
         IReadOnlyList<bool> statedSources,
         (string Text, bool SeparateProject)? elsewhere = null,
-        (string CommandId, string EventSource)? identity = null)
+        (string CommandId, string EventSource)? identity = null,
+        bool separateReferences = false)
     {
         var commandId = identity?.CommandId ?? "\"project\"";
         var eventSource = identity?.EventSource ?? "\"other-project\"";
@@ -174,7 +177,7 @@ internal static class IdentityScenarios
                 ($"Projects/Registration/RegisterProject/{name}.cs", source),
                 ("Integration/Assertions.cs", Assertions),
                 (IntegrationTesting.Path, IntegrationTesting.Source));
-            return SourceProjects.Create(project, DotNetProjectRole.Specifications, compilation);
+            return SourceProjects.Create(project, DotNetProjectRole.Specifications, separateReferences ? WithSeparateReferences(compilation) : compilation);
         }).Prepend(applicationProject);
         if (elsewhere is { SeparateProject: true } external)
         {
@@ -195,4 +198,14 @@ internal static class IdentityScenarios
     /// <returns>Whether the fact can establish identity or one of its types.</returns>
     public static bool IsIdentityFact(GenerationFact fact) => fact is ArtifactMemberRoleFact or ConceptRepresentationFact or
         ArtifactFact { Definition.Key.Kind: ArtifactKind.Concept } or RelationshipFact { Definition.Key.Kind: RelationshipKind.Produces };
+
+    /// <summary>
+    /// Loads every package again, so the application's symbols are retargeted when the scenario project reads them.
+    /// </summary>
+    /// <param name="compilation">The scenario project.</param>
+    /// <returns>The same project over its own copies of the packages.</returns>
+    static Compilation WithSeparateReferences(Compilation compilation) => compilation.WithReferences(
+        compilation.References.Select(reference => reference is PortableExecutableReference { FilePath: { } path }
+            ? MetadataReference.CreateFromFile(path)
+            : reference));
 }

@@ -85,7 +85,7 @@ internal class UuidConstructorForwarding(SemanticModels models)
     static bool ForwardsArgument(ExpressionSyntax expression, IParameterSymbol parameter, SemanticModel model, bool eventSource) =>
         IsUnchangedArgument(expression, parameter, model) || (eventSource && ParsesUnchangedText(expression, parameter, model));
 
-    IMethodSymbol ResolveConstructor(IMethodSymbol constructor, bool eventSource) => eventSource && constructor.DeclaringSyntaxReferences.Length == 0
+    IMethodSymbol ResolveConstructor(IMethodSymbol constructor, bool eventSource) => eventSource || constructor.DeclaringSyntaxReferences.Length > 0
         ? models.SourceOf(constructor) ?? constructor
         : constructor;
 

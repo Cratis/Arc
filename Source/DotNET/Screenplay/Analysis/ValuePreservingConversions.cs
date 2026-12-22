@@ -66,14 +66,13 @@ internal static class ValuePreservingConversions
 
     static bool ForwardsEventSource(IMethodSymbol method, SemanticModels models)
     {
-        if (method.DeclaringSyntaxReferences.Length == 0)
+        // A referencing project can see its own copy of a method that still has syntax, so the authored one is always resolved.
+        method = models.SourceOf(method) ?? method;
+        if (method.DeclaringSyntaxReferences.Length == 0 && method.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal))
         {
-            method = models.SourceOf(method) ?? method;
-            if (method.DeclaringSyntaxReferences.Length == 0 && method.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal))
-            {
-                return true;
-            }
+            return true;
         }
+
         return method.Parameters is [var parameter] &&
             method.DeclaringSyntaxReferences.Select(reference => ReturnedExpression(reference.GetSyntax())).OfType<ExpressionSyntax>()
                 .Any(expression => ForwardsEventSourceResult(expression, parameter, method.ReturnType, models));
