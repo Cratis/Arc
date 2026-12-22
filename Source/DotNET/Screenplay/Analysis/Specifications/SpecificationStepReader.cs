@@ -181,7 +181,7 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             issued.Command,
             issued.Construction.Creation,
             issued.Construction.SemanticModel,
-            models,
+            scope.Draft,
             scope.SemanticModel.GetSymbolInfo(MappingSourceReader.Unwrap(issued.Issued)).Symbol,
             scope.SemanticModel.Compilation);
 

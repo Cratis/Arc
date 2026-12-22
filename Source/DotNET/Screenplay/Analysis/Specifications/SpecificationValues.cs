@@ -165,24 +165,6 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     static string NullNotAccepted(ITypeSymbol type, string property) =>
         $"it states '{type.Name}.{property}' as null, which the Screenplay binder does not accept in this fixture";
 
-    string? ConstantRefusal(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
-    {
-        if (localProperty is null ||
-            context.SemanticModel.GetConstantValue(MappingSourceReader.Unwrap(expression)) is not { HasValue: true } constant)
-        {
-            return null;
-        }
-
-        if (!StatableValues.TryState(localProperty.Type, constant.Value, out _))
-        {
-            var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
-
-            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts)}";
-        }
-
-        return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;
-    }
-
     static void AddMapping(List<PropertyMappingModel> values, PropertyMappingModel mapping, ExpressionSyntax expression, SpecificationDraft draft)
     {
         values.Add(mapping);
@@ -204,6 +186,24 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
 
         context.Draft.CannotRead(NullNotAccepted(context.Type, property));
         return true;
+    }
+
+    string? ConstantRefusal(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
+    {
+        if (localProperty is null ||
+            context.SemanticModel.GetConstantValue(MappingSourceReader.Unwrap(expression)) is not { HasValue: true } constant)
+        {
+            return null;
+        }
+
+        if (!StatableValues.TryState(localProperty.Type, constant.Value, out _))
+        {
+            var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
+
+            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts)}";
+        }
+
+        return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;
     }
 
     List<PropertyMappingModel> Read(BaseObjectCreationExpressionSyntax creation, SpecificationValueContext context)
