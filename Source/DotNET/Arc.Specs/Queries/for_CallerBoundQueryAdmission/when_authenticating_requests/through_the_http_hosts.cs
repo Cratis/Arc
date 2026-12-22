@@ -506,7 +506,7 @@ public class through_the_http_hosts
         public void RecordCommand() => Interlocked.Increment(ref _commandCalls);
     }
 
-    [Route("admission-mvc")]
+    [Route("admission-mvc"), AspNetResult]
     public class AdmissionController(ExecutionProbe probe) : ControllerBase
     {
         [Route("either"), AcceptVerbs("GET", "POST"), MvcAuthorize(Policy = "either")]
