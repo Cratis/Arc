@@ -5,7 +5,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Queries.ModelBound;
+using Cratis.Arc.Validation;
 using Cratis.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
@@ -19,6 +21,7 @@ namespace Cratis.Arc.MongoDB;
 public static class MongoDBDefaults
 {
     static readonly OneTimeInitialization _initialization = new();
+    static readonly string[] _namingPolicyProbePropertyNames = ["SampleProperty", "Id", "UserId", "XMLName"];
     static INamingPolicy? _namingPolicy;
 
     /// <summary>
@@ -32,10 +35,22 @@ public static class MongoDBDefaults
     /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
     /// <exception cref="MongoDBDefaultsInitializationReentered">The same thread re-entered initialization.</exception>
     /// <exception cref="MongoDBNamingPolicyConflict">The requested naming policy conflicts with the process-wide policy.</exception>
-    public static void Initialize(IMongoDBBuilder builder) => _initialization.Run(() =>
+    public static void Initialize(IMongoDBBuilder builder) => InitializeAndGetNamingPolicy(builder);
+
+    /// <summary>
+    /// Initializes the MongoDB defaults and captures the effective naming policy under the initialization lock.
+    /// </summary>
+    /// <param name="builder">The builder used to configure the defaults.</param>
+    /// <returns>The effective naming policy, or <see langword="null"/> if none has been configured.</returns>
+    /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The same thread re-entered initialization.</exception>
+    /// <exception cref="MongoDBNamingPolicyConflict">The requested naming policy conflicts with the process-wide policy.</exception>
+    internal static INamingPolicy? InitializeAndGetNamingPolicy(IMongoDBBuilder builder)
+    {
+        INamingPolicy? namingPolicy = null;
+        _initialization.Run(() =>
         {
-            var namingPolicy = builder.NamingPolicy;
-            ApplyNamingPolicy(namingPolicy);
+            namingPolicy = ApplyNamingPolicy(builder);
 
             var conventionPackFilters = builder
                 .ConventionPackFilters
@@ -93,7 +108,10 @@ public static class MongoDBDefaults
             RegisterDerivedTypeDiscriminatorConventions();
             RegisterClassMaps(builder);
         },
-        () => ApplyNamingPolicy(builder.NamingPolicy));
+        () => namingPolicy = ApplyNamingPolicy(builder));
+
+        return namingPolicy;
+    }
 
     /// <summary>
     /// Registers the class maps of an <see cref="IMongoDBBuilder"/>.
@@ -122,11 +140,12 @@ public static class MongoDBDefaults
             .MakeGenericMethod(mappedType)
             .Invoke(null, [classMapProvider]);
 
-    static void ApplyNamingPolicy(INamingPolicy? namingPolicy)
+    static INamingPolicy? ApplyNamingPolicy(IMongoDBBuilder builder)
     {
+        var namingPolicy = (builder is MongoDBBuilder { HasExplicitNamingPolicy: false } ? _namingPolicy : null) ?? builder.NamingPolicy;
         if (namingPolicy is null)
         {
-            return;
+            return _namingPolicy;
         }
 
         if (_namingPolicy is not null && !AreCompatible(_namingPolicy, namingPolicy))
@@ -136,13 +155,42 @@ public static class MongoDBDefaults
 
         _namingPolicy ??= namingPolicy;
         DatabaseExtensions.SetNamingPolicy(_namingPolicy);
+        return _namingPolicy;
     }
 
-    static bool AreCompatible(INamingPolicy configured, INamingPolicy requested) =>
-        Equals(configured, requested) ||
-        (configured.GetPropertyName("SampleProperty") == requested.GetPropertyName("SampleProperty") &&
-         configured.GetPropertyName("Id") == requested.GetPropertyName("Id") &&
-         configured.GetReadModelName(typeof(NamingPolicyProbe)) == requested.GetReadModelName(typeof(NamingPolicyProbe)));
+    static bool AreCompatible(INamingPolicy configured, INamingPolicy requested)
+    {
+        if (Equals(configured, requested))
+        {
+            return true;
+        }
+
+        if (!_namingPolicyProbePropertyNames.All(MatchesPropertyName) || !ProbeReadModelNamesMatch(configured, requested))
+        {
+            return false;
+        }
+
+        var readModelTypes = MongoDBReadModelForCommandResolver.DiscoverReadModelTypes(TypesServiceCollectionExtensions.CurrentTypeUniverse().All);
+        return readModelTypes.All(type =>
+            configured.GetReadModelName(type) == requested.GetReadModelName(type) &&
+            ModelGraphValidator.PropertiesThroughReflection(type, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+                .All(property => MatchesPropertyName(property.Name)));
+
+        bool MatchesPropertyName(string name) => configured.GetPropertyName(name) == requested.GetPropertyName(name);
+    }
+
+    static bool ProbeReadModelNamesMatch(INamingPolicy configured, INamingPolicy requested)
+    {
+        try
+        {
+            return configured.GetReadModelName(typeof(NamingPolicyProbe)) == requested.GetReadModelName(typeof(NamingPolicyProbe));
+        }
+        catch (Exception)
+        {
+            // Policies may only support real read models. The probe is optional in that case.
+            return true;
+        }
+    }
 
     static void RegisterDerivedTypeDiscriminatorConventions()
     {

@@ -11,6 +11,8 @@ namespace Cratis.Arc.MongoDB;
 /// </summary>
 public class MongoDBBuilder : IMongoDBBuilder
 {
+    INamingPolicy? _namingPolicy = new DefaultNamingPolicy();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MongoDBBuilder"/> class.
     /// </summary>
@@ -38,7 +40,20 @@ public class MongoDBBuilder : IMongoDBBuilder
     public Type DatabaseNameResolverType { get; set; } = typeof(DefaultMongoDatabaseNameResolver);
 
     /// <inheritdoc/>
-    public INamingPolicy? NamingPolicy { get; set; } = new DefaultNamingPolicy();
+    public INamingPolicy? NamingPolicy
+    {
+        get => _namingPolicy;
+        set
+        {
+            _namingPolicy = value;
+            HasExplicitNamingPolicy = true;
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the naming policy was set explicitly.
+    /// </summary>
+    internal bool HasExplicitNamingPolicy { get; private set; }
 
     /// <inheritdoc/>
     public void Validate()

@@ -7,6 +7,7 @@ using Cratis.Arc.MongoDB;
 using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Metrics;
+using Cratis.Serialization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -41,10 +42,11 @@ public static class ServiceCollectionExtensions
     {
         var mongoDBBuilder = CreateMongoDBBuilder(configureMongoDB);
 
-        MongoDBDefaults.Initialize(mongoDBBuilder);
+        var namingPolicy = MongoDBDefaults.InitializeAndGetNamingPolicy(mongoDBBuilder);
         AddServices(
             services,
             mongoDBBuilder,
+            namingPolicy,
             mongoDBConfigSectionPath ?? ConfigurationPath.Combine(DefaultSectionPaths),
             configureOptions);
         return services;
@@ -70,6 +72,7 @@ public static class ServiceCollectionExtensions
     static void AddServices(
         IServiceCollection services,
         MongoDBBuilder mongoDBBuilder,
+        INamingPolicy? namingPolicy,
         string? mongoDBConfigSectionPath = null,
         Action<MongoDBOptions>? configureOptions = default)
     {
@@ -89,9 +92,9 @@ public static class ServiceCollectionExtensions
             return new Meter<IMongoClient>(meter);
         });
 
-        if (mongoDBBuilder.NamingPolicy is not null)
+        if (namingPolicy is not null)
         {
-            services.AddSingleton(mongoDBBuilder.NamingPolicy);
+            services.AddSingleton(namingPolicy);
         }
 
         services.AddSingleton(typeof(IMongoServerResolver), mongoDBBuilder.ServerResolverType);

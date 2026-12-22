@@ -43,17 +43,21 @@ public abstract class isolated_mongodb_defaults : Specification
     /// Calls the public Arc startup extension on a new service collection in the isolated context.
     /// </summary>
     /// <param name="namingPolicy">The optional naming policy to configure on the builder.</param>
-    protected void AddCratisMongoDB(INamingPolicy? namingPolicy = null)
+    /// <returns>The service collection configured by the isolated startup extension.</returns>
+    protected IServiceCollection AddCratisMongoDB(INamingPolicy? namingPolicy = null)
     {
         var addMongoDB = GetIsolatedType(typeof(ServiceCollectionExtensions))
             .GetMethod(nameof(ServiceCollectionExtensions.AddCratisMongoDB))!;
+
         // Action<object> is contravariant, so it can configure a builder whose type was loaded in the isolated context.
         Action<object>? configureMongoDB = namingPolicy is null
             ? null
             : builder => GetIsolatedType(typeof(IMongoDBBuilder))
                 .GetProperty(nameof(IMongoDBBuilder.NamingPolicy))!
                 .SetValue(builder, namingPolicy);
-        addMongoDB.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [new ServiceCollection(), null, configureMongoDB, null], null);
+        var services = new ServiceCollection();
+        addMongoDB.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [services, null, configureMongoDB, null], null);
+        return services;
     }
 
     void Establish() => _loadContext = new();
