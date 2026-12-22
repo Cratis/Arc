@@ -259,7 +259,7 @@ public record FundsDebited(decimal Amount);
 public record FundsCredited(decimal Amount);
 ```
 
-These wrappers commit atomically, but ordinary unit-of-work staging groups them by source. `A1, B1, A2` can therefore commit as `A1, A2, B1`, even though Arc enumerates them in return order. Use [`EventsWithConcurrencyScopes`](#events-with-exact-concurrency-scopes) when global batch order matters.
+These wrappers commit atomically and in the order the handler returns them, also across event sources: `A1, B1, A2` commits as `A1, B1, A2`.
 
 A constraint violation, concurrency conflict, or append error rejects the whole batch and becomes a failed `CommandResult`. No event from the returned batch is appended.
 
