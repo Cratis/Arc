@@ -23,6 +23,7 @@ public class a_read_protection_pipeline : Specification
     protected CommandPipeline _pipeline;
     protected IServiceProvider _services;
     protected ICommandFilters _filters;
+    protected ICommandResponseValueHandlers _responseHandlers;
     protected Func<CommandContext, Task<object?>> _handle;
     protected CommandResult _result;
     protected CommandContext _context;
@@ -65,11 +66,12 @@ public class a_read_protection_pipeline : Specification
         _activity = new("Arc.ReadProtection.Specs");
         var activity = Substitute.For<IActivitySource<CommandPipeline>>();
         activity.ActualSource.Returns(_activity);
+        _responseHandlers = Substitute.For<ICommandResponseValueHandlers>();
         _pipeline = new(
             correlation,
             _filters,
             providers,
-            Substitute.For<ICommandResponseValueHandlers>(),
+            _responseHandlers,
             Substitute.For<ICommandContextModifier>(),
             builder,
             resolver,
