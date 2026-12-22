@@ -828,6 +828,8 @@ A fixture's implicit conversion to a concept must preserve the value you wrote. 
 
 A fixture can state a UUID with `Guid.Parse("...")`, `new Guid("...")`, `Guid.Empty`, or a concept constructed directly from one when its constructor forwards the value unchanged. It is written in lowercase hyphenated form. Generated or computed values, invalid text, UUIDs in collections, and UUIDs whose property or concept is marked `[PII]`, `[Encrypted]` or `[NotAudited]` leave the scenario out with `SP0039`.
 
+An expected event's predicate can compare a direct property with the same UUID forms using `==`, in either order or as part of a conjunction with `&&`. For example, `@event => @event.Id == Guid.Parse("F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E")` states `id = "f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e"` for the illustrative `ProjectRegistered` event. A comparison using `!=` or `Equals`, a UUID held in a field, a marked UUID, or a comparison that cannot be proven to compare the UUID itself leaves the scenario out with `SP0039`.
+
 A held `Slice<TCommand>` field is also recognized for **unnamed rejection only**: construct it directly in its field initializer or in one unconditional `Establish` assignment, then make a single unconditional awaited `Run()` call. Assert the exact parameterless `ShouldBeRejected()` on either the stored outcome field (`_outcome = await _slice.Run()` followed by `_outcome.ShouldBeRejected()`) or that same slice's `Then` (`await _slice.Run()` followed by `_slice.Then.ShouldBeRejected()`). This narrow path emits the slice's own command and `then error`; it admits no additional setup, writes, caller, denial, named-reason, event or read-model assertions, and infers no downstream events.
 
 ### Literal-case tables
@@ -986,7 +988,7 @@ specification WhenAnAuthorIsRegisteredAndTheAuthorIsWelcomed
 
 The scenario is kept only when it says what its reaction does, and no more:
 
-- Its assertions are `ShouldHaveProduced<TEvent>(...)` and `ShouldNotHaveProduced<T>()` and nothing else. A predicate is a conjunction of equalities with constants, and each event is stated whole: every property gets a value.
+- Its assertions are `ShouldHaveProduced<TEvent>(...)` and `ShouldNotHaveProduced<T>()` and nothing else. A predicate is a conjunction of equalities with constants or UUID literals, and each event is stated whole: every property gets a value.
 - It expects every event the reaction appends to the triggering event's source, each once. `ShouldNotHaveProduced<T>()` must name something the reaction does not produce.
 - The last event it delivers is the one the reaction handles. Earlier events become `given` only when the reactor does not handle them, because every event a reactor scenario delivers runs the reactor.
 - It seeds no read model, the appended event sets off no other reactor, and nothing the reaction appends sets off a reaction.

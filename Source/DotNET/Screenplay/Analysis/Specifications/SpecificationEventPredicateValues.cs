@@ -125,13 +125,14 @@ static class SpecificationEventPredicateValues
             return false;
         }
 
-        return TryRead(equality.Left, equality.Right, eventType, parameter, semanticModel, draft, values, properties, unstatable, models) ||
-               TryRead(equality.Right, equality.Left, eventType, parameter, semanticModel, draft, values, properties, unstatable, models);
+        return TryRead(equality, equality.Left, equality.Right, eventType, parameter, semanticModel, draft, values, properties, unstatable, models) ||
+               TryRead(equality, equality.Right, equality.Left, eventType, parameter, semanticModel, draft, values, properties, unstatable, models);
     }
 
     static bool TryRead(
-        ExpressionSyntax memberExpression,
-        ExpressionSyntax valueExpression,
+        BinaryExpressionSyntax equality,
+        ExpressionSyntax memberOperand,
+        ExpressionSyntax valueOperand,
         ITypeSymbol eventType,
         IParameterSymbol parameter,
         SemanticModel semanticModel,
@@ -141,8 +142,8 @@ static class SpecificationEventPredicateValues
         List<string> unstatable,
         SemanticModels? models)
     {
-        memberExpression = Unwrap(memberExpression);
-        valueExpression = Unwrap(valueExpression);
+        var memberExpression = Unwrap(memberOperand);
+        var valueExpression = Unwrap(valueOperand);
         if (memberExpression is not MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member ||
             !SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbolInfo(receiver).Symbol, parameter) ||
             semanticModel.GetSymbolInfo(member).Symbol is not IPropertySymbol property ||
@@ -176,7 +177,7 @@ static class SpecificationEventPredicateValues
 
         if (!constant.HasValue)
         {
-            return false;
+            return TryReadUuid(equality, memberOperand, valueOperand, property, semanticModel, values, properties, unstatable, models);
         }
 
         if (!StatableValues.TryState(property.Type, constant.Value, out var value))
@@ -198,6 +199,50 @@ static class SpecificationEventPredicateValues
         }
 
         values.Add((new(property.Name, new LiteralSource(value)), valueExpression.GetLocation()));
+        return true;
+    }
+
+    static bool TryReadUuid(
+        BinaryExpressionSyntax equality,
+        ExpressionSyntax member,
+        ExpressionSyntax value,
+        IPropertySymbol property,
+        SemanticModel model,
+        List<(PropertyMappingModel Value, Location Source)> values,
+        HashSet<string> properties,
+        List<string> unstatable,
+        SemanticModels? models)
+    {
+        if (!UuidComparisonOperands.IsUuid(property.Type))
+        {
+            return false;
+        }
+
+        models ??= new SemanticModels([model.Compilation]);
+        var (uuid, isProtected) = SpecificationUuidValues.Read(value, property, model, models);
+        if (uuid is null)
+        {
+            return false;
+        }
+
+        if (isProtected)
+        {
+            unstatable.Add($"'{property.ContainingType.Name}.{property.Name}' with a UUID that is marked as personal or secret data");
+            return false;
+        }
+
+        if (!SpecificationUuidEquality.ComparesUuid(equality, member, value, property, model, models))
+        {
+            unstatable.Add($"'{property.ContainingType.Name}.{property.Name}' in a comparison that cannot be proven to compare the UUID itself");
+            return false;
+        }
+
+        if (!properties.Add(property.Name))
+        {
+            return false;
+        }
+
+        values.Add((new(property.Name, new LiteralSource(uuid)), Unwrap(value).GetLocation()));
         return true;
     }
 

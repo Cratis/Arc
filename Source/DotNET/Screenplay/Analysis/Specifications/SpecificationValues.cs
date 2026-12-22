@@ -333,19 +333,13 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     (LiteralSource? Literal, bool Refused) ReadUuidLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
     {
         var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
-        if (!UuidComparisonOperands.IsUuid(localProperty.Type) ||
-            UuidComparisonOperands.Literal(MappingSourceReader.Unwrap(expression), context.SemanticModel, semanticModels) is not { } uuid)
+        var (uuid, isProtected) = SpecificationUuidValues.Read(expression, localProperty, context.SemanticModel, semanticModels);
+        if (uuid is null)
         {
             return (null, false);
         }
 
-        // The value can be constructed through a protected concept even when the property receiving it is not one.
-        var protectedConcepts = semanticModels.ProtectedConcepts;
-        if (protectedConcepts.Protects(localProperty) ||
-            expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
-                .Select(node => context.SemanticModel.GetTypeInfo(node).Type)
-                .OfType<INamedTypeSymbol>()
-                .Any(protectedConcepts.Contains))
+        if (isProtected)
         {
             context.Draft.CannotRead($"it states '{context.Type.Name}.{localProperty.Name}' with a UUID that is marked as personal or secret data");
             return (null, true);
