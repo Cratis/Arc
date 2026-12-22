@@ -70,7 +70,7 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
 
     [Theory]
     [InlineData("""_scenario.Given.ForEventSource(_otherId).Events(new ProjectRegistered("Prior"))""")]
-    [InlineData("""_scenario.AllowGeneration()""")]
+    [InlineData("_scenario.AllowGeneration()")]
     [InlineData("""_scenario.PinGeneratedValue("receipt", "pinned")""")]
     public void should_block_the_scenario(string given)
     {
