@@ -163,10 +163,19 @@ public class a_concurrent_pat_hub : Specification
             // In the broken version, the first retry restores Authorization while the second one is still suspended.
             _probe.Retries[0].Release.TrySetResult();
             first = await Receive(socket, json, token);
-            _probe.Retries[1].Release.TrySetResult();
-            if (first is not null)
+            if (first?.Type == ObservableQueryHubMessageType.Unauthorized)
             {
+                // Keep the second retry suspended until the first subscription's refusal closes the socket.
+                await Receive(socket, json, token);
+            }
+            else if (first is not null)
+            {
+                _probe.Retries[1].Release.TrySetResult();
                 second = await Receive(socket, json, token);
+                if (second?.Type == ObservableQueryHubMessageType.Unauthorized)
+                {
+                    await Receive(socket, json, token);
+                }
             }
         }
         finally
