@@ -29,15 +29,15 @@ static class SpecificationCollections
     /// </summary>
     /// <param name="expression">The collection expression.</param>
     /// <param name="model">The semantic model resolving the expression.</param>
-    /// <param name="type">The declared fixture property type.</param>
+    /// <param name="property">The declared collection property.</param>
     /// <param name="sources">The scalar literal reader.</param>
     /// <param name="reason">Why an applied conversion cannot be stated faithfully.</param>
     /// <param name="models">The models of every analyzed project, or null for a single-compilation reading.</param>
     /// <returns>The collection literal, or null when it cannot be read in full.</returns>
-    internal static LiteralSource? Read(ExpressionSyntax expression, SemanticModel model, ITypeSymbol type, MappingSourceReader sources, out string? reason, SemanticModels? models = null)
+    internal static LiteralSource? Read(ExpressionSyntax expression, SemanticModel model, IPropertySymbol property, MappingSourceReader sources, out string? reason, SemanticModels? models = null)
     {
         reason = null;
-        if (CollectionElements.ElementOf(type) is not { } elementType ||
+        if (CollectionElements.ElementOf(property.Type) is not { } elementType ||
             Elements(MappingSourceReader.Unwrap(expression), model) is not { } elements)
         {
             return null;
@@ -56,18 +56,41 @@ static class SpecificationCollections
             if (constant is { HasValue: true, Value: not null } && StatableValues.TryState(elementType, constant.Value, out var value))
             {
                 values.Add(value);
+                continue;
             }
-            else if (element is BaseObjectCreationExpressionSyntax && sources.ReadQueryLiteral(element, model, elementType, elementType) is { Value: not null } concept)
-            {
-                values.Add(concept.Value);
-            }
-            else
+
+            if (ReadConstructedElement(element, out reason) is not { } constructed)
             {
                 return null;
             }
+
+            values.Add(constructed);
         }
 
         return new(values.ToArray());
+
+        object? ReadConstructedElement(ExpressionSyntax element, out string? refusal)
+        {
+            refusal = null;
+            if (element is not BaseObjectCreationExpressionSyntax || sources.ReadQueryLiteral(element, model, elementType, elementType) is not { Value: not null } concept)
+            {
+                return null;
+            }
+
+            if (!UuidComparisonOperands.IsUuid(elementType))
+            {
+                return concept.Value;
+            }
+
+            var (uuid, isProtected) = SpecificationUuidValues.Read(element, property, elementType, model, models ??= new SemanticModels([model.Compilation]));
+            if (isProtected)
+            {
+                refusal = "a collection element with a UUID that is marked as personal or secret data";
+                return null;
+            }
+
+            return uuid;
+        }
     }
 
     static IEnumerable<ExpressionSyntax>? Elements(ExpressionSyntax expression, SemanticModel model) => expression switch

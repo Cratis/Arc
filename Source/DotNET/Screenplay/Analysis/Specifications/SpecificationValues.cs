@@ -308,7 +308,7 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     {
         string? reason = null;
         var literal = localProperty is not null
-            ? SpecificationCollections.Read(expression, context.SemanticModel, localProperty.Type, _sources, out reason, models)
+            ? SpecificationCollections.Read(expression, context.SemanticModel, localProperty, _sources, out reason, models)
             : null;
         if (reason is not null)
         {

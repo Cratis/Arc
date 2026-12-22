@@ -20,9 +20,21 @@ internal static class SpecificationUuidValues
     /// <param name="model">The semantic model of the expression.</param>
     /// <param name="models">The models of every analyzed project.</param>
     /// <returns>The canonical UUID, if proven, and whether the value is protected.</returns>
-    internal static (string? Uuid, bool IsProtected) Read(ExpressionSyntax expression, IPropertySymbol property, SemanticModel model, SemanticModels models)
+    internal static (string? Uuid, bool IsProtected) Read(ExpressionSyntax expression, IPropertySymbol property, SemanticModel model, SemanticModels models) =>
+        Read(expression, property, property.Type, model, models);
+
+    /// <summary>
+    /// Reads a UUID assigned to a property or to an element of a collection property.
+    /// </summary>
+    /// <param name="expression">The authored expression stating the value.</param>
+    /// <param name="property">The scalar or collection property receiving the value.</param>
+    /// <param name="type">The type of the property or collection element.</param>
+    /// <param name="model">The semantic model of the expression.</param>
+    /// <param name="models">The models of every analyzed project.</param>
+    /// <returns>The canonical UUID, if proven, and whether the value is protected.</returns>
+    internal static (string? Uuid, bool IsProtected) Read(ExpressionSyntax expression, IPropertySymbol property, ITypeSymbol type, SemanticModel model, SemanticModels models)
     {
-        if (!UuidComparisonOperands.IsUuid(property.Type) ||
+        if (!UuidComparisonOperands.IsUuid(type) ||
             UuidComparisonOperands.Literal(MappingSourceReader.Unwrap(expression), model, models) is not { } uuid)
         {
             return (null, false);
