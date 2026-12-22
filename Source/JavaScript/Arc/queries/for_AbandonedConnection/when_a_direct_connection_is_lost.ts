@@ -122,4 +122,13 @@ for (const [name, transport] of transports) describe(`when a direct ${name} conn
         it('should close the first connection', () => (context.opened[0].close as sinon.SinonStub).calledOnce.should.be.true);
         it('should not reconnect the first connection', () => context.policy.schedule.called.should.be.false);
     });
+
+    describe('and closing the first connection disconnects the query', () => {
+        beforeEach(() => {
+            (context.opened[0].close as sinon.SinonStub).callsFake(() => context.connection.disconnect());
+            context.connection.connect(() => undefined);
+        });
+
+        it('should not open another connection', () => context.opened.length.should.equal(1));
+    });
 });

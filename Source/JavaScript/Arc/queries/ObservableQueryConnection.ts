@@ -133,6 +133,8 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
 
         if (this._disconnected || this._unauthorized) return;
         this.retireCurrent();
+        // Closing the previous socket can run application code that disconnects.
+        if (this._disconnected) return;
         this._open = connectSocket;
         connectSocket();
     }

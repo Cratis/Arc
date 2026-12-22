@@ -76,6 +76,8 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
         }
 
         this.retireCurrent();
+        // Closing the previous stream can run application code that disconnects.
+        if (this._disconnected) return;
         this._open = () => {
             const eventSource = createEventSource ? createEventSource(url) : new EventSource(url);
             this._eventSource = eventSource;
