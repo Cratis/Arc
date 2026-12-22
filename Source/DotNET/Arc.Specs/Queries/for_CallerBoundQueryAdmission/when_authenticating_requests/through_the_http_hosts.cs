@@ -6,6 +6,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Reactive.Subjects;
+using System.Reflection;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -19,11 +21,16 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ArcAuthentication = Cratis.Arc.Authentication;
+using MvcAllowAnonymous = Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute;
+using MvcAuthorize = Microsoft.AspNetCore.Authorization.AuthorizeAttribute;
 
 namespace Cratis.Arc.Queries.for_CallerBoundQueryAdmission.when_authenticating_requests;
 
@@ -121,6 +128,94 @@ public class through_the_http_hosts
         }
     }
 
+    [Theory]
+    [InlineData("GET", "either", true, HttpStatusCode.Unauthorized)]
+    [InlineData("POST", "either", true, HttpStatusCode.Unauthorized)]
+    [InlineData("GET", "either", false, HttpStatusCode.OK)]
+    [InlineData("GET", "session", true, HttpStatusCode.OK)]
+    [InlineData("GET", "public", true, HttpStatusCode.OK)]
+    public async Task should_honor_the_mvc_actions_credential_policy(string method, string action, bool rejectedBearer, HttpStatusCode expected)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var probe = new ExecutionProbe();
+        var (host, _) = BuildAspNet(probe, withControllers: true);
+        await using var lifetime = (IAsyncDisposable)host;
+        await host.StartAsync(deadline.Token);
+        using var client = CreateClient(host);
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"/admission-mvc/{action}");
+        request.Headers.Add("Cookie", "spec=valid");
+        if (rejectedBearer)
+        {
+            request.Headers.Add("Authorization", "Bearer Rejected");
+        }
+
+        using var result = await client.SendAsync(request, deadline.Token);
+        (result.StatusCode, probe.QueryCalls).ShouldEqual((expected, expected == HttpStatusCode.OK ? 1 : 0));
+    }
+
+    [Fact]
+    public async Task should_check_a_handler_that_opts_out_of_public_endpoints_when_the_subscription_is_protected()
+    {
+        var token = global::Xunit.TestContext.Current.CancellationToken;
+        var probe = new ExecutionProbe();
+        var (host, address) = BuildStandalone(probe, bearerAppliesToAnonymous: false);
+        await using var lifetime = (IAsyncDisposable)host;
+        await host.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = address };
+        client.DefaultRequestHeaders.Add("Cookie", "spec=valid");
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer Rejected");
+        var json = host.Services.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
+
+        await VerifyWebSocket(client, ObservableQueryHubMessageType.Unauthorized, closes: true, json, token);
+        probe.QueryCalls.ShouldEqual(0);
+    }
+
+    [Fact]
+    public async Task should_keep_the_live_sse_revision_after_refusing_a_replacement_credential()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = deadline.Token;
+        using var updates = new BehaviorSubject<string>("initial");
+        var (host, _) = BuildAspNet(new ExecutionProbe(), updates: updates);
+        await using var lifetime = (IAsyncDisposable)host;
+        await host.StartAsync(token);
+        using var client = CreateClient(host);
+        client.DefaultRequestHeaders.Add("Cookie", "spec=valid");
+        var json = host.Services.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
+        using var stream = await client.GetAsync(ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpCompletionOption.ResponseHeadersRead, token);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(token));
+        var connectionId = ((JsonElement)(await ReadSse(reader, json, token)).Payload!).GetString()!;
+        var query = new ObservableQuerySubscriptionRequest($"{typeof(Queries).FullName}.{nameof(Queries.Live)}");
+        var live = new ObservableQuerySSESubscribeRequest(connectionId, _queryId, query, 1);
+        using var initial = await client.PostAsJsonAsync(ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute, live, json, token);
+        initial.StatusCode.ShouldEqual(HttpStatusCode.OK);
+        var first = await ReadSse(reader, json, token);
+        (first.QueryId, first.Revision, first.Type).ShouldEqual((_queryId, (long?)1, ObservableQueryHubMessageType.QueryResult));
+
+        using var replacement = new HttpRequestMessage(HttpMethod.Post, ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute);
+        replacement.Headers.Add("Authorization", "Bearer Rejected");
+        replacement.Content = JsonContent.Create(live with { Revision = 2 }, options: json);
+        using var rejected = await client.SendAsync(replacement, token);
+        rejected.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+        updates.OnNext("after the refusal");
+
+        ObservableQueryHubMessage next;
+        do
+        {
+            next = await ReadSse(reader, json, token);
+        }
+        while (next.Type != ObservableQueryHubMessageType.QueryResult);
+
+        (next.QueryId, next.Revision, ((JsonElement)next.Payload!).GetProperty("data").GetString()).ShouldEqual((_queryId, (long?)1, "after the refusal"));
+    }
+
+    static HttpClient CreateClient(IHost host) => new()
+    {
+        BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single())
+    };
+
     static async Task VerifyRejectedOperations(HttpClient client, CancellationToken token)
     {
         using var protectedCommand = await client.PostAsJsonAsync(_protectedCommandRoute, new { }, token);
@@ -142,27 +237,54 @@ public class through_the_http_hosts
         socket.HttpStatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
     }
 
-    static (IHost Host, Uri? Address) BuildAspNet(ExecutionProbe probe)
+    static (IHost Host, Uri? Address) BuildAspNet(ExecutionProbe probe, bool withControllers = false, BehaviorSubject<string>? updates = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.AddCratisArc(configureBuilder: arc => arc.WithoutControllers());
-        builder.Services.AddAuthentication()
+        builder.AddCratisArc(configureBuilder: arc =>
+        {
+            if (!withControllers)
+            {
+                arc.WithoutControllers();
+            }
+        });
+        if (withControllers)
+        {
+            builder.Services.AddControllers().ConfigureApplicationPartManager(parts =>
+            {
+                parts.ApplicationParts.Clear();
+                parts.FeatureProviders.Add(new AdmissionControllerFeature());
+            });
+        }
+
+        builder.Services.AddAuthentication(options =>
+        {
+            if (withControllers)
+            {
+                options.DefaultAuthenticateScheme = _bearer;
+            }
+        })
             .AddScheme<AuthenticationSchemeOptions, Credentials>(_bearer, _ => { })
             .AddScheme<AuthenticationSchemeOptions, Credentials>(_cookies, _ => { })
             .AddScheme<AuthenticationSchemeOptions, Credentials>(_throwingScheme, _ => { });
-        builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder(_bearer, _cookies).RequireAuthenticatedUser().Build());
-        RegisterArtifacts(builder.Services, probe, includeThrowingScheme: true);
+        builder.Services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder(_bearer, _cookies).RequireAuthenticatedUser().Build())
+            .AddPolicy("either", policy => policy.AddAuthenticationSchemes(_bearer, _cookies).RequireAuthenticatedUser());
+        RegisterArtifacts(builder.Services, probe, includeThrowingScheme: true, updates: updates);
 
         var app = builder.Build();
         app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseCratisArc();
+        if (withControllers)
+        {
+            app.MapControllers();
+        }
         return (app, null);
     }
 
-    static (IHost Host, Uri Address) BuildStandalone(ExecutionProbe probe)
+    static (IHost Host, Uri Address) BuildStandalone(ExecutionProbe probe, bool bearerAppliesToAnonymous = true)
     {
         using var portProbe = new TcpListener(IPAddress.Loopback, 0);
         portProbe.Start();
@@ -172,16 +294,20 @@ public class through_the_http_hosts
         var builder = ArcApplication.CreateBuilder();
         builder.AddCratisArc(options => options.Hosting.ApplicationUrl = address.AbsoluteUri);
         var handlers = Substitute.For<IInstancesOf<ArcAuthentication.IAuthenticationHandler>>();
-        handlers.GetEnumerator().Returns(_ => new ArcAuthentication.IAuthenticationHandler[] { new StandaloneSession(), new StandaloneCredentials() }.AsEnumerable().GetEnumerator());
+        handlers.GetEnumerator().Returns(_ => new ArcAuthentication.IAuthenticationHandler[] { new StandaloneSession(), new StandaloneCredentials(bearerAppliesToAnonymous) }.AsEnumerable().GetEnumerator());
         builder.Services.AddSingleton(handlers);
         RegisterArtifacts(builder.Services, probe);
         return (builder.Build().UseCratisArc(), address);
     }
 
-    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe, bool includeThrowingScheme = false)
+    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe, bool includeThrowingScheme = false, BehaviorSubject<string>? updates = null)
     {
         services.Configure<ArcOptions>(options => options.Query.SingleRequestSubscribe = true);
         services.AddSingleton(probe);
+        if (updates is not null)
+        {
+            services.AddSingleton(updates);
+        }
         var handlers = new[] { typeof(AnonymousCommand), typeof(ProtectedCommand), typeof(CallerCommand) }
             .Select(type => new ModelBoundCommandHandler(type, type.GetMethod(nameof(AnonymousCommand.Handle))!)).ToArray();
         var commands = Substitute.For<ICommandHandlerProviders>();
@@ -201,6 +327,11 @@ public class through_the_http_hosts
             if (includeThrowingScheme)
             {
                 names.Add(nameof(Queries.Throwing));
+            }
+
+            if (updates is not null)
+            {
+                names.Add(nameof(Queries.Live));
             }
 
             var performers = names.Select(name => new ModelBoundQueryPerformer(
@@ -356,6 +487,9 @@ public class through_the_http_hosts
             return "protected";
         }
 
+        [Authorization.Authorize]
+        public static BehaviorSubject<string> Live(BehaviorSubject<string> updates) => updates;
+
         [Path(_anonymousRoute), Authorization.AllowAnonymous]
         public static string Anonymous() => "anonymous";
     }
@@ -370,6 +504,31 @@ public class through_the_http_hosts
 
         public void RecordQuery() => Interlocked.Increment(ref _queryCalls);
         public void RecordCommand() => Interlocked.Increment(ref _commandCalls);
+    }
+
+    [Route("admission-mvc")]
+    public class AdmissionController(ExecutionProbe probe) : ControllerBase
+    {
+        [Route("either"), AcceptVerbs("GET", "POST"), MvcAuthorize(Policy = "either")]
+        public IActionResult Either() => RecordAdmission();
+
+        [HttpGet("session"), MvcAuthorize(AuthenticationSchemes = _cookies)]
+        public IActionResult Session() => RecordAdmission();
+
+        [HttpGet("public"), MvcAuthorize(Policy = "either"), MvcAllowAnonymous]
+        public IActionResult Public() => RecordAdmission();
+
+        IActionResult RecordAdmission()
+        {
+            probe.RecordQuery();
+            return Ok();
+        }
+    }
+
+    sealed class AdmissionControllerFeature : IApplicationFeatureProvider<ControllerFeature>
+    {
+        public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature) =>
+            feature.Controllers.Add(typeof(AdmissionController).GetTypeInfo());
     }
 
     class Credentials(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
@@ -393,8 +552,10 @@ public class through_the_http_hosts
                 : ArcAuthentication.AuthenticationResult.Anonymous);
     }
 
-    class StandaloneCredentials : ArcAuthentication.IAuthenticationHandler
+    class StandaloneCredentials(bool appliesToAnonymousEndpoints) : ArcAuthentication.IAuthenticationHandler
     {
+        public bool AppliesToAnonymousEndpoints => appliesToAnonymousEndpoints;
+
         public Task<ArcAuthentication.AuthenticationResult> HandleAuthentication(IHttpRequestContext context) => Task.FromResult(
             context.Headers.GetValueOrDefault("Authorization") switch
             {
