@@ -175,7 +175,8 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         var source = SourceOf(expression, semanticModel);
 
-        return Matches(source, _commandSource) || Matches(source, _commandMemberSource);
+        // A source whose value is lost on the way cannot prove that two steps state the same identity.
+        return MatchesFaithfully(source, _commandSource) || MatchesFaithfully(source, _commandMemberSource);
     }
 
     static ExpressionSyntax? StatedSourceOf(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, bool includeReadModels = false)
@@ -320,6 +321,31 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     static bool Matches(Source source, Source? target) => target is not null && Same(source, target);
 
+    static bool MatchesFaithfully(Source source, Source? target) =>
+        source is { ForwardingFailure: null, Unreadable: null } &&
+        target is { ForwardingFailure: null, Unreadable: null } &&
+        Same(source, target);
+
+    static bool IsMarked(IParameterSymbol parameter) =>
+        parameter.HasAttribute(WellKnownTypeNames.PiiAttribute) ||
+        parameter.HasAttribute(WellKnownTypeNames.EncryptedAttribute) ||
+        parameter.HasAttribute(WellKnownTypeNames.NotAuditedAttribute);
+
+    static IEnumerable<IPropertySymbol> PropertiesBoundTo(IParameterSymbol parameter)
+    {
+        for (var type = parameter.ContainingType; type is not null; type = type.BaseType)
+        {
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>()
+                .Where(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                yield return property;
+            }
+        }
+    }
+
+    static bool ReceivesProtected(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
+        constructor.Parameters.Any(parameter => IsMarked(parameter) || PropertiesBoundTo(parameter).Any(protects));
+
     static (LiteralSource? Literal, string? Failure) HeldLiteralOf(ISymbol symbol, HeldValues held, Compilation compilation, SemanticModels models) =>
         held.InitializerOf(symbol, compilation) is { } initializer && models.For(initializer.SyntaxTree) is { } model
             ? LiteralOf(initializer, model, models)
@@ -337,6 +363,11 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
             var symbol = model.GetSymbolInfo(node).Symbol;
             if (symbol is IPropertySymbol property && protectedConcepts.Protects(property))
+            {
+                return true;
+            }
+
+            if (node is BaseObjectCreationExpressionSyntax && symbol is IMethodSymbol constructor && ReceivesProtected(constructor, protectedConcepts.Protects))
             {
                 return true;
             }
@@ -370,10 +401,11 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
                 IsProvenFactory(factory, model, identities, followed);
         }
 
-        // Reading the source has already refused a local that is not stable.
+        // Every alias has to be stable, because a later write can replace the identity it was declared with.
         return expression is IdentifierNameSyntax or MemberAccessExpressionSyntax &&
             model.GetSymbolInfo(expression).Symbol is (IFieldSymbol or ILocalSymbol or IPropertySymbol) and { } symbol &&
             followed.Add(symbol) &&
+            HeldFor(model).IsStable(symbol, model.Compilation) &&
             symbol.DeclaringSyntaxReferences.Select(reference => DeclaredValueOf(symbol, reference)).OfType<ExpressionSyntax>()
                 .Any(value => ModelsFor(model).For(value.SyntaxTree) is { } declaring && IsFresh(value, declaring, identities, followed));
     }
@@ -384,7 +416,8 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         var declared = models.SourceOf(factory) ?? factory;
         if (declared.DeclaringSyntaxReferences.Length == 0)
         {
-            return true;
+            // Without source, only the platform and the framework are known to make a new value.
+            return declared.ContainingType.Is("System.Guid") || declared.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal);
         }
 
         return followed.Add(declared) && declared.DeclaringSyntaxReferences is [var reference] &&
@@ -443,11 +476,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         var symbol = unwrapped is IdentifierNameSyntax or MemberAccessExpressionSyntax
             ? semanticModel.GetSymbolInfo(unwrapped).Symbol
             : null;
-        var held = heldValues;
-        if (held is null && !_held.TryGetValue(semanticModel.Compilation, out held))
-        {
-            _held[semanticModel.Compilation] = held = new(models);
-        }
+        var held = HeldFor(semanticModel);
 
         ISymbol? receiver = null;
         string? unreadable = null;
@@ -482,6 +511,17 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     }
 
     SemanticModels ModelsFor(SemanticModel model) => sourceModels ?? new([model.Compilation]);
+
+    HeldValues HeldFor(SemanticModel model)
+    {
+        var held = heldValues;
+        if (held is null && !_held.TryGetValue(model.Compilation, out held))
+        {
+            _held[model.Compilation] = held = new(ModelsFor(model));
+        }
+
+        return held;
+    }
 
     sealed record Source(ISymbol? Symbol, ISymbol? Receiver, LiteralSource? Literal, string? Unreadable, string? ForwardingFailure);
 }
