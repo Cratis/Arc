@@ -11,5 +11,13 @@ permissions:
 jobs:
   update:
     uses: Cratis/Workflows/.github/workflows/update-packages.yml@main
+    with:
+      # NSubstitute stays on 5.x: 6.x deadlocks the Castle DynamicProxy task-return interception in MongoDB.Specs
+      # (see the guard in Directory.Build.targets). Migrate that boundary before lifting the hold.
+      # Roslyn analyzers load into the SDK compiler, so newer Roslyn fails every build (CS9057). Roslyn packages
+      # pin each other at exact versions, so Workspaces.Common and Workspaces.MSBuild are held with the rest
+      # (the shared default adds them in Cratis/Workflows#322). The MSBuild packages stay on 18.9.6: 18.12+
+      # fails the net10.0 MSBuild task projects as unsupported.
+      nuget-package-exclusions: StyleCop.Analyzers,Microsoft.CodeAnalysis.CSharp,Microsoft.CodeAnalysis.CSharp.Workspaces,Microsoft.CodeAnalysis.CSharp.CodeStyle,Microsoft.CodeAnalysis.Workspaces.Common,Microsoft.CodeAnalysis.Workspaces.MSBuild,Microsoft.Build.Framework,Microsoft.Build.Utilities.Core,Microsoft.NET.StringTools,NSubstitute
     secrets:
       PAT_WORKFLOWS: ${{ secrets.PAT_WORKFLOWS }}

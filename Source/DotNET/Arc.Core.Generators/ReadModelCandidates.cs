@@ -20,7 +20,7 @@ internal static class ReadModelCandidates
     /// <returns>Whether semantic binding is needed.</returns>
     internal static bool HasRelatedSyntax(SyntaxNode node) => node is TypeDeclarationSyntax type &&
         (type.AttributeLists.Count > 0 || type.BaseList is not null || type.Modifiers.Any(SyntaxKind.PartialKeyword) ||
-         type.Members.Any(member => member.AttributeLists.Count > 0));
+         type.Members.Any(HasAttributes));
 
     /// <summary>
     /// Binds only the first declaration so partial types are processed once, in declaration order.
@@ -47,4 +47,7 @@ internal static class ReadModelCandidates
     internal static bool IsReadModel(INamedTypeSymbol type) =>
         type.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == ModelBoundQueryMethodSymbols.ReadModelName) ||
         ModelBoundQueryMethodSymbols.RequiresQueryAttribute(type);
+
+    static bool HasAttributes(MemberDeclarationSyntax member) => member.AttributeLists.Count > 0 ||
+        (member is BasePropertyDeclarationSyntax { AccessorList: { } accessors } && accessors.Accessors.Any(accessor => accessor.AttributeLists.Count > 0));
 }

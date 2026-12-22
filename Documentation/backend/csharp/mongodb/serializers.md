@@ -145,6 +145,8 @@ BsonSerializer.RegisterSerializationProvider(new MySerializationProvider());
 
 Some serializers support configuration through interfaces. MongoDB's serializer registry is process-wide and caches registrations; do not register a second global serializer for a type Arc has already registered. For a specific member, set a compatible serializer in its class map before the map freezes.
 
+Arc registers its serializers and conventions once per process, the first time a host adds MongoDB to its services. If the process resolves a serializer for one of these types before that point, for example by using the MongoDB driver before the host starts, the registration fails. That host fails while adding its services, with MongoDB's error, and every later host in the same process fails with `MongoDBDefaultsInitializationFailed`, which carries the original error. Later hosts never run without Arc's serializers. Start the host before anything touches the MongoDB driver.
+
 ### Representation Configurable
 
 Serializers implementing `IRepresentationConfigurable<T>` can be configured for different BSON representations:
