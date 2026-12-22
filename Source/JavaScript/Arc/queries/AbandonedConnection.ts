@@ -39,8 +39,11 @@ export class AbandonedConnection {
     abandon(subscriptions: ReadonlyMap<string, AffectedSubscription>): void {
         this.clear();
         this._isAbandoned = true;
-        if (typeof window !== 'undefined') this.listen(window, 'online', this.handleOnline);
-        if (typeof document !== 'undefined') this.listen(document, 'visibilitychange', this.handleVisibilityChange);
+        if (typeof window !== 'undefined') this.listen(window, 'online', () => true);
+        if (typeof document !== 'undefined') {
+            const page = document;
+            this.listen(page, 'visibilitychange', () => page.visibilityState === 'visible');
+        }
         for (const subscription of subscriptions.values()) subscription.unavailableRetry.cancel();
 
         // A callback can subscribe or unsubscribe, so go through a copy and skip what is no longer active.
@@ -67,17 +70,14 @@ export class AbandonedConnection {
     }
 
     /** Some environments define a partial window or document, so listen only where listening can also be stopped. */
-    private listen(target: Partial<EventTarget> | null, type: string, listener: () => void): void {
+    private listen(target: Partial<EventTarget> | null, type: string, isReasonToTryAgain: () => boolean): void {
         if (!target?.addEventListener || !target.removeEventListener) return;
+        const listener = () => {
+            if (this._isAbandoned && isReasonToTryAgain()) this._tryAgain();
+        };
         target.addEventListener(type, listener);
         this._stopListening.push(() => target.removeEventListener!(type, listener));
     }
-
-    private readonly handleOnline = () => this._tryAgain();
-
-    private readonly handleVisibilityChange = () => {
-        if (document.visibilityState === 'visible') this._tryAgain();
-    };
 }
 
 function createResult(): QueryResult<any> {

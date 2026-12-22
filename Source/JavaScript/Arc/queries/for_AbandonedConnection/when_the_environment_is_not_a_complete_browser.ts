@@ -39,4 +39,22 @@ describe('when the environment is not a complete browser', () => {
         original.dispatchEvent(new Event('online'));
         tryAgain.called.should.be.false;
     });
+
+    it('should ignore a listener the environment did not remove', () => {
+        const target = Object.assign(new EventTarget(), { removeEventListener: () => undefined });
+        vi.stubGlobal('window', target);
+        connection.abandon(new Map());
+        connection.clear();
+        target.dispatchEvent(new Event('online'));
+        tryAgain.called.should.be.false;
+    });
+
+    it('should use the document it listened on', () => {
+        const original = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+        vi.stubGlobal('document', original);
+        connection.abandon(new Map());
+        vi.stubGlobal('document', null);
+        original.dispatchEvent(new Event('visibilitychange'));
+        tryAgain.calledOnce.should.be.true;
+    });
 });
