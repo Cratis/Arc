@@ -59,6 +59,21 @@ internal static class UuidComparisonOperands
             ? "generated values such as Guid.NewGuid() are not admitted"
             : "the operand is neither a canonical Uuid literal nor a command property or read path";
 
+    /// <summary>
+    /// Recognizes the text passed to the framework's single-string Guid constructor or Parse overload.
+    /// </summary>
+    /// <param name="expression">The Guid expression as authored.</param>
+    /// <param name="model">Its semantic model.</param>
+    /// <returns>The text argument, or null if the expression uses another form.</returns>
+    internal static ExpressionSyntax? TextArgument(ExpressionSyntax expression, SemanticModel model) => expression switch
+    {
+        BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [var argument], Initializer: null } creation
+            when model.GetSymbolInfo(creation).Symbol is IMethodSymbol { Parameters: [{ Type.SpecialType: SpecialType.System_String }] } constructor &&
+                 constructor.ContainingType.Is("System.Guid") => argument.Expression,
+        InvocationExpressionSyntax { ArgumentList.Arguments: [var argument] } call when IsGuidParse(call, model) => argument.Expression,
+        _ => null
+    };
+
     static string? ConstructedLiteral(ObjectCreationExpressionSyntax creation, ExpressionSyntax argument, SemanticModel model, SemanticModels? models)
     {
         if (model.GetTypeInfo(creation).Type.Is("System.Guid"))

@@ -234,7 +234,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
 
     LiteralSource? PrimitiveLiteral(ExpressionSyntax expression, INamedTypeSymbol concept, SemanticModel model) =>
         new UuidGenerationForms(models).PrimitiveOf(expression, concept, model) is { } primitive
-            ? SpecificationEventSources.ReadLiteral(primitive, model) : null;
+            ? SpecificationEventSources.ReadLiteral(primitive, model, models) : null;
 
     LiteralSource? HeldV21Literal(ExpressionSyntax expression, INamedTypeSymbol concept, SemanticModel model)
     {
@@ -253,7 +253,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
     }
 
     LiteralSource? Literal(ExpressionSyntax expression, SemanticModel model) =>
-        SpecificationEventSources.ReadLiteral(expression, model) ?? HeldLiteral(expression, model);
+        SpecificationEventSources.ReadLiteral(expression, model, models) ?? HeldLiteral(expression, model);
 
     LiteralSource? HeldLiteral(ExpressionSyntax expression, SemanticModel model)
     {
@@ -263,7 +263,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
             return null;
         }
 
-        return models.For(initializer.SyntaxTree) is { } initializerModel ? SpecificationEventSources.ReadLiteral(initializer, initializerModel) : null;
+        return models.For(initializer.SyntaxTree) is { } initializerModel ? SpecificationEventSources.ReadLiteral(initializer, initializerModel, models) : null;
     }
 
     sealed record ConfigurationCall(SyntaxNode Body, InvocationExpressionSyntax Call, IMethodSymbol Method, SemanticModel Model);

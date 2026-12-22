@@ -25,29 +25,130 @@ internal static class ValuePreservingConversions
     internal static bool Preserves(ExpressionSyntax expression, SemanticModel model, SemanticModels? models = null, bool trustFrameworkMetadata = false)
     {
         models ??= new([model.Compilation]);
-        var conversion = model.GetConversion(expression);
-        if (conversion.IsUserDefined && !Forwards(conversion.MethodSymbol, models, trustFrameworkMetadata))
+        return Unproven(expression, model, method => Forwards(method, models, trustFrameworkMetadata)) is null;
+    }
+
+    /// <summary>
+    /// Finds a conversion that prevents an event source from being stated faithfully.
+    /// </summary>
+    /// <param name="expression">The source expression as authored.</param>
+    /// <param name="model">The expression's semantic model.</param>
+    /// <param name="models">The models of every analyzed project.</param>
+    /// <returns>The unproven operator, or null when the conversions preserve the value.</returns>
+    internal static IMethodSymbol? UnprovenEventSourceConversion(ExpressionSyntax expression, SemanticModel model, SemanticModels models) =>
+        Unproven(expression, model, method => ForwardsEventSource(method, models));
+
+    static IMethodSymbol? Unproven(ExpressionSyntax expression, SemanticModel model, Func<IMethodSymbol, bool> forwards)
+    {
+        if (model.GetConversion(expression) is { IsUserDefined: true, MethodSymbol: { } method } && !forwards(method))
+        {
+            return method;
+        }
+
+        return UnprovenOperation(model.GetOperation(expression), forwards) ?? UnprovenWrapper(expression, model, forwards);
+    }
+
+    static IMethodSymbol? UnprovenWrapper(ExpressionSyntax expression, SemanticModel model, Func<IMethodSymbol, bool> forwards) => expression switch
+    {
+        ParenthesizedExpressionSyntax parentheses => Unproven(parentheses.Expression, model, forwards),
+        CastExpressionSyntax cast => Unproven(cast.Expression, model, forwards),
+        PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppress => Unproven(suppress.Operand, model, forwards),
+        _ => null
+    };
+
+    static IMethodSymbol? UnprovenOperation(IOperation? operation, Func<IMethodSymbol, bool> forwards) => operation switch
+    {
+        IConversionOperation { OperatorMethod: { } method } when !forwards(method) => method,
+        IConversionOperation conversion => UnprovenOperation(conversion.Operand, forwards),
+        IParenthesizedOperation parentheses => UnprovenOperation(parentheses.Operand, forwards),
+        _ => null
+    };
+
+    static bool ForwardsEventSource(IMethodSymbol method, SemanticModels models)
+    {
+        if (method.DeclaringSyntaxReferences.Length == 0)
+        {
+            method = models.SourceOf(method) ?? method;
+            if (method.DeclaringSyntaxReferences.Length == 0 && method.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return method.Parameters is [var parameter] &&
+            method.DeclaringSyntaxReferences.Select(reference => ReturnedExpression(reference.GetSyntax())).OfType<ExpressionSyntax>()
+                .Any(expression => ForwardsEventSourceResult(expression, parameter, method.ReturnType, models));
+    }
+
+    static bool ForwardsEventSourceResult(ExpressionSyntax expression, IParameterSymbol parameter, ITypeSymbol target, SemanticModels models)
+    {
+        if (models.For(expression.SyntaxTree) is not { } model || model.GetOperation(expression) is not { } operation)
         {
             return false;
         }
 
-        return PreservesOperation(model.GetOperation(expression), models, trustFrameworkMetadata) && PreservesWrapper(expression, model, models, trustFrameworkMetadata);
+        var conversion = model.GetConversion(expression);
+        if (IsFrameworkEventSourceConversion(conversion.MethodSymbol))
+        {
+            return IsEventSourceArgument(operation, parameter);
+        }
+
+        return operation is IObjectCreationOperation creation
+            ? ConstructsEventSource(creation, conversion, target, parameter, models)
+            : conversion.IsIdentity && ReturnsEventSourceArgument(operation, parameter);
     }
 
-    static bool PreservesWrapper(ExpressionSyntax expression, SemanticModel model, SemanticModels models, bool trustFrameworkMetadata) => expression switch
+    static bool IsFrameworkEventSourceConversion(IMethodSymbol? method) =>
+        method is { DeclaringSyntaxReferences.Length: 0 } && method.ReturnType.Is(WellKnownTypeNames.EventSourceId) &&
+        (method.ContainingType.Is(WellKnownTypeNames.EventSourceId) || method.ContainingType.Is(WellKnownTypeNames.EventSourceIdOfT)) &&
+        method.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal);
+
+    static bool ReturnsEventSourceArgument(IOperation operation, IParameterSymbol parameter) => operation switch
     {
-        ParenthesizedExpressionSyntax parentheses => Preserves(parentheses.Expression, model, models, trustFrameworkMetadata),
-        CastExpressionSyntax cast => Preserves(cast.Expression, model, models, trustFrameworkMetadata),
-        PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppress => Preserves(suppress.Operand, model, models, trustFrameworkMetadata),
-        _ => true
+        IConversionOperation { OperatorMethod: { } method, Operand: var operand } when IsFrameworkEventSourceConversion(method) =>
+            IsEventSourceArgument(operand, parameter),
+        _ => IsParameterReference(operation, parameter) || IsParameterValue(operation, parameter)
     };
 
-    static bool PreservesOperation(IOperation? operation, SemanticModels models, bool trustFrameworkMetadata) => operation switch
+    static bool ConstructsEventSource(IObjectCreationOperation creation, Conversion conversion, ITypeSymbol target, IParameterSymbol parameter, SemanticModels models)
     {
-        IConversionOperation conversion => (conversion.OperatorMethod is null || Forwards(conversion.OperatorMethod, models, trustFrameworkMetadata)) && PreservesOperation(conversion.Operand, models, trustFrameworkMetadata),
-        IParenthesizedOperation parentheses => PreservesOperation(parentheses.Operand, models, trustFrameworkMetadata),
-        _ => true
+        if (creation is not { Constructor: { } constructor, Initializer: null, Arguments: [var argument], Type: { } type } ||
+            !(conversion.IsIdentity || conversion.IsObjectCreation) || !SymbolEqualityComparer.Default.Equals(type, target))
+        {
+            return false;
+        }
+
+        return type.Is(WellKnownTypeNames.EventSourceId)
+            ? IsEventSourceArgument(argument.Value, parameter)
+            : type.FindBase(WellKnownTypeNames.ConceptAs) is not null && ForwardsConstructorArgument(argument, parameter) &&
+                new UuidConstructorForwarding(models).ReadEventSource(constructor);
+    }
+
+    static bool ForwardsConstructorArgument(IArgumentOperation argument, IParameterSymbol parameter) =>
+        IsUnchangedArgument(argument, parameter) ||
+        (argument.Value.Syntax is ExpressionSyntax expression && argument.SemanticModel is { } model &&
+            UuidConstructorForwarding.ParsesUnchangedText(expression, parameter, model));
+
+    static bool IsEventSourceArgument(IOperation operation, IParameterSymbol parameter) => operation switch
+    {
+        IParameterReferenceOperation => IsParameterReference(operation, parameter),
+        IConversionOperation { OperatorMethod: { } method } conversion when IsFrameworkValueExtraction(method) =>
+            IsParameterReference(conversion.Operand, parameter),
+        IInvocationOperation { TargetMethod: { IsStatic: false, Parameters: [] } target, Instance: { } value } when string.Equals(target.Name, "ToString", StringComparison.Ordinal) =>
+            IsParameterValue(value, parameter),
+        _ => IsParameterValue(operation, parameter)
     };
+
+    static bool IsParameterReference(IOperation operation, IParameterSymbol parameter) => operation switch
+    {
+        IParameterReferenceOperation reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter),
+        IConversionOperation { IsImplicit: true, Conversion.IsReference: true, Operand: var operand } => IsParameterReference(operand, parameter),
+        _ => false
+    };
+
+    static bool IsParameterValue(IOperation operation, IParameterSymbol parameter) =>
+        operation is IPropertyReferenceOperation { Property: var property, Instance: { } instance } &&
+        string.Equals(property.Name, "Value", StringComparison.Ordinal) && property.ContainingType.Is(WellKnownTypeNames.ConceptAs) &&
+        property.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal) && IsParameterReference(instance, parameter);
 
     static bool Forwards(IMethodSymbol? method, SemanticModels models, bool trustFrameworkMetadata)
     {
