@@ -27,7 +27,7 @@ export interface IReconnectPolicy {
 
     /**
      * Reset the attempt counter and cancel any pending timer.
-     * Call this when a connection is successfully established.
+     * Called when a connection is successfully established, and when a hub connection that was given up on starts over.
      */
     reset(): void;
 

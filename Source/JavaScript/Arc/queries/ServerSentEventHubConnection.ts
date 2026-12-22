@@ -12,6 +12,7 @@ import { HubConnectionKeepAlive } from './HubConnectionKeepAlive.js';
 import type { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 import { QueryResult } from './QueryResult.js';
+import { AbandonedConnection } from './AbandonedConnection.js';
 import {
     type HubMessage,
     HubMessageType,
@@ -84,6 +85,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _initialSubscriptionRetriedAfterFailure = false;
     private _initialSubscriptionPermanentlyRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
+    private readonly _abandoned = new AbandonedConnection(() => this.ensureConnected());
 
     /**
      * Initializes a new instance of {@link ServerSentEventHubConnection}.
@@ -213,6 +215,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._subscriptions.clear();
         this._pendingSubscriptions.clear();
         this._policy.cancel();
+        this._abandoned.clear();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
@@ -246,12 +249,14 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         // An immediate subscription can win while a back-off callback is pending. Cancel that callback before
         // opening, and let openEventSource perform the same live-source guard for already-queued callbacks.
         this._policy.cancel();
+        if (this._abandoned.clear()) this._policy.reset();
         this.openEventSource();
     }
 
     private close(): void {
         this._disconnected = true;
         this._policy.cancel();
+        this._abandoned.clear();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
@@ -387,11 +392,12 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
         if (this._subscriptions.size === 0) return;
 
-        this._policy.schedule(() => {
+        const scheduled = this._policy.schedule(() => {
             if (!this._disconnected && this._subscriptions.size > 0) {
                 this.ensureConnected();
             }
         }, this._sseUrl);
+        if (!scheduled) this._abandoned.abandon(this._subscriptions);
     }
 
     private clearConnectTimeout(): void {

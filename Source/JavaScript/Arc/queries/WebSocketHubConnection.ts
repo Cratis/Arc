@@ -8,6 +8,7 @@ import { HubConnectionKeepAlive } from './HubConnectionKeepAlive.js';
 import type { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 import { QueryResult } from './QueryResult.js';
+import { AbandonedConnection } from './AbandonedConnection.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -102,6 +103,7 @@ export class WebSocketHubConnection {
     private _reconnectPending = false;
     private _subscriptionsReleased = false;
     private _releaseTimer?: ReturnType<typeof setTimeout>;
+    private readonly _abandoned = new AbandonedConnection(() => this.ensureConnected());
 
     /**
      * Initializes a new instance of {@link WebSocketHubConnection}.
@@ -230,6 +232,7 @@ export class WebSocketHubConnection {
         // A subscription can arrive while an earlier close is waiting in reconnect backoff. The immediate open owns
         // the connection now, so the delayed callback must not be allowed to create a competing socket later.
         this.cancelPendingReconnect();
+        if (this._abandoned.clear()) this._policy.reset();
         this.openSocket();
     }
 
@@ -237,6 +240,7 @@ export class WebSocketHubConnection {
         this._disconnected = true;
         this._keepAlive.stop();
         this._policy.cancel();
+        this._abandoned.clear();
         this._reconnectPending = false;
         this.resetSubscriptionRelease();
         const socket = this._socket;
@@ -349,6 +353,7 @@ export class WebSocketHubConnection {
         }, this._url);
         if (!scheduled) {
             this._reconnectPending = false;
+            this._abandoned.abandon(this._subscriptions);
         }
     }
 
