@@ -112,6 +112,12 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             return;
         }
 
+        if (frame.Owned is { } unbegun && !frame.HasBegun)
+        {
+            await RollBackFailedBegin(context, result, frame, unbegun);
+            return;
+        }
+
         // This scope can complete after the command's causation scope did; deferred work, such as the commit and
         // stream completions enrolled by response value handlers, still happens on the command's behalf.
         using var causation = CommandCausationScope.IsActive
@@ -330,20 +336,24 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
 
         CommandTransaction.Current = unitOfWork;
 #pragma warning disable CA2000 // The owned transaction holds the subscriptions and disposes them when the command completes.
-        frame.Owned = new OwnedTransaction(unitOfWork, owner, SubscribeToAppends(serviceProvider, observer), failedAppends, observation);
+        var subscriptions = new CompositeDisposable();
 #pragma warning restore CA2000
+
+        // The frame owns the unit before anything else can fail, so completing the failed command rolls it back.
+        frame.Owned = new OwnedTransaction(unitOfWork, owner, subscriptions, failedAppends, observation);
         frame.UnitOfWork = unitOfWork;
+        SubscribeToAppends(serviceProvider, observer, subscriptions);
         RefuseImmediateAppendsForOccurrence(frame, unitOfWork);
         if (CommandDecisionPolicy.ReadProtection == ReadProtectionMode.On)
         {
             frame.Protection = unitOfWork.EnforceReadProtection();
         }
         RegisterEnrollmentContributor(context, frame, unitOfWork);
+        frame.HasBegun = true;
     }
 
-    static CompositeDisposable SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer)
+    static void SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer, CompositeDisposable subscriptions)
     {
-        var subscriptions = new CompositeDisposable();
         try
         {
             if (serviceProvider.GetService<IEventLog>()?.AppendOperations is { } eventLog)
@@ -368,8 +378,6 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             subscriptions.Dispose();
             throw;
         }
-
-        return subscriptions;
     }
 
     static void RefuseImmediateAppendsForOccurrence(TransactionFrame frame, IUnitOfWork unitOfWork)
@@ -495,6 +503,34 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
                 }
             }
             else if (!owned.UnitOfWork.IsCompleted)
+            {
+                await RollBackOwned(frame, owned);
+                owned.Observation.CompletionObserved = true;
+                owned.Observation.Disposition = CommandCommitDisposition.NotCommitted;
+            }
+        }
+        finally
+        {
+            owned.Subscription?.Dispose();
+        }
+    }
+
+    static async Task RollBackFailedBegin(CommandContext context, CommandResult result, TransactionFrame frame, OwnedTransaction owned)
+    {
+        // Whatever failed the begin can also fail resolving services here, so the rollback depends on none of them.
+        if (!frame.IsControllerAction)
+        {
+            CommandDecisionReads.End();
+        }
+        frame.Completed = true;
+        _frames.Value = frame.Previous;
+        CommandTransaction.Current = null;
+        try
+        {
+            MergeOccurrenceRefusal(context, result);
+            ClearRetryWhenWritesMayHaveCommitted(result, owned);
+            RecordImmediateAppendBackstop(context, result, owned.Observation);
+            if (!owned.UnitOfWork.IsCompleted)
             {
                 await RollBackOwned(frame, owned);
                 owned.Observation.CompletionObserved = true;
@@ -1013,6 +1049,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         public IDisposable? ReadAllowance { get; set; }
         public List<TransactionFrame> Children { get; } = [];
         public bool Exited { get; set; }
+        public bool HasBegun { get; set; }
         public FreshIdentifierScopes FreshIdentifiers { get; } = freshIdentifiers;
         public CommandContextValues Values { get; } = values;
         public TransactionFrame? Previous { get; } = previous;
