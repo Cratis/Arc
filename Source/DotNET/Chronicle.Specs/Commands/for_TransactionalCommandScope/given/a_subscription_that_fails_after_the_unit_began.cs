@@ -11,6 +11,7 @@ public class a_subscription_that_fails_after_the_unit_began : an_observed_transa
 {
     protected UnitOfWorkManager _manager;
     protected bool _unitBegan;
+    protected Action _beforeFailing = () => { };
 
     void Establish()
     {
@@ -20,6 +21,7 @@ public class a_subscription_that_fails_after_the_unit_began : an_observed_transa
         outbox.AppendOperations.Returns(_ =>
         {
             _unitBegan = _manager.TryGetFor(_correlationId, out var _);
+            _beforeFailing();
             throw new InvalidOperationException("The subscription failed.");
         });
         eventStore.GetEventSequence(EventSequenceId.Outbox).Returns(outbox);

@@ -525,10 +525,11 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         frame.Completed = true;
         _frames.Value = frame.Previous;
         CommandTransaction.Current = null;
-        MergeOccurrenceRefusal(context, result);
-        ClearRetryWhenWritesMayHaveCommitted(result, owned);
         try
         {
+            MergeOccurrenceRefusal(context, result);
+            ClearRetryWhenWritesMayHaveCommitted(result, owned);
+            RecordImmediateAppendBackstop(context, result, owned.Observation);
             if (!owned.UnitOfWork.IsCompleted)
             {
                 await RollBackOwned(frame, owned);
