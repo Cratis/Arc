@@ -112,6 +112,12 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             return;
         }
 
+        if (frame.Owned is { } unbegun && !frame.HasBegun)
+        {
+            await RollBackFailedBegin(context, result, frame, unbegun);
+            return;
+        }
+
         // This scope can complete after the command's causation scope did; deferred work, such as the commit and
         // stream completions enrolled by response value handlers, still happens on the command's behalf.
         using var causation = CommandCausationScope.IsActive
@@ -343,6 +349,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             frame.Protection = unitOfWork.EnforceReadProtection();
         }
         RegisterEnrollmentContributor(context, frame, unitOfWork);
+        frame.HasBegun = true;
     }
 
     static void SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer, CompositeDisposable subscriptions)
@@ -496,6 +503,33 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
                 }
             }
             else if (!owned.UnitOfWork.IsCompleted)
+            {
+                await RollBackOwned(frame, owned);
+                owned.Observation.CompletionObserved = true;
+                owned.Observation.Disposition = CommandCommitDisposition.NotCommitted;
+            }
+        }
+        finally
+        {
+            owned.Subscription?.Dispose();
+        }
+    }
+
+    static async Task RollBackFailedBegin(CommandContext context, CommandResult result, TransactionFrame frame, OwnedTransaction owned)
+    {
+        // Whatever failed the begin can also fail resolving services here, so the rollback depends on none of them.
+        if (!frame.IsControllerAction)
+        {
+            CommandDecisionReads.End();
+        }
+        frame.Completed = true;
+        _frames.Value = frame.Previous;
+        CommandTransaction.Current = null;
+        MergeOccurrenceRefusal(context, result);
+        ClearRetryWhenWritesMayHaveCommitted(result, owned);
+        try
+        {
+            if (!owned.UnitOfWork.IsCompleted)
             {
                 await RollBackOwned(frame, owned);
                 owned.Observation.CompletionObserved = true;
@@ -1014,6 +1048,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         public IDisposable? ReadAllowance { get; set; }
         public List<TransactionFrame> Children { get; } = [];
         public bool Exited { get; set; }
+        public bool HasBegun { get; set; }
         public FreshIdentifierScopes FreshIdentifiers { get; } = freshIdentifiers;
         public CommandContextValues Values { get; } = values;
         public TransactionFrame? Previous { get; } = previous;
