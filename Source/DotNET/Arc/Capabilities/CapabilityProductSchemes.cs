@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Callers;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Features.Authentication;
