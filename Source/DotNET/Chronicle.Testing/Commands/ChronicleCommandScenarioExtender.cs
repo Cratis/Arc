@@ -209,6 +209,12 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
         context[DecisionScenarioKey] = decision.Scenario;
         context[AppendedEventsKey] = decision.CommandEvents;
         context[ReadModelsKey] = decision.ReadModels;
+
+        // The decision store folds read models from here on, so nothing uses the scenario's own fold store any more.
+        if (context.Remove(FoldStoreKey, out var foldStore))
+        {
+            ((ScenarioFoldStore)foldStore).Dispose();
+        }
     }
 
     /// <summary>
