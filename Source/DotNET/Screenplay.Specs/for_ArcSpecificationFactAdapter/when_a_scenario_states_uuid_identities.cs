@@ -1,0 +1,66 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Printing;
+using Cratis.Screenplay.Syntax;
+
+namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
+
+public class when_a_scenario_states_uuid_identities
+{
+    const string CommandId = "f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e";
+    const string EventSource = "0b6f2d4a-93c1-4f7e-a5d8-1c2e3f4a5b6c";
+    const string Concept = "public record ProjectId(System.Guid Value) : EventSourceId<System.Guid>(Value);";
+
+    static AdapterContribution Analyze(string identifierType, string declarations, string commandId) =>
+        IdentityScenarios.Analyze(
+            $"[Key] {identifierType} Id, string Label",
+            "string Label",
+            declarations,
+            "ProjectRegistered Handle() => new(Label);",
+            [true],
+            identity: (commandId, $"System.Guid.Parse(\"{EventSource}\")"));
+
+    [Theory]
+    [InlineData("System.Guid", "", $"System.Guid.Parse(\"{CommandId}\")", "Id Uuid identifier")]
+    [InlineData("ProjectId", Concept, $"new ProjectId(System.Guid.Parse(\"{CommandId}\"))", "Id ProjectId identifier")]
+    public void should_bind_the_literal_event_source(string identifierType, string declarations, string commandId, string identifier)
+    {
+        var contribution = Analyze(identifierType, declarations, commandId);
+        contribution.Diagnostics.ShouldBeEmpty();
+        var graph = new GenerationResolver().Resolve([contribution]);
+        graph.Diagnostics.ShouldBeEmpty();
+        var lowering = new ScreenplayLowerer().Lower(graph, "Projects");
+        lowering.Diagnostics.ShouldBeEmpty();
+
+        var scenario = lowering.Application.Modules.Single().Features.Single().Slices.Single().Specifications.Single();
+        ((LiteralExpressionSyntax)scenario.ThenEvents.Single().For!).Value.ShouldEqual(EventSource);
+        ((LiteralExpressionSyntax)scenario.When!.Values.Single(value => value.Property == "Id").Source).Value.ShouldEqual(CommandId);
+
+        var source = new ScreenplayPrinter().Print(lowering.Application);
+        source.ShouldContain($"for \"{EventSource}\"");
+        source.ShouldContain(identifier);
+        if (declarations.Length > 0)
+        {
+            source.ShouldContain("concept ProjectId : Uuid");
+        }
+    }
+
+    [Fact]
+    public void should_leave_out_a_computed_identity()
+    {
+        var contribution = Analyze("System.Guid", string.Empty, "System.Guid.NewGuid()");
+        contribution.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldContain("ARCSP0001");
+        contribution.Facts.OfType<SpecificationScenarioFact>().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void should_leave_out_a_protected_identity()
+    {
+        var contribution = Analyze("ProjectId", $"[PII] {Concept}", $"new ProjectId(System.Guid.Parse(\"{CommandId}\"))");
+        contribution.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldContain("ARCSP0001");
+        contribution.Diagnostics.ShouldEachConformTo(diagnostic => !diagnostic.Message.Contains(CommandId, StringComparison.OrdinalIgnoreCase));
+        contribution.Facts.ShouldBeEmpty();
+    }
+}

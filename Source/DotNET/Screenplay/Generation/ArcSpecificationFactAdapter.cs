@@ -41,6 +41,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
         var sourceStructures = DotNetSourceStructures.Create(context);
         diagnostics.AddRange(sourceStructures.Diagnostics);
         var models = new SemanticModels([.. context.Projects.Select(project => project.Compilation)]);
+        var identityFacts = new ArcSpecificationIdentityFacts(context, models);
         var readerDiagnostics = new ScreenplayDiagnostics();
         var reader = new SpecificationReader(models, readerDiagnostics);
         var queryReader = new SpecificationQueryReader(models, SpecificationQueryCatalog.From(context));
@@ -74,7 +75,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                         continue;
                     }
 
-                    var candidate = new ArcSpecificationFactBuilder(context, project, Identity, options, sourceStructures, diagnostics)
+                    var candidate = new ArcSpecificationFactBuilder(context, project, Identity, options, sourceStructures, identityFacts, diagnostics)
                         .Build(specification, evidence, namedTarget);
                     if (candidate is not null)
                     {

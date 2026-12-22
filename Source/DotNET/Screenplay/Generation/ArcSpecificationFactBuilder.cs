@@ -21,6 +21,7 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// <param name="adapter">The adapter identity.</param>
 /// <param name="options">The host placement options.</param>
 /// <param name="sourceStructures">The fixed source-structure snapshot.</param>
+/// <param name="identityFacts">The identity evidence reader shared by the analyzed scenarios.</param>
 /// <param name="diagnostics">The diagnostics to append.</param>
 internal sealed class ArcSpecificationFactBuilder(
     DotNetAnalysisContext context,
@@ -28,6 +29,7 @@ internal sealed class ArcSpecificationFactBuilder(
     AdapterIdentity adapter,
     DotNetAdapterOptions options,
     DotNetSourceStructureSnapshot sourceStructures,
+    ArcSpecificationIdentityFacts identityFacts,
     List<GenerationDiagnostic> diagnostics)
 {
     readonly List<GenerationFact> _facts = [];
@@ -183,7 +185,24 @@ internal sealed class ArcSpecificationFactBuilder(
             placementRequests.Add(placement);
         }
 
+        AddIdentityFacts(target, targetKey, stepFacts);
         return new(placementRequests, _facts);
+    }
+
+    void AddIdentityFacts(INamedTypeSymbol target, ArtifactKey targetKey, List<SpecificationStepFact> steps)
+    {
+        if (targetKey.Kind != ArtifactKind.Command || !steps.Exists(step => step.Definition.EventSource is not null))
+        {
+            return;
+        }
+
+        var sourcedEvents = steps
+            .Where(step => step.Definition is { Kind: SpecificationStepKind.Event, EventSource: not null })
+            .Select(step => step.Definition.Artifact!)
+            .Distinct()
+            .Select(key => (key, _artifactTypes[key]))
+            .ToArray();
+        _facts.AddRange(identityFacts.Read(target, targetKey, sourcedEvents, _sourceEvidence));
     }
 
     bool TryAddState(
