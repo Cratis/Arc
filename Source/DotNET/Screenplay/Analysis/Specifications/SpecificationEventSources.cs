@@ -150,6 +150,11 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return Unfaithful("its event source is marked as personal or secret data");
         }
 
+        if (source.Literal is not null && !IsWrittenOnce(expression, semanticModel))
+        {
+            return Unfaithful("its event source is written again after its declaration");
+        }
+
         var provable = source.Literal is not null || IsFresh(expression, semanticModel, identities, new(SymbolEqualityComparer.Default));
         var collapses = _evidenceSources.Exists(previous => (source.Literal is null || previous.Literal is null) && !Same(source, previous));
         _evidenceSources.Add(source);
@@ -343,13 +348,30 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         }
     }
 
-    static bool ReceivesProtected(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
+    static bool ReceivesProtected(IMethodSymbol constructor, SemanticModels models)
+    {
+        // The value is received by every constructor it is forwarded through, and any of them can mark it.
+        var chain = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        new UuidConstructorForwarding(models).ReadEventSource(constructor, chain);
+
+        return chain.Append(constructor).Any(receiving => ReceivesMarked(receiving, models.ProtectedConcepts.Protects));
+    }
+
+    static IEnumerable<IMethodSymbol> ConversionsOf(ExpressionSyntax expression, SemanticModel model) =>
+        new[] { model.GetConversion(expression).MethodSymbol, expression is CastExpressionSyntax ? model.GetSymbolInfo(expression).Symbol as IMethodSymbol : null }
+            .OfType<IMethodSymbol>();
+
+    static bool ReceivesMarked(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
         constructor.Parameters.Any(parameter => IsMarked(parameter) || PropertiesBoundTo(parameter).Any(protects));
 
     static (LiteralSource? Literal, string? Failure) HeldLiteralOf(ISymbol symbol, HeldValues held, Compilation compilation, SemanticModels models) =>
         held.InitializerOf(symbol, compilation) is { } initializer && models.For(initializer.SyntaxTree) is { } model
             ? LiteralOf(initializer, model, models)
             : (null, null);
+
+    bool IsWrittenOnce(ExpressionSyntax expression, SemanticModel model) =>
+        model.GetSymbolInfo(MappingSourceReader.Unwrap(expression)).Symbol is not { } symbol || symbol is not (IFieldSymbol or ILocalSymbol or IPropertySymbol) ||
+        HeldFor(model).IsOnlyDeclared(symbol);
 
     bool StatesProtected(ExpressionSyntax expression, SemanticModel model, HashSet<ISymbol> followed)
     {
@@ -367,7 +389,12 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
                 return true;
             }
 
-            if (node is BaseObjectCreationExpressionSyntax && symbol is IMethodSymbol constructor && ReceivesProtected(constructor, protectedConcepts.Protects))
+            if (node is BaseObjectCreationExpressionSyntax && symbol is IMethodSymbol constructor && ReceivesProtected(constructor, ModelsFor(model)))
+            {
+                return true;
+            }
+
+            if (ConversionsOf(node, model).Any(conversion => ConvertsProtected(conversion, ModelsFor(model), followed)))
             {
                 return true;
             }
@@ -381,6 +408,16 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         }
 
         return false;
+    }
+
+    bool ConvertsProtected(IMethodSymbol conversion, SemanticModels models, HashSet<ISymbol> followed)
+    {
+        var declared = models.SourceOf(conversion) ?? conversion;
+
+        return (declared.ReturnType is INamedTypeSymbol type && models.ProtectedConcepts.Contains(type)) || declared.Parameters.Any(IsMarked) ||
+            (followed.Add(declared) &&
+                declared.DeclaringSyntaxReferences.Select(reference => ValuePreservingConversions.ReturnedExpression(reference.GetSyntax())).OfType<ExpressionSyntax>()
+                    .Any(returned => models.For(returned.SyntaxTree) is { } declaring && StatesProtected(returned, declaring, followed)));
     }
 
     /// <summary>
@@ -405,7 +442,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         return expression is IdentifierNameSyntax or MemberAccessExpressionSyntax &&
             model.GetSymbolInfo(expression).Symbol is (IFieldSymbol or ILocalSymbol or IPropertySymbol) and { } symbol &&
             followed.Add(symbol) &&
-            HeldFor(model).IsStable(symbol, model.Compilation) &&
+            HeldFor(model).IsStable(symbol, model.Compilation) && HeldFor(model).IsOnlyDeclared(symbol) &&
             symbol.DeclaringSyntaxReferences.Select(reference => DeclaredValueOf(symbol, reference)).OfType<ExpressionSyntax>()
                 .Any(value => ModelsFor(model).For(value.SyntaxTree) is { } declaring && IsFresh(value, declaring, identities, followed));
     }
