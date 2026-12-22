@@ -12,6 +12,7 @@ using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver;
 
 namespace Cratis.Arc.MongoDB;
 
@@ -48,67 +49,9 @@ public static class MongoDBDefaults
     internal static INamingPolicy? InitializeAndGetNamingPolicy(IMongoDBBuilder builder)
     {
         INamingPolicy? namingPolicy = null;
-        _initialization.Run(() =>
-        {
-            namingPolicy = ApplyNamingPolicy(builder);
-
-            var conventionPackFilters = builder
-                .ConventionPackFilters
-                .Select(_ => (Activator.CreateInstance(_) as ICanFilterMongoDBConventionPacksForType)!)
-                .ToArray();
-
-            RegisterConventionPacks(builder, conventionPackFilters);
-
-            BsonSerializer
-                .RegisterSerializationProvider(new ConceptSerializationProvider());
-            BsonSerializer
-                .RegisterSerializer(new DateTimeOffsetSupportingBsonDateTimeSerializer());
-            BsonSerializer
-                .RegisterSerializer(new DateOnlySerializer());
-            BsonSerializer
-                .RegisterSerializer(new TimeOnlySerializer());
-            BsonSerializer
-                .RegisterSerializer(new TimeSpanSerializer());
-            BsonSerializer
-                .RegisterSerializer(new TypeSerializer());
-            BsonSerializer
-                .RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
-            BsonSerializer
-                .RegisterSerializer(new PointSerializer());
-            BsonSerializer
-                .RegisterSerializer(new LineStringSerializer());
-            BsonSerializer
-                .RegisterSerializer(new PolygonSerializer());
-            BsonSerializer
-                .RegisterSerializer(new JsonObjectBsonSerializer());
-
-            // When you have types with properties defined as object but could hold a Guid, the GuidRepresentation gets by default set to Unspecified.
-            // By adding an object serializer for object configured explicitly with the Standard representation it should get serialized correctly and not throw an exception.
-            // As described here: https://jira.mongodb.org/browse/CSHARP-3780
-            BsonSerializer
-                .RegisterSerializer(new ObjectSerializer(CustomObjectDiscriminatorConvention.Instance, GuidRepresentation.Standard, t => true));
-
-            RegisterConventionAsPack(
-                conventionPackFilters,
-                NamingPolicyNameConvention.ConventionName,
-                namingPolicy is null ? new NamingPolicyNameConvention() : new NamingPolicyNameConvention(namingPolicy));
-            RegisterConventionAsPack(conventionPackFilters, ConventionPacks.IgnoreExtraElements, new IgnoreExtraElementsConvention(true));
-
-            // Scoped to read models rather than every BSON type in the process: a collection that materializes as empty
-            // instead of null is what a read model's own declaration already promises its callers, while for an
-            // arbitrary document type it would be a change to what null means. Registered here, before RegisterClassMaps
-            // below and before anything can deserialize, because a class map freezes its conventions the first time it
-            // is built.
-            RegisterConventionAsPack(
-                conventionPackFilters,
-                ConventionPacks.ReadModelCollectionsNeverNull,
-                new ReadModelCollectionsNeverNullConvention(),
-                type => type.IsReadModel());
-
-            RegisterDerivedTypeDiscriminatorConventions();
-            RegisterClassMaps(builder);
-        },
-        () => namingPolicy = ApplyNamingPolicy(builder));
+        _initialization.Run(
+            () => namingPolicy = RegisterDefaults(builder),
+            () => namingPolicy = ApplyNamingPolicy(builder));
 
         return namingPolicy;
     }
@@ -139,6 +82,69 @@ public static class MongoDBDefaults
             .GetMethod(nameof(RegisterReferenceClassMap), BindingFlags.Static | BindingFlags.NonPublic)!
             .MakeGenericMethod(mappedType)
             .Invoke(null, [classMapProvider]);
+
+    static INamingPolicy? RegisterDefaults(IMongoDBBuilder builder)
+    {
+        var namingPolicy = ApplyNamingPolicy(builder);
+
+        var conventionPackFilters = builder
+            .ConventionPackFilters
+            .Select(_ => (Activator.CreateInstance(_) as ICanFilterMongoDBConventionPacksForType)!)
+            .ToArray();
+
+        RegisterConventionPacks(builder, conventionPackFilters);
+
+        BsonSerializer
+            .RegisterSerializationProvider(new ConceptSerializationProvider());
+        BsonSerializer
+            .RegisterSerializer(new DateTimeOffsetSupportingBsonDateTimeSerializer());
+        BsonSerializer
+            .RegisterSerializer(new DateOnlySerializer());
+        BsonSerializer
+            .RegisterSerializer(new TimeOnlySerializer());
+        BsonSerializer
+            .RegisterSerializer(new TimeSpanSerializer());
+        BsonSerializer
+            .RegisterSerializer(new TypeSerializer());
+        BsonSerializer
+            .RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+        BsonSerializer
+            .RegisterSerializer(new PointSerializer());
+        BsonSerializer
+            .RegisterSerializer(new LineStringSerializer());
+        BsonSerializer
+            .RegisterSerializer(new PolygonSerializer());
+        BsonSerializer
+            .RegisterSerializer(new JsonObjectBsonSerializer());
+
+        // When you have types with properties defined as object but could hold a Guid, the GuidRepresentation gets by default set to Unspecified.
+        // By adding an object serializer for object configured explicitly with the Standard representation it should get serialized correctly and not throw an exception.
+        // As described here: https://jira.mongodb.org/browse/CSHARP-3780
+        BsonSerializer
+            .RegisterSerializer(new ObjectSerializer(CustomObjectDiscriminatorConvention.Instance, GuidRepresentation.Standard, t => true));
+
+        RegisterConventionAsPack(
+            conventionPackFilters,
+            NamingPolicyNameConvention.ConventionName,
+            namingPolicy is null ? new NamingPolicyNameConvention() : new NamingPolicyNameConvention(namingPolicy));
+        RegisterConventionAsPack(conventionPackFilters, ConventionPacks.IgnoreExtraElements, new IgnoreExtraElementsConvention(true));
+
+        // Scoped to read models rather than every BSON type in the process: a collection that materializes as empty
+        // instead of null is what a read model's own declaration already promises its callers, while for an
+        // arbitrary document type it would be a change to what null means. Registered here, before RegisterClassMaps
+        // below and before anything can deserialize, because a class map freezes its conventions the first time it
+        // is built.
+        RegisterConventionAsPack(
+            conventionPackFilters,
+            ConventionPacks.ReadModelCollectionsNeverNull,
+            new ReadModelCollectionsNeverNullConvention(),
+            type => type.IsReadModel());
+
+        RegisterDerivedTypeDiscriminatorConventions();
+        RegisterClassMaps(builder);
+
+        return namingPolicy;
+    }
 
     static INamingPolicy? ApplyNamingPolicy(IMongoDBBuilder builder)
     {
@@ -286,5 +292,5 @@ public static class MongoDBDefaults
         return true;
     }
 
-    sealed class NamingPolicyProbe;
+    static class NamingPolicyProbe;
 }
