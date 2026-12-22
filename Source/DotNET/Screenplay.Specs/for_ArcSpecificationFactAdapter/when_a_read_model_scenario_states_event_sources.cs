@@ -134,8 +134,23 @@ public class when_a_read_model_scenario_states_event_sources : Specification
         var contribution = Analyze(first, second);
 
         contribution.Facts.ShouldBeEmpty();
-        var diagnostic = contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001");
-        diagnostic.Source!.StartLine.ShouldEqual(Array.FindIndex(Scenario.Split('\n'), line => line.Contains("SECOND", StringComparison.Ordinal)) + 1);
+        BlockedLine(contribution).ShouldEqual(SecondStepLine);
+    }
+
+    [Theory]
+    [InlineData("""readonly EventSourceId _id = EventSourceId.New(); public when_a_project_was_registered() { _id = "fixed"; }""", "_id")]
+    [InlineData("readonly EventSourceId _id = EventSourceId.New(); public when_a_project_was_registered() { _id = null!; }", "_id")]
+    [InlineData("""readonly EventSourceId _id = EventSourceId.New(); public when_a_project_was_registered() { (_id, _) = ("fixed", 0); }""", "_id")]
+    [InlineData("""readonly EventSourceId _id = EventSourceId.New(); public when_a_project_was_registered() => Fix(out _id); static void Fix(out EventSourceId id) => id = "fixed";""", "_id")]
+    [InlineData("""readonly EventSourceId _id = EventSourceId.New(); public when_a_project_was_registered() { _id = "fixed"; }""", "local")]
+    [InlineData("""readonly EventSourceId _id = "project"; public when_a_project_was_registered() { (_id, _) = ("fixed", 0); }""", "_id")]
+    public void should_block_an_identity_that_is_written_again(string members, string source)
+    {
+        var seed = Seed.Replace("\"project\"", source, StringComparison.Ordinal);
+        var contribution = Analyze("_ = 0", source == "local" ? $"var local = _id; {seed}" : seed, members);
+
+        contribution.Facts.ShouldBeEmpty();
+        BlockedLine(contribution).ShouldEqual(SecondStepLine);
     }
 
     [Theory]
@@ -146,13 +161,32 @@ public class when_a_read_model_scenario_states_event_sources : Specification
     [InlineData("""new OwnerId("secret-owner")""", "", "public record OwnerId([property: Cratis.Arc.Chronicle.Commands.NotAudited] string Raw) : EventSourceId<string>(Raw);")]
     [InlineData("_owner", """readonly OwnerId _owner = new("secret-owner");""", "public record OwnerId([property: Cratis.Arc.Chronicle.Commands.NotAudited] string Raw) : EventSourceId<string>(Raw);")]
     [InlineData("""new OwnerId("secret-owner")""", "", "public record OwnerId : EventSourceId<string> { public OwnerId([PII] string raw) : base(raw) { } }")]
+    [InlineData("""new ChildId("secret-owner")""", "", "public record ChildId(string Input) : BaseId(Input); public record BaseId([property: PII] string Raw) : EventSourceId<string>(Raw);")]
+    [InlineData("""new ChildId("secret-owner")""", "", "public record ChildId(string Input) : BaseId(Input); public record BaseId([property: Cratis.Chronicle.ProtectedValues.Encrypted] string Raw) : EventSourceId<string>(Raw);")]
+    [InlineData("""new ChildId("secret-owner")""", "", "public record ChildId(string Input) : BaseId(Input); public record BaseId([property: Cratis.Arc.Chronicle.Commands.NotAudited] string Raw) : EventSourceId<string>(Raw);")]
+    [InlineData("""new ChildId("secret-owner")""", "", "public record ChildId(string Input) : BaseId(Input); public record BaseId : EventSourceId<string> { public BaseId([PII] string raw) : base(raw) { } }")]
+    [InlineData("_owner", """readonly ChildId _owner = new("secret-owner");""", "public record ChildId(string Input) : MiddleId(Input); public record MiddleId(string Between) : BaseId(Between); public record BaseId([property: PII] string Raw) : EventSourceId<string>(Raw);")]
+    [InlineData("(OwnerId)\"secret-owner\"", "", "public record OwnerId([property: PII] string Raw) : EventSourceId<string>(Raw) { public static implicit operator OwnerId(string text) => new(text); }")]
+    [InlineData("_owner", """readonly OwnerId _owner = "secret-owner";""", "public record OwnerId([property: PII] string Raw) : EventSourceId<string>(Raw) { public static implicit operator OwnerId(string text) => new(text); }")]
+    [InlineData("_owner", """readonly ChildId _owner = "secret-owner";""", "public record ChildId(string Input) : BaseId(Input) { public static implicit operator ChildId(string text) => new(text); } public record BaseId([property: PII] string Raw) : EventSourceId<string>(Raw);")]
     public void should_withhold_a_protected_source(string source, string members, string types)
     {
         var contribution = Analyze("_ = 0", Seed.Replace("\"project\"", source, StringComparison.Ordinal), members, types);
 
         contribution.Facts.ShouldBeEmpty();
-        contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
+        BlockedLine(contribution).ShouldEqual(SecondStepLine);
         contribution.Diagnostics.Any(_ => _.ToString()!.Contains("secret-owner", StringComparison.Ordinal)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""new ChildId("project")""", "", "public record ChildId(string Input) : BaseId(Input); public record BaseId(string Raw) : EventSourceId<string>(Raw);")]
+    [InlineData("_owner", """readonly ChildId _owner = "project";""", "public record ChildId(string Input) : BaseId(Input) { public static implicit operator ChildId(string text) => new(text); } public record BaseId(string Raw) : EventSourceId<string>(Raw);")]
+    public void should_carry_an_unprotected_source_through_the_same_chain(string source, string members, string types)
+    {
+        var contribution = Analyze("_ = 0", Seed.Replace("\"project\"", source, StringComparison.Ordinal), members, types);
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        Sources(contribution).ShouldEqual([Text("project")]);
     }
 
     [Fact]
@@ -239,6 +273,10 @@ public class when_a_read_model_scenario_states_event_sources : Specification
         lowering.Application.Modules.SelectMany(_ => _.Features).SelectMany(_ => _.Slices).SelectMany(_ => _.Specifications).ShouldBeEmpty();
     }
 
+    static int SecondStepLine => Array.FindIndex(Scenario.Split('\n'), line => line.Contains("SECOND", StringComparison.Ordinal)) + 1;
+
+    static int BlockedLine(AdapterContribution contribution) => contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001").Source!.StartLine;
+
     static SpecificationEventSource Text(string value) => new() { Kind = SpecificationValueKind.Text, Scalar = value };
 
     static IEnumerable<SpecificationEventSource?> Sources(AdapterContribution contribution) =>
@@ -247,16 +285,29 @@ public class when_a_read_model_scenario_states_event_sources : Specification
             .OrderBy(_ => _.Definition.Key.Index)
             .Select(_ => _.Definition.EventSource);
 
-    static Compilation Compile(string first, string second, string members = "", string types = "", IEnumerable<MetadataReference>? packages = null) => Analyzed.Compile(
-        packages ?? [],
-        ("Projects/Registration/RegisterProject/ProjectRegistered.cs", Event),
-        ("Projects/Overview/ListProjects/ProjectOverview.cs", StateView),
-        (ScenarioPath, Scenario.Replace("FIRST", first, StringComparison.Ordinal).Replace("SECOND", second, StringComparison.Ordinal)
-            .Replace("MEMBERS", members, StringComparison.Ordinal).Replace("TYPES", types, StringComparison.Ordinal)),
-        (IntegrationTesting.Path, IntegrationTesting.Source));
+    static Compilation Compile(string first, string second, string members = "", string types = "", IEnumerable<MetadataReference>? packages = null)
+    {
+        var scenario = Scenario
+            .Replace("FIRST", first, StringComparison.Ordinal)
+            .Replace("SECOND", second, StringComparison.Ordinal)
+            .Replace("MEMBERS", members, StringComparison.Ordinal)
+            .Replace("TYPES", types, StringComparison.Ordinal);
 
-    static AdapterContribution Analyze(string first, string second = "_ = 0", string members = "", string types = "") =>
-        Analyze(Compile(first, second, members, types));
+        return Analyzed.Compile(
+            packages ?? [],
+            ("Projects/Registration/RegisterProject/ProjectRegistered.cs", Event),
+            ("Projects/Overview/ListProjects/ProjectOverview.cs", StateView),
+            (ScenarioPath, scenario),
+            (IntegrationTesting.Path, IntegrationTesting.Source));
+    }
+
+    static AdapterContribution Analyze(string first, string second = "_ = 0", string members = "", string types = "")
+    {
+        var compilation = Compile(first, second, members, types);
+        compilation.GetDiagnostics().Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+
+        return Analyze(compilation);
+    }
 
     static AdapterContribution Analyze(Compilation compilation) =>
         new ArcSpecificationFactAdapter().Analyze(
