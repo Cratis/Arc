@@ -247,13 +247,21 @@ public class when_a_read_model_scenario_states_event_sources : Specification
             .OrderBy(_ => _.Definition.Key.Index)
             .Select(_ => _.Definition.EventSource);
 
-    static Compilation Compile(string first, string second, string members = "", string types = "", IEnumerable<MetadataReference>? packages = null) => Analyzed.Compile(
-        packages ?? [],
-        ("Projects/Registration/RegisterProject/ProjectRegistered.cs", Event),
-        ("Projects/Overview/ListProjects/ProjectOverview.cs", StateView),
-        (ScenarioPath, Scenario.Replace("FIRST", first, StringComparison.Ordinal).Replace("SECOND", second, StringComparison.Ordinal)
-            .Replace("MEMBERS", members, StringComparison.Ordinal).Replace("TYPES", types, StringComparison.Ordinal)),
-        (IntegrationTesting.Path, IntegrationTesting.Source));
+    static Compilation Compile(string first, string second, string members = "", string types = "", IEnumerable<MetadataReference>? packages = null)
+    {
+        var scenario = Scenario
+            .Replace("FIRST", first, StringComparison.Ordinal)
+            .Replace("SECOND", second, StringComparison.Ordinal)
+            .Replace("MEMBERS", members, StringComparison.Ordinal)
+            .Replace("TYPES", types, StringComparison.Ordinal);
+
+        return Analyzed.Compile(
+            packages ?? [],
+            ("Projects/Registration/RegisterProject/ProjectRegistered.cs", Event),
+            ("Projects/Overview/ListProjects/ProjectOverview.cs", StateView),
+            (ScenarioPath, scenario),
+            (IntegrationTesting.Path, IntegrationTesting.Source));
+    }
 
     static AdapterContribution Analyze(string first, string second = "_ = 0", string members = "", string types = "") =>
         Analyze(Compile(first, second, members, types));
