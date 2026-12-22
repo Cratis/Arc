@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Commands;
 using Cratis.Chronicle.EventSequences;
+using Cratis.Execution;
 
 namespace Cratis.Arc.Chronicle.Commands.for_TransactionalCommandScope.when_completing;
 
@@ -10,8 +11,12 @@ public class and_the_commit_is_refused_temporarily : given.an_observed_transacti
 {
     void Establish()
     {
+        _unitOfWork = Substitute.For<UnitOfWorkWithNamedTags>();
+        _unitOfWorkManager.Begin(Arg.Any<CorrelationId>()).Returns(_unitOfWork);
         _unitOfWork.GetEvents().Returns([new object()]);
         _unitOfWork.GetAppendErrors().Returns([new AppendError("ConstraintIndexUnavailable")]);
+        _unitOfWork.IsRetryable.Returns(true);
+        _unitOfWork.RetryAfter.Returns(TimeSpan.FromSeconds(2));
         _unitOfWork.Commit().Returns(_ =>
         {
             _appends.OnNext([new(null!, AppendResult.Failed(_correlationId, [new AppendError("ConstraintIndexUnavailable")]) with

@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
@@ -57,7 +58,7 @@ public class a_mixed_result_handler : Specification
         });
     }
 
-    protected virtual IEventLog CreateEventLog() => Substitute.For<IEventLog>();
+    protected virtual IEventLog CreateEventLog() => Substitute.For<EventLogWithNamedTags>();
 
     public record TestEvent(string Name);
 

@@ -1,7 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { IChangeStreamFor, ChangeSet, Sorting, Paging, QueryResultWithState } from '@cratis/arc/queries';
+import { IChangeStreamFor, ChangeSet, Sorting, Paging, QueryResultWithState, observableQueryConnectionAbandoned } from '@cratis/arc/queries';
 import { Globals, ObservableQueryTransferMode } from '@cratis/arc';
 import { Constructor } from '@cratis/fundamentals';
 import { useState, useEffect, useRef, useContext } from 'react';
@@ -78,6 +78,9 @@ function useChangeSetForVersion<T>(version: number | undefined, transferMode: Ob
     const changes = readVersion(state, version) ?? emptyChangeSet;
 
     function update(result: QueryResultWithState<T[]>, getKey?: (item: T) => unknown) {
+        // A lost connection says nothing about the collection. Keep the baseline, so recovery reports what really changed.
+        if (result.errorCode === observableQueryConnectionAbandoned) return;
+
         const current = Array.isArray(result.data) ? result.data : [];
         const previous = readVersion(baseline.current, version);
         baseline.current = { version, value: current };

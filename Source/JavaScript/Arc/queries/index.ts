@@ -22,6 +22,7 @@ export * from './ObservableQueryFor.js';
 export * from './IObservableQueryConnection.js';
 export * from './IObservableQueryHubConnection.js';
 export * from './IReconnectPolicy.js';
+export * from './observableQueryConnectionAbandoned.js';
 export * from './ReconnectPolicy.js';
 export * from './HubConnectionKeepAlive.js';
 export * from './ObservableQueryConnection.js';

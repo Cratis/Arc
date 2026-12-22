@@ -9,6 +9,9 @@ using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 
@@ -40,7 +43,7 @@ public static class ServiceCollectionExtensions
     {
         var mongoDBBuilder = CreateMongoDBBuilder(configureMongoDB);
 
-        ConfigureNamingPolicy(mongoDBBuilder);
+        ConfigureNamingPolicy(services, mongoDBBuilder);
         MongoDBDefaults.Initialize(mongoDBBuilder);
         AddServices(
             services,
@@ -67,12 +70,25 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    static void ConfigureNamingPolicy(MongoDBBuilder mongoDBBuilder)
+    static void ConfigureNamingPolicy(IServiceCollection services, MongoDBBuilder mongoDBBuilder)
     {
-        if (mongoDBBuilder.NamingPolicy is not null)
+        if (mongoDBBuilder.NamingPolicy is not { } current)
         {
-            DatabaseExtensions.SetNamingPolicy(mongoDBBuilder.NamingPolicy);
+            return;
         }
+
+        var previous = DatabaseExtensions.SetNamingPolicy(current);
+
+        // Configuring MongoDB again for the same host replaces that host's own policy, so no other host is affected.
+        if (previous is null || Equals(previous, current) || services.Any(_ => !_.IsKeyedService && ReferenceEquals(_.ImplementationInstance, previous)))
+        {
+            return;
+        }
+
+        services.AddSingleton<IHostedService>(sp => new NamingPolicyChangeWarning(
+            previous,
+            current,
+            sp.GetService<ILogger<NamingPolicyChangeWarning>>() ?? NullLogger<NamingPolicyChangeWarning>.Instance));
     }
 
     static void AddServices(
