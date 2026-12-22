@@ -16,6 +16,7 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 internal class SpecificationEventSources(SemanticModels? sourceModels = null, HeldValues? heldValues = null)
 {
     readonly List<Source> _sources = [];
+    readonly List<Source> _evidenceSources = [];
     readonly Dictionary<Compilation, HeldValues> _held = [];
     bool _commandScenario;
     Source? _commandSource;
@@ -77,21 +78,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     /// <returns>The concrete source, or null for a shared symbolic source.</returns>
     public LiteralSource? Read(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, SpecificationDraft draft, bool requireLiteral = false)
     {
-        var expression = CallArguments.For(invocation, method, "eventSourceId").SingleOrDefault();
-        if (expression is null)
-        {
-            var builder = invocation.Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                .FirstOrDefault(call => semanticModel.GetSymbolInfo(call).Symbol is IMethodSymbol candidate &&
-                    (candidate.ReturnType.Is(WellKnownTypeNames.EventSourceGivenBuilder) ||
-                     candidate.ReturnType.Is(WellKnownTypeNames.CommandScenarioSourceGivenBuilder) ||
-                     candidate.ReturnType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) ||
-                     candidate.ReturnType.Is(WellKnownTypeNames.EventSourceWhenBuilder)));
-            if (builder is not null && semanticModel.GetSymbolInfo(builder).Symbol is IMethodSymbol builderMethod)
-            {
-                expression = CallArguments.For(builder, builderMethod, "eventSourceId").SingleOrDefault();
-            }
-        }
-
+        var expression = StatedSourceOf(invocation, method, semanticModel);
         if (expression is null)
         {
             return null;
@@ -125,6 +112,58 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     }
 
     /// <summary>
+    /// Reads the source of a step for the neutral facts only, leaving everything the document is generated from untouched.
+    /// </summary>
+    /// <param name="invocation">The call stating an occurrence.</param>
+    /// <param name="method">The resolved method.</param>
+    /// <param name="semanticModel">The model resolving the source expression.</param>
+    /// <param name="identities">The reader recognizing identities made on the spot.</param>
+    /// <returns>
+    /// The literal source, or why the source cannot be retained. Both are null for a fresh identity every other source of
+    /// these steps is provably the same as.
+    /// </returns>
+    internal (LiteralSource? Literal, string? Failure) ReadEvidence(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, GeneratedIdentities identities)
+    {
+        if (StatedSourceOf(invocation, method, semanticModel, includeReadModels: true) is not { } expression)
+        {
+            return Unfaithful("the source of this occurrence cannot be read at the call stating it");
+        }
+
+        var source = SourceOf(expression, semanticModel);
+        if ((source.ForwardingFailure ?? source.Unreadable) is { } reason)
+        {
+            return Unfaithful(reason);
+        }
+
+        var provable = source.Literal is not null || identities.Yields(expression, semanticModel);
+        var collapses = _evidenceSources.Exists(previous => (source.Literal is null || previous.Literal is null) && !Same(source, previous));
+        _evidenceSources.Add(source);
+
+        return provable && !collapses
+            ? (source.Literal, null)
+            : Unfaithful("they are not provably the same and cannot be stated as concrete for values");
+    }
+
+    /// <summary>
+    /// Determines whether a step states the issued command's own source.
+    /// </summary>
+    /// <param name="invocation">The call stating an occurrence.</param>
+    /// <param name="method">The resolved method.</param>
+    /// <param name="semanticModel">The model resolving the source expression.</param>
+    /// <returns>True when the stated source is provably the command's own.</returns>
+    internal bool IsCommandSource(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel)
+    {
+        if (StatedSourceOf(invocation, method, semanticModel) is not { } expression)
+        {
+            return false;
+        }
+
+        var source = SourceOf(expression, semanticModel);
+
+        return Matches(source, _commandSource) || Matches(source, _commandMemberSource);
+    }
+
+    /// <summary>
     /// Reads a concrete scalar occurrence value without following held members.
     /// </summary>
     /// <param name="expression">The literal or concept construction.</param>
@@ -133,11 +172,35 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     /// <returns>The literal, or null when the value is computed or forwarding is unproven.</returns>
     internal static LiteralSource? ReadLiteral(ExpressionSyntax expression, SemanticModel model, SemanticModels models) => LiteralOf(expression, model, models).Literal;
 
+    static ExpressionSyntax? StatedSourceOf(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, bool includeReadModels = false)
+    {
+        var expression = CallArguments.For(invocation, method, "eventSourceId").SingleOrDefault();
+        if (expression is null)
+        {
+            var builder = invocation.Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+                .FirstOrDefault(call => semanticModel.GetSymbolInfo(call).Symbol is IMethodSymbol candidate &&
+                    (candidate.ReturnType.Is(WellKnownTypeNames.EventSourceGivenBuilder) ||
+                     candidate.ReturnType.Is(WellKnownTypeNames.CommandScenarioSourceGivenBuilder) ||
+                     candidate.ReturnType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) ||
+                     candidate.ReturnType.Is(WellKnownTypeNames.EventSourceWhenBuilder) ||
+                     (includeReadModels && candidate.ReturnType.Is(WellKnownTypeNames.ReadModelSourceGivenBuilder))));
+            if (builder is not null && semanticModel.GetSymbolInfo(builder).Symbol is IMethodSymbol builderMethod)
+            {
+                expression = CallArguments.For(builder, builderMethod, "eventSourceId").SingleOrDefault();
+            }
+        }
+
+        return expression;
+    }
+
     static bool Same(Source left, Source right) =>
         left.Literal is not null && right.Literal is not null
             ? Equals(left.Literal, right.Literal)
             : left.Symbol is not null && SymbolEqualityComparer.Default.Equals(left.Symbol, right.Symbol) &&
                 SymbolEqualityComparer.Default.Equals(left.Receiver, right.Receiver);
+
+    static (LiteralSource? Literal, string? Failure) Unfaithful(string reason) =>
+        (null, $"states an event source, and its event sources cannot be stated faithfully: {reason}");
 
     static (LiteralSource? Literal, string? Failure) LiteralOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
     {

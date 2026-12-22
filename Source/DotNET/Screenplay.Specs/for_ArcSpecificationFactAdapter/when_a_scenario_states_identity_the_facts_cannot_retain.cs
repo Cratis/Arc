@@ -27,6 +27,8 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
         {
             public ProjectRegistered Handle() => new(Name);
         }
+
+        public record ProjectOverview(string Name);
         """;
 
     const string Scenario = """
@@ -78,6 +80,27 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
 
         contribution.Facts.ShouldBeEmpty();
         contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
+    }
+
+    [Theory]
+    [InlineData("""_scenario.Given.ForEventSource("other").ReadModel(new ProjectOverview("Prior"))""")]
+    [InlineData("""_scenario.Given.ForEventSource("project").OnRoute(new object()).ReadModel(new ProjectOverview("Prior"))""")]
+    public void should_block_at_a_read_model_seed_that_loses_identity(string given)
+    {
+        var contribution = Analyze(given, withPins: false);
+
+        contribution.Facts.ShouldBeEmpty();
+        var diagnostic = contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001");
+        diagnostic.Source!.StartLine.ShouldEqual(Array.FindIndex(Scenario.Split('\n'), line => line.Contains("void Establish()", StringComparison.Ordinal)) + 1);
+    }
+
+    [Fact]
+    public void should_not_block_on_a_read_model_seeded_for_the_command_itself()
+    {
+        var contribution = Analyze("""_scenario.Given.ForEventSource("project").ReadModel(new ProjectOverview("Prior"))""", withPins: false);
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        contribution.Facts.OfType<SpecificationStepFact>().Count(_ => _.Definition.Kind == SpecificationStepKind.ReadModel).ShouldEqual(1);
     }
 
     [Fact]

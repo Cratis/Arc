@@ -312,7 +312,7 @@ internal sealed class ArcSpecificationFactBuilder(
             return false;
         }
 
-        if (state.For is not null && !TryEventSource(kind, state.For, out eventSource))
+        if ((state.For ?? stateEvidence.EventSource) is { } stated && !TryEventSource(kind, stated, out eventSource))
         {
             _sourceEvidence.Block(specification, evidence, $"step {index} states an event source that Cratis Screenplay Generation cannot represent exactly");
             return false;

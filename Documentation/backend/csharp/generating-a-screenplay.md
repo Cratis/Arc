@@ -1014,19 +1014,21 @@ Values are the exception for the compatibility document generator, because a val
 
 The literal event source an event or command step states travels with the step. Generation writes it as `for <value>` when the contributed facts also establish the identity type it binds to: the command's identifier property, and for an event the command that produces it. The adapter contributes this evidence for a scenario that states an event source when its command has one readable identifier and, for an event, the command's handler signature names that event without overriding its source. Generation leaves the scenario out with `GEN0100` if the facts do not establish a binding. The adapter does not establish production by a different command, and an identifier typed as the package's `EventSourceId` itself has no supported representation. An event source that cannot be restated exactly, and any explicit stream route, blocks the scenario with `ARCSP0001`. Command and event fixtures can state the UUID forms described above; a UUID compared inside an expected-event predicate is not read, and leaves the scenario out with `ARCSP0001`. The adapter does not contribute a concept marked as personal data or secret on its type, a base type, or any property using it, nor a generic concept, so scenarios using such a concept are left out.
 
+A literal event source stated in a read-model scenario travels with its event step in the same way, and Generation leaves the scenario out with `GEN0100` when no contributed fact establishes the producing command's identifier. A single fresh identity, such as `EventSourceId.New()` or a field holding it, is not stated and does not block. Several sources that cannot all be read, unless they are provably the same identity, block the scenario with `ARCSP0001`, as does any other source that cannot be read.
+
 Arc unwraps a concept used as an event source only when it can prove that the constructor and any user-defined conversion forward the backing value unchanged, including a constructor that passes its text parameter directly to `Guid.Parse` or `new Guid` to form the same UUID. Otherwise, Arc leaves out the whole scenario and names the concept without repeating the value.
 
-Other identity the adapter cannot retain also blocks a command scenario with `ARCSP0001`:
+Other identity the adapter cannot retain also blocks a command or read-model scenario with `ARCSP0001`:
 
-- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)`.
+- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)` or `OnStream(...)`.
+- Event tags stated on an event source builder with `WithTags(...)`.
+- A read model seeded for an event source other than the command's own, or for any event source in a read-model scenario.
 - A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
 - An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
 - A call to `PinGeneratedValue` or `AllowGeneration` in `Establish` or `Because`.
 
 Some cases are not recovered yet, and the omission is not reported:
 
-- Event sources in read-model scenarios.
-- The event source of a read model given to a command scenario.
 - Generated values configured where the scenario is created, such as in a field initializer.
 
 The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
