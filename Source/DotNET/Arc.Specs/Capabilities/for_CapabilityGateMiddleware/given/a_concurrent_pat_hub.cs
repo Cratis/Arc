@@ -35,7 +35,11 @@ public class a_concurrent_pat_hub : Specification
         builder.WebHost.UseUrls($"http://127.0.0.1:{ports[0]}", $"http://127.0.0.1:{ports[1]}");
         builder.AddCratisArc(options => options.EndpointGroups.Assign("capabilities", ports[0]), configureBuilder: arc => arc.WithoutControllers().WithCapabilities());
         builder.Services.AddAuthorization();
-        builder.Services.AddAuthentication("product").AddScheme<AuthenticationSchemeOptions, ProductScheme>("product", _ => { });
+        builder.Services.AddAuthentication(options =>
+        {
+            options.DefaultScheme = "product";
+            options.AddScheme<ProductScheme>("product", displayName: null);
+        });
         builder.Services.AddSingleton(probe);
         builder.Services.AddSingleton(new PatCapableCallerInstallation());
         builder.Services.AddSingleton<CredentialPresentationGate>();
@@ -90,18 +94,19 @@ public class a_concurrent_pat_hub : Specification
 
     static Task SendSubscription(ClientWebSocket socket, string id, JsonSerializerOptions json, CancellationToken token)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new ObservableQueryHubMessage
+        var message = new ObservableQueryHubMessage
         {
             Type = ObservableQueryHubMessageType.Subscribe,
             QueryId = id,
             Payload = new ObservableQuerySubscriptionRequest($"{typeof(HubReadModel).FullName}.{nameof(HubReadModel.Snapshot)}")
-        }, json);
+        };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, json);
         return socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, token);
     }
 
     static async Task<ObservableQueryHubMessage?> Receive(ClientWebSocket socket, JsonSerializerOptions json, CancellationToken token)
     {
-        using var data = new MemoryStream();
+        await using var data = new MemoryStream();
         var buffer = new byte[4096];
         WebSocketReceiveResult received;
         do
@@ -122,11 +127,13 @@ public class a_concurrent_pat_hub : Specification
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
         deadline.CancelAfter(_timeout);
-        _host = await KestrelPorts.Start(2, ports =>
+        _host = await KestrelPorts.Start(2, CreateHostOnPorts, deadline.Token).WaitAsync(deadline.Token);
+
+        WebApplication CreateHostOnPorts(int[] ports)
         {
             _port = ports[0];
             return CreateHost(ports, _probe);
-        }, deadline.Token).WaitAsync(deadline.Token);
+        }
     }
 
     private protected async Task<Admission> SubscribeConcurrently(bool otherCredential)
@@ -245,7 +252,8 @@ public class a_concurrent_pat_hub : Specification
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    // A handler may implement the interface directly instead of caching one result per instance.
+    /// <summary>Implements the handler interface directly, as a product may, instead of caching one result per instance.</summary>
+    /// <param name="probe">The probe that holds each authentication.</param>
     sealed class ProductScheme(TransportProbe probe) : IAuthenticationHandler
     {
         HttpContext _context = null!;
