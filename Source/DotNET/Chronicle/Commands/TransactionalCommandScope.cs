@@ -330,9 +330,13 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
 
         CommandTransaction.Current = unitOfWork;
 #pragma warning disable CA2000 // The owned transaction holds the subscriptions and disposes them when the command completes.
-        frame.Owned = new OwnedTransaction(unitOfWork, owner, SubscribeToAppends(serviceProvider, observer), failedAppends, observation);
+        var subscriptions = new CompositeDisposable();
 #pragma warning restore CA2000
+
+        // The frame owns the unit before anything else can fail, so completing the failed command rolls it back.
+        frame.Owned = new OwnedTransaction(unitOfWork, owner, subscriptions, failedAppends, observation);
         frame.UnitOfWork = unitOfWork;
+        SubscribeToAppends(serviceProvider, observer, subscriptions);
         RefuseImmediateAppendsForOccurrence(frame, unitOfWork);
         if (CommandDecisionPolicy.ReadProtection == ReadProtectionMode.On)
         {
@@ -341,9 +345,8 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         RegisterEnrollmentContributor(context, frame, unitOfWork);
     }
 
-    static CompositeDisposable SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer)
+    static void SubscribeToAppends(IServiceProvider serviceProvider, FailedAppendObserver observer, CompositeDisposable subscriptions)
     {
-        var subscriptions = new CompositeDisposable();
         try
         {
             if (serviceProvider.GetService<IEventLog>()?.AppendOperations is { } eventLog)
@@ -368,8 +371,6 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             subscriptions.Dispose();
             throw;
         }
-
-        return subscriptions;
     }
 
     static void RefuseImmediateAppendsForOccurrence(TransactionFrame frame, IUnitOfWork unitOfWork)
