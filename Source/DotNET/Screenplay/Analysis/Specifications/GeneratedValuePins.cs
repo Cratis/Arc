@@ -41,6 +41,33 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
         return specification with { GeneratedValues = values, GenerationFailure = failure };
     }
 
+    /// <summary>
+    /// Finds a generated value configuration anywhere in the scenario's declarations that may affect the issued command.
+    /// </summary>
+    /// <param name="steps">The specification setup chain.</param>
+    /// <param name="issued">The command the scenario issues, if it issues one.</param>
+    /// <returns>Where the first such configuration is written, or <see langword="null"/> when there is none.</returns>
+    /// <remarks>Only the neutral facts depend on this; unlike <see cref="Read"/> it recovers no value.</remarks>
+    public Location? ConfigurationAffecting(INamedTypeSymbol steps, ITypeSymbol? issued)
+    {
+        var command = SpecificationMembers.CommandOf(steps);
+
+        return SpecificationMembers.ChainOf(steps)
+            .SelectMany(type => type.DeclaringSyntaxReferences)
+            .Select(reference => reference.GetSyntax())
+            .SelectMany(declaration => ConfigurationsIn(declaration)
+                .Where(configuration => configuration.Call.FirstAncestorOrSelf<BaseTypeDeclarationSyntax>() == declaration))
+            .FirstOrDefault(configuration => !TargetsAnotherScenario(configuration, command, issued))
+            ?.Call.GetLocation();
+    }
+
+    static bool TargetsAnotherScenario(ConfigurationCall configuration, ITypeSymbol? command, ITypeSymbol? issued) =>
+        configuration.Call.Expression is MemberAccessExpressionSyntax member &&
+        configuration.Model.GetTypeInfo(member.Expression).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol other] } scenario &&
+        scenario.Is(WellKnownTypeNames.CommandScenario) &&
+        command is INamedTypeSymbol held && issued is INamedTypeSymbol dispatched &&
+        DeclaredTypeIdentity.IsSame(dispatched, held) && !DeclaredTypeIdentity.IsSame(other, dispatched);
+
     static PinResult InvalidPin(string? name) => new(
         null,
         $"PinGeneratedValue('{name ?? "?"}') is not a single unconditional literal UUID, text or integral pin before execution; replace New() or computed values with a literal pin");

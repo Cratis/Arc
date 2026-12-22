@@ -98,6 +98,29 @@ public class HeldValues(SemanticModels models)
     }
 
     /// <summary>
+    /// Determines whether nothing in any analyzed project writes a value after its declaration.
+    /// </summary>
+    /// <param name="symbol">The member or local to check.</param>
+    /// <returns>Whether the declaration is the only place the value can come from.</returns>
+    /// <remarks>
+    /// Stricter than <see cref="IsStable"/>, which trusts a readonly field although its constructor can replace the value.
+    /// </remarks>
+    internal bool IsOnlyDeclared(ISymbol symbol)
+    {
+        // Another project sees the same member as a symbol of its own, so each one is asked for the member it knows.
+        var identity = symbol is ILocalSymbol ? null : symbol.OriginalDefinition.GetDocumentationCommentId();
+
+        return models.Compilations.All(compilation =>
+        {
+            var written = WritesIn(compilation).Every;
+
+            return !written.Contains(symbol.OriginalDefinition) &&
+                (identity is null || !DocumentationCommentId.GetSymbolsForDeclarationId(identity, compilation)
+                    .Any(candidate => candidate.ContainingAssembly.Identity.Equals(symbol.ContainingAssembly.Identity) && written.Contains(candidate)));
+        });
+    }
+
+    /// <summary>
     /// Gets the expression a declaration gives a value from.
     /// </summary>
     /// <param name="declaration">The declaration to read.</param>
@@ -274,7 +297,9 @@ public class HeldValues(SemanticModels models)
         var writes = new Writes();
         foreach (var tree in compilation.SyntaxTrees)
         {
-            var candidates = tree.GetRoot().DescendantNodes().Where(node => node is AssignmentExpressionSyntax ||
+            var root = tree.GetRoot();
+            AddIndirect(writes, root, tree);
+            var candidates = root.DescendantNodes().Where(node => node is AssignmentExpressionSyntax ||
                 node.RawKind is (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PostIncrementExpression or
                     (int)SyntaxKind.PreDecrementExpression or (int)SyntaxKind.PostDecrementExpression ||
                 node is ArgumentSyntax { RefKindKeyword.RawKind: not 0 }).ToList();
@@ -297,6 +322,7 @@ public class HeldValues(SemanticModels models)
                     continue;
                 }
 
+                writes.Every.Add(symbol.OriginalDefinition);
                 if (candidate is AssignmentExpressionSyntax assigned)
                 {
                     if (!writes.Assignments.TryGetValue(symbol, out var assignments))
@@ -316,9 +342,32 @@ public class HeldValues(SemanticModels models)
         return _writes[compilation] = writes;
     }
 
+    /// <summary>
+    /// Adds the values written by deconstruction or through a reference, which only <see cref="IsOnlyDeclared"/> considers.
+    /// </summary>
+    /// <param name="writes">The writes to add to.</param>
+    /// <param name="root">The root of the tree to read.</param>
+    /// <param name="tree">The tree to read.</param>
+    void AddIndirect(Writes writes, SyntaxNode root, SyntaxTree tree)
+    {
+        var targets = root.DescendantNodes().SelectMany(node => node switch
+        {
+            AssignmentExpressionSyntax { Left: TupleExpressionSyntax tuple } => tuple.DescendantNodes().OfType<ArgumentSyntax>().Select(argument => argument.Expression),
+            RefExpressionSyntax reference => [reference.Expression],
+            _ => []
+        }).Where(target => target is IdentifierNameSyntax or MemberAccessExpressionSyntax).ToList();
+        if (targets.Count == 0 || models.For(tree) is not { } model)
+        {
+            return;
+        }
+
+        writes.Every.UnionWith(targets.Select(target => model.GetSymbolInfo(target).Symbol?.OriginalDefinition).OfType<ISymbol>());
+    }
+
     sealed class Writes
     {
         public Dictionary<ISymbol, List<AssignmentExpressionSyntax>> Assignments { get; } = new(SymbolEqualityComparer.Default);
         public HashSet<ISymbol> Mutations { get; } = new(SymbolEqualityComparer.Default);
+        public HashSet<ISymbol> Every { get; } = new(SymbolEqualityComparer.Default);
     }
 }

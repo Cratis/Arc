@@ -68,9 +68,9 @@ internal sealed class ArcSpecificationFactBuilder(
             return null;
         }
 
-        if (specification.GeneratedValues.Count > 0 || specification.GenerationFailure is not null)
+        if (evidence.GenerationConfiguration is { } configuration)
         {
-            _sourceEvidence.Block(specification, evidence, "it pins or allows generated values, which generation facts cannot carry");
+            _sourceEvidence.Block(specification, evidence, configuration, "it pins or allows generated values, which generation facts cannot carry");
             return null;
         }
 
@@ -312,7 +312,7 @@ internal sealed class ArcSpecificationFactBuilder(
             return false;
         }
 
-        if (state.For is not null && !TryEventSource(kind, state.For, out eventSource))
+        if ((state.For ?? stateEvidence.EventSource) is { } stated && !TryEventSource(kind, stated, out eventSource))
         {
             _sourceEvidence.Block(specification, evidence, $"step {index} states an event source that Cratis Screenplay Generation cannot represent exactly");
             return false;

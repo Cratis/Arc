@@ -112,7 +112,8 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         diagnostics.AddRange(stated.All);
 
         var caller = ReadCaller(draft, steps);
-        var specification = new GeneratedValuePins(models, _held).Read(
+        var pins = new GeneratedValuePins(models, _held);
+        var specification = pins.Read(
             steps,
             new SpecificationModel(name, [.. draft.Given], draft.When, [.. draft.Then], [.. draft.Errors])
             {
@@ -122,12 +123,20 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
                 Caller = caller.Caller,
                 CallerFailure = caller.Reason
             });
-        RegisterEvidence(type, specification, draft, stated);
+        var issued = draft.When is { Kind: SpecificationStateKind.Command } when && draft.GetStateEvidence().TryGetValue(when, out var state)
+            ? state.Artifact
+            : null;
+        RegisterEvidence(type, specification, draft, stated, pins.ConfigurationAffecting(steps, issued));
 
         return specification;
     }
 
-    static void RegisterEvidence(INamedTypeSymbol type, SpecificationModel specification, SpecificationDraft draft, ScreenplayDiagnostics stated) =>
+    static void RegisterEvidence(
+        INamedTypeSymbol type,
+        SpecificationModel specification,
+        SpecificationDraft draft,
+        ScreenplayDiagnostics stated,
+        Location? configuration) =>
         SpecificationEvidence.Register(
             specification,
             new(
@@ -141,6 +150,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
                 CommandIdentifier = draft.EventSources.CommandIdentifier,
                 HasExplicitCommandSources = draft.EventSources.HasExplicitCommandSources,
                 HasUnresolvedCommandSources = draft.EventSources.HasUnresolvedCommandSources,
+                GenerationConfiguration = configuration,
                 HasRenderedAppendOutcome = draft.RenderedCommand?.Append is not null
             });
 

@@ -38,6 +38,9 @@ internal sealed record SpecificationScenarioEvidence(
     /// </summary>
     public bool HasUnresolvedCommandSources { get; init; }
 
+    /// <summary>Gets where a generated value configuration that may affect the scenario is written, if anywhere.</summary>
+    public Location? GenerationConfiguration { get; init; }
+
     /// <summary>Gets whether an exact Stage append shape proved the occurrence routes and sources as rendered.</summary>
     internal bool HasRenderedAppendOutcome { get; init; }
 }

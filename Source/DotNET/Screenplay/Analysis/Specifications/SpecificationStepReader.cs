@@ -211,14 +211,44 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             ? draft.EventSources.Read(step.Invocation, step.Method, scope.SemanticModel, draft, requireLiteral: route is { Source: not null })
             : null;
 
-        var lostIdentity = kind == SpecificationStateKind.Event
-            ? SpecificationEventRoutes.LostIdentityOf(step.Invocation, step.Method, scope.SemanticModel)
-            : null;
+        var identity = kind == SpecificationStateKind.Event
+            ? EventIdentity(steps, step, scope)
+            : (EventSource: null, Lost: ReadModelSeedIdentity(step, scope));
 
         foreach (var stated in CallArguments.For(step.Invocation, step.Method, SpecificationCalls.PayloadParameterOf(step.Method) ?? string.Empty))
         {
-            Add(stated, scope, new(kind, source, route), lostIdentity);
+            Add(stated, scope, new(kind, source, route), identity);
         }
+    }
+
+    (LiteralSource? EventSource, string? Lost) EventIdentity(INamedTypeSymbol steps, Step step, SpecificationStepScope scope)
+    {
+        var lost = SpecificationEventRoutes.LostIdentityOf(step.Invocation, step.Method, scope.SemanticModel);
+        var readByTheModel = !step.Method.ContainingType.Is(WellKnownTypeNames.ReadModelSourceGivenBuilder) &&
+            (scope.Draft.When is not null || HoldsAnyScenario(steps));
+        if (lost is not null || readByTheModel)
+        {
+            return (null, lost);
+        }
+
+        return scope.Draft.EventSources.ReadEvidence(step.Invocation, step.Method, scope.SemanticModel, new(models));
+    }
+
+    string? ReadModelSeedIdentity(Step step, SpecificationStepScope scope)
+    {
+        const string uncarried = "seeds a read model for an event source, which generation facts carry only on events and commands";
+        if (step.Method.ContainingType.Is(WellKnownTypeNames.ReadModelSourceGivenBuilder))
+        {
+            return uncarried;
+        }
+
+        if (!step.Method.ContainingType.Is(WellKnownTypeNames.CommandScenarioSourceGivenBuilder))
+        {
+            return null;
+        }
+
+        return SpecificationEventRoutes.LostIdentityOf(step.Invocation, step.Method, scope.SemanticModel) ??
+            (scope.Draft.EventSources.IsCommandSource(step.Invocation, step.Method, scope.SemanticModel) ? null : uncarried);
     }
 
     StepAdmission ReadAction(Step step, bool append, SpecificationStepScope scope)
@@ -262,8 +292,8 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
     /// <param name="stated">The expression stating it.</param>
     /// <param name="scope">What the call stating it is read against.</param>
     /// <param name="given">What the state is.</param>
-    /// <param name="lostIdentity">Why the stated occurrence identity is missing from the model, if it is.</param>
-    void Add(ExpressionSyntax stated, SpecificationStepScope scope, SpecificationGivenState given, string? lostIdentity)
+    /// <param name="identity">The source only the neutral facts carry, and why identity is missing from the model, if it is.</param>
+    void Add(ExpressionSyntax stated, SpecificationStepScope scope, SpecificationGivenState given, (LiteralSource? EventSource, string? Lost) identity)
     {
         var (semanticModel, draft, name, location) = scope;
         var (kind, source, route) = given;
@@ -284,6 +314,6 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             type.Name,
             kind,
             values.Read(construction.Creation, construction.SemanticModel, type, name, location, draft)) { For = source, Route = route };
-        draft.AddGiven(state, type, stated.GetLocation(), lostIdentity);
+        draft.AddGiven(state, type, stated.GetLocation(), identity.Lost, identity.EventSource);
     }
 }

@@ -27,6 +27,8 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
         {
             public ProjectRegistered Handle() => new(Name);
         }
+
+        public record ProjectOverview(string Name);
         """;
 
     const string Scenario = """
@@ -80,6 +82,27 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
         contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
     }
 
+    [Theory]
+    [InlineData("""_scenario.Given.ForEventSource("other").ReadModel(new ProjectOverview("Prior"))""")]
+    [InlineData("""_scenario.Given.ForEventSource("project").OnRoute(new object()).ReadModel(new ProjectOverview("Prior"))""")]
+    public void should_block_at_a_read_model_seed_that_loses_identity(string given)
+    {
+        var contribution = Analyze(given, withPins: false);
+
+        contribution.Facts.ShouldBeEmpty();
+        var diagnostic = contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001");
+        diagnostic.Source!.StartLine.ShouldEqual(Array.FindIndex(Scenario.Split('\n'), line => line.Contains("void Establish()", StringComparison.Ordinal)) + 1);
+    }
+
+    [Fact]
+    public void should_not_block_on_a_read_model_seeded_for_the_command_itself()
+    {
+        var contribution = Analyze("""_scenario.Given.ForEventSource("project").ReadModel(new ProjectOverview("Prior"))""", withPins: false);
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        contribution.Facts.OfType<SpecificationStepFact>().Count(_ => _.Definition.Kind == SpecificationStepKind.ReadModel).ShouldEqual(1);
+    }
+
     [Fact]
     public void should_not_block_on_the_source_of_the_command_itself()
     {
@@ -90,12 +113,55 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
             .Single(_ => _.Definition.Phase == SpecificationStepPhase.Given).Definition.EventSource.ShouldBeNull();
     }
 
-    static AdapterContribution Analyze(string given, bool withPins = true)
+    [Fact]
+    public void should_not_block_on_a_read_model_seeded_for_the_held_identity_of_the_command()
+    {
+        var contribution = AnalyzeHeldIdentity("X");
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        contribution.Facts.OfType<SpecificationStepFact>().Count(_ => _.Definition.Kind == SpecificationStepKind.ReadModel).ShouldEqual(1);
+    }
+
+    [Fact]
+    public void should_block_when_the_held_identity_of_the_command_is_not_forwarded_unchanged()
+    {
+        var contribution = AnalyzeHeldIdentity("\"p\" + X");
+
+        contribution.Facts.ShouldBeEmpty();
+        contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
+    }
+
+    static AdapterContribution AnalyzeHeldIdentity(string forwarded)
+    {
+        const string positional = """
+            public record RegisterProject([Key] string Name)
+            {
+            """;
+        const string holdingIdentity = """
+            public record RegisterProject
+            {
+                public RegisterProject(string name, string id) => Name = name;
+
+                public string Name { get; }
+
+                [Key] public ProjectId Id { get; } = new("x");
+
+            """;
+        var slice = Slice.Replace(positional, holdingIdentity, StringComparison.Ordinal) +
+            $"\npublic record ProjectId(string X) : EventSourceId<string>({forwarded});";
+        var scenario = Scenario
+            .Replace("Result _result = null!;", """Result _result = null!; readonly RegisterProject _command = new("project", "x");""", StringComparison.Ordinal)
+            .Replace("""Execute(new RegisterProject("project"))""", "Execute(_command)", StringComparison.Ordinal);
+
+        return Analyze("""_scenario.Given.ForEventSource(_command.Id).ReadModel(new ProjectOverview("Prior"))""", withPins: false, slice, scenario);
+    }
+
+    static AdapterContribution Analyze(string given, bool withPins = true, string slice = Slice, string scenario = Scenario)
     {
         var compilation = Analyzed.Compile(
         [
-            ("Projects/Registration/RegisterProject/RegisterProject.cs", Slice),
-            (ScenarioPath, Scenario.Replace("GIVEN", given, StringComparison.Ordinal)),
+            ("Projects/Registration/RegisterProject/RegisterProject.cs", slice),
+            (ScenarioPath, scenario.Replace("GIVEN", given, StringComparison.Ordinal)),
             ("Testing/Pins.cs", withPins ? GeneratedValueSources.Pins : string.Empty),
             (IntegrationTesting.Path, IntegrationTesting.Source)
         ]);
