@@ -40,9 +40,9 @@ internal sealed partial class CommandScenarioReadModels
         _pinsChanged.Dispose();
     }
 
-    IReadModels ReadModelsForObservation() => eventLog is IEventLog log && foldStore is not null
-        ? new ReadModelsForTesting(inner, new EventLogForScenario(log, foldStore.UnitOfWorkManager, isolateAppendNotifications: true))
-        : inner;
+    IReadModels ReadModelsForObservation() => eventLog is IEventLog log
+        ? new ReadModelsForTesting(Inner, new EventLogForScenario(log, foldStore.Store.UnitOfWorkManager, isolateAppendNotifications: true))
+        : Inner;
 
     void ValidateObservationPins(Type readModelType)
     {
