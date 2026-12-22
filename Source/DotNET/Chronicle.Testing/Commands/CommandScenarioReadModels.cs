@@ -35,11 +35,13 @@ internal sealed partial class CommandScenarioReadModels(ScenarioFoldStore foldSt
     readonly Dictionary<string, List<object>> _events = [];
     readonly PrivateReadModelObservationLog? _observationLog = commandLog is null ? null : new(commandLog);
 
-    // Resolved per call rather than captured, so the store is not created before something reads through it.
-    IReadModels Inner => foldStore.Store.ReadModels;
-
     /// <inheritdoc/>
     public IMaterializedReadModels Materialized => Inner.Materialized;
+
+    /// <summary>
+    /// Gets the read models of the testing store, resolved per call so the store is not created before something reads through it.
+    /// </summary>
+    IReadModels Inner => foldStore.Store.ReadModels;
 
     /// <inheritdoc/>
     bool IGivenReadModelInstances.TryGet(Type readModelType, ReadModelKey key, [NotNullWhen(true)] out object? instance) =>
