@@ -317,10 +317,39 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
         literal ??= _sources.Read(expression, context.SemanticModel, context.Type, context.Location) as LiteralSource;
         if (literal is null && localProperty is not null)
         {
+            if (context.Draft.RenderedCommand?.IsCommand(context.Type) != true)
+            {
+                return ReadUuidLiteral(expression, localProperty, context);
+            }
+
             literal = ReadRenderedCommandLiteral(expression, localProperty, context);
         }
 
         return (literal, false);
+    }
+
+    (LiteralSource? Literal, bool Refused) ReadUuidLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
+    {
+        var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
+        if (!UuidComparisonOperands.IsUuid(localProperty.Type) ||
+            UuidComparisonOperands.Literal(MappingSourceReader.Unwrap(expression), context.SemanticModel, semanticModels) is not { } uuid)
+        {
+            return (null, false);
+        }
+
+        // The value can be constructed through a protected concept even when the property receiving it is not one.
+        var protectedConcepts = semanticModels.ProtectedConcepts;
+        if (protectedConcepts.Protects(localProperty) ||
+            expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
+                .Select(node => context.SemanticModel.GetTypeInfo(node).Type)
+                .OfType<INamedTypeSymbol>()
+                .Any(protectedConcepts.Contains))
+        {
+            context.Draft.CannotRead($"it states '{context.Type.Name}.{localProperty.Name}' with a UUID that is marked as personal or secret data");
+            return (null, true);
+        }
+
+        return (new LiteralSource(uuid), false);
     }
 
     LiteralSource? ReadRenderedCommandLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context) =>

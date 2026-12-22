@@ -45,11 +45,11 @@ internal static class IdentityScenarios
         {
             readonly CommandScenario<RegisterProject> _scenario = new();
 
-            async Task Because() => await _scenario.Execute(new RegisterProject("project", "Screenplay"));
+            async Task Because() => await _scenario.Execute(new RegisterProject(COMMAND_ID, "Screenplay"));
 
             [Fact] async Task should_append() => await _scenario.ShouldHaveAppendedEvent<RegisterProject, ProjectRegistered>(
                 SOURCE
-                @event => @event.Id == "project" && @event.Label == "Screenplay");
+                @event => PREDICATE);
         }
         """;
 
@@ -96,6 +96,7 @@ internal static class IdentityScenarios
     /// <param name="handler">The command's handler declaration.</param>
     /// <param name="statedSources">Whether each scenario states an explicit event source.</param>
     /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
+    /// <param name="identity">The command identifier and event source expressions, when the event carries only its label.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
     public static AdapterContribution Analyze(
         string commandInputs,
@@ -103,8 +104,14 @@ internal static class IdentityScenarios
         string declarations,
         string handler,
         IReadOnlyList<bool> statedSources,
-        (string Text, bool SeparateProject)? elsewhere = null)
+        (string Text, bool SeparateProject)? elsewhere = null,
+        (string CommandId, string EventSource)? identity = null)
     {
+        var commandId = identity?.CommandId ?? "\"project\"";
+        var eventSource = identity?.EventSource ?? "\"other-project\"";
+        var predicate = identity is null
+            ? "@event.Id == \"project\" && @event.Label == \"Screenplay\""
+            : "@event.Label == \"Screenplay\"";
         var slice = $$"""
             #nullable enable
             using Cratis.Arc.Chronicle.Commands;
@@ -140,7 +147,9 @@ internal static class IdentityScenarios
             var name = statedSource ? "when_registering" : "when_registering_without_a_source";
             var project = $"Projects.{name}";
             var source = Scenario.Replace("SCENARIO", name, StringComparison.Ordinal)
-                .Replace("SOURCE", statedSource ? "\"other-project\"," : string.Empty, StringComparison.Ordinal);
+                .Replace("SOURCE", statedSource ? $"{eventSource}," : string.Empty, StringComparison.Ordinal)
+                .Replace("COMMAND_ID", commandId, StringComparison.Ordinal)
+                .Replace("PREDICATE", predicate, StringComparison.Ordinal);
             var compilation = Analyzed.Project(
                 project,
                 [reference],

@@ -127,7 +127,7 @@ internal static class ArcSpecificationFacts
             SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or
             SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 => "Int",
             SpecialType.System_Decimal or SpecialType.System_Double or SpecialType.System_Single => "Decimal",
-            _ => type.Name
+            _ => type.Is("System.Guid") ? "Uuid" : type.Name
         },
         Subject = type is INamedTypeSymbol named ? context.SubjectForType(named) : null
     };
