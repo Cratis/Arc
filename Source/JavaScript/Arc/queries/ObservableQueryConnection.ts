@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import { AbandonedConnection } from './AbandonedConnection.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
@@ -25,6 +26,8 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
     private _lastPongLatency: number = 0;
     private _latencySamples: number[] = [];
     private _connectionStartTime?: number;
+    private _open?: () => void;
+    private readonly _abandoned = new AbandonedConnection(() => this.startOver());
 
     /**
      * Initializes a new instance of the {@link ObservableQueryConnection<TDataType>} class.
@@ -87,6 +90,18 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         }
 
         const connectSocket = () => {
+            let isLost = false;
+
+            // A socket that fails raises both an error and a close. Together they are one lost connection.
+            const reconnect = () => {
+                if (isLost) return;
+                isLost = true;
+                this.stopPinging();
+                if (!this._reconnectPolicy.schedule(connectSocket, url)) {
+                    this._abandoned.abandon(new Map([[url, { callback: dataReceived }]]));
+                }
+            };
+
             this._socket = new WebSocket(url);
             this._socket.onopen = () => {
                 if (this._disconnected) return;
@@ -98,14 +113,12 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
             this._socket.onclose = () => {
                 if (this._disconnected || this._unauthorized) return;
                 console.log(`Unexpected connection closed for route '${url}'`);
-                this.stopPinging();
-                this._reconnectPolicy.schedule(connectSocket, url);
+                reconnect();
             };
             this._socket.onerror = (error) => {
                 if (this._disconnected || this._unauthorized) return;
                 console.log(`Error with connection for '${url}' - ${error}`);
-                this.stopPinging();
-                this._reconnectPolicy.schedule(connectSocket, url);
+                reconnect();
             };
             this._socket.onmessage = (ev) => {
                 if (this._disconnected) {
@@ -117,6 +130,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         };
 
         if (this._disconnected || this._unauthorized) return;
+        this._open = connectSocket;
         connectSocket();
     }
 
@@ -127,11 +141,18 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         }
         console.log(`Disconnecting '${this._url}'`);
         this._disconnected = true;
+        this._abandoned.clear();
         this._reconnectPolicy.cancel();
         this.stopPinging();
         this._socket?.close();
         console.log(`Connection for '${this._url}' closed`);
         this._socket = undefined!;
+    }
+
+    private startOver() {
+        this._abandoned.clear();
+        this._reconnectPolicy.reset();
+        this._open?.();
     }
 
     private startPinging() {
