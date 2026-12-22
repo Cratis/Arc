@@ -1,31 +1,31 @@
-<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-    <!-- net11.0 uses the 11.x line of the runtime-aligned Microsoft packages; the base file is the net10.0 pin.
+  <!-- net11.0 uses the 11.x line of the runtime-aligned Microsoft packages; the base file is the net10.0 pin.
          Microsoft.Extensions.Telemetry, Resilience and TimeProvider.Testing now have an 11.x release (11.0.1) and follow it on net11.0. -->
-    <ItemGroup Condition=" '$(TargetFramework)' != 'net10.0' AND '$(TargetFramework)' != 'netstandard2.0' ">
-        <!-- The whole EF Core stack moves together: EF Core 11 must not be mixed with the Npgsql 10 provider. -->
-        <PackageVersion Update="Microsoft.EntityFrameworkCore" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
-        <PackageVersion Update="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.Configuration.FileExtensions" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.Hosting" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.Logging" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
-        <PackageVersion Update="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
-        <PackageVersion Update="Microsoft.Extensions.Telemetry" Version="11.0.1" />
-        <PackageVersion Update="Microsoft.Extensions.Resilience" Version="11.0.1" />
-        <PackageVersion Update="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
-        <!-- Microsoft.AspNetCore.OpenApi stays on the 10.0.x pin of the base file: Arc.OpenApi (net10.0 only) is built on Microsoft.OpenApi 2.x,
+  <ItemGroup Condition=" '$(TargetFramework)' != 'net10.0' AND '$(TargetFramework)' != 'netstandard2.0' ">
+    <!-- The whole EF Core stack moves together: EF Core 11 must not be mixed with the Npgsql 10 provider. -->
+    <PackageVersion Update="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+    <PackageVersion Update="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Configuration.FileExtensions" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
+    <PackageVersion Update="Microsoft.Extensions.Telemetry" Version="11.0.1" />
+    <PackageVersion Update="Microsoft.Extensions.Resilience" Version="11.0.1" />
+    <PackageVersion Update="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
+    <!-- Microsoft.AspNetCore.OpenApi stays on the 10.0.x pin of the base file: Arc.OpenApi (net10.0 only) is built on Microsoft.OpenApi 2.x,
              which the 11.x package replaces with 3.x. Arc.Swagger uses Microsoft.OpenApi 3.x through Swashbuckle.AspNetCore 11.
              Moving Arc.OpenApi is tracked for Arc 23. -->
-        <PackageVersion Update="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-        <PackageVersion Update="System.Collections.Immutable" Version="11.0.0" />
-        <PackageVersion Update="System.Reflection.MetadataLoadContext" Version="11.0.0" />
-        <PackageVersion Update="System.Text.Json" Version="11.0.1" />
-        <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="11.0.0" />
-        <PackageVersion Update="System.Security.Cryptography.Xml" Version="11.0.0" />
-        <PackageVersion Update="System.Formats.Asn1" Version="11.0.0" />
-    </ItemGroup>
+    <PackageVersion Update="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+    <PackageVersion Update="System.Collections.Immutable" Version="11.0.0" />
+    <PackageVersion Update="System.Reflection.MetadataLoadContext" Version="11.0.0" />
+    <PackageVersion Update="System.Text.Json" Version="11.0.1" />
+    <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageVersion Update="System.Security.Cryptography.Xml" Version="11.0.0" />
+    <PackageVersion Update="System.Formats.Asn1" Version="11.0.1" />
+  </ItemGroup>
 </Project>
