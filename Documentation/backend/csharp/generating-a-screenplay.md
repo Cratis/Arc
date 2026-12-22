@@ -1029,7 +1029,7 @@ Other identity the adapter cannot retain also blocks a command or read-model sce
 
 Generated values configured in code outside the specification class and its base classes are not seen.
 
-The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
+The adapter contributes scenarios that target a command or a read model. It reports an event scenario that has neither with `ARCSP0001`.
 
 The adapter retains scenario-, step-, value-, and rejection-level source ranges separately from the existing Arc model. This does not change legacy model equality or the current `.play` generator's compatibility output. It creates one fixed `DotNetSourceStructures` snapshot and asks `DotNetSourcePlacementDerivation` to place all exact targets together. Application and specification projects therefore use the application target's source placement, read-model and query targets retain `StateView` placement, and folder/namespace disagreement or invalid source policy produces a typed `DOTNETSP####` diagnostic instead of a guessed placement. Generation attaches a scenario only through that exact target placement and lowers it only after complete atomic admission.
 

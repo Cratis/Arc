@@ -112,6 +112,15 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     }
 
     /// <summary>
+    /// Reads a concrete scalar occurrence value without following held members.
+    /// </summary>
+    /// <param name="expression">The literal or concept construction.</param>
+    /// <param name="model">The model resolving the value.</param>
+    /// <param name="models">The models resolving concept declarations.</param>
+    /// <returns>The literal, or null when the value is computed or forwarding is unproven.</returns>
+    internal static LiteralSource? ReadLiteral(ExpressionSyntax expression, SemanticModel model, SemanticModels models) => LiteralOf(expression, model, models).Literal;
+
+    /// <summary>
     /// Reads the source of a step for the neutral facts only, leaving everything the document is generated from untouched.
     /// </summary>
     /// <param name="invocation">The call stating an occurrence.</param>
@@ -162,15 +171,6 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         return Matches(source, _commandSource) || Matches(source, _commandMemberSource);
     }
-
-    /// <summary>
-    /// Reads a concrete scalar occurrence value without following held members.
-    /// </summary>
-    /// <param name="expression">The literal or concept construction.</param>
-    /// <param name="model">The model resolving the value.</param>
-    /// <param name="models">The models resolving concept declarations.</param>
-    /// <returns>The literal, or null when the value is computed or forwarding is unproven.</returns>
-    internal static LiteralSource? ReadLiteral(ExpressionSyntax expression, SemanticModel model, SemanticModels models) => LiteralOf(expression, model, models).Literal;
 
     static ExpressionSyntax? StatedSourceOf(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel semanticModel, bool includeReadModels = false)
     {
