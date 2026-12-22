@@ -144,7 +144,12 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return Unfaithful(reason);
         }
 
-        var provable = source.Literal is not null || identities.Yields(expression, semanticModel);
+        if (source.Literal is not null && StatesProtected(expression, semanticModel, new(SymbolEqualityComparer.Default)))
+        {
+            return Unfaithful("its event source is marked as personal or secret data");
+        }
+
+        var provable = source.Literal is not null || IsFresh(expression, semanticModel, identities, new(SymbolEqualityComparer.Default));
         var collapses = _evidenceSources.Exists(previous => (source.Literal is null || previous.Literal is null) && !Same(source, previous));
         _evidenceSources.Add(source);
 
@@ -192,6 +197,20 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         return expression;
     }
+
+    static ExpressionSyntax? DeclaredValueOf(ISymbol symbol, SyntaxReference reference) => reference.GetSyntax() switch
+    {
+        VariableDeclaratorSyntax variable => variable.Initializer?.Value,
+        PropertyDeclarationSyntax property when symbol is IPropertySymbol => property.Initializer?.Value ?? property.ExpressionBody?.Expression,
+        _ => null
+    };
+
+    static ExpressionSyntax? ReturnedBy(SyntaxNode declaration) => declaration switch
+    {
+        MethodDeclarationSyntax { ExpressionBody.Expression: var expression } => expression,
+        MethodDeclarationSyntax { Body.Statements: [ReturnStatementSyntax { Expression: var expression }] } => expression,
+        _ => null
+    };
 
     static bool Same(Source left, Source right) =>
         left.Literal is not null && right.Literal is not null
@@ -266,6 +285,96 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         held.InitializerOf(symbol, compilation) is { } initializer && models.For(initializer.SyntaxTree) is { } model
             ? LiteralOf(initializer, model, models)
             : (null, null);
+
+    bool StatesProtected(ExpressionSyntax expression, SemanticModel model, HashSet<ISymbol> followed)
+    {
+        var protectedConcepts = ModelsFor(model).ProtectedConcepts;
+        foreach (var node in expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+        {
+            if (model.GetTypeInfo(node).Type is INamedTypeSymbol type && protectedConcepts.Contains(type))
+            {
+                return true;
+            }
+
+            var symbol = model.GetSymbolInfo(node).Symbol;
+            if (symbol is IPropertySymbol property && protectedConcepts.Protects(property))
+            {
+                return true;
+            }
+
+            if (symbol is IFieldSymbol or ILocalSymbol or IPropertySymbol && followed.Add(symbol) &&
+                symbol.DeclaringSyntaxReferences.Select(reference => DeclaredValueOf(symbol, reference)).OfType<ExpressionSyntax>()
+                    .Any(value => ModelsFor(model).For(value.SyntaxTree) is { } declaring && StatesProtected(value, declaring, followed)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Stricter than <see cref="GeneratedIdentities.Yields(ExpressionSyntax, SemanticModel)"/>, which the document generator relies on: a stable local
+    /// counts, and a factory declared in source has to show that what it returns is made on the spot.
+    /// </summary>
+    /// <param name="expression">The source expression.</param>
+    /// <param name="model">The model of the tree it lives in.</param>
+    /// <param name="identities">The reader recognizing identities made on the spot.</param>
+    /// <param name="followed">The members and factories already followed.</param>
+    /// <returns>True when the expression is proven to yield a fresh identity.</returns>
+    bool IsFresh(ExpressionSyntax expression, SemanticModel model, GeneratedIdentities identities, HashSet<ISymbol> followed)
+    {
+        expression = MappingSourceReader.Unwrap(expression);
+        if (expression is InvocationExpressionSyntax invocation)
+        {
+            return identities.Yields(invocation, model) && model.GetSymbolInfo(invocation).Symbol is IMethodSymbol factory &&
+                IsProvenFactory(factory, model, identities, followed);
+        }
+
+        // Reading the source has already refused a local that is not stable.
+        return expression is IdentifierNameSyntax or MemberAccessExpressionSyntax &&
+            model.GetSymbolInfo(expression).Symbol is (IFieldSymbol or ILocalSymbol or IPropertySymbol) and { } symbol &&
+            followed.Add(symbol) &&
+            symbol.DeclaringSyntaxReferences.Select(reference => DeclaredValueOf(symbol, reference)).OfType<ExpressionSyntax>()
+                .Any(value => ModelsFor(model).For(value.SyntaxTree) is { } declaring && IsFresh(value, declaring, identities, followed));
+    }
+
+    bool IsProvenFactory(IMethodSymbol factory, SemanticModel model, GeneratedIdentities identities, HashSet<ISymbol> followed)
+    {
+        var models = ModelsFor(model);
+        var declared = models.SourceOf(factory) ?? factory;
+        if (declared.DeclaringSyntaxReferences.Length == 0)
+        {
+            return true;
+        }
+
+        return followed.Add(declared) && declared.DeclaringSyntaxReferences is [var reference] &&
+            ReturnedBy(reference.GetSyntax()) is { } returned && models.For(returned.SyntaxTree) is { } declaring &&
+            IsNewlyMade(returned, declaring, identities, followed);
+    }
+
+    bool IsNewlyMade(ExpressionSyntax expression, SemanticModel model, GeneratedIdentities identities, HashSet<ISymbol> followed)
+    {
+        if (ValuePreservingConversions.UnprovenEventSourceConversion(expression, model, ModelsFor(model)) is not null)
+        {
+            return false;
+        }
+
+        expression = MappingSourceReader.Unwrap(expression);
+        var symbol = model.GetSymbolInfo(expression).Symbol as IMethodSymbol;
+
+        return expression switch
+        {
+            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } when string.Equals(symbol?.Name, "ToString", StringComparison.Ordinal) && symbol!.ContainingType.Is("System.Guid") =>
+                IsNewlyMade(access.Expression, model, identities, followed),
+            InvocationExpressionSyntax invocation when symbol is not null && identities.Yields(invocation, model) =>
+                IsProvenFactory(symbol, model, identities, followed),
+            BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [var argument], Initializer: null } when symbol is not null &&
+                new UuidConstructorForwarding(ModelsFor(model)).ReadEventSource(symbol) =>
+                IsNewlyMade(argument.Expression, model, identities, followed),
+            _ => false
+        };
+    }
 
     LiteralSource? ReadCommandSource(Source source, bool requireLiteral)
     {

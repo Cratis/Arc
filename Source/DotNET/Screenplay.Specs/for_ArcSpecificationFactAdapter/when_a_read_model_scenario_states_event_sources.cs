@@ -46,7 +46,9 @@ public class when_a_read_model_scenario_states_event_sources : Specification
         """;
 
     const string Scenario = """
+        using System;
         using System.Threading.Tasks;
+        using Cratis.Chronicle.Compliance.GDPR;
         using Cratis.Chronicle.Events;
         using Cratis.Chronicle.Testing.ReadModels;
         using Cratis.Specifications;
@@ -65,6 +67,8 @@ public class when_a_read_model_scenario_states_event_sources : Specification
 
             static EventSourceId NextId() => EventSourceId.New();
 
+            MEMBERS
+
             async Task Establish()
             {
                 FIRST;
@@ -73,6 +77,8 @@ public class when_a_read_model_scenario_states_event_sources : Specification
 
             [Fact] void should_project_name() => _scenario.Instance!.Name.ShouldEqual("Screenplay");
         }
+
+        TYPES
         """;
 
     const string Seed = """await _scenario.Given.ForEventSource("project").Events(new ProjectRegistered("Screenplay"))""";
@@ -120,6 +126,7 @@ public class when_a_read_model_scenario_states_event_sources : Specification
     [InlineData("_ = 0", """await Held.Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData("_ = 0", """await _scenario.Given.ForEventSource("project").OnStream().Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData("_ = 0", """await _scenario.Given.ForEventSource("project").WithTags("tag").Events(new ProjectRegistered("Screenplay"))""")]
+    [InlineData("_ = 0", """var id = EventSourceId.New(); id = EventSourceId.New(); await _scenario.Given.ForEventSource(id).Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData(Seed, """await _scenario.Given.ForEventSource("project").ReadModel(new ProjectOverview { Name = "Screenplay" })""")]
     public void should_block_at_the_step_that_loses_identity(string first, string second)
     {
@@ -128,6 +135,60 @@ public class when_a_read_model_scenario_states_event_sources : Specification
         contribution.Facts.ShouldBeEmpty();
         var diagnostic = contribution.Diagnostics.Single(_ => _.Code == "ARCSP0001");
         diagnostic.Source!.StartLine.ShouldEqual(Array.FindIndex(Scenario.Split('\n'), line => line.Contains("SECOND", StringComparison.Ordinal)) + 1);
+    }
+
+    [Theory]
+    [InlineData("Fixtures.Owner", "", """public static class Fixtures { [PII] public static string Owner { get; } = "secret-owner"; }""")]
+    [InlineData("_owner", "readonly EventSourceId _owner = Fixtures.Owner;", """public static class Fixtures { [PII] public static string Owner { get; } = "secret-owner"; }""")]
+    [InlineData("""new OwnerId("secret-owner")""", "", "[PII] public record OwnerId(string Value) : EventSourceId<string>(Value);")]
+    [InlineData("_owner", """readonly OwnerId _owner = new("secret-owner");""", "[PII] public record OwnerId(string Value) : EventSourceId<string>(Value);")]
+    public void should_withhold_a_protected_source(string source, string members, string types)
+    {
+        var contribution = Analyze("_ = 0", Seed.Replace("\"project\"", source, StringComparison.Ordinal), members, types);
+
+        contribution.Facts.ShouldBeEmpty();
+        contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
+        contribution.Diagnostics.Any(_ => _.ToString()!.Contains("secret-owner", StringComparison.Ordinal)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void should_state_no_source_for_a_fresh_identity_held_in_a_local()
+    {
+        const string seed = """await _scenario.Given.ForEventSource(id).Events(new ProjectRegistered("Screenplay"))""";
+
+        var contribution = Analyze($"var id = EventSourceId.New(); {seed}", seed);
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        Sources(contribution).ShouldEqual([null, null]);
+    }
+
+    [Theory]
+    [InlineData("MadeId.New()", "public record MadeId(Guid Value) : EventSourceId<Guid>(Value) { public static MadeId New() => new(Guid.NewGuid()); }")]
+    [InlineData("MadeId.New()", "public record MadeId(string Value) : EventSourceId<string>(Value) { public static MadeId New() { return new(Guid.NewGuid().ToString()); } }")]
+    [InlineData("_made", "public record MadeId(Guid Value) : EventSourceId<Guid>(Value) { public static MadeId New() => new(Guid.NewGuid()); }")]
+    public void should_state_no_source_for_a_factory_proven_to_make_one(string source, string types)
+    {
+        var contribution = Analyze("_ = 0", Seed.Replace("\"project\"", source, StringComparison.Ordinal), "readonly MadeId _made = MadeId.New();", types);
+
+        contribution.Diagnostics.ShouldBeEmpty();
+        Sources(contribution).ShouldEqual([null]);
+    }
+
+    [Theory]
+    [InlineData("FixedId.New()", "")]
+    [InlineData("_fixedId", "readonly FixedId _fixedId = FixedId.New();")]
+    [InlineData("local", "")]
+    public void should_block_a_factory_returning_a_fixed_value(string source, string members)
+    {
+        var seed = Seed.Replace("\"project\"", source, StringComparison.Ordinal);
+        var contribution = Analyze(
+            "_ = 0",
+            source == "local" ? $"var local = FixedId.New(); {seed}" : seed,
+            members,
+            """public record FixedId(string Value) : EventSourceId<string>(Value) { public static FixedId New() => new("fixed"); }""");
+
+        contribution.Facts.ShouldBeEmpty();
+        contribution.Diagnostics.Count(_ => _.Code == "ARCSP0001").ShouldEqual(1);
     }
 
     [Fact]
@@ -160,16 +221,17 @@ public class when_a_read_model_scenario_states_event_sources : Specification
             .OrderBy(_ => _.Definition.Key.Index)
             .Select(_ => _.Definition.EventSource);
 
-    static Compilation Compile(string first, string second) => Analyzed.Compile(
+    static Compilation Compile(string first, string second, string members = "", string types = "") => Analyzed.Compile(
     [
         ("Projects/Registration/RegisterProject/ProjectRegistered.cs", Event),
         ("Projects/Overview/ListProjects/ProjectOverview.cs", StateView),
-        (ScenarioPath, Scenario.Replace("FIRST", first, StringComparison.Ordinal).Replace("SECOND", second, StringComparison.Ordinal)),
+        (ScenarioPath, Scenario.Replace("FIRST", first, StringComparison.Ordinal).Replace("SECOND", second, StringComparison.Ordinal)
+            .Replace("MEMBERS", members, StringComparison.Ordinal).Replace("TYPES", types, StringComparison.Ordinal)),
         (IntegrationTesting.Path, IntegrationTesting.Source)
     ]);
 
-    static AdapterContribution Analyze(string first, string second = "_ = 0") =>
+    static AdapterContribution Analyze(string first, string second = "_ = 0", string members = "", string types = "") =>
         new ArcSpecificationFactAdapter().Analyze(
-            new DotNetAnalysisContext([SourceProjects.Create("Projects", DotNetProjectRole.Application, Compile(first, second))]),
+            new DotNetAnalysisContext([SourceProjects.Create("Projects", DotNetProjectRole.Application, Compile(first, second, members, types))]),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
 }
