@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Queries.ModelBound;
+using Cratis.Serialization;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
@@ -18,6 +19,7 @@ namespace Cratis.Arc.MongoDB;
 public static class MongoDBDefaults
 {
     static readonly OneTimeInitialization _initialization = new();
+    static INamingPolicy? _namingPolicy;
 
     /// <summary>
     /// Initializes the MongoDB defaults.
@@ -28,8 +30,13 @@ public static class MongoDBDefaults
     /// <see cref="MongoDBDefaultsInitializationFailed"/> rather than letting a host run without the defaults.
     /// </remarks>
     /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The same thread re-entered initialization.</exception>
+    /// <exception cref="MongoDBNamingPolicyConflict">The requested naming policy conflicts with the process-wide policy.</exception>
     public static void Initialize(IMongoDBBuilder builder) => _initialization.Run(() =>
         {
+            var namingPolicy = builder.NamingPolicy;
+            ApplyNamingPolicy(namingPolicy);
+
             var conventionPackFilters = builder
                 .ConventionPackFilters
                 .Select(_ => (Activator.CreateInstance(_) as ICanFilterMongoDBConventionPacksForType)!)
@@ -66,7 +73,10 @@ public static class MongoDBDefaults
             BsonSerializer
                 .RegisterSerializer(new ObjectSerializer(CustomObjectDiscriminatorConvention.Instance, GuidRepresentation.Standard, t => true));
 
-            RegisterConventionAsPack(conventionPackFilters, NamingPolicyNameConvention.ConventionName, new NamingPolicyNameConvention());
+            RegisterConventionAsPack(
+                conventionPackFilters,
+                NamingPolicyNameConvention.ConventionName,
+                namingPolicy is null ? new NamingPolicyNameConvention() : new NamingPolicyNameConvention(namingPolicy));
             RegisterConventionAsPack(conventionPackFilters, ConventionPacks.IgnoreExtraElements, new IgnoreExtraElementsConvention(true));
 
             // Scoped to read models rather than every BSON type in the process: a collection that materializes as empty
@@ -82,7 +92,8 @@ public static class MongoDBDefaults
 
             RegisterDerivedTypeDiscriminatorConventions();
             RegisterClassMaps(builder);
-        });
+        },
+        () => ApplyNamingPolicy(builder.NamingPolicy));
 
     /// <summary>
     /// Registers the class maps of an <see cref="IMongoDBBuilder"/>.
@@ -110,6 +121,28 @@ public static class MongoDBDefaults
             .GetMethod(nameof(RegisterReferenceClassMap), BindingFlags.Static | BindingFlags.NonPublic)!
             .MakeGenericMethod(mappedType)
             .Invoke(null, [classMapProvider]);
+
+    static void ApplyNamingPolicy(INamingPolicy? namingPolicy)
+    {
+        if (namingPolicy is null)
+        {
+            return;
+        }
+
+        if (_namingPolicy is not null && !AreCompatible(_namingPolicy, namingPolicy))
+        {
+            throw new MongoDBNamingPolicyConflict(_namingPolicy.GetType(), namingPolicy.GetType());
+        }
+
+        _namingPolicy ??= namingPolicy;
+        DatabaseExtensions.SetNamingPolicy(_namingPolicy);
+    }
+
+    static bool AreCompatible(INamingPolicy configured, INamingPolicy requested) =>
+        Equals(configured, requested) ||
+        (configured.GetPropertyName("SampleProperty") == requested.GetPropertyName("SampleProperty") &&
+         configured.GetPropertyName("Id") == requested.GetPropertyName("Id") &&
+         configured.GetReadModelName(typeof(NamingPolicyProbe)) == requested.GetReadModelName(typeof(NamingPolicyProbe)));
 
     static void RegisterDerivedTypeDiscriminatorConventions()
     {
@@ -203,4 +236,6 @@ public static class MongoDBDefaults
 
         return true;
     }
+
+    sealed class NamingPolicyProbe;
 }

@@ -13,37 +13,51 @@ namespace Cratis.Arc.MongoDB;
 sealed class OneTimeInitialization
 {
     readonly Lock _lock = new();
+    bool _inProgress;
     bool _completed;
     Exception? _failure;
 
     /// <summary>
-    /// Runs the initialization unless it has already completed.
+    /// Runs the initialization or, if already completed, the supplied follow-up under the same lock.
     /// </summary>
     /// <param name="initialize">The initialization to run.</param>
-    /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call failed.</exception>
-    public void Run(Action initialize)
+    /// <param name="afterInitialization">An optional follow-up for later calls. Its failures are not remembered.</param>
+    /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier initialization failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The same thread re-entered this method.</exception>
+    public void Run(Action initialize, Action? afterInitialization = null)
     {
         lock (_lock)
         {
+            if (_inProgress)
+            {
+                throw new MongoDBDefaultsInitializationReentered();
+            }
             if (_failure is not null)
             {
                 throw new MongoDBDefaultsInitializationFailed(_failure);
             }
-            if (_completed)
-            {
-                return;
-            }
 
+            _inProgress = true;
             try
             {
+                if (_completed)
+                {
+                    afterInitialization?.Invoke();
+                    return;
+                }
+
                 initialize();
+                _completed = true;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!_completed)
             {
                 _failure = ex;
                 throw;
             }
-            _completed = true;
+            finally
+            {
+                _inProgress = false;
+            }
         }
     }
 }

@@ -25,8 +25,8 @@ Applies your configured naming policy to all property names. The `RegisterConven
 // Registered automatically with name: "Naming policy based name convention"
 RegisterConventionAsPack(
     conventionPackFilters, 
-    NamingPolicyNameConvention.ConventionName, 
-    new NamingPolicyNameConvention()
+    NamingPolicyNameConvention.ConventionName,
+    new NamingPolicyNameConvention(namingPolicy)
 );
 ```
 

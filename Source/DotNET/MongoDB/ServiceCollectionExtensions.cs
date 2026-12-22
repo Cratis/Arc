@@ -32,6 +32,7 @@ public static class ServiceCollectionExtensions
     /// <param name="configureMongoDB">The optional callback for configuring <see cref="IMongoDBBuilder"/>.</param>
     /// <param name="mongoDBConfigSectionPath">Optional string for the <see cref="MongoDBOptions"/> config section path.</param>
     /// <returns><see cref="IServiceCollection"/> for building continuation.</returns>
+    /// <exception cref="MongoDBNamingPolicyConflict">The requested naming policy conflicts with the process-wide policy.</exception>
     public static IServiceCollection AddCratisMongoDB(
         this IServiceCollection services,
         Action<MongoDBOptions>? configureOptions = default,
@@ -40,7 +41,6 @@ public static class ServiceCollectionExtensions
     {
         var mongoDBBuilder = CreateMongoDBBuilder(configureMongoDB);
 
-        ConfigureNamingPolicy(mongoDBBuilder);
         MongoDBDefaults.Initialize(mongoDBBuilder);
         AddServices(
             services,
@@ -65,14 +65,6 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton<IMongoDBWatcher, MongoDBWatcher>();
         return services;
-    }
-
-    static void ConfigureNamingPolicy(MongoDBBuilder mongoDBBuilder)
-    {
-        if (mongoDBBuilder.NamingPolicy is not null)
-        {
-            DatabaseExtensions.SetNamingPolicy(mongoDBBuilder.NamingPolicy);
-        }
     }
 
     static void AddServices(
