@@ -15,47 +15,6 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 public static class SpecificationEventRoutes
 {
     /// <summary>
-    /// Finds identity an event source builder chain states, or may state, that reading the append does not retain.
-    /// </summary>
-    /// <param name="invocation">The call appending an occurrence.</param>
-    /// <param name="method">The resolved append method.</param>
-    /// <param name="model">The semantic model resolving the chain.</param>
-    /// <returns>The reason identity is lost, or null when the call is not on a builder or its chain states only an event source.</returns>
-    internal static string? LostIdentityOf(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model)
-    {
-        if (!IsSourceBuilder(method.ContainingType))
-        {
-            return null;
-        }
-
-        const string unknown = "appends through an event source builder whose event source and route cannot be read";
-        var call = invocation;
-        while (call.Expression is MemberAccessExpressionSyntax access &&
-            MappingSourceReader.Unwrap(access.Expression) is InvocationExpressionSyntax receiver &&
-            model.GetSymbolInfo(receiver).Symbol is IMethodSymbol candidate)
-        {
-            if (candidate.Name is "ForEventSource" or "ForEventSourceId")
-            {
-                return null;
-            }
-
-            if (candidate.Name == "OnRoute")
-            {
-                return "states a stream route on its event source builder, which Cratis Screenplay Generation cannot carry yet";
-            }
-
-            if (!IsSourceBuilder(candidate.ContainingType))
-            {
-                return unknown;
-            }
-
-            call = receiver;
-        }
-
-        return unknown;
-    }
-
-    /// <summary>
     /// Reads a direct append or a builder known to append without routing metadata.
     /// </summary>
     /// <param name="invocation">The call appending an occurrence.</param>
@@ -118,6 +77,47 @@ public static class SpecificationEventRoutes
 
             return model.GetConstantValue(expression) is { HasValue: true, Value: string value } ? value : null;
         }
+    }
+
+    /// <summary>
+    /// Finds identity an event source builder chain states, or may state, that reading the append does not retain.
+    /// </summary>
+    /// <param name="invocation">The call appending an occurrence.</param>
+    /// <param name="method">The resolved append method.</param>
+    /// <param name="model">The semantic model resolving the chain.</param>
+    /// <returns>The reason identity is lost, or null when the call is not on a builder or its chain states only an event source.</returns>
+    internal static string? LostIdentityOf(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model)
+    {
+        if (!IsSourceBuilder(method.ContainingType))
+        {
+            return null;
+        }
+
+        const string unknown = "appends through an event source builder whose event source and route cannot be read";
+        var call = invocation;
+        while (call.Expression is MemberAccessExpressionSyntax access &&
+            MappingSourceReader.Unwrap(access.Expression) is InvocationExpressionSyntax receiver &&
+            model.GetSymbolInfo(receiver).Symbol is IMethodSymbol candidate)
+        {
+            if (string.Equals(candidate.Name, "ForEventSource", StringComparison.Ordinal) || string.Equals(candidate.Name, "ForEventSourceId", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (string.Equals(candidate.Name, "OnRoute", StringComparison.Ordinal))
+            {
+                return "states a stream route on its event source builder, which Cratis Screenplay Generation cannot carry yet";
+            }
+
+            if (!IsSourceBuilder(candidate.ContainingType))
+            {
+                return unknown;
+            }
+
+            call = receiver;
+        }
+
+        return unknown;
     }
 
     static bool IsSourceBuilder(INamedTypeSymbol type) =>

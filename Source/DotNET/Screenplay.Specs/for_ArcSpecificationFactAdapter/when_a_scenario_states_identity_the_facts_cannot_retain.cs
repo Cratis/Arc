@@ -83,20 +83,20 @@ public class when_a_scenario_states_identity_the_facts_cannot_retain : Specifica
     [Fact]
     public void should_not_block_on_the_source_of_the_command_itself()
     {
-        var contribution = Analyze("""_scenario.Given.ForEventSource("project").Events(new ProjectRegistered("Prior"))""");
+        var contribution = Analyze("""_scenario.Given.ForEventSource("project").Events(new ProjectRegistered("Prior"))""", withPins: false);
 
         contribution.Diagnostics.ShouldBeEmpty();
         contribution.Facts.OfType<SpecificationStepFact>()
             .Single(_ => _.Definition.Phase == SpecificationStepPhase.Given).Definition.EventSource.ShouldBeNull();
     }
 
-    static AdapterContribution Analyze(string given)
+    static AdapterContribution Analyze(string given, bool withPins = true)
     {
         var compilation = Analyzed.Compile(
         [
             ("Projects/Registration/RegisterProject/RegisterProject.cs", Slice),
             (ScenarioPath, Scenario.Replace("GIVEN", given, StringComparison.Ordinal)),
-            ("Testing/Pins.cs", GeneratedValueSources.Pins),
+            ("Testing/Pins.cs", withPins ? GeneratedValueSources.Pins : string.Empty),
             (IntegrationTesting.Path, IntegrationTesting.Source)
         ]);
 
