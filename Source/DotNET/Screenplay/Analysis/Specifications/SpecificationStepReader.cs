@@ -198,7 +198,8 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             For = append ? draft.EventSources.Read(step.Invocation, step.Method, scope.SemanticModel, draft, requireLiteral: route is { Source: not null }) : null,
             Route = route
         };
-        draft.SetWhen(state, issued.Command, step.Invocation.GetLocation());
+        var lostIdentity = append ? SpecificationEventRoutes.LostIdentityOf(step.Invocation, step.Method, scope.SemanticModel) : null;
+        draft.SetWhen(state, issued.Command, step.Invocation.GetLocation(), lostIdentity);
     }
 
     void ReadGivenStep(INamedTypeSymbol steps, Step step, SpecificationStepScope scope)
@@ -210,9 +211,13 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             ? draft.EventSources.Read(step.Invocation, step.Method, scope.SemanticModel, draft, requireLiteral: route is { Source: not null })
             : null;
 
+        var lostIdentity = kind == SpecificationStateKind.Event
+            ? SpecificationEventRoutes.LostIdentityOf(step.Invocation, step.Method, scope.SemanticModel)
+            : null;
+
         foreach (var stated in CallArguments.For(step.Invocation, step.Method, SpecificationCalls.PayloadParameterOf(step.Method) ?? string.Empty))
         {
-            Add(stated, scope, new(kind, source, route));
+            Add(stated, scope, new(kind, source, route), lostIdentity);
         }
     }
 
@@ -257,7 +262,8 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
     /// <param name="stated">The expression stating it.</param>
     /// <param name="scope">What the call stating it is read against.</param>
     /// <param name="given">What the state is.</param>
-    void Add(ExpressionSyntax stated, SpecificationStepScope scope, SpecificationGivenState given)
+    /// <param name="lostIdentity">Why the stated occurrence identity is missing from the model, if it is.</param>
+    void Add(ExpressionSyntax stated, SpecificationStepScope scope, SpecificationGivenState given, string? lostIdentity)
     {
         var (semanticModel, draft, name, location) = scope;
         var (kind, source, route) = given;
@@ -278,6 +284,6 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
             type.Name,
             kind,
             values.Read(construction.Creation, construction.SemanticModel, type, name, location, draft)) { For = source, Route = route };
-        draft.AddGiven(state, type, stated.GetLocation());
+        draft.AddGiven(state, type, stated.GetLocation(), lostIdentity);
     }
 }

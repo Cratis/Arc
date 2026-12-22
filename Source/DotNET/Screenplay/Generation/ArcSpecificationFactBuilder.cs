@@ -60,6 +60,18 @@ internal sealed class ArcSpecificationFactBuilder(
             return null;
         }
 
+        if (evidence.HasUnresolvedCommandSources)
+        {
+            _sourceEvidence.Block(specification, evidence, "it states an event source that is neither the command's own nor readable as a value");
+            return null;
+        }
+
+        if (specification.GeneratedValues.Count > 0 || specification.GenerationFailure is not null)
+        {
+            _sourceEvidence.Block(specification, evidence, "it pins or allows generated values, which generation facts cannot carry");
+            return null;
+        }
+
         var targetsStateView = SpecificationMembers.ReadModelOf(SpecificationMembers.StepsOf(evidence.SourceType)) is not null;
         var targetKind = targetsStateView ? ArtifactKind.ReadModel : ArtifactKind.Command;
         var sliceKind = targetsStateView ? GenerationSliceKind.StateView : GenerationSliceKind.StateChange;
@@ -212,6 +224,11 @@ internal sealed class ArcSpecificationFactBuilder(
             return false;
         }
 
+        if (!TryReadIdentity(specification, evidence, state, stateEvidence, kind, index, out var eventSource))
+        {
+            return false;
+        }
+
         var key = StepKey(scenario, index);
         var valueKeys = new List<SpecificationValueKey>();
         foreach (var value in state.Values)
@@ -245,9 +262,43 @@ internal sealed class ArcSpecificationFactBuilder(
                 Phase = phase,
                 Kind = kind,
                 Artifact = artifactKey,
-                Values = valueKeys
+                Values = valueKeys,
+                EventSource = eventSource
             }
         });
+        return true;
+    }
+
+    bool TryReadIdentity(
+        SpecificationModel specification,
+        SpecificationScenarioEvidence evidence,
+        SpecificationStateModel state,
+        SpecificationStateEvidence stateEvidence,
+        SpecificationStepKind kind,
+        int index,
+        out SpecificationEventSource? eventSource)
+    {
+        eventSource = null;
+
+        if (stateEvidence.LostIdentity is { } lostIdentity)
+        {
+            _sourceEvidence.Block(specification, evidence, stateEvidence.Source, $"step {index} {lostIdentity}");
+            return false;
+        }
+
+        // An unrouted occurrence names no stream, so there is no stream identity to lose.
+        if (state.Route is not null && state.Route != SpecificationEventRouteModel.NoStream)
+        {
+            _sourceEvidence.Block(specification, evidence, $"step {index} states a stream route, which Cratis Screenplay Generation cannot carry yet");
+            return false;
+        }
+
+        if (state.For is not null && !TryEventSource(kind, state.For, out eventSource))
+        {
+            _sourceEvidence.Block(specification, evidence, $"step {index} states an event source that Cratis Screenplay Generation cannot represent exactly");
+            return false;
+        }
+
         return true;
     }
 }
