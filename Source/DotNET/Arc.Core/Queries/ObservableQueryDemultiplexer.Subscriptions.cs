@@ -231,10 +231,10 @@ public partial class ObservableQueryDemultiplexer
         return session.WasUnauthorized;
     }
 
-    Task<ObservableQueryFrameOutcome> DeliverResult(SubscriptionSession session, QueryResult result, CancellationToken operationToken, bool isPush = false) =>
+    Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> DeliverResult(SubscriptionSession session, QueryResult result, CancellationToken operationToken, bool isPush = false) =>
         DeliverCheckedResult(session, result, null, operationToken, isPush);
 
-    async Task<ObservableQueryFrameOutcome> DeliverCheckedResult(
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> DeliverCheckedResult(
         SubscriptionSession session,
         QueryResult result,
         Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
@@ -243,7 +243,7 @@ public partial class ObservableQueryDemultiplexer
     {
         if (!IsCurrent(session.Subscriptions, session.QueryId, session.Operation))
         {
-            return ObservableQueryFrameOutcome.Passed;
+            return (false, ObservableQueryFrameOutcome.Passed);
         }
 
         // Only a result an emission produced is a push; a snapshot or a validation rejection is the answer to the subscribe.
@@ -258,7 +258,7 @@ public partial class ObservableQueryDemultiplexer
             healthTracker.RecordDataServed(session.ConnectionId, session.QueryId);
         }
 
-        return outcome;
+        return (sent, outcome);
     }
 
     async Task DeliverError(SubscriptionSession session, string id, string errorMsg, CancellationToken operationToken)
@@ -507,7 +507,7 @@ public partial class ObservableQueryDemultiplexer
             using var emissionIdentity = ObservableEmissionIdentity.Begin(
                 target.Context, guardServices, snapshotIdentity.Principal ?? target.Context.User, snapshotIdentity.AuthorizedTenant, accessor: httpRequestContextAccessor);
             var guardRequest = new GuardRequest(target.QueryId, snapshotIdentity, queryResult.CorrelationId, guardServices, IsFirstEmission: true, IsSnapshot: true);
-            var outcome = await callbacks.OnCheckedNext(CreateSnapshotResult(queryResult), t => GuardEmission(guardRequest, t), token);
+            var (_, outcome) = await callbacks.OnCheckedNext(CreateSnapshotResult(queryResult), t => GuardEmission(guardRequest, t), token);
             outcome.CheckError?.Throw();
             if (outcome.IsRefused)
             {
@@ -675,8 +675,8 @@ public partial class ObservableQueryDemultiplexer
     readonly record struct SubscriptionCallbacks(
         Func<QueryResult, CancellationToken, Task> OnNext,
         Func<QueryResult, CancellationToken, Task> OnPush,
-        Func<QueryResult, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<ObservableQueryFrameOutcome>> OnCheckedNext,
-        Func<QueryResult, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<ObservableQueryFrameOutcome>> OnCheckedPush,
+        Func<QueryResult, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<(bool Sent, ObservableQueryFrameOutcome Outcome)>> OnCheckedNext,
+        Func<QueryResult, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>?, CancellationToken, Task<(bool Sent, ObservableQueryFrameOutcome Outcome)>> OnCheckedPush,
         Func<string, string, CancellationToken, Task> OnError,
         Func<string, CancellationToken, Task> OnUnauthorized,
         Func<string, ObservableQueryEmissionVerdict, CancellationToken, Task> OnGuardTermination,
