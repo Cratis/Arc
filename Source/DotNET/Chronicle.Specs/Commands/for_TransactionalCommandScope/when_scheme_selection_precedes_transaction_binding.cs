@@ -6,6 +6,7 @@ using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Http;
 using Cratis.Arc.Tenancy;
+using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.EventSequences.Concurrency;
@@ -70,6 +71,7 @@ public class when_scheme_selection_precedes_transaction_binding : Specification
         builder.Services.AddSingleton(eventTypes).AddSingleton(Substitute.For<IEventSources>());
         var concurrency = Substitute.For<IConcurrencyScopeStrategies>();
         builder.Services.AddSingleton(concurrency);
+        builder.Services.AddSingleton(Substitute.For<IEventStore>());
         builder.Services.AddScoped<IUnitOfWorkManager>(services =>
         {
             var tenant = services.GetRequiredService<ITenantIdAccessor>().Current.Value;

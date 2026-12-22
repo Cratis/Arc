@@ -133,8 +133,8 @@ These cancellation extension overloads forward the token to Arc's cancellation-a
 | `ValidationResults` | Individual Arc validation failures remaining after applicable filtering. |
 | `ExceptionMessages`, `ExceptionStackTrace` | Exception details; handle as potentially sensitive diagnostic information. |
 | `AuthorizationFailureReason` | A supplied reason for denial, when present. |
-| `IsRetryable` | Whether the failure is temporary, so the same command can succeed when sent again later; for example, an availability decision or a required context value could not be resolved. Such a result is authorized and carries exception messages; HTTP endpoints answer 503. |
-| `RetryAfter` | Optional `TimeSpan` hint for the minimum wait before retrying the same request. Present only on retryable results; sent as `retryAfter` in JSON and `Retry-After` in whole seconds rounded up over HTTP. |
+| `IsRetryable` | Whether the failure is temporary, so the same command can succeed when sent again later; for example, an availability decision or a required context value could not be resolved. Such a result is authorized and carries exception messages; HTTP endpoints answer 503. Merging a retryable result with a permanent failure (validation, authorization, a constraint violation or an exception) makes the result non-retryable. A Chronicle command that already committed an immediate append, or whose commit outcome is unknown, is never retryable, because a retry would repeat the committed write. |
+| `RetryAfter` | Optional `TimeSpan` hint for the minimum wait before retrying the same request. Present only on retryable results; sent as `retryAfter` in JSON and `Retry-After` in whole seconds rounded up over HTTP. The reported value is clamped to zero through `CommandResult.MaxRetryAfter` (one hour), so JSON and the header always agree. |
 | `CorrelationId` | Identifier for correlating this execution. |
 | `Recovery` | Optional backend-only command operation recovery summary; excluded from HTTP JSON. |
 | `OperationOutcomes` | Backend-only observations of started operation invocations; excluded from HTTP JSON. |
