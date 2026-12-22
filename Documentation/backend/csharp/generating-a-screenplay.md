@@ -1017,9 +1017,15 @@ Other identity the adapter cannot retain also blocks a command scenario with `AR
 - A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)`.
 - A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
 - An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
-- A scenario that calls `PinGeneratedValue` or `AllowGeneration`.
+- A call to `PinGeneratedValue` or `AllowGeneration` in `Establish` or `Because`.
 
-Two cases are not recovered yet, and the omission is not reported: event sources in read-model scenarios, and the event source of a read model given to a command scenario.
+Some cases are not recovered yet, and the omission is not reported:
+
+- Event sources in read-model scenarios.
+- The event source of a read model given to a command scenario.
+- Generated values configured where the scenario is created, such as in a field initializer.
+
+The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
 
 The adapter retains scenario-, step-, value-, and rejection-level source ranges separately from the existing Arc model. This does not change legacy model equality or the current `.play` generator's compatibility output. It creates one fixed `DotNetSourceStructures` snapshot and asks `DotNetSourcePlacementDerivation` to place all exact targets together. Application and specification projects therefore use the application target's source placement, read-model and query targets retain `StateView` placement, and folder/namespace disagreement or invalid source policy produces a typed `DOTNETSP####` diagnostic instead of a guessed placement. Generation attaches a scenario only through that exact target placement and lowers it only after complete atomic admission.
 
