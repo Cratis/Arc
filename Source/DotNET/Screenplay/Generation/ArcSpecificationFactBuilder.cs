@@ -212,6 +212,11 @@ internal sealed class ArcSpecificationFactBuilder(
             return false;
         }
 
+        if (!TryReadIdentity(specification, evidence, state, kind, index, out var eventSource))
+        {
+            return false;
+        }
+
         var key = StepKey(scenario, index);
         var valueKeys = new List<SpecificationValueKey>();
         foreach (var value in state.Values)
@@ -245,9 +250,36 @@ internal sealed class ArcSpecificationFactBuilder(
                 Phase = phase,
                 Kind = kind,
                 Artifact = artifactKey,
-                Values = valueKeys
+                Values = valueKeys,
+                EventSource = eventSource
             }
         });
+        return true;
+    }
+
+    bool TryReadIdentity(
+        SpecificationModel specification,
+        SpecificationScenarioEvidence evidence,
+        SpecificationStateModel state,
+        SpecificationStepKind kind,
+        int index,
+        out SpecificationEventSource? eventSource)
+    {
+        eventSource = null;
+
+        // An unrouted occurrence names no stream, so there is no stream identity to lose.
+        if (state.Route is not null && state.Route != SpecificationEventRouteModel.NoStream)
+        {
+            _sourceEvidence.Block(specification, evidence, $"step {index} states a stream route, which Cratis Screenplay Generation cannot carry yet");
+            return false;
+        }
+
+        if (state.For is not null && !TryEventSource(kind, state.For, out eventSource))
+        {
+            _sourceEvidence.Block(specification, evidence, $"step {index} states an event source that Cratis Screenplay Generation cannot represent exactly");
+            return false;
+        }
+
         return true;
     }
 }

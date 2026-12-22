@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Text;
 using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Emission.Types;
 using Cratis.Arc.Screenplay.Model;
@@ -88,6 +89,30 @@ internal static class ArcSpecificationFacts
     }
 
     /// <summary>
+    /// Converts the literal event source of an occurrence, when Screenplay can restate it without loss.
+    /// </summary>
+    /// <param name="kind">The neutral kind of the step stating the source.</param>
+    /// <param name="source">The authored literal.</param>
+    /// <param name="eventSource">The neutral event source.</param>
+    /// <returns><see langword="true"/> when the source is exactly representable.</returns>
+    /// <remarks>
+    /// The type is left unstated, because a literal does not say what the identity it is converted to is declared as.
+    /// </remarks>
+    public static bool TryEventSource(SpecificationStepKind kind, LiteralSource source, out SpecificationEventSource? eventSource)
+    {
+        eventSource = null;
+        if (kind is not (SpecificationStepKind.Event or SpecificationStepKind.Command) ||
+            !TryValue(source.Value, out var valueKind, out var scalar) ||
+            !IsExactEventSource(valueKind, scalar))
+        {
+            return false;
+        }
+
+        eventSource = new() { Kind = valueKind, Scalar = scalar! };
+        return true;
+    }
+
+    /// <summary>
     /// Creates a neutral type reference from an exact Roslyn type.
     /// </summary>
     /// <param name="type">The exact Roslyn type.</param>
@@ -156,4 +181,25 @@ internal static class ArcSpecificationFacts
     }
 
     static string AdapterId(string kind) => $"cratis.arc.specifications:{kind}";
+
+    static bool IsExactEventSource(SpecificationValueKind kind, string? scalar) => kind switch
+    {
+        SpecificationValueKind.Text => !scalar!.Any(char.IsControl) &&
+            string.Equals(Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(scalar!)), scalar, StringComparison.Ordinal),
+        SpecificationValueKind.Number => IsExactNumber(scalar!),
+        SpecificationValueKind.Boolean => true,
+        _ => false
+    };
+
+    static bool IsExactNumber(string scalar)
+    {
+        // Screenplay reads and reprints numbers as doubles, without exponents.
+        const NumberStyles styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+        return decimal.TryParse(scalar, styles, CultureInfo.InvariantCulture, out var written) &&
+            double.TryParse(scalar, styles, CultureInfo.InvariantCulture, out var number) &&
+            decimal.TryParse(number.ToString("R", CultureInfo.InvariantCulture), styles, CultureInfo.InvariantCulture, out var reprinted) &&
+            written == reprinted &&
+            (written != 0 || !scalar.StartsWith('-'));
+    }
 }
