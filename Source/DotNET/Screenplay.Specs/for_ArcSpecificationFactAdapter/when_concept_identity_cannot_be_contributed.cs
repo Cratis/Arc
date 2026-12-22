@@ -91,7 +91,7 @@ public class when_concept_identity_cannot_be_contributed
     public void should_not_contribute_a_generic_concept(string declaration, string text, string number)
     {
         const string name = "Projects";
-        var compilation = Analyzed.Project(name, [], ("Projects/Registration/RegisterProject.cs", $$"""
+        var source = $$"""
             using Cratis.Arc.Commands.ModelBound;
             using Cratis.Chronicle.Keys;
             using Cratis.Concepts;
@@ -105,7 +105,8 @@ public class when_concept_identity_cannot_be_contributed
             {
                 public void Handle() { }
             }
-            """));
+            """;
+        var compilation = Analyzed.Project(name, [], ("Projects/Registration/RegisterProject.cs", source));
         var project = SourceProjects.Create(name, DotNetProjectRole.Application, compilation);
         var context = new DotNetAnalysisContext([project]);
         var command = compilation.GetTypeByMetadataName("Projects.Registration.RegisterProject")!;
