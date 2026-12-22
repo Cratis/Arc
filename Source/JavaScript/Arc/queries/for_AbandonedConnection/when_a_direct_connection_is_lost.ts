@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+import type sinon from 'sinon';
 import { observableQueryConnectionAbandoned } from '../observableQueryConnectionAbandoned.js';
 import { a_direct_connection, transports } from './given/a_direct_connection.js';
 
@@ -79,5 +80,46 @@ for (const [name, transport] of transports) describe(`when a direct ${name} conn
         });
 
         it('should not try again', () => context.opened.length.should.equal(1));
+    });
+
+    describe('and the lost connection delivers a late message', () => {
+        beforeEach(() => {
+            context.abandon();
+            context.opened[0].onmessage!({ data: JSON.stringify({ isSuccess: false, isAuthorized: false }) });
+        });
+
+        it('should ignore the message', () => context.results.length.should.equal(1));
+    });
+
+    describe('and the query connects again while an attempt is waiting', () => {
+        beforeEach(() => {
+            context.lose();
+            context.policy.cancel.resetHistory();
+            context.connection.connect(() => undefined);
+        });
+
+        it('should cancel the waiting attempt', () => context.policy.cancel.called.should.be.true);
+        it('should open one new connection', () => context.opened.length.should.equal(2));
+    });
+
+    describe('and the query connects again when it receives the failed result', () => {
+        beforeEach(() => {
+            context.onResult = () => context.connection.connect(() => undefined);
+            context.abandon();
+            context.window.dispatchEvent(new Event('online'));
+        });
+
+        it('should open one new connection', () => context.opened.length.should.equal(2));
+    });
+
+    describe('and the query connects again while it is still connected', () => {
+        beforeEach(() => {
+            context.connection.connect(() => undefined);
+            context.opened[0].onclose?.();
+            context.opened[0].onerror?.();
+        });
+
+        it('should close the first connection', () => (context.opened[0].close as sinon.SinonStub).calledOnce.should.be.true);
+        it('should not reconnect the first connection', () => context.policy.schedule.called.should.be.false);
     });
 });

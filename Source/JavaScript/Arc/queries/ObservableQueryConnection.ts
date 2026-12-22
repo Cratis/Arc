@@ -90,11 +90,13 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         }
 
         const connectSocket = () => {
+            const socket = new WebSocket(url);
+            this._socket = socket;
             let isLost = false;
+            const isActive = () => this._socket === socket && !isLost;
 
             // A socket that fails raises both an error and a close. Together they are one lost connection.
             const reconnect = () => {
-                if (isLost) return;
                 isLost = true;
                 this.stopPinging();
                 if (!this._reconnectPolicy.schedule(connectSocket, url)) {
@@ -102,34 +104,35 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
                 }
             };
 
-            this._socket = new WebSocket(url);
-            this._socket.onopen = () => {
-                if (this._disconnected) return;
+            socket.onopen = () => {
+                if (this._disconnected || !isActive()) return;
                 console.log(`Connection for '${url}' established`);
                 this._reconnectPolicy.reset();
                 this._connectionStartTime = Date.now();
                 this.startPinging();
             };
-            this._socket.onclose = () => {
-                if (this._disconnected || this._unauthorized) return;
+            socket.onclose = () => {
+                if (this._disconnected || this._unauthorized || !isActive()) return;
                 console.log(`Unexpected connection closed for route '${url}'`);
                 reconnect();
             };
-            this._socket.onerror = (error) => {
-                if (this._disconnected || this._unauthorized) return;
+            socket.onerror = (error) => {
+                if (this._disconnected || this._unauthorized || !isActive()) return;
                 console.log(`Error with connection for '${url}' - ${error}`);
                 reconnect();
             };
-            this._socket.onmessage = (ev) => {
+            socket.onmessage = (ev) => {
                 if (this._disconnected) {
                     console.log('Received message after closing connection');
                     return;
                 }
+                if (!isActive()) return;
                 this.handleMessage(ev.data, dataReceived);
             };
         };
 
         if (this._disconnected || this._unauthorized) return;
+        this.retireCurrent();
         this._open = connectSocket;
         connectSocket();
     }
@@ -147,6 +150,16 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         this._socket?.close();
         console.log(`Connection for '${this._url}' closed`);
         this._socket = undefined!;
+    }
+
+    /** Connecting again replaces the current socket and any attempt to recover it. */
+    private retireCurrent() {
+        this._abandoned.clear();
+        this._reconnectPolicy.cancel();
+        this.stopPinging();
+        const socket = this._socket;
+        this._socket = undefined!;
+        socket?.close();
     }
 
     private startOver() {

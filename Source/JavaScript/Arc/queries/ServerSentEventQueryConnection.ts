@@ -75,13 +75,16 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
             }
         }
 
+        this.retireCurrent();
         this._open = () => {
             const eventSource = createEventSource ? createEventSource(url) : new EventSource(url);
             this._eventSource = eventSource;
             eventSource.onopen = () => {
-                if (!this._disconnected && !this._unauthorized) this._reconnectPolicy.reset();
+                if (this._eventSource === eventSource) this._reconnectPolicy.reset();
             };
-            eventSource.onmessage = (event: MessageEvent) => this.handleMessage(event, url, dataReceived);
+            eventSource.onmessage = (event: MessageEvent) => {
+                if (this._eventSource === eventSource) this.handleMessage(event, url, dataReceived);
+            };
             eventSource.onerror = () => this.handleError(eventSource, url, dataReceived);
         };
         this._open();
@@ -91,10 +94,16 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
     disconnect(): void {
         if (this._disconnected) return;
         this._disconnected = true;
+        this.retireCurrent();
+    }
+
+    /** Connecting again replaces the current stream and any attempt to recover it. */
+    private retireCurrent(): void {
         this._abandoned.clear();
         this._reconnectPolicy.cancel();
-        this._eventSource?.close();
+        const eventSource = this._eventSource;
         this._eventSource = undefined;
+        eventSource?.close();
     }
 
     private startOver(): void {
@@ -113,7 +122,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
      * @param {DataReceived<TDataType>} dataReceived Callback that receives the failed result when giving up.
      */
     private handleError(eventSource: EventSource, url: string, dataReceived: DataReceived<TDataType>): void {
-        if (this._disconnected || this._unauthorized || this._eventSource !== eventSource) return;
+        if (this._unauthorized || this._eventSource !== eventSource) return;
         if (eventSource.readyState !== CLOSED) {
             console.warn(`SSE: connection error for '${url}', EventSource will retry automatically.`);
             return;
@@ -159,7 +168,6 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
         this._unauthorized = true;
         this._reconnectPolicy.cancel();
         this._eventSource?.close();
-        this._eventSource = undefined;
         dataReceived(result);
     }
 }
