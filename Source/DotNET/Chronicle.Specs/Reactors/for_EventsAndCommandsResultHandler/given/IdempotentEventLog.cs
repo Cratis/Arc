@@ -9,12 +9,10 @@ using Cratis.Execution;
 namespace Cratis.Arc.Chronicle.Reactors.for_EventsAndCommandsResultHandler.given;
 
 /// <summary>
-/// Gives Castle an abstract invocation target for Chronicle's default <see cref="IEventSequence.SupportsIdempotentAppends"/>.
+/// Records the batches it receives and refuses an idempotency key that is reused for a different event.
 /// </summary>
-public abstract class IdempotentEventLog : EventLogWithNamedTags, IEventLog
+public abstract class IdempotentEventLog : EventLogWithNamedTags
 {
-    public abstract bool SupportsIdempotentAppends { get; }
-
     public List<EventForEventSourceId[]> Attempts { get; } = [];
     public Dictionary<IdempotencyKey, EventForEventSourceId> Appended { get; } = [];
 
