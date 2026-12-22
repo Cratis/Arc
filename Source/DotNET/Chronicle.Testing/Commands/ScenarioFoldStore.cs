@@ -11,43 +11,68 @@ namespace Cratis.Arc.Chronicle.Testing.Commands;
 /// </summary>
 /// <remarks>
 /// The store is created on first use, so a scenario that never resolves a read model does not pay for one.
+/// A store created here is disposed once, and none is created after the scenario is disposed.
 /// </remarks>
 internal sealed class ScenarioFoldStore : IDisposable
 {
-    readonly Lazy<EventStoreForTesting> _store;
+    readonly Lock _lock = new();
     readonly bool _ownsStore;
+    EventStoreForTesting? _store;
+    bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScenarioFoldStore"/> class with a store of its own.
     /// </summary>
-    public ScenarioFoldStore()
-    {
-        _store = new(() => new EventStoreForTesting(serviceProvider: null, Defaults.Instance.ClientArtifactsProvider));
-        _ownsStore = true;
-    }
+    public ScenarioFoldStore() => _ownsStore = true;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScenarioFoldStore"/> class that borrows an existing store.
     /// </summary>
     /// <param name="store">The store to fold in. The caller keeps ownership of it.</param>
-    public ScenarioFoldStore(EventStoreForTesting store) => _store = new(store);
+    public ScenarioFoldStore(EventStoreForTesting store) => _store = store;
 
     /// <summary>
     /// Gets the store, creating it on first use.
     /// </summary>
-    public EventStoreForTesting Store => _store.Value;
+    /// <exception cref="ObjectDisposedException">The scenario that owns the store has been disposed.</exception>
+    public EventStoreForTesting Store
+    {
+        get
+        {
+            lock (_lock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return _store ??= new(serviceProvider: null, Defaults.Instance.ClientArtifactsProvider);
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether the store exists.
     /// </summary>
-    public bool IsCreated => _store.IsValueCreated;
+    public bool IsCreated
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _store is not null;
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_ownsStore && _store.IsValueCreated)
+        lock (_lock)
         {
-            _store.Value.Dispose();
+            if (_disposed || !_ownsStore)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _store?.Dispose();
         }
     }
 }
