@@ -50,6 +50,16 @@ internal sealed class ArcSpecificationEvidence(
         Block(specification.Name, evidence.SourceType, evidence.Source, reason);
 
     /// <summary>
+    /// Reports one scenario that contributes no partial neutral facts, at the step preventing it.
+    /// </summary>
+    /// <param name="specification">The recovered legacy specification.</param>
+    /// <param name="evidence">The exact scenario evidence.</param>
+    /// <param name="step">The exact authored step location.</param>
+    /// <param name="reason">The blocking reason.</param>
+    public void Block(SpecificationModel specification, SpecificationScenarioEvidence evidence, Location step, string reason) =>
+        Block(specification.Name, evidence.SourceType, step, reason);
+
+    /// <summary>
     /// Reports one exact query scenario that contributes no partial neutral facts.
     /// </summary>
     /// <param name="name">The recovered scenario name.</param>
