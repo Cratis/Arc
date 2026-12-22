@@ -22,6 +22,18 @@ internal class UuidConstructorForwarding(SemanticModels models)
     public bool Read(IMethodSymbol constructor, ISet<IMethodSymbol> visited) => Read(constructor, visited, eventSource: false);
 
     /// <summary>
+    /// Proves that an argument passes the original text parameter directly to the framework's UUID parser.
+    /// </summary>
+    /// <param name="expression">The constructor argument.</param>
+    /// <param name="parameter">The parameter the expression must forward.</param>
+    /// <param name="model">The model resolving the argument and its conversion.</param>
+    /// <returns>Whether it forms the UUID from the unchanged text without another conversion.</returns>
+    internal static bool ParsesUnchangedText(ExpressionSyntax expression, IParameterSymbol parameter, SemanticModel model) =>
+        expression is InvocationExpressionSyntax or ObjectCreationExpressionSyntax &&
+        UuidComparisonOperands.TextArgument(expression, model) is { } text && IsUnchangedArgument(text, parameter, model) &&
+        model.GetConversion(expression).IsIdentity;
+
+    /// <summary>
     /// Proves constructor forwarding for a scalar occurrence source, trusting the framework's metadata.
     /// </summary>
     /// <param name="constructor">The constructor to follow.</param>
@@ -30,7 +42,8 @@ internal class UuidConstructorForwarding(SemanticModels models)
         Read(constructor, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), eventSource: true);
 
     static bool IsEventSourcePrimitive(ITypeSymbol type) => IsGenerationPrimitive(type) ||
-        type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+        type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or
+            SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Byte or SpecialType.System_SByte;
 
     static bool IsGenerationPrimitive(ITypeSymbol type) => type.Is("System.Guid") || DateComparisonOperands.Primitive(type) is not null || type.SpecialType is SpecialType.System_String or SpecialType.System_Int64 or SpecialType.System_Int32;
 
@@ -71,11 +84,6 @@ internal class UuidConstructorForwarding(SemanticModels models)
 
     static bool ForwardsArgument(ExpressionSyntax expression, IParameterSymbol parameter, SemanticModel model, bool eventSource) =>
         IsUnchangedArgument(expression, parameter, model) || (eventSource && ParsesUnchangedText(expression, parameter, model));
-
-    static bool ParsesUnchangedText(ExpressionSyntax expression, IParameterSymbol parameter, SemanticModel model) =>
-        expression is InvocationExpressionSyntax or ObjectCreationExpressionSyntax &&
-        UuidComparisonOperands.TextArgument(expression, model) is { } text && IsUnchangedArgument(text, parameter, model) &&
-        model.GetConversion(expression).IsIdentity;
 
     IMethodSymbol ResolveConstructor(IMethodSymbol constructor, bool eventSource) => eventSource && constructor.DeclaringSyntaxReferences.Length == 0
         ? models.SourceOf(constructor) ?? constructor

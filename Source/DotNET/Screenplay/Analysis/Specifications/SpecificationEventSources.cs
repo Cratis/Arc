@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
@@ -228,7 +229,23 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return (null, $"it cannot prove that the conversion declared by '{conversion.ContainingType.Name}' forwards its value unchanged");
         }
 
-        expression = MappingSourceReader.Unwrap(expression);
+        var (literal, failure) = LiteralValueOf(expression, semanticModel, models);
+        return (CanonicalUuid(literal, IsUuidExpression(expression, semanticModel)), failure);
+    }
+
+    static (LiteralSource? Literal, string? Failure) LiteralValueOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
+    {
+        var constant = semanticModel.GetConstantValue(expression);
+        if (constant.HasValue)
+        {
+            return (ScalarLiteral(constant.Value), null);
+        }
+
+        if (WrappedOperand(expression) is { } operand)
+        {
+            return LiteralValueOf(operand, semanticModel, models);
+        }
+
         if (expression is BaseObjectCreationExpressionSyntax creation && ConceptTypeOf(creation, semanticModel) is { } concept)
         {
             return ConstructedLiteral(creation, concept, semanticModel, models);
@@ -241,12 +258,35 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return (new(guid.ToString("D")), null);
         }
 
-        var constant = semanticModel.GetConstantValue(expression);
-
-        return constant is { HasValue: true, Value: string or bool or int or long or float or double or decimal }
-            ? (new(constant.Value), null)
-            : (null, null);
+        return (null, null);
     }
+
+    static LiteralSource? ScalarLiteral(object? value) => value switch
+    {
+        string or bool or int or long or float or double or decimal => new(value),
+        sbyte or byte or short or ushort => new(Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture)),
+        uint number => new((long)number),
+        ulong number when number <= 9007199254740991UL => new((long)number),
+        _ => null
+    };
+
+    static bool IsUuidExpression(ExpressionSyntax expression, SemanticModel model)
+    {
+        var type = model.GetTypeInfo(expression);
+        return UuidComparisonOperands.IsUuid(type.Type) || UuidComparisonOperands.IsUuid(type.ConvertedType) ||
+            (WrappedOperand(expression) is { } operand && IsUuidExpression(operand, model));
+    }
+
+    static ExpressionSyntax? WrappedOperand(ExpressionSyntax expression) => expression switch
+    {
+        CastExpressionSyntax cast => cast.Expression,
+        ParenthesizedExpressionSyntax parentheses => parentheses.Expression,
+        PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppress => suppress.Operand,
+        _ => null
+    };
+
+    static LiteralSource? CanonicalUuid(LiteralSource? literal, bool isUuid) =>
+        isUuid && literal is { Value: string text } && Guid.TryParse(text, out var guid) ? new(guid.ToString("D")) : literal;
 
     static ITypeSymbol? ConceptTypeOf(BaseObjectCreationExpressionSyntax creation, SemanticModel model)
     {
@@ -259,7 +299,8 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         if (creation is { ArgumentList.Arguments: [var argument], Initializer: null } &&
             model.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor && new UuidConstructorForwarding(models).ReadEventSource(constructor))
         {
-            return LiteralOf(argument.Expression, model, models);
+            var (literal, failure) = LiteralOf(argument.Expression, model, models);
+            return (CanonicalUuid(literal, UuidComparisonOperands.IsUuid(concept)), failure);
         }
 
         return (null, $"it cannot prove that the constructor of '{concept.Name}' forwards its value unchanged");
@@ -267,16 +308,14 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     static Source NormalizeUuid(Source source, ITypeSymbol? type, ExpressionSyntax expression, SemanticModel model)
     {
-        if (!type.Is("System.Guid") && type?.FindBase(WellKnownTypeNames.ConceptAs)?.TypeArguments.SingleOrDefault().Is("System.Guid") != true)
+        if (!UuidComparisonOperands.IsUuid(type) && !IsUuidExpression(expression, model))
         {
             return source;
         }
 
-        var literal = source.Literal is { Value: string text } && Guid.TryParse(text, out var guid) ? new LiteralSource(guid.ToString("D")) : source.Literal;
-
         // Converting held text to a GUID does not preserve the string event-source identity.
-        var symbol = model.GetTypeInfo(expression).Type?.SpecialType == SpecialType.System_String ? null : source.Symbol;
-        return source with { Literal = literal, Symbol = symbol };
+        var symbol = model.GetTypeInfo(MappingSourceReader.Unwrap(expression)).Type?.SpecialType == SpecialType.System_String ? null : source.Symbol;
+        return source with { Literal = CanonicalUuid(source.Literal, isUuid: true), Symbol = symbol };
     }
 
     static bool Matches(Source source, Source? target) => target is not null && Same(source, target);
@@ -400,9 +439,9 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return new(null, null, null, null, forwardingFailure);
         }
 
-        expression = MappingSourceReader.Unwrap(expression);
-        var symbol = expression is IdentifierNameSyntax or MemberAccessExpressionSyntax
-            ? semanticModel.GetSymbolInfo(expression).Symbol
+        var unwrapped = MappingSourceReader.Unwrap(expression);
+        var symbol = unwrapped is IdentifierNameSyntax or MemberAccessExpressionSyntax
+            ? semanticModel.GetSymbolInfo(unwrapped).Symbol
             : null;
         var held = heldValues;
         if (held is null && !_held.TryGetValue(semanticModel.Compilation, out held))
@@ -412,7 +451,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         ISymbol? receiver = null;
         string? unreadable = null;
-        if (symbol is { IsStatic: false } && expression is MemberAccessExpressionSyntax access &&
+        if (symbol is { IsStatic: false } && unwrapped is MemberAccessExpressionSyntax access &&
             MappingSourceReader.Unwrap(access.Expression) is not ThisExpressionSyntax)
         {
             var target = MappingSourceReader.Unwrap(access.Expression);
