@@ -240,7 +240,7 @@ export class WebSocketHubConnection {
         this._disconnected = true;
         this._keepAlive.stop();
         this._policy.cancel();
-        this._abandoned.clear();
+        if (this._abandoned.clear()) this._policy.reset();
         this._reconnectPending = false;
         this.resetSubscriptionRelease();
         const socket = this._socket;

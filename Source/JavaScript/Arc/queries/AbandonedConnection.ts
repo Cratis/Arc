@@ -3,9 +3,15 @@
 
 import type { DataReceived } from './ObservableQueryConnection.js';
 import { QueryResult } from './QueryResult.js';
+import type { UnavailableRetry } from './UnavailableRetry.js';
 import { observableQueryConnectionAbandoned } from './observableQueryConnectionAbandoned.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+interface AffectedSubscription {
+    readonly callback: DataReceived<any>;
+    readonly unavailableRetry: UnavailableRetry;
+}
 
 /**
  * Tracks that a hub connection has given up reconnecting, and waits for a sign that trying again is worthwhile.
@@ -15,6 +21,7 @@ import { observableQueryConnectionAbandoned } from './observableQueryConnectionA
  */
 export class AbandonedConnection {
     private _isAbandoned = false;
+    private _stopListening: (() => void)[] = [];
 
     /**
      * Initializes a new instance of {@link AbandonedConnection}.
@@ -24,13 +31,17 @@ export class AbandonedConnection {
 
     /**
      * Gives every subscription a failed result, and starts waiting for a sign to try again.
+     *
+     * A retry a subscription was waiting for belongs to the lost connection. It is cancelled, since it could
+     * otherwise tear down the connection that replaces it.
      * @param subscriptions The active subscriptions of the connection, by query id.
      */
-    abandon(subscriptions: ReadonlyMap<string, { readonly callback: DataReceived<any> }>): void {
+    abandon(subscriptions: ReadonlyMap<string, AffectedSubscription>): void {
         this.clear();
         this._isAbandoned = true;
-        if (typeof window !== 'undefined') window.addEventListener?.('online', this.handleOnline);
-        if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', this.handleVisibilityChange);
+        if (typeof window !== 'undefined') this.listen(window, 'online', this.handleOnline);
+        if (typeof document !== 'undefined') this.listen(document, 'visibilitychange', this.handleVisibilityChange);
+        for (const subscription of subscriptions.values()) subscription.unavailableRetry.cancel();
 
         // A callback can subscribe or unsubscribe, so go through a copy and skip what is no longer active.
         for (const [queryId, subscription] of [...subscriptions]) {
@@ -50,9 +61,16 @@ export class AbandonedConnection {
     clear(): boolean {
         const wasAbandoned = this._isAbandoned;
         this._isAbandoned = false;
-        if (typeof window !== 'undefined') window.removeEventListener?.('online', this.handleOnline);
-        if (typeof document !== 'undefined') document.removeEventListener?.('visibilitychange', this.handleVisibilityChange);
+        for (const stopListening of this._stopListening) stopListening();
+        this._stopListening = [];
         return wasAbandoned;
+    }
+
+    /** Some environments define a partial window or document, so listen only where listening can also be stopped. */
+    private listen(target: Partial<EventTarget> | null, type: string, listener: () => void): void {
+        if (!target?.addEventListener || !target.removeEventListener) return;
+        target.addEventListener(type, listener);
+        this._stopListening.push(() => target.removeEventListener!(type, listener));
     }
 
     private readonly handleOnline = () => this._tryAgain();

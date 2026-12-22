@@ -50,4 +50,14 @@ for (const [transport, createHub] of transports) describe(`when there is a reaso
         context.window.dispatchEvent(new Event('online'));
         context.hub.openedConnections().should.equal(openedBefore);
     });
+
+    describe('because the hub connection is used again after its last query unsubscribed', () => {
+        beforeEach(() => {
+            context.hub.connection.unsubscribe('q1');
+            context.hub.connection.subscribe('q2', { queryName: 'Other' }, () => undefined);
+        });
+
+        it('should open one new connection', () => context.hub.openedConnections().should.equal(openedBefore + 1));
+        it('should start the reconnect policy over', () => context.hub.policy.reset.calledOnce.should.be.true);
+    });
 });

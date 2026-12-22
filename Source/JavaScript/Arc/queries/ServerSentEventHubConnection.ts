@@ -215,7 +215,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._subscriptions.clear();
         this._pendingSubscriptions.clear();
         this._policy.cancel();
-        this._abandoned.clear();
+        if (this._abandoned.clear()) this._policy.reset();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
@@ -256,7 +256,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private close(): void {
         this._disconnected = true;
         this._policy.cancel();
-        this._abandoned.clear();
+        if (this._abandoned.clear()) this._policy.reset();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
