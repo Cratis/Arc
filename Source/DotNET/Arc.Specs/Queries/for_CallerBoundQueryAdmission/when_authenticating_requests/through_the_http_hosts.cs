@@ -192,7 +192,7 @@ public class through_the_http_hosts
         using var initial = await client.PostAsJsonAsync(ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute, live, json, token);
         initial.StatusCode.ShouldEqual(HttpStatusCode.OK);
         var first = await ReadSse(reader, json, token);
-        (first.QueryId, first.Revision, first.Type).ShouldEqual((_queryId, (long?)1, ObservableQueryHubMessageType.QueryResult));
+        (first.QueryId, first.Revision, first.Type).ShouldEqual((_queryId, 1, ObservableQueryHubMessageType.QueryResult));
 
         using var replacement = new HttpRequestMessage(HttpMethod.Post, ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute);
         replacement.Headers.Add("Authorization", "Bearer Rejected");
@@ -208,7 +208,7 @@ public class through_the_http_hosts
         }
         while (next.Type != ObservableQueryHubMessageType.QueryResult);
 
-        (next.QueryId, next.Revision, ((JsonElement)next.Payload!).GetProperty("data").GetString()).ShouldEqual((_queryId, (long?)1, "after the refusal"));
+        (next.QueryId, next.Revision, ((JsonElement)next.Payload!).GetProperty("data").GetString()).ShouldEqual((_queryId, 1, "after the refusal"));
     }
 
     static HttpClient CreateClient(IHost host) => new()

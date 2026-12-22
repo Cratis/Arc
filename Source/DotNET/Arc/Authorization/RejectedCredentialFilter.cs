@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace Cratis.Arc.Authorization;
 
 /// <summary>Checks for a rejected credential before admitting an MVC action authorized by another scheme.</summary>
+/// <param name="policyProvider">Resolves the policies named by the action and its filters.</param>
 internal sealed class RejectedCredentialFilter(IAuthorizationPolicyProvider policyProvider) : IAsyncResourceFilter
 {
     /// <inheritdoc/>
