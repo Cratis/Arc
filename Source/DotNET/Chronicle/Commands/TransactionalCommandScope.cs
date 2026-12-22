@@ -750,8 +750,12 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         _committingFlow.Value = null;
     }
 
-    // A temporary refusal wrote nothing, so compensation of the command's operations can safely run. Any other append
-    // error leaves the outcome unknown.
+    /// <summary>
+    /// Classifies a commit that reported append errors. A temporary refusal wrote nothing, so compensation of the
+    /// command's operations can safely run. Any other append error leaves the outcome unknown.
+    /// </summary>
+    /// <param name="unit">The unit whose commit was refused.</param>
+    /// <returns>The disposition of the refused commit.</returns>
     static CommandCommitDisposition ClassifyRefusedCommit(IUnitOfWork unit) =>
         unit.IsRetryable && !unit.GetConstraintViolations().Any() && !unit.GetConcurrencyViolations().Any()
             ? CommandCommitDisposition.NotCommitted

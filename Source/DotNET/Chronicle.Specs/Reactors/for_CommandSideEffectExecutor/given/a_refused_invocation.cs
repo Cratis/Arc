@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Validation;
 using Cratis.Chronicle;
@@ -32,7 +33,7 @@ public class a_refused_invocation : a_command_side_effect_executor
         _commandPipeline.Execute(_command, _serviceProvider).Returns(_ => _commandResult);
         _commandPipeline.Execute(_later, _serviceProvider).Returns(CommandResult.Success(CorrelationId.NotSet));
         _store = Substitute.For<IEventStore>();
-        _eventLog = Substitute.For<IEventLog>();
+        _eventLog = Substitute.For<EventLogWithNamedTags>();
         _store.EventLog.Returns(_eventLog);
         _store.EventTypes.HasFor(typeof(RefusalRecorded)).Returns(true);
         _context = new(EventContext.Empty with { EventSourceId = "observed" }, new TestReactor(), new()) { EventStore = _store };

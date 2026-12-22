@@ -17,6 +17,7 @@ namespace Cratis.Arc.Chronicle.Commands;
 public abstract class EventLogWithNamedTags : IEventLog
 {
     public abstract EventSequenceId Id { get; }
+    public abstract bool SupportsIdempotentAppends { get; }
     public abstract IObservable<IEnumerable<AppendedEventWithResult>> AppendOperations { get; }
     public abstract ITransactionalEventSequence Transactional { get; }
     public abstract Task<IImmutableList<AppendedEvent>> GetForEventSourceIdAndEventTypes(EventSourceId eventSourceId, IEnumerable<EventType> filterEventTypes, EventStreamType? eventStreamType = default, EventStreamId? eventStreamId = default, EventSourceType? eventSourceType = default);
