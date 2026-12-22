@@ -18,7 +18,8 @@ internal static class IdentityScenarios
     /// <summary>The handler that returns the stated event.</summary>
     public const string ReturnsEvent = "ProjectRegistered Handle() => new(Id, Label);";
 
-    const string Concepts = """
+    /// <summary>The source declarations for the string-backed fixture concepts.</summary>
+    public const string Concepts = """
         public record ProjectId(string Value) : ConceptAs<string>(Value)
         {
             public static implicit operator ProjectId(string value) => new(value);
@@ -78,31 +79,60 @@ internal static class IdentityScenarios
     /// <param name="handler">The command's handler declaration.</param>
     /// <param name="statedSources">Whether each scenario states an event source distinct from the command's own source.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
-    public static AdapterContribution Analyze(bool concepts, string commandInputs, string handler, params bool[] statedSources)
+    public static AdapterContribution Analyze(bool concepts, string commandInputs, string handler, params bool[] statedSources) =>
+        Analyze(
+            concepts ? "[Key] ProjectId Id, ProjectLabel Label" : commandInputs,
+            concepts ? "ProjectId Id, ProjectLabel Label" : "string Id, string Label",
+            concepts ? Concepts : string.Empty,
+            handler,
+            statedSources);
+
+    /// <summary>
+    /// Analyzes the authored fixtures with explicit command, event and concept declarations.
+    /// </summary>
+    /// <param name="commandInputs">The command's positional properties.</param>
+    /// <param name="eventInputs">The event's positional properties.</param>
+    /// <param name="declarations">The extra declarations in the command's namespace.</param>
+    /// <param name="handler">The command's handler declaration.</param>
+    /// <param name="statedSources">Whether each scenario states an explicit event source.</param>
+    /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
+    /// <returns>The neutral facts and diagnostics from Arc.</returns>
+    public static AdapterContribution Analyze(
+        string commandInputs,
+        string eventInputs,
+        string declarations,
+        string handler,
+        IReadOnlyList<bool> statedSources,
+        (string Text, bool SeparateProject)? elsewhere = null)
     {
-        var (id, label) = concepts ? ("ProjectId", "ProjectLabel") : ("string", "string");
-        var inputs = concepts ? "[Key] ProjectId Id, ProjectLabel Label" : commandInputs;
         var slice = $$"""
             #nullable enable
+            using Cratis.Arc.Chronicle.Commands;
             using Cratis.Arc.Commands.ModelBound;
+            using Cratis.Chronicle.Compliance.GDPR;
             using Cratis.Chronicle.Events;
             using Cratis.Chronicle.Keys;
+            using Cratis.Chronicle.ProtectedValues;
             using Cratis.Concepts;
 
             namespace Projects.Projects.Registration.RegisterProject;
 
-            {{(concepts ? Concepts : string.Empty)}}
+            {{declarations}}
 
             [EventType]
-            public record ProjectRegistered({{id}} Id, {{label}} Label);
+            public record ProjectRegistered({{eventInputs}});
 
             [Command]
-            public record RegisterProject({{inputs}})
+            public record RegisterProject({{commandInputs}})
             {
                 public {{handler}}
             }
             """;
-        var application = Analyzed.Project("Projects", [], ("Projects/Registration/RegisterProject/RegisterProject.cs", slice));
+        const string unrelatedPath = "Projects/Archives/StoredProjects.cs";
+        (string Path, string Text) sliceSource = ("Projects/Registration/RegisterProject/RegisterProject.cs", slice);
+        var application = elsewhere is { SeparateProject: false } local
+            ? Analyzed.Project("Projects", [], sliceSource, (unrelatedPath, local.Text))
+            : Analyzed.Project("Projects", [], sliceSource);
         var applicationProject = SourceProjects.Create("Projects", DotNetProjectRole.Application, application);
         var reference = application.ToMetadataReference();
         var projects = statedSources.Select(statedSource =>
@@ -119,6 +149,13 @@ internal static class IdentityScenarios
                 (IntegrationTesting.Path, IntegrationTesting.Source));
             return SourceProjects.Create(project, DotNetProjectRole.Specifications, compilation);
         }).Prepend(applicationProject);
+        if (elsewhere is { SeparateProject: true } external)
+        {
+            const string archiveName = "Projects.zzArchive";
+            var archive = Analyzed.Project(archiveName, [reference], (unrelatedPath, external.Text));
+            projects = projects.Append(SourceProjects.Create(archiveName, DotNetProjectRole.Application, archive));
+        }
+
         return new ArcSpecificationFactAdapter().Analyze(
             new DotNetAnalysisContext(projects),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });

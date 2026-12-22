@@ -21,7 +21,7 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// <param name="adapter">The adapter identity.</param>
 /// <param name="options">The host placement options.</param>
 /// <param name="sourceStructures">The fixed source-structure snapshot.</param>
-/// <param name="models">The semantic models resolving source declarations.</param>
+/// <param name="identityFacts">The identity evidence reader shared by the analyzed scenarios.</param>
 /// <param name="diagnostics">The diagnostics to append.</param>
 internal sealed class ArcSpecificationFactBuilder(
     DotNetAnalysisContext context,
@@ -29,7 +29,7 @@ internal sealed class ArcSpecificationFactBuilder(
     AdapterIdentity adapter,
     DotNetAdapterOptions options,
     DotNetSourceStructureSnapshot sourceStructures,
-    SemanticModels models,
+    ArcSpecificationIdentityFacts identityFacts,
     List<GenerationDiagnostic> diagnostics)
 {
     readonly List<GenerationFact> _facts = [];
@@ -202,7 +202,7 @@ internal sealed class ArcSpecificationFactBuilder(
             .Distinct()
             .Select(key => (key, _artifactTypes[key]))
             .ToArray();
-        _facts.AddRange(new ArcSpecificationIdentityFacts(context, models, _sourceEvidence).Read(target, targetKey, sourcedEvents));
+        _facts.AddRange(identityFacts.Read(target, targetKey, sourcedEvents, _sourceEvidence));
     }
 
     bool TryAddState(

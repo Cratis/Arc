@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Events;
+using Cratis.Arc.Screenplay.Analysis.Types;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
@@ -17,23 +18,30 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// </summary>
 /// <param name="context">The analyzed application projects.</param>
 /// <param name="models">The semantic models resolving source declarations.</param>
-/// <param name="evidence">The factory for exact source evidence.</param>
-internal sealed class ArcSpecificationIdentityFacts(
-    DotNetAnalysisContext context,
-    SemanticModels models,
-    ArcSpecificationEvidence evidence)
+internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext context, SemanticModels models)
 {
+    static readonly string[] _protectionMarkings =
+    [
+        WellKnownTypeNames.PiiAttribute,
+        WellKnownTypeNames.EncryptedAttribute,
+        WellKnownTypeNames.NotAuditedAttribute
+    ];
+
+    HashSet<SubjectId>? _memberMarkedConcepts;
+
     /// <summary>
     /// Reads the command's identifier, its productions for the stated events, and their concept declarations.
     /// </summary>
     /// <param name="target">The scenario's command symbol.</param>
     /// <param name="commandKey">The exact command artifact.</param>
     /// <param name="events">The exact event artifacts of steps that state a source.</param>
+    /// <param name="evidence">The factory for exact source evidence.</param>
     /// <returns>The identity evidence, or no facts if the command has no readable identifier.</returns>
     public IEnumerable<GenerationFact> Read(
         INamedTypeSymbol target,
         ArtifactKey commandKey,
-        IReadOnlyList<(ArtifactKey Key, INamedTypeSymbol Type)> events)
+        IReadOnlyList<(ArtifactKey Key, INamedTypeSymbol Type)> events,
+        ArcSpecificationEvidence evidence)
     {
         var command = models.SourceOf(target);
         var identifier = new CommandIdentifierReader(models, new ScreenplayDiagnostics()).Read(command, command.Name);
@@ -74,7 +82,7 @@ internal sealed class ArcSpecificationIdentityFacts(
         }
 
         var artifacts = events.Select(item => models.SourceOf(item.Type)).Prepend(command);
-        foreach (var fact in ConceptFacts(artifacts))
+        foreach (var fact in ConceptFacts(artifacts, evidence))
         {
             yield return fact;
         }
@@ -89,6 +97,35 @@ internal sealed class ArcSpecificationIdentityFacts(
         _ => true
     };
 
+    static bool IsProtectedType(INamedTypeSymbol wrapper)
+    {
+        for (INamedTypeSymbol? type = wrapper; type is not null; type = type.BaseType)
+        {
+            if (_protectionMarkings.Any(marking => type.HasAttribute(marking)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    static IEnumerable<INamedTypeSymbol> SourceTypes(INamespaceOrTypeSymbol scope)
+    {
+        if (scope is INamedTypeSymbol { DeclaringSyntaxReferences.Length: > 0 } type)
+        {
+            yield return type;
+        }
+
+        var children = scope is INamespaceSymbol space
+            ? space.GetNamespaceMembers().Concat<INamespaceOrTypeSymbol>(space.GetTypeMembers())
+            : scope.GetTypeMembers();
+        foreach (var nested in children.SelectMany(SourceTypes))
+        {
+            yield return nested;
+        }
+    }
+
     Location? ProductionSource(INamedTypeSymbol command, INamedTypeSymbol eventType)
     {
         var handlers = command.GetMembers(CommandReader.HandleMethod).OfType<IMethodSymbol>()
@@ -100,27 +137,41 @@ internal sealed class ArcSpecificationIdentityFacts(
             : null;
     }
 
-    IEnumerable<GenerationFact> ConceptFacts(IEnumerable<INamedTypeSymbol> artifacts)
+    IEnumerable<GenerationFact> ConceptFacts(IEnumerable<INamedTypeSymbol> artifacts, ArcSpecificationEvidence evidence)
     {
         var wrappers = artifacts.SelectMany(artifact => artifact.DeclaredProperties())
             .Select(property => property.Type).OfType<INamedTypeSymbol>()
             .Select(models.SourceOf)
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        return wrappers.SelectMany(ConceptFactsFor);
+        return wrappers.SelectMany(wrapper => ConceptFactsFor(wrapper, evidence));
     }
 
-    IReadOnlyList<GenerationFact> ConceptFactsFor(INamedTypeSymbol wrapper)
+    IReadOnlyList<GenerationFact> ConceptFactsFor(INamedTypeSymbol wrapper, ArcSpecificationEvidence evidence)
     {
-        if (wrapper.FindBase(WellKnownTypeNames.ConceptAs) is not { TypeArguments: [var backing] } ||
-            wrapper.HasAttribute(WellKnownTypeNames.PiiAttribute) ||
+        if (wrapper.IsGenericType ||
+            wrapper.FindBase(WellKnownTypeNames.ConceptAs) is not { TypeArguments: [var backing] } ||
             context.SubjectForType(wrapper) is not { } subject ||
-            AuthoredLocation(wrapper) is not { } source)
+            AuthoredLocation(wrapper) is not { } source ||
+            IsProtectedConcept(wrapper, subject))
         {
             return [];
         }
 
         return DotNetConceptFacts.Emit(wrapper, backing, subject, evidence.For(source, "The source concept declares this backing type"));
     }
+
+    bool IsProtectedConcept(INamedTypeSymbol wrapper, SubjectId subject) => IsProtectedType(wrapper) ||
+        (_memberMarkedConcepts ??= ReadMemberMarkedConcepts()).Contains(subject);
+
+    HashSet<SubjectId> ReadMemberMarkedConcepts() => context.Projects
+        .SelectMany(project => SourceTypes(project.Compilation.Assembly.GlobalNamespace))
+        .SelectMany(type => type.GetMembers().OfType<IPropertySymbol>())
+        .Where(property => _protectionMarkings.Any(marking => MemberAttributes.Has(property, marking)))
+        .Select(property => UnderlyingTypes.Of(property.Type)).OfType<INamedTypeSymbol>()
+        .Where(type => !type.IsGenericType && type.FindBase(WellKnownTypeNames.ConceptAs) is not null)
+        .Select(models.SourceOf)
+        .Select(context.SubjectForType).OfType<SubjectId>()
+        .ToHashSet();
 
     Location? AuthoredLocation(ISymbol symbol) => FirstLocation(symbol.Locations);
 
