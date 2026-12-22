@@ -74,7 +74,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                         continue;
                     }
 
-                    var candidate = new ArcSpecificationFactBuilder(context, project, Identity, options, sourceStructures, diagnostics)
+                    var candidate = new ArcSpecificationFactBuilder(context, project, Identity, options, sourceStructures, models, diagnostics)
                         .Build(specification, evidence, namedTarget);
                     if (candidate is not null)
                     {
