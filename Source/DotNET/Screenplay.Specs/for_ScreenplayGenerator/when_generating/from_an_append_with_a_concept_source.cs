@@ -55,8 +55,7 @@ public class from_an_append_with_a_concept_source : a_generated_document
     {
         GenerateConceptSource(UuidConcept.Replace("ForwardedValue", forwardedValue, StringComparison.Ordinal), held, UuidText);
 
-        var scenario = Assert.Single(Result.Model.Slices.SelectMany(slice => slice.Specifications));
-        Assert.Single(scenario.Given).For!.Value.ShouldEqual(CanonicalUuid);
+        Result.Model.Slices.SelectMany(slice => slice.Specifications).Single().Given.Single().For!.Value.ShouldEqual(CanonicalUuid);
         AssertDocument();
     }
 
@@ -67,6 +66,48 @@ public class from_an_append_with_a_concept_source : a_generated_document
         GenerateConceptSource(UuidConcept.Replace("ForwardedValue", forwarded, StringComparison.Ordinal), false, UuidText);
 
         AssertRefusedWithoutRepeating(UuidText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void should_refuse_a_changing_conversion_from_text_without_repeating_its_value(bool held)
+    {
+        var concept = ForwardingConcept.Replace(
+            "public static implicit operator EventSourceId", "public static implicit operator SourceId(string value) => new(value.ToUpperInvariant()); public static implicit operator EventSourceId", StringComparison.Ordinal);
+        var scenario = Scenario(held, $"\"{StatedValue}\"").Replace(
+            $"new SourceId(\"{StatedValue}\")", held ? $"\"{StatedValue}\"" : $"(SourceId)\"{StatedValue}\"", StringComparison.Ordinal);
+        GenerateWithSource(concept, scenario);
+
+        AssertRefusedWithoutRepeating(StatedValue);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void should_refuse_a_changing_conversion_to_text_without_repeating_its_value(bool held)
+    {
+        var concept = ForwardingConcept.Replace(
+            "public static implicit operator EventSourceId", "public static explicit operator string(SourceId id) => id.Value.ToUpperInvariant(); public static implicit operator EventSourceId", StringComparison.Ordinal);
+        var scenario = Scenario(held, $"\"{StatedValue}\"")
+            .Replace("readonly SourceId _other", "readonly EventSourceId _other", StringComparison.Ordinal)
+            .Replace("new SourceId(", "(string)new SourceId(", StringComparison.Ordinal);
+        GenerateWithSource(concept, scenario);
+
+        AssertRefusedWithoutRepeating(StatedValue);
+    }
+
+    [Fact]
+    public void should_refuse_numeric_narrowing_inside_a_conversion()
+    {
+        var concept = ForwardingConcept.Replace("string", "short", StringComparison.Ordinal).Replace(
+            "public static implicit operator EventSourceId(SourceId id) => new(id.Value);",
+            "public static implicit operator SourceId(int value) => new((short)value); public static implicit operator EventSourceId(SourceId id) => id.Value.ToString();",
+            StringComparison.Ordinal);
+        var scenario = Scenario(held: false, "(short)1").Replace("new SourceId((short)1)", "(SourceId)65537", StringComparison.Ordinal);
+        GenerateWithSource(concept, scenario);
+
+        AssertRefusedWithoutRepeating("65537");
     }
 
     [Theory]
@@ -88,29 +129,39 @@ public class from_an_append_with_a_concept_source : a_generated_document
 
         var result = new ScreenplayGenerator().Generate([application, contracts], new());
 
-        var scenario = Assert.Single(result.Model.Slices.SelectMany(slice => slice.Specifications));
-        Assert.Single(scenario.Given).For!.Value.ShouldEqual(expected);
+        result.Model.Slices.SelectMany(slice => slice.Specifications).Single().Given.Single().For!.Value.ShouldEqual(expected);
     }
 
     static string Scenario(bool held, string argument)
     {
         const string occurrence = "new EventSourceId(\"current\")";
         var creation = $"new SourceId({argument})";
-        return EventAppendSources.With(held ? "_other" : creation, occurrence, occurrence)
-            .Replace("readonly EventSourceId _first = EventSourceId.New();", $"readonly SourceId _other = {creation};", StringComparison.Ordinal);
+        var scenario = EventAppendSources.With(held ? "_other" : creation, occurrence, occurrence);
+        return held
+            ? scenario.Replace("readonly EventSourceId _first = EventSourceId.New();", $"readonly SourceId _other = {creation};", StringComparison.Ordinal)
+            : scenario;
     }
 
-    void GenerateConceptSource(string concept, bool held, string value) => Generate(
-        (Analyzed.SlicePath, EventAppendSources.Producer),
-        (ScenarioPath, Scenario(held, $"\"{value}\"")),
-        ("Library/Contracts/SourceId.cs", concept),
-        (IntegrationTesting.Path, IntegrationTesting.Source));
+    void GenerateConceptSource(string concept, bool held, string value) => GenerateWithSource(concept, Scenario(held, $"\"{value}\""));
+
+    void GenerateWithSource(string concept, string scenario)
+    {
+        (string Path, string Text)[] sources =
+        [
+            (Analyzed.SlicePath, EventAppendSources.Producer),
+            (ScenarioPath, scenario),
+            ("Library/Contracts/SourceId.cs", concept),
+            (IntegrationTesting.Path, IntegrationTesting.Source)
+        ];
+        Analyzed.ErrorsIn(sources).ShouldBeEmpty();
+        Generate(sources);
+    }
 
     void AssertRefusedWithoutRepeating(string value)
     {
         AssertPartialDocument();
         Result.Model.Slices.SelectMany(slice => slice.Specifications).ShouldBeEmpty();
-        var diagnostic = Assert.Single(Result.Diagnostics, diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
+        var diagnostic = Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
         diagnostic.Message.ShouldContain("SourceId");
         diagnostic.Message.Contains(value, StringComparison.OrdinalIgnoreCase).ShouldBeFalse();
         Result.Source.Contains(value, StringComparison.OrdinalIgnoreCase).ShouldBeFalse();

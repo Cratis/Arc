@@ -36,11 +36,11 @@ internal static class ValuePreservingConversions
     /// <param name="models">The models of every analyzed project.</param>
     /// <returns>The unproven operator, or null when the conversions preserve the value.</returns>
     internal static IMethodSymbol? UnprovenEventSourceConversion(ExpressionSyntax expression, SemanticModel model, SemanticModels models) =>
-        Unproven(expression, model, method => !method.ReturnType.Is(WellKnownTypeNames.EventSourceId) || ForwardsEventSource(method, models));
+        Unproven(expression, model, method => ForwardsEventSource(method, models));
 
     static IMethodSymbol? Unproven(ExpressionSyntax expression, SemanticModel model, Func<IMethodSymbol, bool> forwards)
     {
-        if (model.GetConversion(expression).MethodSymbol is { } method && !forwards(method))
+        if (model.GetConversion(expression) is { IsUserDefined: true, MethodSymbol: { } method } && !forwards(method))
         {
             return method;
         }
@@ -76,10 +76,57 @@ internal static class ValuePreservingConversions
         }
         return method.Parameters is [var parameter] &&
             method.DeclaringSyntaxReferences.Select(reference => ReturnedExpression(reference.GetSyntax())).OfType<ExpressionSyntax>()
-                .Any(expression => models.For(expression.SyntaxTree)?.GetOperation(expression) is IObjectCreationOperation
-                    { Type: { } type, Initializer: null, Arguments: [var argument] } && type.Is(WellKnownTypeNames.EventSourceId) &&
-                    IsEventSourceArgument(argument.Value, parameter));
+                .Any(expression => ForwardsEventSourceResult(expression, parameter, method.ReturnType, models));
     }
+
+    static bool ForwardsEventSourceResult(ExpressionSyntax expression, IParameterSymbol parameter, ITypeSymbol target, SemanticModels models)
+    {
+        if (models.For(expression.SyntaxTree) is not { } model || model.GetOperation(expression) is not { } operation)
+        {
+            return false;
+        }
+
+        var conversion = model.GetConversion(expression);
+        if (IsFrameworkEventSourceConversion(conversion.MethodSymbol))
+        {
+            return IsEventSourceArgument(operation, parameter);
+        }
+
+        return operation is IObjectCreationOperation creation
+            ? ConstructsEventSource(creation, conversion, target, parameter, models)
+            : conversion.IsIdentity && ReturnsEventSourceArgument(operation, parameter);
+    }
+
+    static bool IsFrameworkEventSourceConversion(IMethodSymbol? method) =>
+        method is { DeclaringSyntaxReferences.Length: 0 } && method.ReturnType.Is(WellKnownTypeNames.EventSourceId) &&
+        (method.ContainingType.Is(WellKnownTypeNames.EventSourceId) || method.ContainingType.Is(WellKnownTypeNames.EventSourceIdOfT)) &&
+        method.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal);
+
+    static bool ReturnsEventSourceArgument(IOperation operation, IParameterSymbol parameter) => operation switch
+    {
+        IConversionOperation { OperatorMethod: { } method, Operand: var operand } when IsFrameworkEventSourceConversion(method) =>
+            IsEventSourceArgument(operand, parameter),
+        _ => IsParameterReference(operation, parameter) || IsParameterValue(operation, parameter)
+    };
+
+    static bool ConstructsEventSource(IObjectCreationOperation creation, Conversion conversion, ITypeSymbol target, IParameterSymbol parameter, SemanticModels models)
+    {
+        if (creation is not { Constructor: { } constructor, Initializer: null, Arguments: [var argument], Type: { } type } ||
+            !(conversion.IsIdentity || conversion.IsObjectCreation) || !SymbolEqualityComparer.Default.Equals(type, target))
+        {
+            return false;
+        }
+
+        return type.Is(WellKnownTypeNames.EventSourceId)
+            ? IsEventSourceArgument(argument.Value, parameter)
+            : type.FindBase(WellKnownTypeNames.ConceptAs) is not null && ForwardsConstructorArgument(argument, parameter) &&
+                new UuidConstructorForwarding(models).ReadEventSource(constructor);
+    }
+
+    static bool ForwardsConstructorArgument(IArgumentOperation argument, IParameterSymbol parameter) =>
+        IsUnchangedArgument(argument, parameter) ||
+        (argument.Value.Syntax is ExpressionSyntax expression && argument.SemanticModel is { } model &&
+            UuidConstructorForwarding.ParsesUnchangedText(expression, parameter, model));
 
     static bool IsEventSourceArgument(IOperation operation, IParameterSymbol parameter) => operation switch
     {
