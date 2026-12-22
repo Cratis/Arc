@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
 using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Callers;
 using Microsoft.AspNetCore.Antiforgery;
@@ -81,11 +80,7 @@ internal static class CapabilityProductSchemes
         features.Set<IHttpResponseFeature>(new HttpResponseFeature());
         features.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(Stream.Null));
         features.Set<IServiceProvidersFeature>(new ServicesFeature(services));
-        var items = context.Items;
-        var snapshot = items is ConcurrentDictionary<object, object?> concurrent
-            ? new Dictionary<object, object?>(concurrent.ToArray())
-            : new Dictionary<object, object?>(items);
-        features.Set<IItemsFeature>(new ItemsFeature { Items = snapshot });
+        features.Set<IItemsFeature>(CopyItems(context.Items));
         features.Set<IHttpAuthenticationFeature>(new HttpAuthenticationFeature { User = context.Features.Get<IHttpAuthenticationFeature>()?.User });
         features.Set<IAuthenticateResultFeature>(new RetryAuthenticateResultFeature());
         features.Set<IResponseCookiesFeature>(new ResponseCookiesFeature(features));
@@ -97,6 +92,18 @@ internal static class CapabilityProductSchemes
         var retry = new DefaultHttpContext(features);
         SetRequestCaches(context, retry);
         return retry;
+    }
+
+    static ItemsFeature CopyItems(IDictionary<object, object?> original)
+    {
+        // The feature's own dictionary gives null for a missing key. A plain dictionary would throw in the handler.
+        var copy = new ItemsFeature();
+        foreach (var (key, value) in original)
+        {
+            copy.Items[key] = value;
+        }
+
+        return copy;
     }
 
     static HeaderDictionary CopyHeadersWithoutAuthorization(IHeaderDictionary original)

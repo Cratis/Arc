@@ -23,4 +23,6 @@ public class when_pat_subscriptions_overlap : given.a_concurrent_pat_hub
     [Fact] void should_keep_the_original_authorization() => _admission.Transport.Authorization.ShouldEqual(Authorization);
 
     [Fact] void should_keep_the_original_request_services() => _admission.Transport.HasOriginalServices.ShouldBeTrue();
+
+    [Fact] void should_read_a_missing_item_as_null() => _admission.Transport.ReadsMissingItemAsNull.ShouldBeTrue();
 }

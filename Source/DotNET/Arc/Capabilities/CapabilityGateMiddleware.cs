@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.AspNetCore.Http;
@@ -107,7 +106,7 @@ internal sealed class CapabilityGateMiddleware(
         {
             // Install this before the transport starts sharing Items. A successful product scheme can run claims
             // transformation via IHttpContextAccessor while another subscription takes its retry snapshot.
-            context.Items = new ConcurrentDictionary<object, object?>(context.Items);
+            context.Items = new CapabilityRequestItems(context.Items);
         }
 
         CapabilityProductSchemes.MarkVerifiedRawPat(context);

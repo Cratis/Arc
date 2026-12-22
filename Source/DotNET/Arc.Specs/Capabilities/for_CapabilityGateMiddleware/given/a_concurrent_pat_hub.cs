@@ -60,6 +60,7 @@ public class a_concurrent_pat_hub : Specification
         host.Use(async (context, next) =>
         {
             var originalServices = context.RequestServices;
+            var missingItemIsNull = ReadsMissingItemAsNull(context);
             probe.TransportStarted = true;
             try
             {
@@ -67,11 +68,23 @@ public class a_concurrent_pat_hub : Specification
             }
             finally
             {
-                probe.TransportFinished.TrySetResult(new(context.Request.Headers.Authorization.ToString(), ReferenceEquals(originalServices, context.RequestServices)));
+                probe.TransportFinished.TrySetResult(new(context.Request.Headers.Authorization.ToString(), ReferenceEquals(originalServices, context.RequestServices), missingItemIsNull));
             }
         });
         host.UseCratisArc();
         return host;
+    }
+
+    static bool ReadsMissingItemAsNull(HttpContext context)
+    {
+        try
+        {
+            return context.Items["missing"] is null;
+        }
+        catch (KeyNotFoundException)
+        {
+            return false;
+        }
     }
 
     static void RegisterQuery(IServiceCollection services) => services.AddSingleton<IQueryPerformerProviders>(provider =>
@@ -225,7 +238,7 @@ public class a_concurrent_pat_hub : Specification
         WebSocketCloseStatus? CloseStatus,
         TransportState Transport);
 
-    private protected sealed record TransportState(string Authorization, bool HasOriginalServices);
+    private protected sealed record TransportState(string Authorization, bool HasOriginalServices, bool ReadsMissingItemAsNull);
 
     sealed class TransportProbe
     {
@@ -272,7 +285,10 @@ public class a_concurrent_pat_hub : Specification
                 await probe.HoldAsk(hasBearer, _context.RequestAborted);
             }
 
-            return hasBearer || _context.Request.Headers.Authorization.Count > 0 || _context.Request.Headers.ContainsKey(_otherCredential)
+            // Products read optional items this way, and ASP.NET Core gives null for a missing one.
+            var rejectedEarlier = _context.Items["missing"] is not null;
+
+            return rejectedEarlier || hasBearer || _context.Request.Headers.Authorization.Count > 0 || _context.Request.Headers.ContainsKey(_otherCredential)
                 ? AuthenticateResult.Fail("Product credential rejected")
                 : AuthenticateResult.NoResult();
         }
