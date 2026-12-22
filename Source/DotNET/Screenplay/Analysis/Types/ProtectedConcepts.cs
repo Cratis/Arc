@@ -50,7 +50,7 @@ internal class ProtectedConcepts(SemanticModels models)
 
     static bool IsMarkedType(INamedTypeSymbol concept)
     {
-        for (INamedTypeSymbol? type = concept; type is not null; type = type.BaseType)
+        for (var type = concept; type is not null; type = type.BaseType)
         {
             if (_markings.Any(marking => type.HasAttribute(marking)))
             {

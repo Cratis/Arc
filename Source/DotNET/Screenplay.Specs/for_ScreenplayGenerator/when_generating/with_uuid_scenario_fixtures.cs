@@ -107,8 +107,8 @@ public class with_uuid_scenario_fixtures
             Generate(Sources(
                 AuthorKey,
                 ", Key = \"author\"",
-                "[ReadModel] public record ProjectView(Guid ProjectId);",
-                $"_scenario.Given.ForEventSource(\"author\").ReadModel(new ProjectView({Parsed}));")),
+                "[ReadModel] public record ProjectView([Cratis.Chronicle.Keys.Key] string Id, Guid ProjectId) { public static ProjectView? ById(string id) => null; }",
+                $"_scenario.Given.ForEventSource(\"author\").ReadModel(new ProjectView(\"author\", {Parsed}));")),
             $"projectId = \"{Uuid}\"");
 
     [Theory]

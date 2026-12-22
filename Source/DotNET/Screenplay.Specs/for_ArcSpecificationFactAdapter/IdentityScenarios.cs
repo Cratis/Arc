@@ -53,6 +53,27 @@ internal static class IdentityScenarios
         }
         """;
 
+    const string ScenarioWithoutASource = """
+        using System.Threading.Tasks;
+        using Cratis.Arc.Testing.Commands;
+        using Cratis.Chronicle.Testing.EventSequences;
+        using Cratis.Specifications;
+        using Projects.Projects.Registration.RegisterProject;
+        using Xunit;
+
+        namespace Projects.Projects.Registration.RegisterProject.Specs;
+
+        public class SCENARIO : Specification
+        {
+            readonly CommandScenario<RegisterProject> _scenario = new();
+            Result _result = null!;
+
+            async Task Because() => _result = await _scenario.Execute(new RegisterProject(COMMAND_ID, "Screenplay"));
+
+            [Fact] void should_not_succeed() => _result.ShouldHaveValidationErrors();
+        }
+        """;
+
     const string Assertions = """
         using System;
         using System.Threading.Tasks;
@@ -65,9 +86,6 @@ internal static class IdentityScenarios
         {
             public static Task ShouldHaveAppendedEvent<TCommand, TEvent>(
                 this CommandScenario<TCommand> scenario, EventSourceId eventSourceId, Func<TEvent, bool> predicate) => Task.CompletedTask;
-
-            public static Task ShouldHaveAppendedEvent<TCommand, TEvent>(
-                this CommandScenario<TCommand> scenario, Func<TEvent, bool> predicate) => Task.CompletedTask;
         }
         """;
 
@@ -77,7 +95,7 @@ internal static class IdentityScenarios
     /// <param name="concepts">Whether both fixtures use source-declared concepts.</param>
     /// <param name="commandInputs">The command's inputs in the string fixture.</param>
     /// <param name="handler">The command's handler declaration.</param>
-    /// <param name="statedSources">Whether each scenario states an event source distinct from the command's own source.</param>
+    /// <param name="statedSources">Whether each scenario asserts an event with a source distinct from the command's own, or a rejection, which states no source.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
     public static AdapterContribution Analyze(bool concepts, string commandInputs, string handler, params bool[] statedSources) =>
         Analyze(
@@ -94,7 +112,7 @@ internal static class IdentityScenarios
     /// <param name="eventInputs">The event's positional properties.</param>
     /// <param name="declarations">The extra declarations in the command's namespace.</param>
     /// <param name="handler">The command's handler declaration.</param>
-    /// <param name="statedSources">Whether each scenario states an explicit event source.</param>
+    /// <param name="statedSources">Whether each scenario asserts an event with an explicit source, or a rejection, which states no source.</param>
     /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
     /// <param name="identity">The command identifier and event source expressions, when the event carries only its label.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
@@ -146,8 +164,8 @@ internal static class IdentityScenarios
         {
             var name = statedSource ? "when_registering" : "when_registering_without_a_source";
             var project = $"Projects.{name}";
-            var source = Scenario.Replace("SCENARIO", name, StringComparison.Ordinal)
-                .Replace("SOURCE", statedSource ? $"{eventSource}," : string.Empty, StringComparison.Ordinal)
+            var source = (statedSource ? Scenario : ScenarioWithoutASource).Replace("SCENARIO", name, StringComparison.Ordinal)
+                .Replace("SOURCE", $"{eventSource},", StringComparison.Ordinal)
                 .Replace("COMMAND_ID", commandId, StringComparison.Ordinal)
                 .Replace("PREDICATE", predicate, StringComparison.Ordinal);
             var compilation = Analyzed.Project(
