@@ -126,6 +126,13 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         }
     }
 
+    static IEnumerable<INamedTypeSymbol> CarriedTypes(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => CarriedTypes(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.SelectMany(CarriedTypes).Prepend(named),
+        _ => []
+    };
+
     Location? ProductionSource(INamedTypeSymbol command, INamedTypeSymbol eventType)
     {
         var handlers = command.GetMembers(CommandReader.HandleMethod).OfType<IMethodSymbol>()
@@ -165,9 +172,9 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
 
     HashSet<SubjectId> ReadMemberMarkedConcepts() => context.Projects
         .SelectMany(project => SourceTypes(project.Compilation.Assembly.GlobalNamespace))
-        .SelectMany(type => type.GetMembers().OfType<IPropertySymbol>())
+        .SelectMany(type => type.GetMembers().OfType<IPropertySymbol>().Concat(type.DeclaredProperties()))
         .Where(property => _protectionMarkings.Any(marking => MemberAttributes.Has(property, marking)))
-        .Select(property => UnderlyingTypes.Of(property.Type)).OfType<INamedTypeSymbol>()
+        .SelectMany(property => CarriedTypes(property.Type).Concat(CarriedTypes(UnderlyingTypes.Of(property.Type))))
         .Where(type => !type.IsGenericType && type.FindBase(WellKnownTypeNames.ConceptAs) is not null)
         .Select(models.SourceOf)
         .Select(context.SubjectForType).OfType<SubjectId>()

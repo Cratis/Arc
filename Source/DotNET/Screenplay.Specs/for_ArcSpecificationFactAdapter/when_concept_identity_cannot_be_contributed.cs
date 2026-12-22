@@ -1,7 +1,10 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Screenplay.Analysis;
+using Cratis.Arc.Screenplay.Generation;
 using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
 using Cratis.Screenplay.Printing;
 
 namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
@@ -62,30 +65,56 @@ public class when_concept_identity_cannot_be_contributed
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void should_not_contribute_a_generic_concept_instantiated_with_two_backings(bool containingTypeIsGeneric)
+    [InlineData("public abstract record Archived<T>([PII] T Id); public record ArchivedProject(ProjectId Id) : Archived<ProjectId>(Id);")]
+    [InlineData("public record ArchivedProjects([PII] Dictionary<string, ProjectId> Ids);")]
+    public void should_withhold_a_concept_marked_through_a_generic_type(string declarations)
     {
-        const string nested = """
-            public static class GenericScope<T> where T : System.IComparable
-            {
-                public record GenericValue(T Value) : ConceptAs<T>(Value);
-            }
-            """;
-        const string direct = "public record GenericValue<T>(T Value) : ConceptAs<T>(Value) where T : System.IComparable;";
-        var text = containingTypeIsGeneric ? "GenericScope<string>.GenericValue?" : "GenericValue<string>?";
-        var number = containingTypeIsGeneric ? "GenericScope<int>.GenericValue?" : "GenericValue<int>?";
-        var contribution = IdentityScenarios.Analyze(
-            $"{IdentityScenarios.StringInputs}, {text} Text = null, {number} Number = null",
-            "string Id, string Label",
-            containingTypeIsGeneric ? nested : direct,
-            IdentityScenarios.ReturnsEvent,
-            [true]);
+        var unrelated = $$"""
+            using System.Collections.Generic;
+            using Cratis.Chronicle.Compliance.GDPR;
+            using Projects.Projects.Registration.RegisterProject;
 
-        contribution.Diagnostics.ShouldBeEmpty();
-        contribution.Facts.OfType<ArtifactMemberRoleFact>().Count().ShouldEqual(1);
-        contribution.Facts.OfType<ConceptRepresentationFact>().ShouldBeEmpty();
-        contribution.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind == ArtifactKind.Concept).ShouldBeEmpty();
+            namespace Projects.Archives;
+
+            {{declarations}}
+            """;
+        AssertProtected(IdentityScenarios.Analyze(
+            $"[Key] {ConceptInputs}", ConceptInputs, IdentityScenarios.Concepts, IdentityScenarios.ReturnsEvent, [true], (unrelated, false)));
+    }
+
+    [Theory]
+    [InlineData("public record Value<T>(T Content) : ConceptAs<T>(Content) where T : System.IComparable;", "Value<string>", "Value<int>")]
+    [InlineData(
+        "public static class Scope<T> where T : System.IComparable { public record Value(T Content) : ConceptAs<T>(Content); }",
+        "Scope<string>.Value",
+        "Scope<int>.Value")]
+    public void should_not_contribute_a_generic_concept(string declaration, string text, string number)
+    {
+        const string name = "Projects";
+        var compilation = Analyzed.Project(name, [], ("Projects/Registration/RegisterProject.cs", $$"""
+            using Cratis.Arc.Commands.ModelBound;
+            using Cratis.Chronicle.Keys;
+            using Cratis.Concepts;
+
+            namespace Projects.Registration;
+
+            {{declaration}}
+
+            [Command]
+            public record RegisterProject([Key] string Id, {{text}} Text, {{number}} Number)
+            {
+                public void Handle() { }
+            }
+            """));
+        var project = SourceProjects.Create(name, DotNetProjectRole.Application, compilation);
+        var context = new DotNetAnalysisContext([project]);
+        var command = compilation.GetTypeByMetadataName("Projects.Registration.RegisterProject")!;
+        var key = new ArtifactKey { Subject = context.SubjectForType(command)!, Kind = ArtifactKind.Command };
+        var evidence = new ArcSpecificationEvidence(context, project, new AdapterIdentity { Id = "test.identity", Version = "1.0.0" }, []);
+
+        var facts = new ArcSpecificationIdentityFacts(context, new SemanticModels([compilation])).Read(command, key, [], evidence);
+
+        facts.Single().ShouldBeOfExactType<ArtifactMemberRoleFact>();
     }
 
     static void AssertProtected(AdapterContribution contribution)
