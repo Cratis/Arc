@@ -99,7 +99,7 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
 
     static bool IsProtectedType(INamedTypeSymbol wrapper)
     {
-        for (INamedTypeSymbol? type = wrapper; type is not null; type = type.BaseType)
+        for (var type = wrapper; type is not null; type = type.BaseType)
         {
             if (_protectionMarkings.Any(marking => type.HasAttribute(marking)))
             {
