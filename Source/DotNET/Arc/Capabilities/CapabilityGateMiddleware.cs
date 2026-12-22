@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.AspNetCore.Http;
@@ -65,7 +66,7 @@ internal sealed class CapabilityGateMiddleware(
 
         if (rawPat && caller.CredentialKind == CallerCredentialKind.PersonalAccessToken)
         {
-            CapabilityProductSchemes.MarkVerifiedRawPat(context);
+            PrepareVerifiedRawPat(context);
         }
 
         if (await ProductCredentialRefusal(context, caller) is { } productRefusal)
@@ -98,6 +99,18 @@ internal sealed class CapabilityGateMiddleware(
         context.Items[VerifiedCallerPrincipal.ItemKey] = principal;
         context.Items[CapabilityCallers.ItemKey] = CapabilityCallerProjection.From(caller, group, CapabilityProtocol.Rest);
         await next(context);
+    }
+
+    static void PrepareVerifiedRawPat(HttpContext context)
+    {
+        if (DefersCredentialCheckUntilSubscription(context))
+        {
+            // Install this before the transport starts sharing Items. A successful product scheme can run claims
+            // transformation via IHttpContextAccessor while another subscription takes its retry snapshot.
+            context.Items = new ConcurrentDictionary<object, object?>(context.Items);
+        }
+
+        CapabilityProductSchemes.MarkVerifiedRawPat(context);
     }
 
     static async Task<CallerRefusal?> ProductCredentialRefusal(HttpContext context, VerifiedCaller caller)
