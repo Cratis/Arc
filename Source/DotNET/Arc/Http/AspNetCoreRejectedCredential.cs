@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using Cratis.Arc.Authorization;
+using Cratis.Arc.Capabilities;
 using Cratis.Arc.Http;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -51,11 +52,49 @@ internal static class AspNetCoreRejectedCredential
         return false;
     }
 
+    /// <summary>Checks only the schemes selected by an MVC authorization policy.</summary>
+    /// <param name="context">The ASP.NET Core request context.</param>
+    /// <param name="policy">The action's effective authorization policy.</param>
+    /// <returns>Whether a selected scheme rejected a presented credential.</returns>
+    internal static async Task<bool> IsPresentForPolicy(HttpContext context, AuthorizationPolicy policy)
+    {
+        var authentication = context.RequestServices.GetService<IAuthenticationService>();
+        if (authentication is null)
+        {
+            return false;
+        }
+
+        if (policy.AuthenticationSchemes.Count == 0)
+        {
+            context.RequestAborted.ThrowIfCancellationRequested();
+            if (context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null)
+            {
+                return true;
+            }
+
+            var provider = context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>();
+            var scheme = await provider.GetDefaultAuthenticateSchemeAsync();
+            return scheme is not null && await SchemeRejectedCredential(context, authentication, scheme.Name);
+        }
+
+        foreach (var scheme in policy.AuthenticationSchemes)
+        {
+            context.RequestAborted.ThrowIfCancellationRequested();
+            if (await SchemeRejectedCredential(context, authentication, scheme))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     static async Task<bool> SchemeRejectedCredential(HttpContext context, IAuthenticationService authentication, string scheme)
     {
         try
         {
-            return (await authentication.AuthenticateAsync(context, scheme)).Failure is not null;
+            return !await CapabilityProductSchemes.DoesNotApply(context, scheme) &&
+                (await authentication.AuthenticateAsync(context, scheme)).Failure is not null;
         }
         catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
         {

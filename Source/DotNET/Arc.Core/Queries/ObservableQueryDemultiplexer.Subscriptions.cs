@@ -200,7 +200,8 @@ public partial class ObservableQueryDemultiplexer
                     session.SubscriptionContext.GetPrincipal(),
                     session.QueryId,
                     session.Request,
-                    session.Scope),
+                    session.Scope,
+                    session.RejectedCredentialChecked),
                 new SubscriptionCallbacks(
                     (result, operationToken) => DeliverResult(session, result, operationToken),
                     (result, operationToken) => DeliverResult(session, result, operationToken, isPush: true),
@@ -381,7 +382,7 @@ public partial class ObservableQueryDemultiplexer
 
     async Task<IDisposable?> CreateSubscriptionCore(SubscriptionTarget target, SubscriptionCallbacks callbacks, CancellationToken token)
     {
-        var (context, requestContext, principal, queryId, request, _) = target;
+        var (context, requestContext, principal, queryId, request, _, rejectionChecked) = target;
         var queryServiceProvider = requestContext.RequestServices;
         var query = new SubscriptionQuery(
             new FullyQualifiedQueryName(request.QueryName),
@@ -396,7 +397,7 @@ public partial class ObservableQueryDemultiplexer
             return null;
         }
 
-        if (await HasRejectedOperationCredential(query.Name, requestContext, token))
+        if (!rejectionChecked && await HasRejectedOperationCredential(query.Name, requestContext, token))
         {
             await callbacks.OnRejectedCredential(queryId, token);
             return null;
@@ -738,7 +739,8 @@ public partial class ObservableQueryDemultiplexer
         ClaimsPrincipal Principal,
         string QueryId,
         ObservableQuerySubscriptionRequest Request,
-        ObservableQuerySubscriptionServiceScope? Scope);
+        ObservableQuerySubscriptionServiceScope? Scope,
+        bool RejectedCredentialChecked);
 
     readonly record struct SubscriptionQuery(
         FullyQualifiedQueryName Name,
@@ -760,6 +762,7 @@ public partial class ObservableQueryDemultiplexer
         public required Func<ObservableQueryHubMessage, CancellationToken, Task<bool>> Send { get; init; }
         public required Func<ObservableQueryHubMessage, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<(bool Sent, ObservableQueryFrameOutcome Outcome)>> SendChecked { get; init; }
         public required bool SupportsUnavailable { get; init; }
+        public bool RejectedCredentialChecked { get; init; }
         public Func<Task>? CloseOnRejectedCredential { get; init; }
         public bool WasUnauthorized { get; set; }
         public ObservableQueryTelemetry? Telemetry { get; set; }

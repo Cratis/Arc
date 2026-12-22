@@ -49,7 +49,7 @@ internal sealed class CapabilityGateMiddleware(
 
         // Capture tenant inputs before workload routing discards the incoming product principal.
         var workloadTenantAllowed = AllowsWorkloadTenant(context);
-        var resolution = await ResolveCapabilityCaller(context);
+        var resolution = await ResolveCapabilityCaller(context, out var rawPat);
         if (resolution.Caller is not { } caller)
         {
             var refusal = resolution.Refusal!.Value;
@@ -61,6 +61,11 @@ internal sealed class CapabilityGateMiddleware(
         {
             await Refuse(context, new CapabilityRefusal(StatusCodes.Status403Forbidden, null));
             return;
+        }
+
+        if (rawPat && caller.CredentialKind == CallerCredentialKind.PersonalAccessToken)
+        {
+            CapabilityProductSchemes.MarkVerifiedRawPat(context);
         }
 
         if (await ProductCredentialRefusal(context, caller) is { } productRefusal)
@@ -145,8 +150,9 @@ internal sealed class CapabilityGateMiddleware(
         return principal;
     }
 
-    static Task<CallerResolution> ResolveCapabilityCaller(HttpContext context)
+    static Task<CallerResolution> ResolveCapabilityCaller(HttpContext context, out bool rawPat)
     {
+        rawPat = false;
         if (context.RequestServices.GetService<WorkloadCallerInstallation>() is not null)
         {
             context.Items[ExpectedCredentialShape.Key] = new ExpectedCredentialShape(PresentedCredentialShape.ServiceAccount);
@@ -159,6 +165,8 @@ internal sealed class CapabilityGateMiddleware(
             {
                 return Task.FromResult(new CallerResolution(null, CallerRefusal.SourceRefused));
             }
+
+            rawPat = CapabilityProductSchemes.IsRawPat(presentation);
         }
         return context.RequestServices.GetRequiredService<IVerifiedCallerAccessor>().GetCurrent();
     }
@@ -190,7 +198,7 @@ internal sealed class CapabilityGateMiddleware(
         var others = AuthenticatedRequestPrincipals(context);
 
         var defaultScheme = await context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync();
-        if (defaultScheme is not null)
+        if (defaultScheme is not null && !await CapabilityProductSchemes.DoesNotApply(context, defaultScheme.Name))
         {
             var result = await context.AuthenticateAsync(defaultScheme.Name);
             if (result.Succeeded && result.Principal is { } principal)

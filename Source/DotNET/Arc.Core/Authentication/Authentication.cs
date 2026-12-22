@@ -44,6 +44,11 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
     {
         var metadata = context.GetEndpointMetadata();
         var checkRemaining = metadata is { RefusesRejectedCredentials: true } or { CheckCredentialsAtSubscription: true };
+        if (metadata is { AllowAnonymous: true, CheckCredentialsAtSubscription: true })
+        {
+            RejectedCredential.DeferCheck(context, () => CheckNonAnonymousHandlers(context));
+        }
+
         using var applicable = handlers.Where(handler => metadata?.AllowAnonymous != true || handler.AppliesToAnonymousEndpoints).GetEnumerator();
         while (applicable.MoveNext())
         {
@@ -92,6 +97,20 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
         {
             return AuthenticationResult.Failed("Authentication did not complete");
         }
+    }
+
+    async Task<bool> CheckNonAnonymousHandlers(IHttpRequestContext context)
+    {
+        foreach (var handler in handlers.Where(handler => !handler.AppliesToAnonymousEndpoints))
+        {
+            context.RequestAborted.ThrowIfCancellationRequested();
+            if ((await AuthenticateForAdmission(handler, context)).Failure is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     async Task<AuthenticationResult> Enrich(AuthenticationResult result, IHttpRequestContext context)

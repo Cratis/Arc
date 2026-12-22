@@ -266,6 +266,24 @@ public partial class ObservableQueryDemultiplexer
         ObservableQuerySSESubscribeRequest body,
         bool closeOnRejectedCredential = false)
     {
+        if (await HasRejectedSseCredential(context, body.Request))
+        {
+            // Do not advance the revision, cancel a live operation or send a terminal notice to it.
+            await SendSseFrame(
+                state,
+                ObservableQueryHubMessage.CreateUnauthorized(body.QueryId, body.Revision),
+                _ => Task.FromResult(state.Subscriptions.IsActive(body.QueryId)
+                    ? ObservableQueryEmissionVerdict.Suppress
+                    : ObservableQueryEmissionVerdict.Allow),
+                context.RequestAborted);
+            if (closeOnRejectedCredential)
+            {
+                await CancelQuietly(state.CancellationTokenSource);
+            }
+
+            return true;
+        }
+
         // Reserve this query id before awaiting the query pipeline. Revision ordering makes duplicates idempotent,
         // ignores stale work, and lets an unsubscribe tombstone arrive before its delayed subscribe.
         var operation = ReserveSubscription(
@@ -275,7 +293,7 @@ public partial class ObservableQueryDemultiplexer
             state.CancellationToken);
         if (operation is null)
         {
-            return await HasRejectedSseCredential(context, body.Request);
+            return false;
         }
 
         logger.ClientSubscribed(body.Request.QueryName, body.QueryId);
@@ -298,7 +316,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = body.Request,
                 Operation = operation,
                 Protocol = "SSE",
-                CloseOnRejectedCredential = closeOnRejectedCredential ? () => CancelQuietly(state.CancellationTokenSource) : null,
+                RejectedCredentialChecked = true,
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken),

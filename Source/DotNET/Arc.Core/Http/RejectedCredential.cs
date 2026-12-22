@@ -9,10 +9,17 @@ namespace Cratis.Arc.Http;
 internal static class RejectedCredential
 {
     static readonly object _itemKey = new();
+    static readonly object _deferredCheckKey = new();
 
     /// <summary>Records a rejection without changing the selected principal.</summary>
     /// <param name="context">The request context.</param>
     internal static void Mark(IHttpRequestContext context) => context.Items[_itemKey] = true;
+
+    /// <summary>Defers checks of handlers that do not authenticate the anonymous hub transport.</summary>
+    /// <param name="context">The transport request.</param>
+    /// <param name="check">The credential check, performed at most once for protected operations on the request.</param>
+    internal static void DeferCheck(IHttpRequestContext context, Func<Task<bool>> check) =>
+        context.Items[_deferredCheckKey] = new Lazy<Task<bool>>(check);
 
     /// <summary>Checks the request for a credential rejection relevant to the operation.</summary>
     /// <param name="context">The request context.</param>
@@ -23,7 +30,9 @@ internal static class RejectedCredential
     internal static Task<bool> IsPresent(IHttpRequestContext context, MemberInfo target, bool hostPolicyOnly, CancellationToken cancellationToken) =>
         context is ICheckRejectedCredential host
             ? host.HasRejectedCredential(target, hostPolicyOnly, cancellationToken)
-            : Task.FromResult(IsMarked(context));
+            : IsMarked(context)
+                ? Task.FromResult(true)
+                : CheckDeferred(context, cancellationToken);
 
     /// <summary>Checks whether standalone authentication recorded a rejection.</summary>
     /// <param name="context">The request context.</param>
@@ -36,4 +45,9 @@ internal static class RejectedCredential
     internal static bool CanRefuse(Exception exception) => exception is not (OperationCanceledException or
         OutOfMemoryException or StackOverflowException or AccessViolationException or AppDomainUnloadedException or
         BadImageFormatException or CannotUnloadAppDomainException or InvalidProgramException);
+
+    static Task<bool> CheckDeferred(IHttpRequestContext context, CancellationToken cancellationToken) =>
+        context.Items?.TryGetValue(_deferredCheckKey, out var deferred) == true && deferred is Lazy<Task<bool>> check
+            ? check.Value.WaitAsync(cancellationToken)
+            : Task.FromResult(false);
 }
