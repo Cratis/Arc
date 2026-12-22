@@ -165,29 +165,30 @@ public static class MongoDBDefaults
             return true;
         }
 
-        if (!_namingPolicyProbePropertyNames.All(MatchesPropertyName) || !ProbeReadModelNamesMatch(configured, requested))
+        if (!_namingPolicyProbePropertyNames.All(MatchesPropertyName) || !ReadModelNamesMatch(configured, requested, typeof(NamingPolicyProbe)))
         {
             return false;
         }
 
         var readModelTypes = MongoDBReadModelForCommandResolver.DiscoverReadModelTypes(TypesServiceCollectionExtensions.CurrentTypeUniverse().All);
         return readModelTypes.All(type =>
-            configured.GetReadModelName(type) == requested.GetReadModelName(type) &&
+            ReadModelNamesMatch(configured, requested, type) &&
             ModelGraphValidator.PropertiesThroughReflection(type, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
                 .All(property => MatchesPropertyName(property.Name)));
 
         bool MatchesPropertyName(string name) => configured.GetPropertyName(name) == requested.GetPropertyName(name);
     }
 
-    static bool ProbeReadModelNamesMatch(INamingPolicy configured, INamingPolicy requested)
+    static bool ReadModelNamesMatch(INamingPolicy configured, INamingPolicy requested, Type readModelType)
     {
         try
         {
-            return configured.GetReadModelName(typeof(NamingPolicyProbe)) == requested.GetReadModelName(typeof(NamingPolicyProbe));
+            return configured.GetReadModelName(readModelType) == requested.GetReadModelName(readModelType);
         }
         catch (Exception)
         {
-            // Policies may only support real read models. The probe is optional in that case.
+            // A policy may not support every read model, such as one that is not stored in MongoDB. A name it cannot give
+            // is not a conflicting name, so it must not stop the host.
             return true;
         }
     }
