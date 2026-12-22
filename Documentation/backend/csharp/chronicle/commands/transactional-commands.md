@@ -134,7 +134,7 @@ sequenceDiagram
 
 Commit violations become part of the command result, including validation details where available. An exception or validation failure rolls back pending enrollment. Events persisted by an earlier explicit commit or immediate append remain persisted.
 
-When Chronicle refuses the commit temporarily, the command result is retryable and carries the minimum wait, unless the command may already have written something. Arc reads this from `IUnitOfWork.IsRetryable` and `IUnitOfWork.RetryAfter`. A custom `IUnitOfWork` implementation must provide both members, or forward them when it wraps another unit. Their defaults say that the commit is not retryable, so Arc then treats the outcome of a temporarily refused commit as unknown and does not run compensation.
+When Chronicle refuses the commit temporarily, the command result is retryable, unless the command may already have written something. It carries a minimum wait when Chronicle supplies one. Arc reads this from `IUnitOfWork.IsRetryable` and `IUnitOfWork.RetryAfter`. A custom `IUnitOfWork` implementation must provide both members, or forward them when it wraps another unit. Their defaults say that the commit is not retryable, so Arc then treats the outcome of a temporarily refused commit as unknown and does not run compensation.
 
 This scope covers HTTP model-bound commands, POST controller commands (except `[AspNetResult]` actions), direct `ICommandPipeline` execution, reactor commands, and `CommandScenario`. Chronicle's request-level unit-of-work middleware has a separate boundary. An Arc command starts its own transaction instead of joining that request-level unit of work.
 
