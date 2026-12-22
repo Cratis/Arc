@@ -10,14 +10,14 @@ import { observableQueryConnectionAbandoned } from './observableQueryConnectionA
 
 interface AffectedSubscription {
     readonly callback: DataReceived<any>;
-    readonly unavailableRetry: UnavailableRetry;
+    readonly unavailableRetry?: UnavailableRetry;
 }
 
 /**
- * Tracks that a hub connection has given up reconnecting, and waits for a sign that trying again is worthwhile.
+ * Tracks that a connection has given up reconnecting, and waits for a sign that trying again is worthwhile.
  *
  * The signs are the browser reporting that it is online and the page becoming visible. Outside a browser there are
- * none, and only a new subscription starts the connection again.
+ * none. A new subscription on a hub connection also starts it again.
  */
 export class AbandonedConnection {
     private _isAbandoned = false;
@@ -44,7 +44,7 @@ export class AbandonedConnection {
             const page = document;
             this.listen(page, 'visibilitychange', () => page.visibilityState === 'visible');
         }
-        for (const subscription of subscriptions.values()) subscription.unavailableRetry.cancel();
+        for (const subscription of subscriptions.values()) subscription.unavailableRetry?.cancel();
 
         // A callback can subscribe or unsubscribe, so go through a copy and skip what is no longer active.
         for (const [queryId, subscription] of [...subscriptions]) {
@@ -52,7 +52,7 @@ export class AbandonedConnection {
             try {
                 subscription.callback(createResult());
             } catch (error) {
-                console.error('Hub: error notifying query of an abandoned connection', queryId, error);
+                console.error('Error notifying query of an abandoned connection', queryId, error);
             }
         }
     }

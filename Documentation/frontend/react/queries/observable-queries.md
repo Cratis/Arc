@@ -77,7 +77,7 @@ Check `result.hasExceptions` before displaying an empty-state message. Receiving
 
 ## Handle a lost connection
 
-Arc reconnects a lost hub connection by itself. It waits a little longer after each attempt, up to 10 seconds, and queries keep their last result meanwhile. After 100 failed attempts, about 15 minutes, it stops and gives every subscribed query a failed result:
+Arc reconnects a lost SSE or WebSocket connection by itself. It waits a little longer after each attempt, up to 10 seconds, and queries keep their last result meanwhile. After 100 failed attempts, about 15 minutes, it stops and gives every query on the connection a failed result:
 
 - `isSuccess` is `false`, `hasExceptions` and `isRetryable` are `true`, and `errorCode` is `observable_query_connection_abandoned`.
 - `data` no longer holds the last received rows, so they are not mistaken for live data.
@@ -90,9 +90,11 @@ if (result.errorCode === observableQueryConnectionAbandoned) {
 }
 ```
 
-Arc starts over when the browser reports that it is online, when the page becomes visible, or when a new query subscribes on the same connection. Queries that are still mounted then receive fresh results without further work.
+Arc starts over when the browser reports that it is online, when the page becomes visible, or when a new query subscribes on the same hub connection. Queries that are still mounted then receive fresh results without further work.
 
-This applies to the shared SSE and WebSocket hub connections, not to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode). [Observable Suspense queries](./suspense-queries.md) that have already received data do not report the failure.
+This applies to hub connections and to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode), where each query has its own connection. With direct SSE the browser retries network errors by itself, without a limit. Arc's attempts count only when the browser has closed the stream for good, for example after an HTTP error from a proxy.
+
+[Observable Suspense queries](./suspense-queries.md) that have already received data do not report the failure.
 
 ## Related Pages
 
