@@ -114,7 +114,7 @@ public class a_guarded_sse_connection : a_guarded_connection
             var request = new ObservableQuerySSESubscribeRequest(
                 _connectionId,
                 queryId,
-                new ObservableQuerySubscriptionRequest(QueryName, RawArguments));
+                new ObservableQuerySubscriptionRequest(QueryName, RawArguments, TransferMode: _transferMode));
             typeof(ObservableQuerySSESubscribeRequest).GetProperty("Revision")!.SetValue(request, revision);
             return request;
         }
