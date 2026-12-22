@@ -14,5 +14,5 @@ public class ChronicleQueryScenarioExtender : IQueryScenarioExtender
 {
     /// <inheritdoc/>
     public void Extend(IServiceCollection services, IDictionary<string, object> context) =>
-        ChronicleCommandScenarioExtender.Extend(services, context, isolateReadModelFolds: true);
+        new ChronicleCommandScenarioExtender().Extend(services, context);
 }

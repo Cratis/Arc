@@ -6,8 +6,6 @@ using Cratis.Arc.Chronicle.ReadModels;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.ReadModels;
-using Cratis.Chronicle.Testing;
-using Cratis.Chronicle.Testing.Events;
 
 namespace Cratis.Arc.Chronicle.Testing.Commands;
 
@@ -15,31 +13,33 @@ namespace Cratis.Arc.Chronicle.Testing.Commands;
 /// An <see cref="IReadModels"/> for command scenarios that resolves a read model either from a pinned instance or by
 /// projecting seeded events through the read model's own reducer or projection — keyed by event source id.
 /// </summary>
-/// <param name="inner">The inner <see cref="IReadModels"/> to delegate non-resolution operations to.</param>
+/// <param name="foldStore">
+/// The testing store whose reducers and projections materialize read models. Its own read models serve the operations
+/// that do not resolve an instance by event source id.
+/// </param>
 /// <param name="eventLog">
 /// The event log to materialize read models from, or <see langword="null"/> to materialize them from events seeded through
 /// <see cref="SeedEvents"/>. Decision mode passes its single in-process log, so non-decision reads see the same events that
 /// protected decision reads fold.
 /// </param>
 /// <param name="commandLog">The legacy command log whose successful appends are mirrored into a private observation log.</param>
-/// <param name="foldStore">
-/// The testing store whose reducers and projections materialize read models, borrowed for each fold; defaults to the
-/// process-wide <see cref="Defaults.Instance"/> store.
-/// </param>
 /// <remarks>
 /// Seeding events is deliberately type-agnostic: a test states the events that happened for an event source, and any
 /// read model a command injects for that source is materialized from those events on demand — mirroring how the real
 /// system derives read models from the event log. Pinned instances take precedence when a test wants to assert against
 /// a specific read model value directly.
 /// </remarks>
-internal sealed partial class CommandScenarioReadModels(IReadModels inner, IEventSequence? eventLog = null, IEventSequence? commandLog = null, EventStoreForTesting? foldStore = null) : IReadModels, IGivenReadModelInstances, IDisposable
+internal sealed partial class CommandScenarioReadModels(ScenarioFoldStore foldStore, IEventSequence? eventLog = null, IEventSequence? commandLog = null) : IReadModels, IGivenReadModelInstances, IDisposable
 {
     readonly Dictionary<(Type ReadModelType, string EventSourceId), object> _instances = [];
     readonly Dictionary<string, List<object>> _events = [];
     readonly PrivateReadModelObservationLog? _observationLog = commandLog is null ? null : new(commandLog);
 
+    // Resolved per call rather than captured, so the store is not created before something reads through it.
+    IReadModels Inner => foldStore.Store.ReadModels;
+
     /// <inheritdoc/>
-    public IMaterializedReadModels Materialized => inner.Materialized;
+    public IMaterializedReadModels Materialized => Inner.Materialized;
 
     /// <inheritdoc/>
     bool IGivenReadModelInstances.TryGet(Type readModelType, ReadModelKey key, [NotNullWhen(true)] out object? instance) =>
@@ -91,12 +91,12 @@ internal sealed partial class CommandScenarioReadModels(IReadModels inner, IEven
             var appended = await eventLog.GetFromSequenceNumber(EventSequenceNumber.First, eventSourceId);
             if (appended.Count > 0)
             {
-                return (await ReadModelFolds.Materialize(readModelType, foldStore ?? (EventStoreForTesting)Defaults.Instance.EventStore, new ReadModelFoldInput.Appended(appended)))!;
+                return (await ReadModelFolds.Materialize(readModelType, foldStore.Store, new ReadModelFoldInput.Appended(appended)))!;
             }
         }
         else if (_events.TryGetValue(eventSourceId.Value, out var events) && events.Count > 0)
         {
-            return (await ReadModelFolds.Materialize(readModelType, foldStore ?? (EventStoreForTesting)Defaults.Instance.EventStore, new ReadModelFoldInput.Seeded(eventSourceId, events)))!;
+            return (await ReadModelFolds.Materialize(readModelType, foldStore.Store, new ReadModelFoldInput.Seeded(eventSourceId, events)))!;
         }
 
         // Nothing seeded for this event source id, or none of it concerns this read model (the projection yields no
@@ -112,34 +112,34 @@ internal sealed partial class CommandScenarioReadModels(IReadModels inner, IEven
 
     /// <inheritdoc/>
     public Task<TReadModel> GetInstanceById<TReadModel>(EventSourceId eventSourceId, EventStreamId eventStreamId) =>
-        inner.GetInstanceById<TReadModel>(eventSourceId, eventStreamId);
+        Inner.GetInstanceById<TReadModel>(eventSourceId, eventStreamId);
 
     /// <inheritdoc/>
-    public Task Register() => inner.Register();
+    public Task Register() => Inner.Register();
 
     /// <inheritdoc/>
-    public Task Register<TReadModel>() => inner.Register<TReadModel>();
+    public Task Register<TReadModel>() => Inner.Register<TReadModel>();
 
     /// <inheritdoc/>
-    public Task<IEnumerable<TReadModel>> GetInstances<TReadModel>(EventCount? eventCount = null) => inner.GetInstances<TReadModel>(eventCount);
+    public Task<IEnumerable<TReadModel>> GetInstances<TReadModel>(EventCount? eventCount = null) => Inner.GetInstances<TReadModel>(eventCount);
 
     /// <inheritdoc/>
-    public Task<IEnumerable<ReadModelSnapshot<TReadModel>>> GetSnapshotsById<TReadModel>(ReadModelKey readModelKey) => inner.GetSnapshotsById<TReadModel>(readModelKey);
+    public Task<IEnumerable<ReadModelSnapshot<TReadModel>>> GetSnapshotsById<TReadModel>(ReadModelKey readModelKey) => Inner.GetSnapshotsById<TReadModel>(readModelKey);
 
     /// <inheritdoc/>
-    public IObservable<ReadModelChangeset<TReadModel>> Watch<TReadModel>() => inner.Watch<TReadModel>();
+    public IObservable<ReadModelChangeset<TReadModel>> Watch<TReadModel>() => Inner.Watch<TReadModel>();
 
     /// <inheritdoc/>
-    public IReadModelWatcher<TReadModel> GetWatcherFor<TReadModel>() => inner.GetWatcherFor<TReadModel>();
+    public IReadModelWatcher<TReadModel> GetWatcherFor<TReadModel>() => Inner.GetWatcherFor<TReadModel>();
 
     /// <inheritdoc/>
-    public Task DehydrateSession(ReadModelSessionId sessionId, Type readModelType, ReadModelKey readModelKey) => inner.DehydrateSession(sessionId, readModelType, readModelKey);
+    public Task DehydrateSession(ReadModelSessionId sessionId, Type readModelType, ReadModelKey readModelKey) => Inner.DehydrateSession(sessionId, readModelType, readModelKey);
 
     /// <inheritdoc/>
-    public Task<TReadModel> Release<TReadModel>(TReadModel instance) => inner.Release(instance);
+    public Task<TReadModel> Release<TReadModel>(TReadModel instance) => Inner.Release(instance);
 
     /// <inheritdoc/>
-    public Task<IEnumerable<TReadModel>> Release<TReadModel>(IEnumerable<TReadModel> instances) => inner.Release(instances);
+    public Task<IEnumerable<TReadModel>> Release<TReadModel>(IEnumerable<TReadModel> instances) => Inner.Release(instances);
 
     /// <summary>
     /// Checks whether state was seeded in the legacy store and cannot be transferred to decision mode.

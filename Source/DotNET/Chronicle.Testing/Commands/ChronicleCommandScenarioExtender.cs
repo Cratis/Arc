@@ -66,13 +66,17 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
     internal const string ConcurrentScenarioKey = "Chronicle.ConcurrentScenario";
 
     /// <summary>
+    /// The context key used to store the <see cref="ScenarioFoldStore"/> that the scenario folds read models in.
+    /// </summary>
+    internal const string FoldStoreKey = "Chronicle.FoldStore";
+
+    /// <summary>
     /// The context key for the serializer registration owned by this extender.
     /// </summary>
     internal const string EventSerializerRegistrationKey = "Chronicle.EventSerializerRegistration";
 
     const string EventStoreNameKey = "Chronicle.EventStoreName";
     const string EventStoreNamespaceKey = "Chronicle.EventStoreNamespace";
-    const string QueryFoldStoreKey = "Chronicle.QueryFoldStore";
 
     /// <inheritdoc/>
     public void Extend(Type commandType, IServiceCollection services, IDictionary<string, object> context)
@@ -87,26 +91,15 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
     }
 
     /// <inheritdoc/>
-    public void Extend(IServiceCollection services, IDictionary<string, object> context) =>
-        Extend(services, context, isolateReadModelFolds: false);
-
-    /// <summary>
-    /// Registers the Chronicle scenario services and optionally gives read-model folds an independent backing store.
-    /// </summary>
-    /// <param name="services">The services of the uninitialized scenario.</param>
-    /// <param name="context">The context that owns the scenario's resources.</param>
-    /// <param name="isolateReadModelFolds">Whether to keep fold state local to this scenario.</param>
-    internal static void Extend(IServiceCollection services, IDictionary<string, object> context, bool isolateReadModelFolds)
+    public void Extend(IServiceCollection services, IDictionary<string, object> context)
     {
         var (eventStoreName, namespaceName) = NewScenarioIdentity();
         var eventScenario = new EventScenario(EventSequenceId.Log, eventStoreName, namespaceName, new DiscoveredConstraintsForScenario(Defaults.Instance));
         var appendedEvents = new List<AppendedEventWithResult>();
 #pragma warning disable CA2000 // The scenario owns and disposes its fold store through the context.
-        var foldStore = isolateReadModelFolds
-            ? new EventStoreForTesting(serviceProvider: null, Defaults.Instance.ClientArtifactsProvider)
-            : (EventStoreForTesting)Defaults.Instance.EventStore;
+        var foldStore = new ScenarioFoldStore();
 #pragma warning restore CA2000
-        var readModels = new CommandScenarioReadModels(foldStore.ReadModels, commandLog: eventScenario.EventLog, foldStore: foldStore);
+        var readModels = new CommandScenarioReadModels(foldStore, commandLog: eventScenario.EventLog);
         var eventStore = new EventStoreForScenario(eventScenario, readModels, eventStoreName, namespaceName);
         var unitOfWorkManager = new UnitOfWorkManager(eventStore);
 
@@ -137,10 +130,7 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
         context[nameof(AppendedEventsExecutionCheck)] = new AppendedEventsExecutionCheck(context);
         context[ReadModelsKey] = readModels;
         context[nameof(GeneratedIdentifierCollisionScenarioCheck)] = new GeneratedIdentifierCollisionScenarioCheck(context, readModels);
-        if (isolateReadModelFolds)
-        {
-            context[QueryFoldStoreKey] = foldStore;
-        }
+        context[FoldStoreKey] = foldStore;
     }
 
     /// <summary>
@@ -285,7 +275,7 @@ public class ChronicleCommandScenarioExtender : ICommandScenarioExtender
             store,
             new DecisionCommandScenario(store, commandEvents),
             commandEvents,
-            new CommandScenarioReadModels(store.ReadModels, store.EventLog, foldStore: store));
+            new CommandScenarioReadModels(new ScenarioFoldStore(store), store.EventLog));
 #pragma warning restore CA2000
     }
 

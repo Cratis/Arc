@@ -420,6 +420,8 @@ Pinned instances take precedence over seeded events for the same read model type
 
 In ordinary mode, these seeds control injected read-model resolution. Appending through `EventLog` or executing a command does not add events to that separate collection. Arrange both log history and injected state if the case needs both. Observable queries combine the histories in a private log, so seeding the same facts in both places processes them twice for observation.
 
+Each scenario folds read models in its own store, created the first time the scenario reads one. Specs that run in parallel therefore share no read-model state.
+
 Pins require a readable key. [Observable queries support children, joins, and reducers in default mode](./query-scenario.md#children-joins-and-shared-command-scenarios). For projection behavior beyond those scenario boundaries, use Chronicle read-model scenarios or hosted integration specs.
 
 ## Multiple events
