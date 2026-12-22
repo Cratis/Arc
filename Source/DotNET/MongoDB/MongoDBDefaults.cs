@@ -28,6 +28,7 @@ public static class MongoDBDefaults
     /// <see cref="MongoDBDefaultsInitializationFailed"/> rather than letting a host run without the defaults.
     /// </remarks>
     /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The call came from inside the initialization, such as from a class map or convention pack provider.</exception>
     public static void Initialize(IMongoDBBuilder builder) => _initialization.Run(() =>
         {
             var conventionPackFilters = builder

@@ -46,7 +46,7 @@ internal sealed class SliceSpecificationReader(SemanticModels models, HeldValues
             return;
         }
 
-        draft.EventSources.ReadCommand(construction.Command, construction.CommandCreation, construction.Model, models, null, action.Model.Compilation);
+        draft.EventSources.ReadCommand(construction.Command, construction.CommandCreation, construction.Model, draft, null, action.Model.Compilation);
         draft.SetWhen(
             new SpecificationStateModel(
                 construction.Command.Name,

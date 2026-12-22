@@ -6,6 +6,7 @@ using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Http;
 using Cratis.Arc.Tenancy;
+using Cratis.Chronicle;
 using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.EventSequences.Concurrency;
@@ -53,6 +54,7 @@ public class when_after_commit_follows_a_scheme_selected_command : Specification
         builder.Services.AddSingleton(eventTypes).AddSingleton(Substitute.For<IEventSources>());
         var concurrency = Substitute.For<IConcurrencyScopeStrategies>();
         builder.Services.AddSingleton(concurrency);
+        builder.Services.AddSingleton(Substitute.For<IEventStore>());
         builder.Services.AddScoped<IUnitOfWorkManager>(_ =>
         {
             var manager = Substitute.For<IUnitOfWorkManager>();

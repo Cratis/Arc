@@ -28,7 +28,7 @@ public class when_overriding_a_plain_read_model_instance : Specification
         _inner = Substitute.For<when_reading_a_stream.given.DecisionReaderForSpecs>();
         _token = DecisionFixtures.Protected<Model>("source");
         _inner.GetFor<Model>(_unit, _key, Arg.Any<CancellationToken>()).Returns(_token);
-        var models = new CommandScenarioReadModels(Substitute.For<IReadModels>());
+        var models = new CommandScenarioReadModels(new ScenarioFoldStore());
         models.SeedInstance(typeof(Model), "source", _pin);
         _reader = new(_inner, store, models);
         CommandTransaction.Current = _unit;

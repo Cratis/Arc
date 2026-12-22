@@ -31,6 +31,7 @@ public class a_controller_invoking_the_pipeline : a_read_protection_pipeline
     protected Func<Task> _action;
     protected Func<IEnumerable<EventForEventSourceId>, AppendManyResult> _append;
     protected Subject<IEnumerable<AppendedEventWithResult>> _appends;
+    protected Subject<IEnumerable<AppendedEventWithResult>> _outboxAppends;
     protected CorrelationId Correlation => _unit.CorrelationId;
     protected CommandResult<object> ControllerResult => (CommandResult<object>)((ObjectResult)(_executing.Result ?? _executed.Result)!).Value!;
     CommandActionFilter _filter;
@@ -48,6 +49,10 @@ public class a_controller_invoking_the_pipeline : a_read_protection_pipeline
         log.Id.Returns(EventSequenceId.Log);
         log.AppendOperations.Returns(_appends);
         _services.GetService(typeof(IEventLog)).Returns(log);
+        _outboxAppends = new();
+        var outbox = Substitute.For<IEventSequence>();
+        outbox.AppendOperations.Returns(_outboxAppends);
+        _store.GetEventSequence(EventSequenceId.Outbox).Returns(outbox);
         _append = events =>
         {
             _committed.AddRange(events.Select(_ => _.Event));
@@ -79,6 +84,26 @@ public class a_controller_invoking_the_pipeline : a_read_protection_pipeline
         _action = async () => _innerResult = await Execute(new OffCommand());
     }
 
+    protected void RefuseTheControllerCommitTemporarily()
+    {
+        var successfulAppend = _append;
+        _append = events =>
+        {
+            if (!events.Any(_ => Equals(_.Event, "controller")))
+            {
+                return successfulAppend(events);
+            }
+
+            var error = new AppendError("ConstraintIndexUnavailable");
+            _appends.OnNext([new(null!, AppendResult.Failed(Correlation, [error]) with
+            {
+                IsRetryable = true,
+                RetryAfter = TimeSpan.FromSeconds(2)
+            })]);
+            return AppendManyResult.Failed(Correlation, [error]) with { IsRetryable = true, RetryAfter = TimeSpan.FromSeconds(2) };
+        };
+    }
+
     protected void Stage(string value) => _manager.Current.AddEvent(EventSequenceId.Log, EventSourceId.New(), value, Causation.Unknown());
 
     protected Task Invoke() => _filter.OnActionExecutionAsync(_executing, async () =>
@@ -92,5 +117,6 @@ public class a_controller_invoking_the_pipeline : a_read_protection_pipeline
     {
         _activity.Dispose();
         _appends.Dispose();
+        _outboxAppends.Dispose();
     }
 }

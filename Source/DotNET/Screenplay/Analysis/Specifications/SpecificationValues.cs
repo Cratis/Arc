@@ -165,22 +165,6 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     static string NullNotAccepted(ITypeSymbol type, string property) =>
         $"it states '{type.Name}.{property}' as null, which the Screenplay binder does not accept in this fixture";
 
-    static string? ConstantRefusal(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
-    {
-        if (localProperty is null ||
-            context.SemanticModel.GetConstantValue(MappingSourceReader.Unwrap(expression)) is not { HasValue: true } constant)
-        {
-            return null;
-        }
-
-        if (!StatableValues.TryState(localProperty.Type, constant.Value, out _))
-        {
-            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value)}";
-        }
-
-        return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;
-    }
-
     static void AddMapping(List<PropertyMappingModel> values, PropertyMappingModel mapping, ExpressionSyntax expression, SpecificationDraft draft)
     {
         values.Add(mapping);
@@ -202,6 +186,24 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
 
         context.Draft.CannotRead(NullNotAccepted(context.Type, property));
         return true;
+    }
+
+    string? ConstantRefusal(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
+    {
+        if (localProperty is null ||
+            context.SemanticModel.GetConstantValue(MappingSourceReader.Unwrap(expression)) is not { HasValue: true } constant)
+        {
+            return null;
+        }
+
+        if (!StatableValues.TryState(localProperty.Type, constant.Value, out _))
+        {
+            var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
+
+            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts)}";
+        }
+
+        return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;
     }
 
     List<PropertyMappingModel> Read(BaseObjectCreationExpressionSyntax creation, SpecificationValueContext context)
@@ -317,10 +319,39 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
         literal ??= _sources.Read(expression, context.SemanticModel, context.Type, context.Location) as LiteralSource;
         if (literal is null && localProperty is not null)
         {
+            if (context.Draft.RenderedCommand?.IsCommand(context.Type) != true)
+            {
+                return ReadUuidLiteral(expression, localProperty, context);
+            }
+
             literal = ReadRenderedCommandLiteral(expression, localProperty, context);
         }
 
         return (literal, false);
+    }
+
+    (LiteralSource? Literal, bool Refused) ReadUuidLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
+    {
+        var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
+        if (!UuidComparisonOperands.IsUuid(localProperty.Type) ||
+            UuidComparisonOperands.Literal(MappingSourceReader.Unwrap(expression), context.SemanticModel, semanticModels) is not { } uuid)
+        {
+            return (null, false);
+        }
+
+        // The value can be constructed through a protected concept even when the property receiving it is not one.
+        var protectedConcepts = semanticModels.ProtectedConcepts;
+        if (protectedConcepts.Protects(localProperty) ||
+            expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
+                .Select(node => context.SemanticModel.GetTypeInfo(node).Type)
+                .OfType<INamedTypeSymbol>()
+                .Any(protectedConcepts.Contains))
+        {
+            context.Draft.CannotRead($"it states '{context.Type.Name}.{localProperty.Name}' with a UUID that is marked as personal or secret data");
+            return (null, true);
+        }
+
+        return (new LiteralSource(uuid), false);
     }
 
     LiteralSource? ReadRenderedCommandLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context) =>

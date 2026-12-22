@@ -116,24 +116,27 @@ public partial class ObservableQueryDemultiplexer
         return result;
     }
 
-    async Task<ObservableQueryFrameOutcome> SendCheckedFrame(
+    async Task<(bool Sent, ObservableQueryFrameOutcome Outcome)> SendEmissionFrame(
         ObservableQuerySubscriptionContext subscription,
         QueryResult result,
-        GuardRequest request,
+        GuardRequest? request,
         CancellationToken token)
     {
+        Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check =
+            request is { } guardRequest ? t => GuardEmission(guardRequest, t) : null;
         if (subscription.OnCheckedNext is { } onCheckedNext)
         {
-            return await onCheckedNext(result, t => GuardEmission(request, t), token);
+            return await onCheckedNext(result, check, token);
         }
 
-        var outcome = await CheckFrame(t => GuardEmission(request, t), token);
-        if (outcome.CanWrite)
+        var outcome = check is null ? ObservableQueryFrameOutcome.Passed : await CheckFrame(check, token);
+        if (!outcome.CanWrite)
         {
-            await subscription.OnNext(result, token);
+            return (false, outcome);
         }
 
-        return outcome;
+        await subscription.OnNext(result, token);
+        return (true, outcome);
     }
 
     async Task<ObservableQueryEmissionVerdict> GuardEmission(GuardRequest request, CancellationToken token)
@@ -248,7 +251,7 @@ public partial class ObservableQueryDemultiplexer
     }
 
     /// <summary>
-    /// Computes the change set for an emission and moves the delta baseline.
+    /// Computes the change set for an emission without moving the delta baseline.
     /// </summary>
     /// <remarks>
     /// Enumerable results (excluding single-item and string results) get a ChangeSet. Delta mode skips the
@@ -279,8 +282,7 @@ public partial class ObservableQueryDemultiplexer
             changes = ComputeChangeSet(state, data, currentItems, identityProperty);
         }
 
-        state.PreviousItems = currentItems;
-        return changes;
+        return changes with { CurrentItems = currentItems };
     }
 
     void WarnAboutMissingIdentity(SubjectEmissionState state, object[] currentItems)
@@ -307,7 +309,8 @@ public partial class ObservableQueryDemultiplexer
         // The changes are read from the raw emission rather than the intercepted result, because
         // interception may hand back different instances; the identities it names still resolve
         // against the intercepted items.
-        var changeSet = data is IHaveKnownChanges { Changes: { } knownChanges } && !isFirstEmission
+        // Provider changes describe consecutive emissions, so they cannot bridge an unsent frame.
+        var changeSet = data is IHaveKnownChanges { Changes: { } knownChanges } && !isFirstEmission && state.PreviousEmissionWasSent
             ? _changeSetComputor.ComputeFromKnownChanges(knownChanges, currentItems, previousItems)
             : _changeSetComputor.Compute(previousItems, currentItems);
 
@@ -328,7 +331,7 @@ public partial class ObservableQueryDemultiplexer
         bool IsFirstEmission,
         bool IsSnapshot = false);
 
-    readonly record struct EmissionChanges(ChangeSet? ChangeSet, bool HasStableIdentity, bool SendSnapshot, bool IsFirstEmission);
+    readonly record struct EmissionChanges(ChangeSet? ChangeSet, bool HasStableIdentity, bool SendSnapshot, bool IsFirstEmission, object[]? CurrentItems = null);
 
     sealed class SubjectEmissionState
     {
@@ -343,6 +346,7 @@ public partial class ObservableQueryDemultiplexer
         public bool IsDeltaMode => string.Equals(TransferMode, "delta", StringComparison.OrdinalIgnoreCase);
         public bool IsFullMode => string.Equals(TransferMode, "full", StringComparison.OrdinalIgnoreCase);
         public IEnumerable<object>? PreviousItems { get; set; }
+        public bool PreviousEmissionWasSent { get; set; }
         public bool HasDeliveredEmission { get; set; }
         public bool HasWarnedAboutMissingIdentity { get; set; }
         public bool IsTerminated { get; set; }

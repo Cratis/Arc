@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Screenplay.Analysis.Types;
 using Microsoft.CodeAnalysis;
 
 namespace Cratis.Arc.Screenplay.Analysis;
@@ -23,6 +24,17 @@ namespace Cratis.Arc.Screenplay.Analysis;
 public class SemanticModels(IReadOnlyList<Compilation> compilations)
 {
     readonly Dictionary<SyntaxTree, SemanticModel?> _models = [];
+    ProtectedConcepts? _protectedConcepts;
+
+    /// <summary>
+    /// Gets the compilations being analyzed.
+    /// </summary>
+    internal IReadOnlyList<Compilation> Compilations => compilations;
+
+    /// <summary>
+    /// Gets the concepts marked as personal or secret data across the analyzed projects.
+    /// </summary>
+    internal ProtectedConcepts ProtectedConcepts => _protectedConcepts ??= new(this);
 
     /// <summary>
     /// Resolves the semantic model a syntax tree is read through.

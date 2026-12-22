@@ -119,6 +119,8 @@ public static class IntegrationTesting
 
             public class CommandScenarioSourceGivenBuilder<TCommand>
             {
+                public CommandScenarioSourceGivenBuilder<TCommand> OnRoute(object route) => this;
+
                 public void Events(params object[] events)
                 {
                 }

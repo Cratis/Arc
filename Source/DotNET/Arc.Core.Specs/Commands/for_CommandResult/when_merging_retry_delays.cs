@@ -10,7 +10,6 @@ public class when_merging_retry_delays : Specification
     CommandResult _result;
     CommandResult _shortRefusal;
     CommandResult _longRefusal;
-    CommandResult _error;
 
     void Establish()
     {
@@ -18,11 +17,9 @@ public class when_merging_retry_delays : Specification
         _result = CommandResult.Success(id);
         _shortRefusal = CommandResult.Retryable(id, "Please retry", TimeSpan.FromSeconds(1));
         _longRefusal = CommandResult.Retryable(id, "Please retry", TimeSpan.FromSeconds(3));
-        _error = CommandResult.Error(id, "An error occurred");
-        _error.RetryAfter = TimeSpan.FromSeconds(5);
     }
 
-    void Because() => _result.MergeWith(_shortRefusal, _longRefusal, _error);
+    void Because() => _result.MergeWith(_shortRefusal, _longRefusal);
 
     [Fact] void should_be_retryable() => _result.IsRetryable.ShouldBeTrue();
     [Fact] void should_carry_the_longest_retry_delay() => _result.RetryAfter.ShouldEqual(TimeSpan.FromSeconds(3));

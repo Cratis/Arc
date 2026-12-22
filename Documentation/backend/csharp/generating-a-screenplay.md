@@ -826,6 +826,8 @@ slice StateChange Registration
 
 A fixture's implicit conversion to a concept must preserve the value you wrote. The generator states a scalar constant or collection element only when it can prove that the conversion operator and its constructor forward the backing value unchanged. An operator that uppercases text, a constructor that changes it, or a conversion whose implementation cannot be proven leaves the whole scenario out with `SP0039`. Expected event values follow the same rule; the generator never removes an element or substitutes the original constant for a transformed value.
 
+A fixture can state a UUID with `Guid.Parse("...")`, `new Guid("...")`, `Guid.Empty`, or a concept constructed directly from one when its constructor forwards the value unchanged. It is written in lowercase hyphenated form. Generated or computed values, invalid text, UUIDs in collections, and UUIDs whose property or concept is marked `[PII]`, `[Encrypted]` or `[NotAudited]` leave the scenario out with `SP0039`.
+
 A held `Slice<TCommand>` field is also recognized for **unnamed rejection only**: construct it directly in its field initializer or in one unconditional `Establish` assignment, then make a single unconditional awaited `Run()` call. Assert the exact parameterless `ShouldBeRejected()` on either the stored outcome field (`_outcome = await _slice.Run()` followed by `_outcome.ShouldBeRejected()`) or that same slice's `Then` (`await _slice.Run()` followed by `_slice.Then.ShouldBeRejected()`). This narrow path emits the slice's own command and `then error`; it admits no additional setup, writes, caller, denial, named-reason, event or read-model assertions, and infers no downstream events.
 
 ### Literal-case tables
@@ -1009,6 +1011,25 @@ Values are the exception for the compatibility document generator, because a val
 ### Neutral specification facts are stricter
 
 `ArcSpecificationFactAdapter` is the independently consumable source-evidence surface. It contributes Generation scenario, ordered-step, and typed-value facts only when every explicitly authored step and value is exact. One computed or unreadable required value, conditional/repeated step, unretained read-model assertion, or event predicate value blocks the whole neutral scenario with `ARCSP0001`; it never contributes a smaller example than the source wrote.
+
+The literal event source an event or command step states travels with the step. Generation writes it as `for <value>` when the contributed facts also establish the identity type it binds to: the command's identifier property, and for an event the command that produces it. The adapter contributes this evidence for a scenario that states an event source when its command has one readable identifier and, for an event, the command's handler signature names that event without overriding its source. Generation leaves the scenario out with `GEN0100` if the facts do not establish a binding. The adapter does not establish production by a different command, and an identifier typed as the package's `EventSourceId` itself has no supported representation. An event source that cannot be restated exactly, and any explicit stream route, blocks the scenario with `ARCSP0001`. Command and event fixtures can state the UUID forms described above; a UUID compared inside an expected-event predicate is not read, and leaves the scenario out with `ARCSP0001`. The adapter does not contribute a concept marked as personal data or secret on its type, a base type, or any property using it, nor a generic concept, so scenarios using such a concept are left out.
+
+When reading an event source or a command's own identifier, Arc unwraps a concept only if it can prove that its constructor and any user-defined conversions forward the backing value unchanged. A constructor or conversion that passes the text parameter directly to `Guid.Parse` or `new Guid` preserves the UUID, which Arc writes in canonical form. If forwarding cannot be proven, including when a package concept's source is not analyzed, Arc leaves out the scenario and names the concept without repeating the value. Arc trusts its own Cratis framework types without source.
+
+Other identity the adapter cannot retain also blocks a command scenario with `ARCSP0001`:
+
+- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)`.
+- A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
+- An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
+- A call to `PinGeneratedValue` or `AllowGeneration` in `Establish` or `Because`.
+
+Some cases are not recovered yet, and the omission is not reported:
+
+- Event sources in read-model scenarios.
+- The event source of a read model given to a command scenario.
+- Generated values configured where the scenario is created, such as in a field initializer.
+
+The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
 
 The adapter retains scenario-, step-, value-, and rejection-level source ranges separately from the existing Arc model. This does not change legacy model equality or the current `.play` generator's compatibility output. It creates one fixed `DotNetSourceStructures` snapshot and asks `DotNetSourcePlacementDerivation` to place all exact targets together. Application and specification projects therefore use the application target's source placement, read-model and query targets retain `StateView` placement, and folder/namespace disagreement or invalid source policy produces a typed `DOTNETSP####` diagnostic instead of a guessed placement. Generation attaches a scenario only through that exact target placement and lowers it only after complete atomic admission.
 

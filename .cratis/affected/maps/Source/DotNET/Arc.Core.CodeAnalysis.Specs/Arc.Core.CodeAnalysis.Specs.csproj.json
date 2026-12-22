@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "1b7884e0c5eb84b27077460424e148479eea9f76",
+  "builtAt": "bc613e869884f66e11bb70404d5910dfc775a39e",
   "project": "Source/DotNET/Arc.Core.CodeAnalysis.Specs/Arc.Core.CodeAnalysis.Specs.csproj",
   "granularity": "class",
   "files": [

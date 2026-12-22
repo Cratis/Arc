@@ -71,6 +71,7 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
     AdapterContribution _contribution = null!;
     AdapterContribution _reversed = null!;
     ResolvedApplicationGraph _graph = null!;
+    ResolvedApplicationGraph _unbound = null!;
     ScreenplayLoweringResult _lowering = null!;
     string _source = null!;
     string _reversedSource = null!;
@@ -81,16 +82,14 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
     {
         _contribution = AnalyzeSeparateProjects(reverseProjects: false, reverseSyntaxTrees: false);
         _reversed = AnalyzeSeparateProjects(reverseProjects: true, reverseSyntaxTrees: true);
-        _graph = new GenerationResolver().Resolve([_contribution]);
+        var identity = IdentityOf(_contribution);
+        _graph = new GenerationResolver().Resolve([_contribution, identity]);
+        _unbound = new GenerationResolver().Resolve([_contribution]);
         _lowering = new ScreenplayLowerer().Lower(_graph, "Projects");
-        var empty = new AdapterContribution
-        {
-            Adapter = new AdapterIdentity { Id = "test.empty", Version = "1.0.0" }
-        };
-        _source = Source([_contribution, empty]);
-        _reversedSource = Source([_reversed, empty]);
-        _reversedAdapterSource = Source([empty, _contribution]);
-        _reversedFactSource = Source([_contribution with { Facts = [.. _contribution.Facts.Reverse()] }, empty]);
+        _source = Source([_contribution, identity]);
+        _reversedSource = Source([_reversed, identity]);
+        _reversedAdapterSource = Source([identity, _contribution]);
+        _reversedFactSource = Source([_contribution with { Facts = [.. _contribution.Facts.Reverse()] }, identity]);
     }
 
     [Fact] void should_have_no_adapter_diagnostics() => _contribution.Diagnostics.ShouldBeEmpty();
@@ -110,8 +109,11 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
     [Fact] void should_attach_the_scenario_to_the_exact_slice() => _graph.Specifications.Single().Placement.Slice.ShouldEqual("RegisterProject");
     [Fact] void should_preserve_the_scenario_name() => _graph.Specifications.Single().Definition.Name.ShouldEqual("when_registering_when_registering");
     [Fact] void should_lower_without_diagnostics() => _lowering.Diagnostics.ShouldBeEmpty();
-    [Fact] void should_lower_the_exact_command_values() => Lowered().When!.Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42m]);
-    [Fact] void should_lower_the_exact_event_values() => Lowered().ThenEvents.Single().Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42m]);
+    [Fact] void should_lower_the_exact_command_values() => Lowered().When!.Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42d]);
+    [Fact] void should_lower_the_exact_event_values() => Lowered().ThenEvents.Single().Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42d]);
+    [Fact] void should_lower_the_exact_event_source() => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)Lowered().ThenEvents.Single().For!).Value.ShouldEqual("project");
+    [Fact] void should_leave_the_scenario_out_when_nothing_establishes_the_identity_type() => _unbound.Specifications.ShouldBeEmpty();
+    [Fact] void should_report_the_event_source_nothing_can_bind() => _unbound.Diagnostics.Select(_ => _.Code).ShouldContain(GenerationDiagnosticCodes.UnsupportedSpecificationEventSource);
     [Fact] void should_be_independent_of_project_and_syntax_tree_order() => _reversedSource.ShouldEqual(_source);
     [Fact] void should_preserve_identical_fact_and_source_evidence_under_project_and_tree_reversal() => FactEvidence(_reversed).ShouldEqual(FactEvidence(_contribution));
     [Fact] void should_be_independent_of_adapter_order() => _reversedAdapterSource.ShouldEqual(_source);
@@ -151,6 +153,44 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
         return new ArcSpecificationFactAdapter().Analyze(
             new DotNetAnalysisContext(projects),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
+    }
+
+    static AdapterContribution IdentityOf(AdapterContribution contribution)
+    {
+        var artifacts = contribution.Facts.OfType<ArtifactFact>().Select(_ => _.Definition.Key).ToArray();
+        var command = artifacts.Single(_ => _.Kind == ArtifactKind.Command);
+        var @event = artifacts.Single(_ => _.Kind == ArtifactKind.Event);
+        var adapter = new AdapterIdentity { Id = "test.identity", Version = "1.0.0" };
+        var evidence = new Evidence { Adapter = adapter, Strength = EvidenceStrength.Exact };
+
+        return new()
+        {
+            Adapter = adapter,
+            Facts =
+            [
+                new ArtifactMemberRoleFact
+                {
+                    Id = new() { Value = "test.identity:role" },
+                    Subject = command.Subject,
+                    Evidence = evidence,
+                    Definition = new()
+                    {
+                        Member = new() { Artifact = command, Name = "Name" },
+                        Role = ArtifactMemberRoleKind.EventSourceIdentifier
+                    }
+                },
+                new RelationshipFact
+                {
+                    Id = new() { Value = "test.identity:produces" },
+                    Subject = command.Subject,
+                    Evidence = evidence,
+                    Definition = new()
+                    {
+                        Key = new() { Kind = RelationshipKind.Produces, Source = command.Subject, Target = @event.Subject }
+                    }
+                }
+            ]
+        };
     }
 
     static string Source(IReadOnlyList<AdapterContribution> contributions)

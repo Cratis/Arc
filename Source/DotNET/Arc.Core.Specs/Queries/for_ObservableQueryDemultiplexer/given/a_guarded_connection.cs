@@ -43,6 +43,7 @@ public class a_guarded_connection : an_observable_query_demultiplexer
     protected object _streamingData;
     protected IServiceProvider _admissionServices;
     protected string[] _queryIds = [FirstQueryId];
+    protected string? _transferMode;
     protected int _unregisteredCount;
     protected IObservableQueryEmissionGuards _configuredGuards;
 

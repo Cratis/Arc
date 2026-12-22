@@ -128,7 +128,7 @@ public class a_guarded_websocket_connection : a_guarded_connection
             {
                 Type = ObservableQueryHubMessageType.Subscribe,
                 QueryId = _queryIds[messageIndex],
-                Payload = new ObservableQuerySubscriptionRequest(QueryName, RawArguments)
+                Payload = new ObservableQuerySubscriptionRequest(QueryName, RawArguments, TransferMode: _transferMode)
             };
             typeof(ObservableQueryHubMessage).GetProperty("Revision")!
                 .SetValue(subscribe, _subscriptionRevisions.ElementAtOrDefault(messageIndex));

@@ -59,8 +59,9 @@ static class StatableValues
     /// <param name="owner">The type declaring the property.</param>
     /// <param name="property">The property the constant is given.</param>
     /// <param name="constant">The value the compiler handed over.</param>
+    /// <param name="protectedConcepts">Knows which values are marked as personal or secret data, and so must not be repeated.</param>
     /// <returns>The property, the value and the reason it cannot be stated, to follow "states".</returns>
-    public static string WhyNot(ITypeSymbol owner, IPropertySymbol property, object? constant)
+    public static string WhyNot(ITypeSymbol owner, IPropertySymbol property, object? constant, ProtectedConcepts protectedConcepts)
     {
         var optional = false;
         var collection = false;
@@ -72,8 +73,10 @@ static class StatableValues
             return $"'{owner.Name}.{property.Name}' as null, which a required {carried} cannot hold";
         }
 
+        var stated = protectedConcepts.Protects(property) ? "a value marked as personal or secret data" : $"{constant}";
+
         return EnumConstants.IsFlagsCombination(underlying, constant)
-            ? $"'{owner.Name}.{property.Name}' as {constant}, a combination of flags of the enumeration '{underlying.Name}' that is not a declared member, and Screenplay cannot state combined flags"
-            : $"'{owner.Name}.{property.Name}' as {constant}, which no member of the enumeration '{underlying.Name}' is declared with";
+            ? $"'{owner.Name}.{property.Name}' as {stated}, a combination of flags of the enumeration '{underlying.Name}' that is not a declared member, and Screenplay cannot state combined flags"
+            : $"'{owner.Name}.{property.Name}' as {stated}, which no member of the enumeration '{underlying.Name}' is declared with";
     }
 }

@@ -19,7 +19,7 @@ public class a_transactional_command_scope : Specification
     void Establish()
     {
         _correlationId = CorrelationId.New();
-        _unitOfWork = Substitute.For<IUnitOfWork>();
+        _unitOfWork = Substitute.For<UnitOfWorkWithNamedTags>();
         _unitOfWorkManager = Substitute.For<IUnitOfWorkManager>();
         _unitOfWorkManager.HasCurrent.Returns(false);
         _unitOfWorkManager.Begin(Arg.Any<CorrelationId>()).Returns(_unitOfWork);

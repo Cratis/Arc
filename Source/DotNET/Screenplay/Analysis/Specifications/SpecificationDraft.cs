@@ -106,10 +106,11 @@ public class SpecificationDraft
     /// <param name="state">The recovered legacy state.</param>
     /// <param name="artifact">The exact referenced artifact.</param>
     /// <param name="source">The exact authored step location.</param>
-    internal void AddGiven(SpecificationStateModel state, ITypeSymbol artifact, Location source)
+    /// <param name="lostIdentity">Why the stated occurrence identity is missing from the model, if it is.</param>
+    internal void AddGiven(SpecificationStateModel state, ITypeSymbol artifact, Location source, string? lostIdentity = null)
     {
         Given.Add(state);
-        _stateEvidence.Add(state, new(artifact, source));
+        _stateEvidence.Add(state, new(artifact, source) { LostIdentity = lostIdentity });
     }
 
     /// <summary>
@@ -130,10 +131,11 @@ public class SpecificationDraft
     /// <param name="state">The recovered legacy state.</param>
     /// <param name="artifact">The exact referenced command.</param>
     /// <param name="source">The exact authored invocation location.</param>
-    internal void SetWhen(SpecificationStateModel state, ITypeSymbol artifact, Location source)
+    /// <param name="lostIdentity">Why the stated occurrence identity is missing from the model, if it is.</param>
+    internal void SetWhen(SpecificationStateModel state, ITypeSymbol artifact, Location source, string? lostIdentity = null)
     {
         When = state;
-        _stateEvidence.Add(state, new(artifact, source));
+        _stateEvidence.Add(state, new(artifact, source) { LostIdentity = lostIdentity });
     }
 
     /// <summary>

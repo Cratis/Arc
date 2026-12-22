@@ -14,6 +14,7 @@ sealed class OneTimeInitialization
 {
     readonly Lock _lock = new();
     bool _completed;
+    bool _inProgress;
     Exception? _failure;
 
     /// <summary>
@@ -21,10 +22,16 @@ sealed class OneTimeInitialization
     /// </summary>
     /// <param name="initialize">The initialization to run.</param>
     /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The initialization called back into itself.</exception>
     public void Run(Action initialize)
     {
         lock (_lock)
         {
+            // The lock lets the thread that holds it in again, so it does not stop an initialization from calling itself.
+            if (_inProgress)
+            {
+                throw new MongoDBDefaultsInitializationReentered();
+            }
             if (_failure is not null)
             {
                 throw new MongoDBDefaultsInitializationFailed(_failure);
@@ -34,6 +41,7 @@ sealed class OneTimeInitialization
                 return;
             }
 
+            _inProgress = true;
             try
             {
                 initialize();
@@ -42,6 +50,10 @@ sealed class OneTimeInitialization
             {
                 _failure = ex;
                 throw;
+            }
+            finally
+            {
+                _inProgress = false;
             }
             _completed = true;
         }

@@ -243,6 +243,13 @@ internal sealed class CommandOperationExecution
                 ? CommandRecoveryStatus.Completed : CommandRecoveryStatus.Incomplete;
         }
 
+        // Retrying re-runs the operations. Do not invite it while an operation that ran has not been undone.
+        if (requiresRecovery && status != CommandRecoveryStatus.Completed)
+        {
+            result.IsRetryable = false;
+            result.RetryAfter = null;
+        }
+
         for (var index = 0; index < _outcomes.Count; index++)
         {
             if (_planned[index].Invoker.AfterCommit is not null)

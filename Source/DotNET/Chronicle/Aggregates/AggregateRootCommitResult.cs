@@ -57,6 +57,20 @@ public class AggregateRootCommitResult
     public IEnumerable<ValidationResult> ValidationResults { get; init; } = [];
 
     /// <summary>
+    /// Gets a value indicating whether the commit was refused temporarily without writing its events, so the same command can succeed when retried.
+    /// </summary>
+    /// <remarks>
+    /// Only meaningful for an unsuccessful commit that carries no violations or validation errors; those are permanent
+    /// and take precedence when converting to a command result. Defaults to false.
+    /// </remarks>
+    public bool IsRetryable { get; init; }
+
+    /// <summary>
+    /// Gets the kernel's suggested delay before retrying, otherwise null. Only meaningful when <see cref="IsRetryable"/> is true.
+    /// </summary>
+    public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>
     /// Gets generated-target provenance from the unit that produced this result.
     /// </summary>
     internal FreshIdentifierProvenance? FreshIdentifiers { get; init; }

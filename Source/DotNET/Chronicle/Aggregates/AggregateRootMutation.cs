@@ -146,7 +146,7 @@ public class AggregateRootMutation(
         var committedByOwner = await TransactionalCommandScope.CommitAggregate(aggregateRootContext.UnitOfWOrk);
         if (!committedByOwner)
         {
-            await aggregateRootContext.UnitOfWOrk.Commit();
+            await TransactionalCommandScope.CommitObserved(aggregateRootContext.UnitOfWOrk);
         }
 
         IEnumerable<EventSequenceNumber> sequenceNumbers = [];
@@ -175,6 +175,9 @@ public class AggregateRootMutation(
         var result = AggregateRootCommitResult.CreateFrom(aggregateRootContext.UnitOfWOrk, events, sequenceNumbers);
 
         // A protected read that changed is reported as such, as it is when the command commits at completion.
-        return committedByOwner ? TransactionalCommandScope.ReportReadChanges(aggregateRootContext.UnitOfWOrk, result) : result;
+        var reported = committedByOwner ? TransactionalCommandScope.ReportReadChanges(aggregateRootContext.UnitOfWOrk, result) : result;
+
+        // The kernel's retry outcome of a refused commit is only known to the command's scope, which observed the append.
+        return TransactionalCommandScope.ReportCommitRefusal(aggregateRootContext.UnitOfWOrk, reported);
     }
 }
