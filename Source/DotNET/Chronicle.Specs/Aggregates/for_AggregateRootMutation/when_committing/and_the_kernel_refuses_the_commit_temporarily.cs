@@ -33,6 +33,8 @@ public class and_the_kernel_refuses_the_commit_temporarily : given.an_aggregate_
         _context = new(correlationId, typeof(object), new object(), [], new(), ServiceProvider: serviceProvider);
 
         _unitOfWork.GetAppendErrors().Returns([new AppendError("ConstraintIndexUnavailable")]);
+        _unitOfWork.IsRetryable.Returns(true);
+        _unitOfWork.RetryAfter.Returns(TimeSpan.FromSeconds(2));
         _unitOfWork.Commit().Returns(_ =>
         {
             _appends.OnNext([new(null!, AppendResult.Failed(correlationId, [new AppendError("ConstraintIndexUnavailable")]) with

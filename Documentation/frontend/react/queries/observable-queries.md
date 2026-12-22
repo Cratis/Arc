@@ -75,6 +75,25 @@ A failed observation is not an empty collection. For both SSE and WebSocket hub 
 
 Check `result.hasExceptions` before displaying an empty-state message. Receiving an error does not itself restart the failed backend observation; recovery requires a new observation. For MongoDB-backed queries, follow [observation errors and recovery limits](../../../backend/csharp/mongodb/observing-collections.md#errors-and-recovery-limits) to distinguish failures from normal watch cancellation.
 
+## Handle a lost connection
+
+Arc reconnects a lost hub connection by itself. It waits a little longer after each attempt, up to 10 seconds, and queries keep their last result meanwhile. After 100 failed attempts, about 15 minutes, it stops and gives every subscribed query a failed result:
+
+- `isSuccess` is `false`, `hasExceptions` and `isRetryable` are `true`, and `errorCode` is `observable_query_connection_abandoned`.
+- `data` no longer holds the last received rows, so they are not mistaken for live data.
+
+```tsx
+import { observableQueryConnectionAbandoned } from '@cratis/arc/queries';
+
+if (result.errorCode === observableQueryConnectionAbandoned) {
+    return <p>The connection to the server was lost.</p>;
+}
+```
+
+Arc starts over when the browser reports that it is online, when the page becomes visible, or when a new query subscribes on the same connection. Queries that are still mounted then receive fresh results without further work.
+
+This applies to the shared SSE and WebSocket hub connections, not to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode). [Observable Suspense queries](./suspense-queries.md) that have already received data do not report the failure.
+
 ## Related Pages
 
 - [Observable Query Multiplexing](./observable-query-multiplexing.md) for connection pooling, SSE limits, and protocol behavior.

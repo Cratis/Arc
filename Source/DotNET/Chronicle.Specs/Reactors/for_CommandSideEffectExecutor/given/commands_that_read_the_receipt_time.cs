@@ -3,6 +3,7 @@
 
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Calendar;
+using Cratis.Arc.Chronicle.Commands;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
 using Cratis.Arc.Tenancy;
@@ -49,7 +50,7 @@ public class commands_that_read_the_receipt_time : Specification
         _executor = new CommandSideEffectExecutor(_services.GetRequiredService<IServiceScopeFactory>(), Substitute.For<ISystemExecution>());
 
         _store = Substitute.For<IEventStore>();
-        var eventLog = Substitute.For<IEventLog>();
+        var eventLog = Substitute.For<EventLogWithNamedTags>();
         _store.EventLog.Returns(eventLog);
         _store.EventTypes.HasFor(typeof(TimeRecorded)).Returns(true);
         eventLog.AppendMany(Arg.Any<IEnumerable<EventForEventSourceId>>())

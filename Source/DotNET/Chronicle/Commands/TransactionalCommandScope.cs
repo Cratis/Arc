@@ -224,7 +224,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             EndCommitting(observation);
         }
 
-        if (unit.GetAppendErrors().Any() && ClassifyRefusedCommit(unit, observation) == CommandCommitDisposition.NotCommitted)
+        if (unit.GetAppendErrors().Any() && ClassifyRefusedCommit(unit) == CommandCommitDisposition.NotCommitted)
         {
             observation.CompletionObserved = true;
             observation.Disposition = CommandCommitDisposition.NotCommitted;
@@ -232,17 +232,14 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
     }
 
     /// <summary>
-    /// Gives an aggregate commit that the kernel refused temporarily its retry outcome, taken from the refusal this
-    /// scope observed while the unit committed.
+    /// Gives an aggregate commit that the kernel refused temporarily its retry outcome, taken from the unit of work
+    /// when a command owns it.
     /// </summary>
     /// <param name="unit">The aggregate's unit.</param>
     /// <param name="result">The aggregate's commit result.</param>
     /// <returns>The result, retryable when the commit was refused temporarily.</returns>
-    internal static AggregateRootCommitResult ReportCommitRefusal(IUnitOfWork unit, AggregateRootCommitResult result)
-    {
-        var observation = OwnedObservationOf(unit);
-        return observation is null || result.IsSuccess ? result : WithCommitRefusal(result, observation);
-    }
+    internal static AggregateRootCommitResult ReportCommitRefusal(IUnitOfWork unit, AggregateRootCommitResult result) =>
+        result.IsSuccess || OwnedObservationOf(unit) is null ? result : WithCommitRefusal(result, unit);
 
     /// <summary>
     /// Reports decision-read conflicts of an early aggregate commit made through the protected owner as read changes,
@@ -608,7 +605,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         if (!commitResult.IsSuccess)
         {
             var withReadChanges = WithReadChanges(commitResult, unitOfWork, new ReadChangeScope(context.Type, frame.Protection is not null));
-            result.MergeWith(WithCommitRefusal(withReadChanges, owned.Observation).ToCommandResult(result.CorrelationId));
+            result.MergeWith(WithCommitRefusal(withReadChanges, unitOfWork).ToCommandResult(result.CorrelationId));
             ClearRetryWhenWritesMayHaveCommitted(result, owned);
         }
 
@@ -651,17 +648,10 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         return owned.Owner is not null && protectedUnit is not null && (protectedUnit.HasEnrolledDecisionReads || protectedUnit.IsEnforcingReadProtection);
     }
 
-    static AggregateRootCommitResult WithCommitRefusal(AggregateRootCommitResult commitResult, CommitObservation observation)
+    static AggregateRootCommitResult WithCommitRefusal(AggregateRootCommitResult commitResult, IUnitOfWork unitOfWork)
     {
-        // The unit reports a refused commit only as append errors, so the retry outcome comes from the refusal the
-        // scope saw while the unit committed. Violations and validation errors are permanent and keep it non-retryable.
-        AppendedEventWithResult[] refusals;
-        lock (observation)
-        {
-            refusals = [.. observation.CommitRefusals];
-        }
-
-        if (refusals.Length == 0 || commitResult.ConstraintViolations.Any() || commitResult.ConcurrencyViolations.Any() || commitResult.ValidationResults.Any())
+        // Violations and validation errors are permanent and keep the result non-retryable.
+        if (!unitOfWork.IsRetryable || commitResult.ConstraintViolations.Any() || commitResult.ConcurrencyViolations.Any() || commitResult.ValidationResults.Any())
         {
             return commitResult;
         }
@@ -673,7 +663,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
             FreshIdentifiers = commitResult.FreshIdentifiers,
             Errors = commitResult.Errors,
             IsRetryable = true,
-            RetryAfter = refusals.Max(_ => _.Result.RetryAfter)
+            RetryAfter = unitOfWork.RetryAfter
         };
     }
 
@@ -704,7 +694,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         occurrenceExecution?.Enroll(unit);
         owned.Observation.Disposition = CommandCommitDisposition.Unknown;
 
-        // Keep observing through the commit so a temporary refusal of the unit's own append keeps its retry outcome.
+        // The scope still observes appends here, so mark the unit's own commit append as not being an immediate one.
         BeginCommitting(owned.Observation);
         try
         {
@@ -732,7 +722,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         occurrenceExecution?.Committed(unit);
         owned.Observation.CompletionObserved = true;
         owned.Observation.Disposition = unit.GetAppendErrors().Any()
-            ? ClassifyRefusedCommit(unit, owned.Observation)
+            ? ClassifyRefusedCommit(unit)
             : unit.GetConstraintViolations().Any() || unit.GetConcurrencyViolations().Any()
                 ? CommandCommitDisposition.NotCommitted
                 : hasEvents ? CommandCommitDisposition.Committed : CommandCommitDisposition.NotCommitted;
@@ -741,7 +731,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
     static void BeginCommitting(CommitObservation observation)
     {
         // Completion has already left the command's frame by the time the unit commits, so the commit's own flow is
-        // marked instead: the refusal of that append is this command's own and must be attributed to it.
+        // marked instead: what it appends to another sequence is this command's own and must be attributed to it.
         lock (observation)
         {
             observation.Committing = true;
@@ -760,17 +750,16 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         _committingFlow.Value = null;
     }
 
-    static CommandCommitDisposition ClassifyRefusedCommit(IUnitOfWork unit, CommitObservation observation)
-    {
-        // A temporary refusal wrote nothing, so compensation of the command's operations can safely run. Any other
-        // append error leaves the outcome unknown.
-        lock (observation)
-        {
-            return observation.CommitRefusals.Count > 0 && !unit.GetConstraintViolations().Any() && !unit.GetConcurrencyViolations().Any()
-                ? CommandCommitDisposition.NotCommitted
-                : CommandCommitDisposition.Unknown;
-        }
-    }
+    /// <summary>
+    /// Classifies a commit that reported append errors. A temporary refusal wrote nothing, so compensation of the
+    /// command's operations can safely run. Any other append error leaves the outcome unknown.
+    /// </summary>
+    /// <param name="unit">The unit whose commit was refused.</param>
+    /// <returns>The disposition of the refused commit.</returns>
+    static CommandCommitDisposition ClassifyRefusedCommit(IUnitOfWork unit) =>
+        unit.IsRetryable && !unit.GetConstraintViolations().Any() && !unit.GetConcurrencyViolations().Any()
+            ? CommandCommitDisposition.NotCommitted
+            : CommandCommitDisposition.Unknown;
 
     static void RegisterEnrollmentContributor(CommandContext context, TransactionFrame frame, IUnitOfWork unit)
     {
@@ -993,9 +982,7 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
                     if (observation.Committing)
                     {
                         // The unit's own commit append: it is not an immediate append, so it must not change what the
-                        // immediate-append observations report. Only its temporary refusals are kept, to give the commit
-                        // failure its retry outcome.
-                        observation.CommitRefusals.AddRange(attributable.Where(_ => !_.Result.IsSuccess && IsTemporarilyRefused(_.Result)));
+                        // immediate-append observations report. The unit reports its own retry outcome.
                         return;
                     }
 
@@ -1032,7 +1019,6 @@ public class TransactionalCommandScope : ICommandOperationExecutionScope, IComma
         public bool ExternalOutcomeUnknown { get; set; }
 
         public bool Committing { get; set; }
-        public List<AppendedEventWithResult> CommitRefusals { get; } = [];
     }
 
     sealed class TransactionFrame(CommandContextValues values, TransactionFrame? previous, FreshIdentifierScopes freshIdentifiers, Type commandType, bool readProtected)
