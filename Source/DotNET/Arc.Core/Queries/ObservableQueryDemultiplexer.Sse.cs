@@ -126,7 +126,7 @@ public partial class ObservableQueryDemultiplexer
         var state = ResolveOwnedConnection(context, body.ConnectionId);
         if (state is null)
         {
-            context.SetStatusCode(await HasRejectedSseCredential(context, body.Request) ? 401 : 404);
+            context.SetStatusCode(await IsRejected(HasRejectedSseCredential(context, body.Request), context) ? 401 : 404);
             return;
         }
 
@@ -260,13 +260,36 @@ public partial class ObservableQueryDemultiplexer
             await HasRejectedOperationCredential(queryName, context, context.RequestAborted);
     }
 
+    /// <summary>
+    /// Reads the verdict of a credential check that ran before the subscription was reserved.
+    /// </summary>
+    /// <param name="credentialCheck">The credential check.</param>
+    /// <param name="context">The request.</param>
+    /// <returns>Whether the credential was rejected. False when the check failed.</returns>
+    /// <remarks>
+    /// A failed check is not a verdict. Preparing the subscription awaits the same check, so the failure is reported
+    /// for the query and never admits it.
+    /// </remarks>
+    static async Task<bool> IsRejected(Task<bool> credentialCheck, IHttpRequestContext context)
+    {
+        try
+        {
+            return await credentialCheck;
+        }
+        catch (Exception exception) when (!IsFatal(exception) && !context.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     async Task<bool> SubscribeSse(
         IHttpRequestContext context,
         SSEConnectionState state,
         ObservableQuerySSESubscribeRequest body,
         bool closeOnRejectedCredential = false)
     {
-        if (await HasRejectedSseCredential(context, body.Request))
+        var credentialCheck = HasRejectedSseCredential(context, body.Request);
+        if (await IsRejected(credentialCheck, context))
         {
             // Do not advance the revision, cancel a live operation or send a terminal notice to it.
             await SendSseFrame(
@@ -316,7 +339,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = body.Request,
                 Operation = operation,
                 Protocol = "SSE",
-                RejectedCredentialChecked = true,
+                RejectedCredentialCheck = credentialCheck,
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken),

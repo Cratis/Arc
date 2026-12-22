@@ -63,5 +63,19 @@ public class and_query_policy_resolution_fails : given.a_guarded_sse_connection
         _healthTracker.DidNotReceiveWithAnyArgs().RegisterSubscription(default!, default!, default!);
     }
 
+    [Fact]
+    public async Task should_report_an_unknown_connection_as_not_found()
+    {
+        _failure = new PolicyProviderUnavailable();
+
+        await RunConnection(async () =>
+        {
+            _connectionId = "unknown";
+            await _hub.HandleSSESubscribe(CreateSubscribeContext("unknown-connection"));
+        });
+
+        _subscribeStatusCodes["unknown-connection"].ShouldEqual(404);
+    }
+
     class PolicyProviderUnavailable : Exception;
 }
