@@ -16,20 +16,24 @@ namespace Cratis.Arc.Chronicle.Testing.Commands;
 internal sealed class ScenarioFoldStore : IDisposable
 {
     readonly Lock _lock = new();
+    readonly Lazy<EventStoreForTesting> _store;
     readonly bool _ownsStore;
-    EventStoreForTesting? _store;
     bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScenarioFoldStore"/> class with a store of its own.
     /// </summary>
-    public ScenarioFoldStore() => _ownsStore = true;
+    public ScenarioFoldStore()
+    {
+        _store = new(() => new EventStoreForTesting(serviceProvider: null, Defaults.Instance.ClientArtifactsProvider));
+        _ownsStore = true;
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScenarioFoldStore"/> class that borrows an existing store.
     /// </summary>
     /// <param name="store">The store to fold in. The caller keeps ownership of it.</param>
-    public ScenarioFoldStore(EventStoreForTesting store) => _store = store;
+    public ScenarioFoldStore(EventStoreForTesting store) => _store = new(store);
 
     /// <summary>
     /// Gets the store, creating it on first use.
@@ -42,7 +46,15 @@ internal sealed class ScenarioFoldStore : IDisposable
             lock (_lock)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                return _store ??= new(serviceProvider: null, Defaults.Instance.ClientArtifactsProvider);
+                var store = _store.Value;
+                if (_disposed)
+                {
+                    // Creating the store runs application code, such as constraint definitions, which can dispose the scenario.
+                    store.Dispose();
+                    throw new ObjectDisposedException(nameof(ScenarioFoldStore));
+                }
+
+                return store;
             }
         }
     }
@@ -56,7 +68,7 @@ internal sealed class ScenarioFoldStore : IDisposable
         {
             lock (_lock)
             {
-                return _store is not null;
+                return _store.IsValueCreated;
             }
         }
     }
@@ -72,7 +84,10 @@ internal sealed class ScenarioFoldStore : IDisposable
             }
 
             _disposed = true;
-            _store?.Dispose();
+            if (_store.IsValueCreated)
+            {
+                _store.Value.Dispose();
+            }
         }
     }
 }
