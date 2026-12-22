@@ -1014,22 +1014,22 @@ Values are the exception for the compatibility document generator, because a val
 
 The literal event source an event or command step states travels with the step. Generation writes it as `for <value>` when the contributed facts also establish the identity type it binds to: the command's identifier property, and for an event the command that produces it. The adapter contributes this evidence for a scenario that states an event source when its command has one readable identifier and, for an event, the command's handler signature names that event without overriding its source. Generation leaves the scenario out with `GEN0100` if the facts do not establish a binding. The adapter does not establish production by a different command, and an identifier typed as the package's `EventSourceId` itself has no supported representation. An event source that cannot be restated exactly, and any explicit stream route, blocks the scenario with `ARCSP0001`. Command and event fixtures can state the UUID forms described above; a UUID compared inside an expected-event predicate is not read, and leaves the scenario out with `ARCSP0001`. The adapter does not contribute a concept marked as personal data or secret on its type, a base type, or any property using it, nor a generic concept, so scenarios using such a concept are left out.
 
+A literal event source stated in a read-model scenario travels with its event step in the same way, and Generation leaves the scenario out with `GEN0100` when no contributed fact establishes the producing command's identifier. A single fresh identity, such as `EventSourceId.New()` or a field or unchanged local holding it, is not stated and does not block. A factory declared in your source counts as fresh only when it is a single return of a new identity, such as `new(Guid.NewGuid())`; one returning a fixed value blocks. Every field, property or local followed to reach a source must get its value only where it is declared; one written again, for example in a constructor, blocks. A factory without source in the analyzed projects is trusted only when it is on `System.Guid` or comes from a `Cratis.` assembly; a factory from any other package blocks. Several sources that cannot all be read, unless they are provably the same identity, block the scenario with `ARCSP0001`, as does any other source that cannot be read, or a literal source that is marked as personal or secret data, including on any constructor, conversion or property the value passes through.
+
 When reading an event source or a command's own identifier, Arc unwraps a concept only if it can prove that its constructor and any user-defined conversions forward the backing value unchanged. A constructor or conversion that passes the text parameter directly to `Guid.Parse` or `new Guid` preserves the UUID, which Arc writes in canonical form. If forwarding cannot be proven, including when a package concept's source is not analyzed, Arc leaves out the scenario and names the concept without repeating the value. Arc trusts its own Cratis framework types without source.
 
-Other identity the adapter cannot retain also blocks a command scenario with `ARCSP0001`:
+Other identity the adapter cannot retain also blocks a command or read-model scenario with `ARCSP0001`:
 
-- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)`.
+- A route stated on an event source builder, such as `Given.ForEventSource(id).OnRoute(route)` or `OnStream(...)`.
+- Event tags stated on an event source builder with `WithTags(...)`.
+- A read model seeded for an event source other than the command's own, or for any event source in a read-model scenario.
 - A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
 - An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
-- A call to `PinGeneratedValue` or `AllowGeneration` in `Establish` or `Because`.
+- A call to `PinGeneratedValue` or `AllowGeneration` anywhere in the specification's own type chain, including field initializers, constructors and helpers. Only a call on a `CommandScenario` of another command than the one issued is ignored.
 
-Some cases are not recovered yet, and the omission is not reported:
+Generated values configured in code outside the specification class and its base classes are not seen.
 
-- Event sources in read-model scenarios.
-- The event source of a read model given to a command scenario.
-- Generated values configured where the scenario is created, such as in a field initializer.
-
-The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
+The adapter contributes scenarios that target a command or a read model. It reports an event scenario that has neither with `ARCSP0001`.
 
 The adapter retains scenario-, step-, value-, and rejection-level source ranges separately from the existing Arc model. This does not change legacy model equality or the current `.play` generator's compatibility output. It creates one fixed `DotNetSourceStructures` snapshot and asks `DotNetSourcePlacementDerivation` to place all exact targets together. Application and specification projects therefore use the application target's source placement, read-model and query targets retain `StateView` placement, and folder/namespace disagreement or invalid source policy produces a typed `DOTNETSP####` diagnostic instead of a guessed placement. Generation attaches a scenario only through that exact target placement and lowers it only after complete atomic admission.
 

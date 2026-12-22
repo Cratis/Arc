@@ -38,6 +38,18 @@ internal static class ValuePreservingConversions
     internal static IMethodSymbol? UnprovenEventSourceConversion(ExpressionSyntax expression, SemanticModel model, SemanticModels models) =>
         Unproven(expression, model, method => ForwardsEventSource(method, models));
 
+    /// <summary>
+    /// Gets the expression a conversion declared in source returns.
+    /// </summary>
+    /// <param name="declaration">The declaration of the conversion.</param>
+    /// <returns>The expression, or null when the conversion does more than return one.</returns>
+    internal static ExpressionSyntax? ReturnedExpression(SyntaxNode declaration) => declaration switch
+    {
+        ConversionOperatorDeclarationSyntax { ExpressionBody.Expression: var expression } => expression,
+        ConversionOperatorDeclarationSyntax { Body.Statements: [ReturnStatementSyntax { Expression: var expression }] } => expression,
+        _ => null
+    };
+
     static IMethodSymbol? Unproven(ExpressionSyntax expression, SemanticModel model, Func<IMethodSymbol, bool> forwards)
     {
         if (model.GetConversion(expression) is { IsUserDefined: true, MethodSymbol: { } method } && !forwards(method))
@@ -184,13 +196,6 @@ internal static class ValuePreservingConversions
         method is { Parameters: [var parameter], ContainingType: { TypeArguments: [var backing] } type } &&
         string.Equals(method.Name, "op_Implicit", StringComparison.Ordinal) && type.Is(WellKnownTypeNames.ConceptAs) && type.ContainingAssembly.Name.StartsWith("Cratis.", StringComparison.Ordinal) &&
         SymbolEqualityComparer.Default.Equals(parameter.Type, type) && SymbolEqualityComparer.Default.Equals(method.ReturnType, backing);
-
-    static ExpressionSyntax? ReturnedExpression(SyntaxNode declaration) => declaration switch
-    {
-        ConversionOperatorDeclarationSyntax { ExpressionBody.Expression: var expression } => expression,
-        ConversionOperatorDeclarationSyntax { Body.Statements: [ReturnStatementSyntax { Expression: var expression }] } => expression,
-        _ => null
-    };
 
     static bool ConstructsUnchanged(ExpressionSyntax expression, IParameterSymbol parameter, ITypeSymbol target, SemanticModels models)
     {

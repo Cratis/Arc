@@ -107,10 +107,11 @@ public class SpecificationDraft
     /// <param name="artifact">The exact referenced artifact.</param>
     /// <param name="source">The exact authored step location.</param>
     /// <param name="lostIdentity">Why the stated occurrence identity is missing from the model, if it is.</param>
-    internal void AddGiven(SpecificationStateModel state, ITypeSymbol artifact, Location source, string? lostIdentity = null)
+    /// <param name="eventSource">The literal event source the model does not carry, for the neutral facts only.</param>
+    internal void AddGiven(SpecificationStateModel state, ITypeSymbol artifact, Location source, string? lostIdentity = null, LiteralSource? eventSource = null)
     {
         Given.Add(state);
-        _stateEvidence.Add(state, new(artifact, source) { LostIdentity = lostIdentity });
+        _stateEvidence.Add(state, new(artifact, source) { LostIdentity = lostIdentity, EventSource = eventSource });
     }
 
     /// <summary>

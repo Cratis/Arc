@@ -39,7 +39,15 @@ internal class UuidConstructorForwarding(SemanticModels models)
     /// <param name="constructor">The constructor to follow.</param>
     /// <returns>Whether the argument reaches the concept's backing value unchanged.</returns>
     internal bool ReadEventSource(IMethodSymbol constructor) =>
-        Read(constructor, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), eventSource: true);
+        ReadEventSource(constructor, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default));
+
+    /// <summary>
+    /// Proves constructor forwarding for a scalar occurrence source, and collects every constructor the value passes.
+    /// </summary>
+    /// <param name="constructor">The constructor to follow.</param>
+    /// <param name="visited">The authored constructors followed, in which the value is received.</param>
+    /// <returns>Whether the argument reaches the concept's backing value unchanged.</returns>
+    internal bool ReadEventSource(IMethodSymbol constructor, ISet<IMethodSymbol> visited) => Read(constructor, visited, eventSource: true);
 
     static bool IsEventSourcePrimitive(ITypeSymbol type) => IsGenerationPrimitive(type) ||
         type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or

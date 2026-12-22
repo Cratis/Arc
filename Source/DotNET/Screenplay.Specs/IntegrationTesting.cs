@@ -159,6 +159,10 @@ public static class IntegrationTesting
             public class ReadModelSourceGivenBuilder<TReadModel>
                 where TReadModel : class
             {
+                public ReadModelSourceGivenBuilder<TReadModel> OnStream(EventSourceType? eventSourceType = null, EventStreamType? eventStreamType = null, EventStreamId? eventStreamId = null) => this;
+
+                public ReadModelSourceGivenBuilder<TReadModel> WithTags(params string[] tags) => this;
+
                 public Task Events(params object[] events) => Task.CompletedTask;
 
                 public Task ReadModel(TReadModel readModel) => Task.CompletedTask;

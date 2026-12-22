@@ -28,8 +28,9 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
         var hasLegacySpecification = types.Any(type =>
             SpecificationMembers.CommandOf(SpecificationMembers.StepsOf(type)) is not null ||
             SpecificationMembers.ReadModelOf(SpecificationMembers.StepsOf(type)) is not null);
+        var hasEventSpecification = types.Any(type => SpecificationMembers.HoldsAnEventScenario(SpecificationMembers.StepsOf(type)));
         var hasQuerySpecification = SpecificationQueryCatalog.From(context).Count > 0 && types.Any(IsQuerySpecificationShape);
-        return hasLegacySpecification || hasQuerySpecification;
+        return hasLegacySpecification || hasEventSpecification || hasQuerySpecification;
     }
 
     /// <inheritdoc/>
@@ -56,6 +57,11 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                     var target = SpecificationMembers.CommandOf(steps) ?? SpecificationMembers.ReadModelOf(steps);
                     if (target is not INamedTypeSymbol namedTarget)
                     {
+                        if (SpecificationMembers.HoldsAnEventScenario(steps))
+                        {
+                            diagnostics.Add(Unreadable(project, type, "it is an event scenario that targets neither a command nor a read model"));
+                        }
+
                         continue;
                     }
 

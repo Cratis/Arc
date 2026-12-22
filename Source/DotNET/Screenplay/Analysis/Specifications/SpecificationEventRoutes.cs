@@ -104,9 +104,14 @@ public static class SpecificationEventRoutes
                 return null;
             }
 
-            if (string.Equals(candidate.Name, "OnRoute", StringComparison.Ordinal))
+            if (string.Equals(candidate.Name, "OnRoute", StringComparison.Ordinal) || string.Equals(candidate.Name, "OnStream", StringComparison.Ordinal))
             {
                 return "states a stream route on its event source builder, which Cratis Screenplay Generation cannot carry yet";
+            }
+
+            if (string.Equals(candidate.Name, "WithTags", StringComparison.Ordinal))
+            {
+                return "states event tags on its event source builder, which generation facts cannot carry";
             }
 
             if (!IsSourceBuilder(candidate.ContainingType))
@@ -124,5 +129,6 @@ public static class SpecificationEventRoutes
         type.Is(WellKnownTypeNames.EventSourceGivenBuilder) ||
         type.Is(WellKnownTypeNames.EventSourceWhenBuilder) ||
         type.Is(WellKnownTypeNames.CommandScenarioSourceGivenBuilder) ||
+        type.Is(WellKnownTypeNames.ReadModelSourceGivenBuilder) ||
         type.Is(WellKnownTypeNames.ReactorSourceGivenBuilder);
 }
