@@ -68,9 +68,9 @@ internal sealed class ArcSpecificationFactBuilder(
             return null;
         }
 
-        if (specification.GeneratedValues.Count > 0 || specification.GenerationFailure is not null)
+        if (evidence.GenerationConfiguration is { } configuration)
         {
-            _sourceEvidence.Block(specification, evidence, "it pins or allows generated values, which generation facts cannot carry");
+            _sourceEvidence.Block(specification, evidence, configuration, "it pins or allows generated values, which generation facts cannot carry");
             return null;
         }
 

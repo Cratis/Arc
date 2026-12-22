@@ -114,12 +114,12 @@ public class when_a_read_model_scenario_states_event_sources : Specification
     [Theory]
     [InlineData("_ = 0", """await _scenario.Given.ForEventSource(NextId()).Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData(
-        """_ = 0""",
+        "_ = 0",
         """await _scenario.Given.ForEventSource(EventSourceId.New()).Events(new ProjectRegistered("Screenplay")); await _scenario.Given.ForEventSource(EventSourceId.New()).Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData(Seed, """await _scenario.Given.ForEventSource(EventSourceId.New()).Events(new ProjectRegistered("Screenplay"))""")]
-    [InlineData("""_ = 0""", """await Held.Events(new ProjectRegistered("Screenplay"))""")]
-    [InlineData("""_ = 0""", """await _scenario.Given.ForEventSource("project").OnStream().Events(new ProjectRegistered("Screenplay"))""")]
-    [InlineData("""_ = 0""", """await _scenario.Given.ForEventSource("project").WithTags("tag").Events(new ProjectRegistered("Screenplay"))""")]
+    [InlineData("_ = 0", """await Held.Events(new ProjectRegistered("Screenplay"))""")]
+    [InlineData("_ = 0", """await _scenario.Given.ForEventSource("project").OnStream().Events(new ProjectRegistered("Screenplay"))""")]
+    [InlineData("_ = 0", """await _scenario.Given.ForEventSource("project").WithTags("tag").Events(new ProjectRegistered("Screenplay"))""")]
     [InlineData(Seed, """await _scenario.Given.ForEventSource("project").ReadModel(new ProjectOverview { Name = "Screenplay" })""")]
     public void should_block_at_the_step_that_loses_identity(string first, string second)
     {

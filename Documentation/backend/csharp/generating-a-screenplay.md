@@ -1025,11 +1025,9 @@ Other identity the adapter cannot retain also blocks a command or read-model sce
 - A read model seeded for an event source other than the command's own, or for any event source in a read-model scenario.
 - A builder held in a variable or member, because its event source and route cannot be read at the call that appends.
 - An event source that is not provably the command's own and has no readable value. The command's own source is not stated and does not block.
-- A call to `PinGeneratedValue` or `AllowGeneration` in `Establish` or `Because`.
+- A call to `PinGeneratedValue` or `AllowGeneration` anywhere in the specification's own type chain, including field initializers, constructors and helpers. Only a call on a `CommandScenario` of another command than the one issued is ignored.
 
-Some cases are not recovered yet, and the omission is not reported:
-
-- Generated values configured where the scenario is created, such as in a field initializer.
+Generated values configured in code outside the specification class and its base classes are not seen.
 
 The adapter contributes scenarios that target a command or a read model. It skips an event scenario that has neither.
 
