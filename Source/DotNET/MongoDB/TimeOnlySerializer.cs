@@ -34,7 +34,9 @@ public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
         if (context.Reader.GetCurrentBsonType() == BsonType.String)
         {
             // TimeOnly.ParseExact reads 24:00:00.0000000 on .NET 11. TimeSpan refuses any hour above 23.
-            return TimeOnly.FromTimeSpan(TimeSpan.ParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture));
+            return TimeSpan.TryParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture, out var time)
+                ? TimeOnly.FromTimeSpan(time)
+                : throw new FormatException("A TimeOnly stored as text must have the form HH:mm:ss.fffffff.");
         }
 
         var ticks = context.Reader.ReadDateTime();
