@@ -77,19 +77,9 @@ public static class IntegrationTesting
         {
             public class CommandScenario<TCommand>
             {
-                public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; } = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-
                 public Task<CommandResult> Execute(TCommand command) => Task.FromResult(new CommandResult());
 
                 public Task<Result> Validate(TCommand command) => Task.FromResult(new Result());
-            }
-
-            public static class CommandScenarioGeneratedValueExtensions
-            {
-                extension<TCommand>(CommandScenario<TCommand> scenario)
-                {
-                    public CommandScenario<TCommand> Clock(System.DateTimeOffset instant) => scenario;
-                }
             }
 
             public class Result

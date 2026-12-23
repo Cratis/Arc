@@ -139,11 +139,33 @@ internal static class StartingStateScenarios
             ("Projects/Registration/RegisterProject/RegisterProject.cs", Registration),
             ("Projects/Overview/ListProjects/ProjectOverview.cs", Overview),
             ("Projects/Registration/RegisterProject/when_registering/and_issuing_a_command.cs", Command(addition)),
-            (IntegrationTesting.Path, addition == "unknown method"
-                ? IntegrationTesting.Source.Replace("public Task<CommandResult> Execute", "public void ConfigureNewState(string value) { }\npublic Task<CommandResult> Execute", StringComparison.Ordinal)
-                : IntegrationTesting.Source)
+            (IntegrationTesting.Path, CommandTesting(addition))
         ]
     };
+
+    static string CommandTesting(string addition) => addition switch
+    {
+        "unknown method" => AddCommandMember("public void ConfigureNewState(string value) { }"),
+        "_scenario.Services.AddSingleton<object>();" => AddCommandMember(
+            "public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; } = new Microsoft.Extensions.DependencyInjection.ServiceCollection();"),
+        "_scenario.Clock(DateTimeOffset.UnixEpoch);" => IntegrationTesting.Source + """
+
+            namespace Cratis.Arc.Testing.Commands
+            {
+                public static class CommandScenarioGeneratedValueExtensions
+                {
+                    extension<TCommand>(CommandScenario<TCommand> scenario)
+                    {
+                        public CommandScenario<TCommand> Clock(System.DateTimeOffset instant) => scenario;
+                    }
+                }
+            }
+            """,
+        _ => IntegrationTesting.Source
+    };
+
+    static string AddCommandMember(string member) => IntegrationTesting.Source.Replace(
+        "public Task<CommandResult> Execute", $"{member}\npublic Task<CommandResult> Execute", StringComparison.Ordinal);
 
     static string ReadModel(string addition)
     {
