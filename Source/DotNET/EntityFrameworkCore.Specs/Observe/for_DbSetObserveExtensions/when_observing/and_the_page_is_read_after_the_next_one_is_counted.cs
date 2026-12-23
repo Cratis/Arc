@@ -28,7 +28,7 @@ public class and_the_page_is_read_after_the_next_one_is_counted : a_db_set_obser
 
     async Task Because()
     {
-        var subject = _dbContext.TestEntities.Observe();
+        var subject = Observe();
         var emitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replayed = false;
         using var subscription = subject.Subscribe(_ =>
@@ -65,6 +65,8 @@ public class and_the_page_is_read_after_the_next_one_is_counted : a_db_set_obser
     [Fact] void should_report_the_total_of_the_current_page() => _currentValuePaging.ShouldEqual(new PagingInfo(0, 2, 3));
     [Fact] void should_report_the_total_of_the_replayed_page() => _replayedPaging.ShouldEqual(new PagingInfo(0, 2, 3));
     [Fact] void should_report_the_new_total_once_the_next_page_is_emitted() => _pagingAfterTheChange.ShouldEqual(new PagingInfo(0, 2, 4));
+
+    protected virtual ISubject<IEnumerable<TestEntity>> Observe() => _dbContext.TestEntities.Observe();
 
     async Task<PagingInfo> ReadPaging(ISubject<IEnumerable<TestEntity>> subject, bool waitForFirstResult) =>
         (await ObservableQueryHttp.CreateResponse(_queryContext, subject, new(waitForFirstResult, _deadline), CancellationToken.None)).Result.Paging;

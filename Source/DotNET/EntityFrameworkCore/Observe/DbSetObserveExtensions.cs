@@ -85,7 +85,7 @@ public static class DbSetObserveExtensions
         return dbSet.ObserveCore(
             new ObservationRequest<TEntity>(filter, configure, ignoreQueryContext, createDbContext),
             entities => new BehaviorSubject<IEnumerable<TEntity>>(entities),
-            (entities, observable) => observable.OnNext([.. entities]));
+            (entities, totalItems, observable) => observable.OnNext(new ObservedEntities<TEntity>([.. entities], totalItems)));
     }
 
     /// <summary>Observe all entities with the query-context option before the optional configuration.</summary>
@@ -816,7 +816,7 @@ public static class DbSetObserveExtensions
             }
         }
 
-        List<TEntity> Execute(DbContext freshDbContext)
+        (List<TEntity> Entities, int? TotalItems) Execute(DbContext freshDbContext)
         {
             var freshDbSet = EntityType.HasSharedClrType ? freshDbContext.Set<TEntity>(EntityType.Name) : freshDbContext.Set<TEntity>();
             var baseQuery = ApplyConfigure(freshDbSet, Request.Configure).Where(Request.Filter);
