@@ -112,6 +112,13 @@ public class a_uuid_event_predicate : for_ScreenplayGenerator.given.a_generated_
             diagnostic.Message.Contains("expected event predicate", StringComparison.Ordinal));
     }
 
+    protected void AssertFixtureRefused()
+    {
+        Result.Source.ShouldNotContain($"specification {ScenarioName}");
+        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
+            diagnostic.Message.Contains("RegisterProject.Id", StringComparison.Ordinal));
+    }
+
     protected void AssertNoUuidDisclosed()
     {
         Result.Source.Contains(Uuid, StringComparison.OrdinalIgnoreCase).ShouldBeFalse();

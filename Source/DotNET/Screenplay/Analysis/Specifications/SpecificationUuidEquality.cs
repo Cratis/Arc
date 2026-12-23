@@ -50,6 +50,25 @@ internal static class SpecificationUuidEquality
             !HasAuthoredEquality(concept, models);
     }
 
+    /// <summary>
+    /// Determines whether comparing two values of a concept runs equality written by the application.
+    /// </summary>
+    /// <param name="concept">The compared concept.</param>
+    /// <param name="models">The models of every analyzed project.</param>
+    /// <returns>True when the comparison does not have to compare the backing value.</returns>
+    internal static bool HasAuthoredEquality(INamedTypeSymbol concept, SemanticModels models)
+    {
+        for (var type = models.SourceOf(concept); type is not null; type = type.BaseType is { } parent ? models.SourceOf(parent) : null)
+        {
+            if (type.GetMembers("Equals").OfType<IMethodSymbol>().Any(method => !method.IsImplicitlyDeclared && method.DeclaringSyntaxReferences.Length > 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     static bool Constructs(ExpressionSyntax value, INamedTypeSymbol concept, SemanticModel model) =>
         MappingSourceReader.Unwrap(value) is ObjectCreationExpressionSyntax creation && IsSameType(model.GetTypeInfo(creation).Type, concept);
 
@@ -62,19 +81,6 @@ internal static class SpecificationUuidEquality
     static ExpressionSyntax UnwrapParentheses(ExpressionSyntax value) => value is ParenthesizedExpressionSyntax parentheses
         ? UnwrapParentheses(parentheses.Expression)
         : value;
-
-    static bool HasAuthoredEquality(INamedTypeSymbol concept, SemanticModels models)
-    {
-        for (var type = models.SourceOf(concept); type is not null; type = type.BaseType is { } parent ? models.SourceOf(parent) : null)
-        {
-            if (type.GetMembers("Equals").OfType<IMethodSymbol>().Any(method => !method.IsImplicitlyDeclared && method.DeclaringSyntaxReferences.Length > 0))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     static bool IsSameType(ITypeSymbol? left, ITypeSymbol right) => SymbolEqualityComparer.Default.Equals(left, right);
 }

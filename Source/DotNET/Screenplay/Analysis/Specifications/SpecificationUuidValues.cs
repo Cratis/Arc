@@ -41,12 +41,6 @@ internal static class SpecificationUuidValues
         }
 
         // The value can be constructed through a protected concept even when the property receiving it is not one.
-        var protectedConcepts = models.ProtectedConcepts;
-        var isProtected = protectedConcepts.Protects(property) ||
-            expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
-                .Select(node => model.GetTypeInfo(node).Type)
-                .OfType<INamedTypeSymbol>()
-                .Any(protectedConcepts.Contains);
-        return (uuid, isProtected);
+        return (uuid, models.ProtectedConcepts.Protects(property) || new ProtectedExpressions(models).States(expression, model));
     }
 }

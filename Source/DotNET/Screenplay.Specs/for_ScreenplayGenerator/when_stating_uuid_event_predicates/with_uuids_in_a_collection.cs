@@ -37,6 +37,42 @@ public class with_uuids_in_a_collection : a_uuid_event_predicate
         AssertNoUuidDisclosed();
     }
 
+    [Theory]
+    [InlineData(Pii)]
+    [InlineData(Encrypted)]
+    [InlineData(NotAudited)]
+    public void should_not_reveal_a_marked_uuid_element_of_a_fixture(string mark)
+    {
+        GenerateExpectation($"@event.Id.SequenceEqual([{Constructed}])", "IEnumerable<ProjectId>", $"[{mark}] {Concept}", fixture: $"[{Constructed}]");
+        AssertFixtureRefused();
+        AssertNoUuidDisclosed();
+    }
+
+    [Theory]
+    [InlineData(Pii)]
+    [InlineData(Encrypted)]
+    [InlineData(NotAudited)]
+    public void should_not_reveal_a_uuid_element_marked_on_what_its_concept_receives(string mark)
+    {
+        GenerateExpectation(
+            $"@event.Id.SequenceEqual([{Constructed}])",
+            "IEnumerable<ProjectId>",
+            $"public record ProjectId([property: {mark}] Guid Raw) : ConceptAs<Guid>(Raw);",
+            fixture: $"[{Constructed}]");
+        AssertFixtureRefused();
+        AssertNoUuidDisclosed();
+    }
+
+    [Fact]
+    public void should_not_state_elements_compared_by_authored_equality()
+    {
+        GenerateExpectation(
+            $"@event.Id.SequenceEqual([{Constructed}])",
+            "IEnumerable<ProjectId>",
+            "public record ProjectId(Guid Value) : ConceptAs<Guid>(Value) { public virtual bool Equals(ProjectId? other) => true; public override int GetHashCode() => 0; }");
+        AssertRefused();
+    }
+
     [Fact]
     public void should_not_state_bare_guid_elements()
     {

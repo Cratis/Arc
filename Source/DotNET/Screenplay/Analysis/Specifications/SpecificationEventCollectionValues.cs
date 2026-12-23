@@ -40,6 +40,13 @@ static class SpecificationEventCollectionValues
             return null;
         }
 
+        // Equality written by the application does not have to compare the UUID, so the elements prove nothing.
+        if (!empty && UuidComparisonOperands.IsUuid(elementType) && UuidComparisonOperands.Concept(elementType) is INamedTypeSymbol concept &&
+            SpecificationUuidEquality.HasAuthoredEquality(concept, models ?? new SemanticModels([model.Compilation])))
+        {
+            return null;
+        }
+
         var literal = empty
             ? new LiteralSource(Array.Empty<object?>())
             : SpecificationCollections.Read(invocation.ArgumentList.Arguments[0].Expression, model, property, _sources, out reason, models);
