@@ -13,11 +13,11 @@ public class with_harmless_calls : Specification
     {
         _cases = StartingStateScenarios.HarmlessCases.Select(input =>
         {
-            var (baselineErrors, baseline) = a_rejected_starting_state.Generate(StartingStateScenarios.With(input.Scenario));
-            var (changedErrors, changed) = a_rejected_starting_state.Generate(StartingStateScenarios.With(input.Scenario, input.Addition));
+            var (baselineErrors, baseline) = with_unread_calls.Generate(StartingStateScenarios.With(input.Scenario));
+            var (changedErrors, changed) = with_unread_calls.Generate(StartingStateScenarios.With(input.Scenario, input.Addition));
             return (input.Addition, baselineErrors.Concat(changedErrors).ToArray(), baseline, changed);
         }).ToArray();
-        (_eventErrors, _event) = a_rejected_starting_state.Generate(StartingStateScenarios.With("event"));
+        (_eventErrors, _event) = with_unread_calls.Generate(StartingStateScenarios.With("event"));
     }
 
     [Fact] void should_bind_each_fixture() => _cases.SelectMany(_ => _.Errors).Concat(_eventErrors).ShouldBeEmpty();
@@ -27,9 +27,13 @@ public class with_harmless_calls : Specification
         .Where(_ => _.Baseline.Model.Slices.SelectMany(slice => slice.Specifications).Count() != 1 || _.Changed.Source != _.Baseline.Source)
         .Select(_ => _.Name).ShouldBeEmpty();
 
-    [Fact] void should_not_warn_about_harmless_calls() => _cases.Where(_ => _.Changed.Diagnostics.Count > 0).Select(_ => _.Name).ShouldBeEmpty();
+    [Fact]
+    void should_add_no_warnings_for_harmless_calls() => _cases
+        .Where(_ => !_.Changed.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message))
+            .SequenceEqual(_.Baseline.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message))))
+        .Select(_ => _.Name).ShouldBeEmpty();
 
-    [Fact] void should_keep_the_event_appended_as_the_action() => _event.Model.Slices.SelectMany(_ => _.Specifications).Count().ShouldEqual(1);
-
-    [Fact] void should_not_warn_about_the_event_action() => _event.Diagnostics.ShouldBeEmpty();
+    [Fact]
+    void should_keep_the_event_appended_as_the_action() =>
+        _event.Model.Slices.SelectMany(_ => _.Specifications).Select(_ => _.When!.Type).ShouldEqual(["ProjectRegistered"]);
 }

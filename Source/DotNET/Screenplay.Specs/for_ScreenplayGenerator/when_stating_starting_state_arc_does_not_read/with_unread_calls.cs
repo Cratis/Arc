@@ -4,12 +4,18 @@
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
 /// <summary>Checks each source variation against the document and its diagnostics.</summary>
-public abstract class a_rejected_starting_state : Specification
+public class with_unread_calls : Specification
 {
     (string Case, string Call, string? Location, string[] Errors, ScreenplayGenerationResult Result)[] _cases;
 
-    /// <summary>Gets named source variations with the call each warning is expected to identify.</summary>
-    protected abstract IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases { get; }
+    static IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+        StartingStateScenarios.ReadModelCases.Concat(StartingStateScenarios.CommandCases).Concat(StartingStateScenarios.IndirectCases)
+            .Select(_ => (_.Addition, _.Call, LocationOf(_.Addition), StartingStateScenarios.With(_.Scenario, _.Addition)))
+            .Concat([
+                ("event: AppendOnce", "AppendOnce", null, StartingStateScenarios.With("event", "AppendOnce")),
+                ("event: arrange through When", "Events", null, StartingStateScenarios.With("event", "arrange through When"))
+            ])
+            .Concat(ReactorStartingState.Cases);
 
     void Because() => _cases = Cases.Select(input =>
     {
@@ -41,6 +47,15 @@ public abstract class a_rejected_starting_state : Specification
     void should_not_disclose_any_fixture_value() => _cases
         .Where(_ => _.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(StartingStateScenarios.FixtureValue, StringComparison.Ordinal)))
         .Select(_ => _.Case).ShouldBeEmpty();
+
+    static string? LocationOf(string addition) => addition switch
+    {
+        "helper" => "SeedProject",
+        "constructor" or "helper object constructor" => "a constructor",
+        "base Given" => "Given",
+        "base When" => "When",
+        _ => null
+    };
 
     /// <summary>Generates the document and collects source binding errors for the test.</summary>
     /// <param name="sources">The application and specification source.</param>

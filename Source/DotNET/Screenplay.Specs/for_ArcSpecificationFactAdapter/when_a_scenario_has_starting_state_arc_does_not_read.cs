@@ -16,7 +16,7 @@ public class when_a_scenario_has_starting_state_arc_does_not_read : Specificatio
     void Because()
     {
         _unread = StartingStateScenarios.ReadModelCases.Concat(StartingStateScenarios.CommandCases).Concat(StartingStateScenarios.IndirectCases)
-            .Append(("event with command target", "AppendOnce", "AppendOnce"))
+            .Append((Scenario: "event with command target", Addition: "AppendOnce", Call: "AppendOnce"))
             .Select(input => ($"{input.Scenario}: {input.Addition}", input.Call, Analyze(input.Scenario, input.Addition)))
             .ToArray();
         _harmless = StartingStateScenarios.HarmlessCases.Select(input =>
@@ -33,7 +33,7 @@ public class when_a_scenario_has_starting_state_arc_does_not_read : Specificatio
 
     [Fact]
     void should_omit_the_facts_for_unread_scenarios() => _unread
-        .Where(_ => _.Analysis.Contribution.Facts.Any()).Select(_ => _.Name).ShouldBeEmpty();
+        .Where(_ => _.Analysis.Contribution.Facts.Count > 0).Select(_ => _.Name).ShouldBeEmpty();
 
     [Fact]
     void should_report_one_unreadable_scenario_diagnostic_for_each_unread_scenario() => _unread
@@ -62,7 +62,7 @@ public class when_a_scenario_has_starting_state_arc_does_not_read : Specificatio
 
     [Fact]
     void should_not_warn_about_harmless_calls() => _harmless
-        .Where(_ => _.Changed.Contribution.Diagnostics.Any()).Select(_ => _.Name).ShouldBeEmpty();
+        .Where(_ => _.Changed.Contribution.Diagnostics.Count > 0).Select(_ => _.Name).ShouldBeEmpty();
 
     static Analysis Analyze(string scenario, string addition = "")
     {

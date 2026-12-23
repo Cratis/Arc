@@ -5,7 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating_reactions.gi
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
-public class in_a_reactor_scenario : a_rejected_starting_state
+internal static class ReactorStartingState
 {
     const string Reactor = """
         public class Welcomer : IReactor
@@ -14,8 +14,7 @@ public class in_a_reactor_scenario : a_rejected_starting_state
         }
         """;
 
-    /// <inheritdoc/>
-    protected override IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+    public static IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
     [
         With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue));", "History"),
         With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue), new AuthorFiled(\"UK\"));", "History"),
