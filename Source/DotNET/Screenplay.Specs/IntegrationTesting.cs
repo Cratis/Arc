@@ -243,7 +243,7 @@ public static class IntegrationTesting
             {
                 public Task Events(params object[] events) => Task.CompletedTask;
 
-                public RecordedOccurrence History(object @event) => new();
+                public RecordedOccurrence History(object @event) => new(@event, default!);
 
                 public System.Collections.Generic.IReadOnlyList<RecordedOccurrence> History(params object[] events) => [];
 

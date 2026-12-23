@@ -10,7 +10,7 @@ internal static class StartingStateScenarios
     const string State = "new ProjectOverview { Name = \"fixture-value-not-for-diagnostics\" }";
     const string Key = "new Dictionary<string, object> { [\"Number\"] = 42 }";
     const string Source = "EventSourceId.New()";
-    const string Given = "await _scenario.Given.ForEventSource(EventSourceId.New()).Events(new ProjectRegistered(\"Prior\"));";
+    const string Given = "await _scenario.Given.ForEventSource(\"project\").Events(new ProjectRegistered(\"Prior\"));";
     const string AppendOnce = $"await _scenario.EventSequence.AppendOnce({Source}, {Event}, new IdempotencyKey(\"fixture-value-not-for-diagnostics\"));";
 
     const string Registration = """
@@ -233,12 +233,11 @@ internal static class StartingStateScenarios
             {
                 const string FixtureValue = "{{FixtureValue}}";
                 readonly CommandScenario<RegisterProject> _scenario = new();
-                readonly EventSourceId _id = EventSourceId.New();
                 {{extraMember}}
 
                 async Task Establish()
                 {
-                    await _scenario.EventScenario.Given.ForEventSource(_id).Events(new ProjectRegistered("Prior"));
+                    await _scenario.EventScenario.Given.ForEventSource("project").Events(new ProjectRegistered("Prior"));
                     {{establish}}
                 }
 
@@ -274,7 +273,7 @@ internal static class StartingStateScenarios
         public class and_appending_to_the_log
         {
             readonly EventScenario _scenario = new();
-            readonly EventSourceId _id = EventSourceId.New();
+            readonly EventSourceId _id = new("project");
 
             async Task Establish()
             {

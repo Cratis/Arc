@@ -262,6 +262,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         var reader = new SpecificationStepReader(models, values, _held);
         reader.ReadWhen(steps, draft, name, location);
         reader.ReadGiven(steps, draft, name, location, alsoWhereTheActionIs: SpecificationMembers.ReadModelOf(steps) is not null);
+        new UnreadStartingState(models).Reject(steps, draft);
         if (draft.RenderedCommand?.Failure is { } failure && draft.When is not null)
         {
             if (failure.Denied && new SpecificationCommandDenialReader(models).Failure(draft) is { } reason)

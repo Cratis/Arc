@@ -998,6 +998,8 @@ The scenario is kept only when it says what its reaction does, and no more:
 
 A reactor scenario that asserts something else has no counterpart and is reported with `SP0043`. That covers a collaborator mock, `Produced` read directly, a scenario of a reactor whose handlers are all code, and `ShouldHaveProduced<TCommand>()`. Screenplay states the facts an invoked command records, while the reactor scenario only records the command; those facts stay omitted unless the reactor specification's own source evidence proves them, and the command's scenarios alone are not enough. A reactor scenario that does have a counterpart but cannot be stated faithfully is omitted with `SP0039`, which names the reason.
 
+Reactor setup that uses history, missing read models, pages, or redelivery is also [left out](#starting-state-arc-does-not-read).
+
 ### A scenario is read whole or not at all
 
 An optional event payload mapping can be left out while the rest of its block still says something true. When dependency pruning would remove a required payload mapping or leave a condition reading an unavailable read, the whole production is withheld instead. A scenario cannot: an example missing the state it started from, the action it performed, or the outcome it expected is not that example — it is a different one nobody wrote. So a step that cannot be read takes the whole scenario with it, and `SP0039` names the scenario and what made it unreadable.
@@ -1011,6 +1013,20 @@ A step need not construct what it states where it is written. A specification ro
 One hop, and only from one place. A member given a value twice, or given it under a condition, held different values in different runs and the source does not say which one the step saw — so it stays unread and the scenario is left out with `SP0039`, the same as any other conditional step. Following a chain would mean reasoning about what a value was at the moment the step ran, which is a different discipline from reading what was written.
 
 Values are the exception for the compatibility document generator, because a value stands on its own the way a mapping does. They follow [the discipline every other value follows](#a-value-is-only-ever-what-the-source-states): the identity two steps agree on is routinely a fresh identifier held in a field rather than something written down, and such a value is reported on its own while the rest of the legacy scenario stands.
+
+#### Starting state Arc does not read
+
+Arc reads starting state given directly in `Establish` through `Given`, `Append`, or `AppendMany`. It also reads supported `Given` steps in `Because` for read-model scenarios, and deliveries through `Given` in either step for reactor scenarios.
+
+Arc leaves out the whole scenario if it finds starting state it cannot read:
+
+- **Read-model scenarios:** `CollectEventsFor`, `ProcessEventsFor`, `ProcessAppendedEvents`, either `CollectReadModelFor` overload, `Given.ForKey(...).ReadModel`, or a non-null `initialState` in the constructor.
+- **Command scenarios:** `AppendConcurrently`, or a command run through `Execute` or `ExecuteCommand` during setup. `Validate` does not run the command and is allowed.
+- **Event scenarios:** `When...Events` during setup, rather than as the action in `Because`.
+- **Command and event scenarios:** event-sequence writes other than the supported `Append` and `AppendMany` calls. For example, `AppendOnce`, `CompleteStream`, transactional writes, and `Append<TSource>` are not read.
+- **Reactor scenarios:** `History`, `NoReadModel`, `Given.Page`, or `Redeliver`.
+
+A seed in a called helper, a constructor, a field or property initializer, or `InitializeAsync` also leaves the scenario out. So does a seed in `Because` when that step is read only for the action. The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts. Arc cannot detect a seed inside a compiled extension method it does not know.
 
 ### Neutral specification facts are stricter
 
