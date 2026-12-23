@@ -5,11 +5,14 @@ namespace Cratis.Arc.Connections.for_ConnectionResolverFactory.when_an_endpoint_
 
 public class after_redirecting : given.an_endpoint_that_closes_connections
 {
-    Exception? _error;
-    IReadOnlyList<string> _requests;
+    [Theory]
+    [InlineData("/moved")]
+    [InlineData("/resolve")]
+    public async Task should_fail_without_sending_a_request_again(string location)
+    {
+        var (_, error, requests) = await Resolve(strict: false, authenticate: false, RedirectTo(location), Close, Answer(Connection));
 
-    async Task Because() => (_, _error, _requests) = await Resolve(strict: false, authenticate: false, Redirect, Close, Answer(Connection));
-
-    [Fact] void should_fail() => _error.ShouldBeOfExactType<HttpRequestException>();
-    [Fact] void should_not_send_a_request_again() => _requests.Count.ShouldEqual(2);
+        error.ShouldBeOfExactType<HttpRequestException>();
+        requests.Count.ShouldEqual(2);
+    }
 }

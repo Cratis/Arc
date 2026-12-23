@@ -22,7 +22,7 @@ public class an_endpoint_that_closes_connections : Specification
         var requests = new List<string>();
         var listening = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var serving = Serve(listening, requests, answers, timeout.Token);
-        var port = await listening.Task;
+        var port = await listening.Task.WaitAsync(timeout.Token);
 
         await using var services = new ServiceCollection().BuildServiceProvider();
         var resolver = new ConnectionResolverFactory(services).Create(CreateOptions(port, strict, authenticate));
@@ -52,8 +52,8 @@ public class an_endpoint_that_closes_connections : Specification
     protected static Func<Socket, Task> Answer(string body) =>
         socket => Send(socket, $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
 
-    protected static Task Redirect(Socket socket) =>
-        Send(socket, "HTTP/1.1 307 Temporary Redirect\r\nLocation: /moved\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    protected static Func<Socket, Task> RedirectTo(string location) =>
+        socket => Send(socket, $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 
     static async Task Send(Socket socket, string response)
     {

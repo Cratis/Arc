@@ -10,7 +10,8 @@ namespace Cratis.Arc.Connections;
 /// </summary>
 /// <remarks>
 /// A server can close an idle connection just as it is reused, and .NET does not resend a request whose body has been sent.
-/// The endpoint can therefore receive the same request twice.
+/// The endpoint can therefore receive the same request twice. A response counts as arrived when all of its headers have been read.
+/// A proxy that closes the connection before answering is treated the same way.
 /// </remarks>
 /// <param name="innerHandler">The handler that sends the request.</param>
 class ResendOnClosedConnectionHandler(HttpMessageHandler innerHandler) : DelegatingHandler(innerHandler)
@@ -23,9 +24,10 @@ class ResendOnClosedConnectionHandler(HttpMessageHandler innerHandler) : Delegat
         {
             return await base.SendAsync(request, cancellationToken);
         }
-        catch (HttpRequestException error) when (ClosedBeforeResponse(error) && request.RequestUri == requestUri && !cancellationToken.IsCancellationRequested)
+        catch (HttpRequestException error) when (ClosedBeforeResponse(error) && ReferenceEquals(request.RequestUri, requestUri) && !cancellationToken.IsCancellationRequested)
         {
-            // The inner handler changes the URI when it follows a redirect. Then the endpoint has answered, and the request is not sent again.
+            // The inner handler assigns a new URI when it follows a redirect, even to the same address. Then the endpoint has answered,
+            // and the request is not sent again.
             return await base.SendAsync(request, cancellationToken);
         }
     }
