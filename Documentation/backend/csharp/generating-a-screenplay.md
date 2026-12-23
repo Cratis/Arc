@@ -826,13 +826,39 @@ slice StateChange Registration
 
 A fixture's implicit conversion to a concept must preserve the value you wrote. The generator states a scalar constant or collection element only when it can prove that the conversion operator and its constructor forward the backing value unchanged. An operator that uppercases text, a constructor that changes it, or a conversion whose implementation cannot be proven leaves the whole scenario out with `SP0039`. Expected event values follow the same rule; the generator never removes an element or substitutes the original constant for a transformed value.
 
-A fixture can state a UUID with `Guid.Parse("...")`, `new Guid("...")`, `Guid.Empty`, or a concept constructed directly from one when its constructor forwards the value unchanged. It is written in lowercase hyphenated form. Generated or computed values, invalid text, and UUIDs marked `[PII]`, `[Encrypted]` or `[NotAudited]` leave the scenario out with `SP0039`. The marking can be on the fixture property, on the concept, or on any constructor parameter or property of the concept.
+A fixture can state a UUID with `Guid.Parse("...")`, `new Guid("...")`, `Guid.Empty`, or a concept constructed directly from one when its constructor forwards the value unchanged. It is written in lowercase hyphenated form. Generated or computed values and invalid text leave the scenario out with `SP0039`. By default, the fixture reader also leaves out marked UUIDs. The marking can be on the fixture property, on the concept, or on any constructor parameter or property of the concept.
 
-An expected event's predicate can compare a direct property with the same UUID forms using `==`, in either order or as part of a conjunction with `&&`. For example, `@event => @event.Id == Guid.Parse("F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E")` states `id = "f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e"` for the illustrative `ProjectRegistered` event. A comparison using `!=` or `Equals`, a UUID held in a field, a marked UUID, or a comparison that cannot be proven to compare the UUID itself leaves the scenario out with `SP0039`.
+An expected event's predicate can compare a direct property with the same UUID forms using `==`, in either order or as part of a conjunction with `&&`. For example, `@event => @event.Id == Guid.Parse("F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E")` states `id = "f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e"` for the illustrative `ProjectRegistered` event. A comparison using `!=` or `Equals`, a UUID held in a field, or a comparison that cannot be proven to compare the UUID itself leaves the scenario out with `SP0039`. By default, so does a marked UUID in the predicate.
 
-In a collection fixture or a `SequenceEqual` predicate, a UUID element must directly construct the declared UUID-backed concept with `Guid.Parse` on a string literal. The concept must be a positional record that derives directly from `ConceptAs<Guid>` or `EventSourceId<Guid>` and passes its parameter on unchanged. A `SequenceEqual` over a concept that declares its own `Equals`, including an explicit `IEquatable<T>.Equals`, leaves the scenario out. For example, `new ProjectId(Guid.Parse("F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E"))` states `"f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e"` as a collection element. Bare `Guid.Parse` elements and other unreadable UUID elements leave the entire scenario out with `SP0039`, as does a UUID marked `[PII]`, `[Encrypted]` or `[NotAudited]`. The marking can be on the collection property, the concept, a conversion the value passes through, or any constructor parameter or property of a type that receives the value. An empty collection does not state a UUID.
+In a collection fixture or a `SequenceEqual` predicate, a UUID element must directly construct the declared UUID-backed concept with `Guid.Parse` on a string literal. The concept must be a positional record that derives directly from `ConceptAs<Guid>` or `EventSourceId<Guid>` and passes its parameter on unchanged. A `SequenceEqual` over a concept that declares its own `Equals`, including an explicit `IEquatable<T>.Equals`, leaves the scenario out. For example, `new ProjectId(Guid.Parse("F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E"))` states `"f5a0c7ef-2e5f-4c4d-8d25-62b477b75f4e"` as a collection element. Bare `Guid.Parse` elements and other unreadable UUID elements leave the entire scenario out with `SP0039`, as does a marked UUID element by default. The marking can be on the collection property, the concept, a conversion the value passes through, or any constructor parameter or property of a type that receives the value. An empty collection does not state a UUID.
 
 A held `Slice<TCommand>` field is also recognized for **unnamed rejection only**: construct it directly in its field initializer or in one unconditional `Establish` assignment, then make a single unconditional awaited `Run()` call. Assert the exact parameterless `ShouldBeRejected()` on either the stored outcome field (`_outcome = await _slice.Run()` followed by `_outcome.ShouldBeRejected()`) or that same slice's `Then` (`await _slice.Run()` followed by `_slice.Then.ShouldBeRejected()`). This narrow path emits the slice's own command and `then error`; it admits no additional setup, writes, caller, denial, named-reason, event or read-model assertions, and infers no downstream events.
+
+### Marked scenario values
+
+By default, generated documents can contain values marked `[PII]`, `[Encrypted]` or `[NotAudited]`. Embedded documents carry these values inside the assembly. Never use real personal data or secrets in specs. Review generated documents before sharing them. The default leaves out marked UUIDs in command and event fixtures, event predicates and UUID collection elements. It also leaves out marked event sources in read-model scenario facts. Other paths, such as recovered query arguments and results, can still state marked values.
+
+Set `MarkedScenarioValues` to `LeaveOut` to leave out the whole scenario when it states a marked value. A stated null, an empty collection and a case value count too. The warning names the affected property or type, not its value. `Keep` lets the generator state marked values it can read exactly. It does not make an unsupported value readable.
+
+```csharp
+var options = new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut };
+```
+
+The same option is available on `EmbeddedDocumentOptions` and `ArcSpecificationFactAdapter`. In a project that generates embedded Screenplay documents, set the build property instead:
+
+```xml
+<PropertyGroup>
+  <CratisEmbeddedScreenplayMarkedScenarioValues>LeaveOut</CratisEmbeddedScreenplayMarkedScenarioValues>
+</PropertyGroup>
+```
+
+| Setting | What generation does |
+| --- | --- |
+| Not set | Keeps the current behavior. Some marked values can appear. |
+| `LeaveOut` | Leaves out any scenario that states a marked value. |
+| `Keep` | Keeps marked values that it can state exactly. |
+
+In the next major version, generation will leave out marked values unless you choose `Keep`. Choose a setting now to avoid a change later. Errors from source that does not compile are quoted as the compiler wrote them.
 
 ### Literal-case tables
 
