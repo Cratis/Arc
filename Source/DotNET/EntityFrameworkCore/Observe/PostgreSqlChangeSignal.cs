@@ -38,7 +38,7 @@ public static class PostgreSqlChangeSignal
     /// Sends a change signal for a table without a row trigger firing.
     /// </summary>
     /// <param name="connection">An open connection. When it is in a transaction, pass the transaction so the signal is sent on commit.</param>
-    /// <param name="schemaName">The schema of the table that changed.</param>
+    /// <param name="schemaName">The schema of the table that changed, or <see langword="null"/> for the connection's current schema.</param>
     /// <param name="tableName">The name of the table that changed.</param>
     /// <param name="transaction">The optional transaction to send the signal in.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
@@ -47,13 +47,14 @@ public static class PostgreSqlChangeSignal
     /// Use this when a table is swapped in by <c>ALTER TABLE ... RENAME</c>: the rename keeps the trigger on the table but
     /// fires nothing itself.
     /// </remarks>
-    public static async Task Notify(DbConnection connection, string schemaName, string tableName, DbTransaction? transaction = null, CancellationToken cancellationToken = default)
+    public static async Task Notify(DbConnection connection, string? schemaName, string tableName, DbTransaction? transaction = null, CancellationToken cancellationToken = default)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT pg_notify(@channel, @payload)";
+        command.CommandText = "SELECT pg_notify(@channel, COALESCE(CAST(@schema AS text), current_schema()) || '.' || @table)";
         AddParameter(command, "channel", Channel);
-        AddParameter(command, "payload", Payload(schemaName, tableName));
+        AddParameter(command, "schema", schemaName);
+        AddParameter(command, "table", tableName);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -132,11 +133,11 @@ public static class PostgreSqlChangeSignal
     }
 #pragma warning restore CA2100
 
-    static void AddParameter(DbCommand command, string name, string value)
+    static void AddParameter(DbCommand command, string name, string? value)
     {
         var parameter = command.CreateParameter();
         parameter.ParameterName = name;
-        parameter.Value = value;
+        parameter.Value = (object?)value ?? DBNull.Value;
         command.Parameters.Add(parameter);
     }
 
