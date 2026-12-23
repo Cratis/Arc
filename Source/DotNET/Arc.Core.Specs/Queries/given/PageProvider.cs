@@ -15,8 +15,8 @@ public static class PageProvider
     public static IEnumerable<string> PageOf(QueryContext context, int total, params string[] rows)
     {
         Count(context, total);
-        return new ObservedCollection<string>(rows, null);
+        return new ObservedCollection<string>(rows, null) { TotalItems = total };
     }
 
-    public static void Count(QueryContext context, int total) => context.TotalItems = total;
+    public static void Count(QueryContext context, int total) => context.PublishObservedTotal(total);
 }

@@ -127,7 +127,7 @@ public static class MongoCollectionExtensions
             // The emitted snapshot carries the changes it represents, so the delta downstream is the one the change
             // stream already stated rather than one rediscovered by comparing every item against the previous
             // snapshot. It is still an IEnumerable<TDocument> to every subscriber that does not look.
-            (cursor, changes, observable) => observable.OnNext(new ObservedCollection<TDocument>([.. cursor], changes)));
+            (cursor, changes, totalItems, observable) => observable.OnNext(new ObservedCollection<TDocument>([.. cursor], changes) { TotalItems = totalItems }));
     }
 
     /// <summary>
@@ -176,7 +176,7 @@ public static class MongoCollectionExtensions
             () => collection.Find(filterDefinition, options),
             filterDefinition,
             ignoreQueryContext,
-            (documents, changes, observable) => observable.OnNext(new ObservedCollection<TDocument>([.. documents], changes)));
+            (documents, changes, totalItems, observable) => observable.OnNext(new ObservedCollection<TDocument>([.. documents], changes) { TotalItems = totalItems }));
     }
 
     /// <summary>
@@ -285,7 +285,7 @@ public static class MongoCollectionExtensions
             findCall,
             filter,
             ignoreQueryContext: true,
-            (documents, _, observable) => observable.OnNext(documents.FirstOrDefault()!));
+            (documents, _, _, observable) => observable.OnNext(documents.FirstOrDefault()!));
     }
 
     static ISubject<TResult> Observe<[DynamicallyAccessedMembers(DocumentTypeMembers.Required)] TDocument, TResult>(
@@ -293,7 +293,7 @@ public static class MongoCollectionExtensions
         Func<IFindFluent<TDocument, TDocument>> findCall,
         FilterDefinition<TDocument> filter,
         bool ignoreQueryContext,
-        Action<IEnumerable<TDocument>, IReadOnlyList<CollectionChange>?, ISubject<TResult>> onNext)
+        Action<IEnumerable<TDocument>, IReadOnlyList<CollectionChange>?, int?, ISubject<TResult>> onNext)
     {
         var completedCleanup = false;
         var cancelling = false;
@@ -306,6 +306,7 @@ public static class MongoCollectionExtensions
         var classMap = BsonClassMap.LookupClassMap(typeof(TDocument));
         var idProperty = typeof(TDocument).GetProperty(classMap.IdMemberMap?.MemberName ?? "Id", BindingFlags.Instance | BindingFlags.Public) ?? throw new MissingIdMapping(typeof(TDocument));
         var documents = new QueryContextAwareSet<TDocument>(observationContext, idProperty);
+        var total = new ObservationTotal(queryContext, ignoreQueryContext);
 
         var filterRendered = filter.Render(new(collection.DocumentSerializer, collection.Settings.SerializerRegistry));
         var matchesEverything = filterRendered.ElementCount == 0;
@@ -385,15 +386,15 @@ public static class MongoCollectionExtensions
                     await databaseWatch.WhenOpen(cancellationToken);
                 }
 
-                if (!ignoreQueryContext)
+                if (total.IsCounted)
                 {
-                    queryContext.TotalItems = (int)await findCall().CountDocumentsAsync(cancellationToken);
+                    total.Recount((int)await findCall().CountDocumentsAsync(cancellationToken));
                 }
                 await documents.InitializeWithQuery(query);
 
                 // The initial emission is a whole snapshot, not a delta - there is no previous state to state a
                 // change against, so it carries no changes and downstream treats it as the baseline.
-                onNext(documents, null, subject);
+                Emit(documents, null, subject);
                 while (await changes.WaitForChanges(cancellationToken))
                 {
                     await DispatchChanges(changes.Take(), query);
@@ -432,9 +433,8 @@ public static class MongoCollectionExtensions
                 await HandlePagedChange(
                     collection,
                     findCall,
-                    observationContext,
-                    ignoreQueryContext,
-                    onNext,
+                    total,
+                    Emit,
                     query,
                     documents,
                     subject,
@@ -448,8 +448,8 @@ public static class MongoCollectionExtensions
                     collection,
                     filter,
                     matchesEverything,
-                    observationContext,
-                    onNext,
+                    total,
+                    Emit,
                     changeDocument,
                     documents,
                     subject,
@@ -458,6 +458,11 @@ public static class MongoCollectionExtensions
                     cancellationToken);
             }
         }
+
+        // The emission states the count of this observation, because the total of the query context can already describe
+        // the next emission, or another observation, while this one is still what a new subscriber receives.
+        void Emit(IEnumerable<TDocument> observed, IReadOnlyList<CollectionChange>? changes, ISubject<TResult> target) =>
+            onNext(observed, changes, total.Count, target);
 
         void CancelWatch()
         {
@@ -524,7 +529,7 @@ public static class MongoCollectionExtensions
         IMongoCollection<TDocument> collection,
         FilterDefinition<TDocument> filter,
         bool matchesEverything,
-        QueryContext queryContext,
+        ObservationTotal total,
         Action<IEnumerable<TDocument>, IReadOnlyList<CollectionChange>?, ISubject<TResult>> onNext,
         ChangeStreamDocument<BsonDocument> changeDocument,
         QueryContextAwareSet<TDocument> documents,
@@ -546,7 +551,7 @@ public static class MongoCollectionExtensions
                 hasChanges = RemoveFromSet(documents, id, changes);
                 if (hasChanges)
                 {
-                    queryContext.TotalItems--;
+                    total.MoveBy(-1);
                 }
             }
             else if (changeDocument.FullDocument is not null)
@@ -568,7 +573,7 @@ public static class MongoCollectionExtensions
                     var fullDocument = Deserialize(collection, changeDocument.FullDocument);
                     if (!wasPresent)
                     {
-                        queryContext.TotalItems++;
+                        total.MoveBy(1);
                     }
                     hasChanges = documents.Add(fullDocument);
                     if (hasChanges)
@@ -578,7 +583,7 @@ public static class MongoCollectionExtensions
                 }
                 else if (wasPresent)
                 {
-                    queryContext.TotalItems--;
+                    total.MoveBy(-1);
                     hasChanges = RemoveFromSet(documents, id, changes);
                 }
             }
@@ -594,8 +599,7 @@ public static class MongoCollectionExtensions
     /// </summary>
     /// <param name="collection">The observed collection.</param>
     /// <param name="findCall">Produces the unsorted, unpaged query the total is counted from.</param>
-    /// <param name="queryContext">The <see cref="QueryContext"/> carrying the paging state and the total.</param>
-    /// <param name="ignoreQueryContext">Whether the total is left alone.</param>
+    /// <param name="total">The total of the observation.</param>
     /// <param name="onNext">Emits the page.</param>
     /// <param name="query">The sorted and paged query the page is read from.</param>
     /// <param name="documents">The observed page.</param>
@@ -612,24 +616,22 @@ public static class MongoCollectionExtensions
     static async Task HandlePagedChange<[DynamicallyAccessedMembers(DocumentTypeMembers.Required)] TDocument, TResult>(
         IMongoCollection<TDocument> collection,
         Func<IFindFluent<TDocument, TDocument>> findCall,
-        QueryContext queryContext,
-        bool ignoreQueryContext,
+        ObservationTotal total,
         Action<IEnumerable<TDocument>, IReadOnlyList<CollectionChange>?, ISubject<TResult>> onNext,
         IFindFluent<TDocument, TDocument> query,
         QueryContextAwareSet<TDocument> documents,
         ISubject<TResult> subject,
         CancellationToken cancellationToken)
     {
-        var totalItems = queryContext.TotalItems;
-        if (!ignoreQueryContext)
+        var count = 0;
+        if (total.IsCounted)
         {
-            totalItems = (int)await findCall().CountDocumentsAsync(cancellationToken);
+            count = (int)await findCall().CountDocumentsAsync(cancellationToken);
         }
 
         var page = await query.ToListAsync(cancellationToken);
         var changes = documents.ReplaceWith(page, (previous, current) => HasSameContent(collection, previous, current));
-        var totalChanged = totalItems != queryContext.TotalItems;
-        queryContext.TotalItems = totalItems;
+        var totalChanged = total.IsCounted && total.Recount(count);
         if (changes is not null || totalChanged)
         {
             onNext(documents, changes ?? [], subject);
