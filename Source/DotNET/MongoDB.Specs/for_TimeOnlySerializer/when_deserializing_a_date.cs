@@ -7,9 +7,18 @@ namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer;
 
 public class when_deserializing_a_date : given.a_time_only_serializer
 {
-    [Theory]
-    [InlineData(0L, 0L)]
-    [InlineData(86399123L, 863991230000L)]
-    public void should_read_the_time_of_day(long storedMilliseconds, long expectedTicks) =>
-        Deserialize(new BsonDateTime(storedMilliseconds)).ShouldEqual(new TimeOnly(expectedTicks));
+    TimeOnly _epoch;
+    TimeOnly _lateInTheDay;
+    TimeOnly _beforeReadingTheName;
+
+    void Because()
+    {
+        _epoch = Deserialize(new BsonDateTime(0L));
+        _lateInTheDay = Deserialize(new BsonDateTime(86399123L));
+        _beforeReadingTheName = Deserialize(new BsonDateTime(86399123L), readName: false);
+    }
+
+    [Fact] void should_read_the_epoch_as_midnight() => _epoch.ShouldEqual(TimeOnly.MinValue);
+    [Fact] void should_read_the_milliseconds() => _lateInTheDay.ShouldEqual(new TimeOnly(863991230000L));
+    [Fact] void should_read_a_value_whose_name_has_not_been_read() => _beforeReadingTheName.ShouldEqual(new TimeOnly(863991230000L));
 }

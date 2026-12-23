@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using MongoDB.Bson;
+using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 
@@ -31,7 +32,13 @@ public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
     /// <inheritdoc/>
     public override TimeOnly Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
     {
-        if (context.Reader.GetCurrentBsonType() == BsonType.String)
+        // GetCurrentBsonType() fails when the name has not been read yet; the typed read methods skip the name themselves.
+        if (context.Reader.State is BsonReaderState.Initial or BsonReaderState.ScopeDocument or BsonReaderState.Type)
+        {
+            context.Reader.ReadBsonType();
+        }
+
+        if (context.Reader.CurrentBsonType == BsonType.String)
         {
             // TimeOnly.ParseExact reads 24:00:00.0000000 on .NET 11. TimeSpan refuses any hour above 23.
             return TimeSpan.TryParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture, out var time)

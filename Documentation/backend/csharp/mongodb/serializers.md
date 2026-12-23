@@ -62,7 +62,7 @@ public class Schedule
 
 Writes a BSON DateTime on 1 January 1970, which holds milliseconds: **submillisecond digits are lost when the value is written**. Filters use the same representation.
 
-Reading also accepts text in exactly the form `HH:mm:ss.fffffff`, for example `23:59:59.1234567`, and keeps every digit. Text in any other form fails with a `FormatException`. Do not mix the two forms in one collection: MongoDB compares and sorts dates and text separately, so a filter on a `TimeOnly` does not match values stored as text.
+Reading also accepts text in exactly the form `HH:mm:ss.fffffff`, for example `23:59:59.1234567`, and keeps every digit. Text in any other form fails with a `FormatException`. Do not mix the two forms in one collection: MongoDB compares and sorts dates and text separately, so an equality filter on a `TimeOnly` does not match the same time stored as text.
 
 ### TimeSpan Serializer
 

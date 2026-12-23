@@ -9,11 +9,14 @@ namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer.given;
 
 public class a_time_only_serializer : Specification
 {
-    protected static TimeOnly Deserialize(BsonValue storedValue)
+    protected static TimeOnly Deserialize(BsonValue storedValue, bool readName = true)
     {
         using var reader = new BsonDocumentReader(new BsonDocument("value", storedValue));
         reader.ReadStartDocument();
-        reader.ReadName();
+        if (readName)
+        {
+            reader.ReadName();
+        }
 
         var result = new TimeOnlySerializer().Deserialize(BsonDeserializationContext.CreateRoot(reader), default);
 
