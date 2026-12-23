@@ -1,0 +1,15 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using MongoDB.Bson;
+
+namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer.when_deserializing_a_date;
+
+public class at_the_epoch : given.a_time_only_serializer
+{
+    TimeOnly _result;
+
+    void Because() => _result = Deserialize(new BsonDateTime(0L));
+
+    [Fact] void should_read_midnight() => _result.ShouldEqual(TimeOnly.MinValue);
+}
