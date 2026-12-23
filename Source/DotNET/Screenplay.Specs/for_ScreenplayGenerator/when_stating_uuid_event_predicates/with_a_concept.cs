@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_a_concept : a_uuid_event_predicate
 {
     const string Conversion = "public record ProjectId(Guid Value) : ConceptAs<Guid>(Value) { public static explicit operator ProjectId(Guid value) => new(value); }";

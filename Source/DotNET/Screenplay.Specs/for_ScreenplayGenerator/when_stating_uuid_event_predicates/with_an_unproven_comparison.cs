@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_an_unproven_comparison : a_uuid_event_predicate
 {
     const string TransformingConstructor = "public record ProjectId : ConceptAs<Guid> { public ProjectId(Guid value) : base(value == Guid.Empty ? Guid.NewGuid() : value) { } }";

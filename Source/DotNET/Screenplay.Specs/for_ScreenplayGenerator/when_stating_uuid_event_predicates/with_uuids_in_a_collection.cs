@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_uuids_in_a_collection : a_uuid_event_predicate
 {
     [Theory]
@@ -34,7 +35,7 @@ public class with_uuids_in_a_collection : a_uuid_event_predicate
             markProperty ? Concept : $"[{mark}] {Concept}",
             eventMark: markProperty ? mark : string.Empty);
         AssertRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
     [Theory]
@@ -45,7 +46,7 @@ public class with_uuids_in_a_collection : a_uuid_event_predicate
     {
         GenerateExpectation($"@event.Id.SequenceEqual([{Constructed}])", "IEnumerable<ProjectId>", $"[{mark}] {Concept}", fixture: $"[{Constructed}]");
         AssertFixtureRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
     [Theory]
@@ -60,16 +61,18 @@ public class with_uuids_in_a_collection : a_uuid_event_predicate
             $"public record ProjectId([property: {mark}] Guid Raw) : ConceptAs<Guid>(Raw);",
             fixture: $"[{Constructed}]");
         AssertFixtureRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
-    [Fact]
-    public void should_not_state_elements_compared_by_authored_equality()
+    [Theory]
+    [InlineData("public virtual bool Equals(ProjectId? other) => true; public override int GetHashCode() => 0;")]
+    [InlineData("bool IEquatable<ProjectId>.Equals(ProjectId? other) => true;", ", IEquatable<ProjectId>")]
+    public void should_not_state_elements_compared_by_authored_equality(string equality, string contract = "")
     {
         GenerateExpectation(
             $"@event.Id.SequenceEqual([{Constructed}])",
             "IEnumerable<ProjectId>",
-            "public record ProjectId(Guid Value) : ConceptAs<Guid>(Value) { public virtual bool Equals(ProjectId? other) => true; public override int GetHashCode() => 0; }");
+            $"public record ProjectId(Guid Value) : ConceptAs<Guid>(Value){contract} {{ {equality} }}");
         AssertRefused();
     }
 

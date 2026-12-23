@@ -30,12 +30,11 @@ internal class ProtectedExpressions(SemanticModels models)
         parameter.HasAttribute(WellKnownTypeNames.EncryptedAttribute) ||
         parameter.HasAttribute(WellKnownTypeNames.NotAuditedAttribute);
 
-    static IEnumerable<IPropertySymbol> PropertiesBoundTo(IParameterSymbol parameter)
+    static IEnumerable<IPropertySymbol> PropertiesOf(INamedTypeSymbol? type)
     {
-        for (var type = parameter.ContainingType; type is not null; type = type.BaseType)
+        for (; type is not null; type = type.BaseType)
         {
-            foreach (var property in type.GetMembers().OfType<IPropertySymbol>()
-                .Where(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
             {
                 yield return property;
             }
@@ -47,11 +46,12 @@ internal class ProtectedExpressions(SemanticModels models)
             .OfType<IMethodSymbol>();
 
     static bool ReceivesMarked(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
-        constructor.Parameters.Any(parameter => IsMarked(parameter) || PropertiesBoundTo(parameter).Any(protects));
+        constructor.Parameters.Any(IsMarked) || PropertiesOf(constructor.ContainingType).Any(protects);
 
     bool ReceivesProtected(IMethodSymbol constructor)
     {
         // The value is received by every constructor it is forwarded through, and any of them can mark it.
+        // Any property can hold what a constructor receives, whatever it is named, so one marked property marks the value.
         var chain = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         new UuidConstructorForwarding(models).ReadEventSource(constructor, chain);
 

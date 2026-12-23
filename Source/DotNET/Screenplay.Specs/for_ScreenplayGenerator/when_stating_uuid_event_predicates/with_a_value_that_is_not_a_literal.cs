@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_a_value_that_is_not_a_literal : a_uuid_event_predicate
 {
     [Theory]

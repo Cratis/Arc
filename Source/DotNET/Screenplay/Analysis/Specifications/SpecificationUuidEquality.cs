@@ -60,7 +60,7 @@ internal static class SpecificationUuidEquality
     {
         for (var type = models.SourceOf(concept); type is not null; type = type.BaseType is { } parent ? models.SourceOf(parent) : null)
         {
-            if (type.GetMembers("Equals").OfType<IMethodSymbol>().Any(method => !method.IsImplicitlyDeclared && method.DeclaringSyntaxReferences.Length > 0))
+            if (type.GetMembers().OfType<IMethodSymbol>().Any(method => IsEquals(method) && !method.IsImplicitlyDeclared && method.DeclaringSyntaxReferences.Length > 0))
             {
                 return true;
             }
@@ -68,6 +68,9 @@ internal static class SpecificationUuidEquality
 
         return false;
     }
+
+    static bool IsEquals(IMethodSymbol method) =>
+        method.Name == "Equals" || method.ExplicitInterfaceImplementations.Any(implemented => implemented.Name == "Equals");
 
     static bool Constructs(ExpressionSyntax value, INamedTypeSymbol concept, SemanticModel model) =>
         MappingSourceReader.Unwrap(value) is ObjectCreationExpressionSyntax creation && IsSameType(model.GetTypeInfo(creation).Type, concept);

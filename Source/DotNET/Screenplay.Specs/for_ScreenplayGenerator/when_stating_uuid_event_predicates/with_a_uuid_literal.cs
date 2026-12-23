@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_a_uuid_literal : a_uuid_event_predicate
 {
     const string Empty = "00000000-0000-0000-0000-000000000000";

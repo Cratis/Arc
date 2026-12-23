@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_pred
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_uuid_event_predicates;
 
+[PerFactSpecificationLifecycle]
 public class with_a_marked_uuid : a_uuid_event_predicate
 {
     [Theory]
@@ -15,7 +16,7 @@ public class with_a_marked_uuid : a_uuid_event_predicate
     {
         GenerateExpectation($"@event.Id == {ParsedUppercase}", eventMark: mark);
         AssertRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
     [Theory]
@@ -27,7 +28,7 @@ public class with_a_marked_uuid : a_uuid_event_predicate
     {
         GenerateExpectation($"@event.Id == {Constructed}", propertyType, $"[{mark}] {Concept}");
         AssertRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
     [Theory]
@@ -38,7 +39,7 @@ public class with_a_marked_uuid : a_uuid_event_predicate
     {
         GenerateExpectation($"@event.Id == {Constructed}", "ProjectId", $"public record ProjectId([property: {mark}] Guid Raw) : ConceptAs<Guid>(Raw);");
         AssertRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 
     [Theory]
@@ -53,7 +54,31 @@ public class with_a_marked_uuid : a_uuid_event_predicate
 
         GenerateExpectation($"@event.Id == {value}", "ProjectId", concepts);
         AssertRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
+    }
+
+    [Theory]
+    [InlineData(Constructed)]
+    [InlineData($"(ProjectId){Parsed}")]
+    public void should_state_the_uuid_when_nothing_along_the_constructors_is_marked(string value)
+    {
+        const string Concepts = """
+            public record ProjectId(Guid Input) : BaseId(Input) { public static explicit operator ProjectId(Guid value) => new(value); }
+            public record BaseId(Guid Raw) : ConceptAs<Guid>(Raw);
+            """;
+
+        GenerateExpectation($"@event.Id == {value}", "ProjectId", Concepts, fixture: Constructed);
+        AssertUuidStated();
+    }
+
+    [Fact]
+    public void should_not_reveal_a_uuid_held_by_a_marked_property_with_another_name()
+    {
+        const string MarkedCopy = $"public record ProjectId(Guid Raw) : ConceptAs<Guid>(Raw) {{ [{Pii}] public Guid Secret {{ get; }} = Raw; }}";
+
+        GenerateExpectation($"@event.Id == {Constructed}", "ProjectId", MarkedCopy);
+        AssertRefused();
+        AssertProtected();
     }
 
     [Fact]
@@ -61,6 +86,6 @@ public class with_a_marked_uuid : a_uuid_event_predicate
     {
         GenerateExpectation($"@event.Id == {Constructed}", "ProjectId", $"public record ProjectId([property: {Pii}] Guid Raw) : ConceptAs<Guid>(Raw);", fixture: Constructed);
         AssertFixtureRefused();
-        AssertNoUuidDisclosed();
+        AssertProtected();
     }
 }

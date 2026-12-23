@@ -119,6 +119,13 @@ public class a_uuid_event_predicate : for_ScreenplayGenerator.given.a_generated_
             diagnostic.Message.Contains("RegisterProject.Id", StringComparison.Ordinal));
     }
 
+    protected void AssertProtected()
+    {
+        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
+            diagnostic.Message.Contains("marked as personal or secret data", StringComparison.Ordinal));
+        AssertNoUuidDisclosed();
+    }
+
     protected void AssertNoUuidDisclosed()
     {
         Result.Source.Contains(Uuid, StringComparison.OrdinalIgnoreCase).ShouldBeFalse();
