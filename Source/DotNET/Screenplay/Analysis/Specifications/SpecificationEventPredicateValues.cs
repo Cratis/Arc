@@ -183,7 +183,8 @@ static class SpecificationEventPredicateValues
         if (!StatableValues.TryState(property.Type, constant.Value, out var value))
         {
             var semanticModels = models ?? new SemanticModels([semanticModel.Compilation]);
-            unstatable.Add(StatableValues.WhyNot(eventType, property, constant.Value, semanticModels.ProtectedConcepts));
+            var marked = new ProtectedExpressions(semanticModels);
+            unstatable.Add(StatableValues.WhyNot(eventType, property, constant.Value, semanticModels.ProtectedConcepts.Protects(property) || marked.States(valueOperand, semanticModel)));
             return false;
         }
 

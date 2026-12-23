@@ -200,7 +200,8 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
         {
             var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
 
-            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts)}";
+            var marked = new ProtectedExpressions(semanticModels);
+            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts.Protects(localProperty) || marked.States(expression, context.SemanticModel))}";
         }
 
         return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;

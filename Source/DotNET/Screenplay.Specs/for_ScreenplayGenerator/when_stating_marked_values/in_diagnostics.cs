@@ -52,6 +52,18 @@ public class in_diagnostics : a_reacting_application
         }
         """;
 
+    [Fact]
+    void should_not_state_an_unrecognized_marked_enum_value()
+    {
+        const string Value = "471123";
+        var files = MarkedScenarioSources.Command("Code", "(Code)" + Value, MarkedScenarioSources.Pii, declarations: "public enum Code { Ordinary }");
+        var result = new ScreenplayGenerator().Generate(Analyzed.Compile(files), new ScreenplayOptions());
+
+        result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
+            diagnostic.Message.Contains("RegisterProject.Value", StringComparison.Ordinal));
+        result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains(Value, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("_notifier.For(new Ssn(\"" + MarkedValue + "\")).Received(1)", "Received")]
     [InlineData("new Ssn(\"" + MarkedValue + "\").Value.ShouldEqual(_sent)", "ShouldEqual")]
