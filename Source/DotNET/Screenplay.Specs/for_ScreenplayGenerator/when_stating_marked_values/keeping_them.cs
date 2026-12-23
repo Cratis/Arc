@@ -21,12 +21,15 @@ public class keeping_them : a_generated_document
         Result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains(value, StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    void should_not_keep_a_computed_uuid()
+    public class with_a_computed_uuid : a_generated_document
     {
-        Generate(new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.Keep }, Command("Guid", "Guid.NewGuid()", Pii));
+        (string Path, string Text)[] _sources;
 
-        Result.Source.ShouldNotContain($"specification {Name}");
-        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
+        void Establish() => _sources = Command("Guid", "Guid.NewGuid()", Pii);
+
+        void Because() => Generate(new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.Keep }, _sources);
+
+        [Fact] void should_leave_out_the_scenario() => Result.Source.ShouldNotContain($"specification {Name}");
+        [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
     }
 }

@@ -8,16 +8,18 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_marked_valu
 
 public class leaving_them_out_of_theory_rows : a_generated_document
 {
-    [Fact]
-    void should_leave_out_the_shared_scenario_and_its_rows()
-    {
-        var sources = Command("string", "name", Pii, scenario: "public abstract class registering(string name) : Specification");
-        sources[1] = (sources[1].Path, sources[1].Text + $"\npublic class when_registering_first() : registering(\"{MarkedScenarioSources.Text}\");\npublic class when_registering_second() : registering(\"second-fixture\");");
-        Generate(new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut }, sources);
+    (string Path, string Text)[] _sources;
 
-        Result.Source.ShouldNotContain("specification ");
-        Result.Source.ShouldNotContain(MarkedScenarioSources.Text);
-        Result.Source.ShouldNotContain("second-fixture");
-        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
+    void Establish()
+    {
+        _sources = Command("string", "name", Pii, scenario: "public abstract class registering(string name) : Specification");
+        _sources[1] = (_sources[1].Path, _sources[1].Text + $"\npublic class when_registering_first() : registering(\"{MarkedScenarioSources.Text}\");\npublic class when_registering_second() : registering(\"second-fixture\");");
     }
+
+    void Because() => Generate(new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut }, _sources);
+
+    [Fact] void should_leave_out_the_shared_scenario() => Result.Source.ShouldNotContain("specification ");
+    [Fact] void should_not_state_the_first_row() => Result.Source.ShouldNotContain(MarkedScenarioSources.Text);
+    [Fact] void should_not_state_the_second_row() => Result.Source.ShouldNotContain("second-fixture");
+    [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
 }

@@ -50,20 +50,37 @@ public class with_marked_scenario_values
         "}"
     ]);
 
-    [Fact]
-    void should_regenerate_documents_when_the_build_setting_changes()
+    public class when_switching_from_keep_to_leave_out : Specification
     {
-        using var directory = new BuildDirectory();
-        var task = directory.Task();
-        task.MarkedScenarioValues = " kEep ";
-        Run(task);
-        Documents(task).ShouldContain(source => source.Contains("invented-name", StringComparison.Ordinal));
+        BuildDirectory _directory;
+        GenerateEmbeddedScreenplayDocuments _leaveOut;
+        string[] _keptDocuments;
+        string[] _filteredDocuments;
 
-        task = directory.Task();
-        task.MarkedScenarioValues = "leaveOUT";
-        Run(task);
-        Documents(task).ShouldNotContain(source => source.Contains("invented-name", StringComparison.Ordinal));
-        Documents(task).ShouldNotContain(source => source.Contains("specification WhenRegisteringAndTheNameIsMissing", StringComparison.Ordinal));
+        void Establish()
+        {
+            _directory = new BuildDirectory();
+            var keep = _directory.Task();
+            keep.MarkedScenarioValues = " kEep ";
+            Run(keep);
+            _keptDocuments = Documents(keep).ToArray();
+
+            _leaveOut = _directory.Task();
+            _leaveOut.MarkedScenarioValues = "leaveOUT";
+        }
+
+        void Because()
+        {
+            Run(_leaveOut);
+            _filteredDocuments = Documents(_leaveOut).ToArray();
+        }
+
+        void Destroy() => _directory?.Dispose();
+
+        [Fact] void should_state_the_marked_value_under_keep() => _keptDocuments.ShouldContain(source => source.Contains("invented-name", StringComparison.Ordinal));
+        [Fact] void should_remove_the_marked_value_under_leave_out() => _filteredDocuments.ShouldNotContain(source => source.Contains("invented-name", StringComparison.Ordinal));
+        [Fact] void should_remove_the_whole_scenario_under_leave_out() => _filteredDocuments.ShouldNotContain(source =>
+            source.Contains("specification WhenRegisteringAndTheNameIsMissing", StringComparison.Ordinal));
     }
 
     [Theory]

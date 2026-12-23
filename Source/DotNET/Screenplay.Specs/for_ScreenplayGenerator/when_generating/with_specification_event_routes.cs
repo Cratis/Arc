@@ -9,6 +9,20 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating;
 
 public class with_specification_event_routes : a_generated_document
 {
+    const string ScenarioName = "WhenRegisteringAndItSucceeds";
+    const string StreamId = "synthetic-marked-stream";
+
+    const string MarkedType = """
+
+        [Cratis.Chronicle.Compliance.GDPR.PII]
+        public record StreamKey(string Value) : Cratis.Concepts.ConceptAs<string>(Value)
+        {
+            public static implicit operator StreamKey(string value) => new(value);
+            public static implicit operator EventStreamId(StreamKey key) => key.Value;
+            public static implicit operator EventStreamType(StreamKey key) => key.Value;
+        }
+        """;
+
     const string Scenario = """
         using System;
         using System.Threading.Tasks;
@@ -141,19 +155,6 @@ public class with_specification_event_routes : a_generated_document
 
     public abstract class with_a_marked_stream_id(MarkedScenarioValues? policy) : a_generated_document
     {
-        protected const string ScenarioName = "WhenRegisteringAndItSucceeds";
-        protected const string StreamId = "synthetic-marked-stream";
-
-        const string MarkedType = """
-
-            [Cratis.Chronicle.Compliance.GDPR.PII]
-            public record StreamKey(string Value) : Cratis.Concepts.ConceptAs<string>(Value)
-            {
-                public static implicit operator StreamKey(string value) => new(value);
-                public static implicit operator EventStreamId(StreamKey key) => key.Value;
-            }
-            """;
-
         string _scenario;
 
         void Establish() => _scenario = Scenario.Replace("eventStreamId: \"October\"", $"eventStreamId: (EventStreamId)(StreamKey)\"{StreamId}\"", StringComparison.Ordinal);
@@ -174,13 +175,61 @@ public class with_specification_event_routes : a_generated_document
 
     public abstract class stating_the_marked_stream_id(MarkedScenarioValues? policy) : with_a_marked_stream_id(policy)
     {
-        [Fact] void should_keep_the_scenario() => Result.Source.ShouldContain($"specification {ScenarioName}");
-        [Fact] void should_state_the_stream_id() => Result.Source.ShouldContain($"streamId = \"{StreamId}\"");
+        [Fact] public void should_keep_the_scenario() => Result.Source.ShouldContain($"specification {ScenarioName}");
+        [Fact] public void should_state_the_stream_id() => Result.Source.ShouldContain($"streamId = \"{StreamId}\"");
     }
 
     public class keeping_the_marked_stream_id() : stating_the_marked_stream_id(MarkedScenarioValues.Keep);
 
     public class with_no_marked_stream_id_policy() : stating_the_marked_stream_id(null);
+
+    public abstract class with_a_marked_route_in_the_append(string route, string type, string value) : a_generated_document
+    {
+        const string AppendScenario = """
+            using System.Threading.Tasks;
+            using Cratis.Chronicle.Events;
+            using Cratis.Chronicle.Testing.EventSequences;
+            using Library.Authors.Registration;
+            using Xunit;
+
+            namespace Library.Authors.Registration.when_appending;
+
+            public class and_it_succeeds
+            {
+                readonly EventScenario _scenario = new();
+                readonly EventSourceId _source = new("11111111-1111-1111-1111-111111111111");
+
+                async Task Because() => await _scenario.EventSequence.Append(_source, new AuthorRegistered("New"),
+                    eventSourceType: "Account", ROUTE);
+
+                [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<AuthorRegistered>(_source, e => e.Name == "New");
+            }
+            """;
+
+        string _scenario;
+
+        void Establish()
+        {
+            var argument = $"{route}: ({type})(StreamKey)\"{value}\"";
+            var stream = route == "eventStreamId" ? $"eventStreamType: \"Transactions\", {argument}" : argument;
+            _scenario = AppendScenario.Replace("ROUTE", stream, StringComparison.Ordinal);
+        }
+
+        void Because() => Generate(
+            new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut },
+            (Analyzed.SlicePath, Command + MarkedType),
+            ("Library/Feature/Slice/when_appending/and_it_succeeds.cs", _scenario),
+            (IntegrationTesting.Path, IntegrationTesting.Source));
+
+        [Fact] public void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain("specification WhenAppendingAndItSucceeds");
+        [Fact] public void should_not_state_the_route_value() => Result.Source.ShouldNotContain(value);
+        [Fact] public void should_report_the_marked_route_parameter() => Result.Diagnostics.ShouldContain(diagnostic =>
+            diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification && diagnostic.Message.Contains($"'{route}'", StringComparison.Ordinal));
+    }
+
+    public class leaving_out_a_marked_stream_id_in_the_append() : with_a_marked_route_in_the_append("eventStreamId", "EventStreamId", StreamId);
+
+    public class leaving_out_a_marked_stream_type_in_the_append() : with_a_marked_route_in_the_append("eventStreamType", "EventStreamType", "SyntheticPrivateStream");
 
     void GenerateScenario(bool authoring, string scenario, string? command = null, SemanticVersion? cap = null) => Generate(
         new ScreenplayOptions { AuthoringOnlyConstructs = authoring, MaximumExecutableModelVersion = cap },

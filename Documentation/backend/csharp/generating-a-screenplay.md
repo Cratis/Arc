@@ -840,7 +840,7 @@ A held `Slice<TCommand>` field is also recognized for **unnamed rejection only**
 
 By default, generated documents can contain values marked `[PII]`, `[Encrypted]` or `[NotAudited]`. Embedded documents carry these values inside the assembly. Never use real personal data or secrets in specs. Review generated documents before sharing them. The default leaves out marked UUIDs in command and event fixtures, event predicates and UUID collection elements. It also leaves out marked event sources in read-model scenario facts. Other paths, such as recovered query arguments and results, can still state marked values.
 
-Set `MarkedScenarioValues` to `LeaveOut` to leave out the whole scenario when it states a marked value. A stated null, an empty collection and a case value count too. The warning names the affected property or type, not its value. `Keep` lets the generator state marked values it can read exactly. It does not make an unsupported value readable. In every mode, generated-document diagnostics leave out validator text that may repeat a scenario value; review the document itself before sharing it.
+Set `MarkedScenarioValues` to `LeaveOut` to leave out the whole scenario when it states a marked value. A stated null, an empty collection and a case value count too. The warning names the affected property or type, or the route parameter (such as `eventStreamId`), not the value. `Keep` lets the generator state marked values it can read exactly. It does not make an unsupported value readable. In every mode, generated-document diagnostics leave out validator text that may repeat a scenario value; review the document itself before sharing it.
 
 ```csharp
 var options = new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut };

@@ -70,19 +70,22 @@ public class in_a_stage_append : a_generated_document
         }
         """;
 
-    [Fact]
-    void should_leave_out_the_scenario_if_the_append_stated_a_marked_value()
-    {
-        var sources = StageEventRoutesV8.ScalarSources.Select(file =>
-            (file.Path, file.Text.Replace("record Recorded(string Value)", $"record Recorded({Mark(Pii)}string Value)", StringComparison.Ordinal)));
-        Generate(
-            new ScreenplayOptions { Domain = "M", Module = "M", SegmentsToSkip = 1, MarkedScenarioValues = MarkedScenarioValues.LeaveOut },
-            [.. sources, ("Routes/ScenarioApi.cs", ScenarioApi), ("Routes/M/F/S/when_positive_literal.cs", Split)]);
+    (string Path, string Text)[] _sources;
 
-        Result.Source.ShouldNotContain("specification WhenPositiveLiteral");
-        Result.Source.ShouldNotContain("invented-append-value");
-        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
-            diagnostic.Message.Contains("Recorded.Value", StringComparison.Ordinal));
-        Result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains("invented-append-value", StringComparison.Ordinal));
+    void Establish()
+    {
+        var markedEvents = StageEventRoutesV8.ScalarSources.Select(file =>
+            (file.Path, file.Text.Replace("record Recorded(string Value)", $"record Recorded({Mark(Pii)}string Value)", StringComparison.Ordinal)));
+        _sources = [.. markedEvents, ("Routes/ScenarioApi.cs", ScenarioApi), ("Routes/M/F/S/when_positive_literal.cs", Split)];
     }
+
+    void Because() => Generate(
+        new ScreenplayOptions { Domain = "M", Module = "M", SegmentsToSkip = 1, MarkedScenarioValues = MarkedScenarioValues.LeaveOut },
+        _sources);
+
+    [Fact] void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain("specification WhenPositiveLiteral");
+    [Fact] void should_not_state_the_marked_value() => Result.Source.ShouldNotContain("invented-append-value");
+    [Fact] void should_report_the_marked_property() => Result.Diagnostics.ShouldContain(diagnostic =>
+        diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification && diagnostic.Message.Contains("Recorded.Value", StringComparison.Ordinal));
+    [Fact] void should_not_repeat_the_marked_value() => Result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains("invented-append-value", StringComparison.Ordinal));
 }

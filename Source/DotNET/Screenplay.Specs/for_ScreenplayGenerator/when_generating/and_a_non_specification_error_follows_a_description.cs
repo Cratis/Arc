@@ -20,12 +20,15 @@ public class and_a_non_specification_error_follows_a_description : a_printed_doc
                 calendar "Invented/CommandZone"
         """;
 
-    void Because() => Generate(Source);
+    string _originalDetail;
 
-    [Fact] void should_forward_the_unmodified_binder_message()
+    void Because()
     {
+        Generate(Source);
         var error = Verified.BindingDiagnostics.Single(diagnostic => diagnostic.Code == "PLAY0852");
-        Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.DocumentDidNotBind).Message.ShouldContain(
-            $"{error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}", StringComparison.Ordinal);
+        _originalDetail = $"{error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}";
     }
+
+    [Fact] void should_forward_the_unmodified_binder_message() =>
+        Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.DocumentDidNotBind).Message.ShouldContain(_originalDetail, StringComparison.Ordinal);
 }

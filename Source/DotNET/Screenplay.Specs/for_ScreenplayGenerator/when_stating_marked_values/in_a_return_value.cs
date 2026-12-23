@@ -43,17 +43,15 @@ public class in_a_return_value : a_generated_document
         }
         """;
 
-    [Fact]
-    void should_leave_out_the_whole_scenario()
-    {
-        Generate(new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut },
-            (Analyzed.SlicePath, Command),
-            ("Library/Testing/Scenario.cs", Testing),
-            ("Library/Authors/Registration/when_echoing/and_a_name_is_supplied.cs", Scenario));
+    void Because() => Generate(
+        new ScreenplayOptions { MarkedScenarioValues = MarkedScenarioValues.LeaveOut },
+        (Analyzed.SlicePath, Command),
+        ("Library/Testing/Scenario.cs", Testing),
+        ("Library/Authors/Registration/when_echoing/and_a_name_is_supplied.cs", Scenario));
 
-        Result.Source.ShouldNotContain("specification WhenEchoingAndANameIsSupplied");
-        Result.Source.ShouldNotContain("invented-response");
-        Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification && diagnostic.Message.Contains("Response.Name", StringComparison.Ordinal));
-        Result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains("invented-response", StringComparison.Ordinal));
-    }
+    [Fact] void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain("specification WhenEchoingAndANameIsSupplied");
+    [Fact] void should_not_state_the_marked_value() => Result.Source.ShouldNotContain("invented-response");
+    [Fact] void should_report_the_marked_property() => Result.Diagnostics.ShouldContain(diagnostic =>
+        diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification && diagnostic.Message.Contains("Response.Name", StringComparison.Ordinal));
+    [Fact] void should_not_repeat_the_marked_value() => Result.Diagnostics.ShouldNotContain(diagnostic => diagnostic.Message.Contains("invented-response", StringComparison.Ordinal));
 }

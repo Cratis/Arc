@@ -20,8 +20,8 @@ public abstract class with_an_unmarked_value(MarkedScenarioValues setting) : a_g
 
     void Because() => Generate(new ScreenplayOptions { MarkedScenarioValues = setting }, _sources);
 
-    [Fact] void should_preserve_the_default_document() => Result.Source.ShouldEqual(_defaultSource);
-    [Fact] void should_state_the_unmarked_scenario() => Result.Source.ShouldContain($"specification {Name}");
+    [Fact] public void should_preserve_the_default_document() => Result.Source.ShouldEqual(_defaultSource);
+    [Fact] public void should_state_the_unmarked_scenario() => Result.Source.ShouldContain($"specification {Name}");
 
     public class when_leaving_marked_values_out() : with_an_unmarked_value(MarkedScenarioValues.LeaveOut);
 
