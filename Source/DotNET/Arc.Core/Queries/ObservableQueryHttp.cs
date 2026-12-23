@@ -89,7 +89,7 @@ public static class ObservableQueryHttp
         var elementType = ObservableQueryElementOperations.FindElementType(streamingData.GetType(), typeof(IObservable<>));
         if (elementType is null)
         {
-            return new(CreateSuccessResult(queryContext, streamingData), HttpStatusCode.OK);
+            return new(CreateSuccessResult(queryContext, streamingData, ObservableQueryPaging.Capture(queryContext)), HttpStatusCode.OK);
         }
 
         return await ObservableQueryElementOperations.For(elementType).CreateHttpResponse(new(queryContext, options, null, cancellationToken), streamingData);
@@ -113,7 +113,7 @@ public static class ObservableQueryHttp
             ObservableQueryElementOperations.FindElementType(streamingData.GetType(), typeof(IAsyncEnumerable<>));
 
         var response = elementType is null
-            ? new ObservableQueryHttpResponse(CreateSuccessResult(queryContext, streamingData), HttpStatusCode.OK)
+            ? new ObservableQueryHttpResponse(CreateSuccessResult(queryContext, streamingData, ObservableQueryPaging.Capture(queryContext)), HttpStatusCode.OK)
             : await ObservableQueryElementOperations.For(elementType).CreateHttpResponse(
                 new(queryContext, options, requestContext, requestContext.RequestAborted), streamingData);
         var services = requestContext.RequestServices;
@@ -145,9 +145,9 @@ public static class ObservableQueryHttp
 
         var queryContext = context.Query;
         var options = context.Options;
-        if (TryGetCurrentValue(streamingData, out var currentValue))
+        if (TryGetCurrentValue(streamingData, queryContext, out var current))
         {
-            return new(CreateSuccessResult(queryContext, currentValue), HttpStatusCode.OK);
+            return new(CreateSuccessResult(queryContext, current.Value, current.Paging), HttpStatusCode.OK);
         }
 
         if (!options.WaitForFirstResult)
@@ -162,7 +162,7 @@ public static class ObservableQueryHttp
         try
         {
             var observable = (IObservable<T>)streamingData;
-            var waitResult = await WaitForFirstResult(observable, options, context.CancellationToken);
+            var waitResult = await WaitForFirstResult(observable, context);
 
             if (waitResult.TimedOut)
             {
@@ -180,7 +180,7 @@ public static class ObservableQueryHttp
                     HttpStatusCode.InternalServerError);
             }
 
-            return new(CreateSuccessResult(queryContext, waitResult.Value), HttpStatusCode.OK);
+            return new(CreateSuccessResult(queryContext, waitResult.Value, waitResult.Paging), HttpStatusCode.OK);
         }
         catch (InvalidCastException exception)
         {
@@ -193,7 +193,7 @@ public static class ObservableQueryHttp
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.Request!.RequestAborted);
         ConfigureDeadline<T>(deadline, context.Options, streamingData);
 
-        // Only this request's consumer invokes scoped collaborators. Producer callbacks merely enqueue values,
+        // Only this request's consumer invokes scoped collaborators. Producer callbacks enqueue values with their paging,
         // so their ambient identity cannot leak into interception and no asynchronous callback outlives the scope.
         var services = context.Request!.RequestServices;
         try
@@ -257,14 +257,14 @@ public static class ObservableQueryHttp
         var queryContext = processing.Http.Query;
         if (!processing.Http.Options.WaitForFirstResult)
         {
-            return TryGetCurrentValue(streamingData, out var currentValue)
-                ? await ProcessEmission<T>(processing, currentValue)
+            return TryGetCurrentValue(streamingData, queryContext, out var current)
+                ? await ProcessEmission<T>(processing, current.Value, current.Paging)
                 : NotReadyResponse(queryContext);
         }
 
-        var emissions = Channel.CreateUnbounded<T>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
+        var emissions = Channel.CreateUnbounded<(T Value, PagingInfo Paging)>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
         using var subscription = streamingData.Subscribe(System.Reactive.Observer.Create<T>(
-            value => emissions.Writer.TryWrite(value),
+            value => emissions.Writer.TryWrite((value, ObservableQueryPaging.Capture(queryContext))),
             error => emissions.Writer.TryComplete(error),
             () => emissions.Writer.TryComplete()));
 
@@ -274,9 +274,9 @@ public static class ObservableQueryHttp
             return readyResponse;
         }
 
-        await foreach (var value in emissions.Reader.ReadAllAsync(processing.Token))
+        await foreach (var (value, paging) in emissions.Reader.ReadAllAsync(processing.Token))
         {
-            var response = await ProcessEmission<T>(processing, value);
+            var response = await ProcessEmission<T>(processing, value, paging);
             if (response.StatusCode != HttpStatusCode.Accepted)
             {
                 return response;
@@ -289,19 +289,19 @@ public static class ObservableQueryHttp
     static async Task<ObservableQueryHttpResponse?> ProcessUnreplayedCache<T>(
         EmissionProcessingContext processing,
         IObservable<T> streamingData,
-        ChannelReader<T> emissions)
+        ChannelReader<(T Value, PagingInfo Paging)> emissions)
     {
         // Replay subjects supply their current value while subscribing. Other Value-bearing observables may
         // not replay (including a completed BehaviorSubject), so process their cache if no value was queued.
-        if (!emissions.TryPeek(out _) && TryGetCurrentValue(streamingData, out var cached))
+        if (!emissions.TryPeek(out _) && TryGetCurrentValue(streamingData, processing.Http.Query, out var cached))
         {
-            return await ProcessEmission<T>(processing, cached);
+            return await ProcessEmission<T>(processing, cached.Value, cached.Paging);
         }
 
         return null;
     }
 
-    static async Task<ObservableQueryHttpResponse> ProcessEmission<T>(EmissionProcessingContext processing, object? value)
+    static async Task<ObservableQueryHttpResponse> ProcessEmission<T>(EmissionProcessingContext processing, object? value, PagingInfo paging)
     {
         var queryContext = processing.Http.Query;
         var token = processing.Token;
@@ -316,7 +316,7 @@ public static class ObservableQueryHttp
             ObservableQueryEmissionVerdict.Suppress => NotReadyResponse(queryContext),
             ObservableQueryEmissionVerdict.DenyAndTerminate => new(QueryResult.Unauthorized(queryContext.CorrelationId), HttpStatusCode.Forbidden),
             ObservableQueryEmissionVerdict.Unavailable => UnavailableResponse(processing.Http),
-            _ => new(CreateSuccessResult(queryContext, data), HttpStatusCode.OK)
+            _ => new(CreateSuccessResult(queryContext, data, paging), HttpStatusCode.OK)
         };
     }
 
@@ -335,10 +335,11 @@ public static class ObservableQueryHttp
 
     static async Task<ObservableQueryHttpResponse> CreateEnumerableResponse<T>(EmissionProcessingContext processing, IAsyncEnumerable<T> enumerable)
     {
+        var queryContext = processing.Http.Query;
         var values = new List<object>();
         await foreach (var value in enumerable.WithCancellation(processing.Token))
         {
-            var response = await ProcessEmission<T>(processing with { IsFirstEmission = values.Count == 0 }, value);
+            var response = await ProcessEmission<T>(processing with { IsFirstEmission = values.Count == 0 }, value, ObservableQueryPaging.Capture(queryContext));
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.ServiceUnavailable)
             {
                 return response;
@@ -350,7 +351,7 @@ public static class ObservableQueryHttp
             }
         }
 
-        return new(CreateSuccessResult(processing.Http.Query, values), HttpStatusCode.OK);
+        return new(CreateSuccessResult(queryContext, values, ObservableQueryPaging.Capture(queryContext)), HttpStatusCode.OK);
     }
 
     static Task<ObservableQueryEmissionVerdict> Guard(EmissionProcessingContext processing)
@@ -380,28 +381,25 @@ public static class ObservableQueryHttp
         AccessViolationException or AppDomainUnloadedException or BadImageFormatException or
         CannotUnloadAppDomainException or InvalidProgramException;
 
-    static async Task<ObservableWaitResult<T>> WaitForFirstResult<T>(
-        IObservable<T> observable,
-        ObservableQueryHttpOptions options,
-        CancellationToken cancellationToken)
+    static async Task<ObservableWaitResult<T>> WaitForFirstResult<T>(IObservable<T> observable, ObservableQueryHttpContext context)
     {
         var taskCompletionSource = new TaskCompletionSource<ObservableWaitResult<T>>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             using var subscription = observable.Subscribe(System.Reactive.Observer.Create<T>(
-                value => taskCompletionSource.TrySetResult(new(false, false, value)),
+                value => taskCompletionSource.TrySetResult(new(false, false, value, ObservableQueryPaging.Capture(context.Query))),
                 exception => taskCompletionSource.TrySetException(exception),
-                () => taskCompletionSource.TrySetResult(new(false, true, default!))));
+                () => taskCompletionSource.TrySetResult(new(false, true, default!, PagingInfo.NotPaged))));
 
-            return await taskCompletionSource.Task.WaitAsync(options.WaitForFirstResultTimeout, cancellationToken);
+            return await taskCompletionSource.Task.WaitAsync(context.Options.WaitForFirstResultTimeout, context.CancellationToken);
         }
         catch (TimeoutException)
         {
-            return new(true, false, default!);
+            return new(true, false, default!, PagingInfo.NotPaged);
         }
     }
 
-    static QueryResult CreateSuccessResult(QueryContext queryContext, object? data) =>
+    static QueryResult CreateSuccessResult(QueryContext queryContext, object? data, PagingInfo paging) =>
         new()
         {
             CorrelationId = queryContext.CorrelationId,
@@ -410,21 +408,19 @@ public static class ObservableQueryHttp
             ValidationResults = [],
             ExceptionMessages = [],
             ExceptionStackTrace = string.Empty,
-            Paging = ObservableQueryPaging.ReportsPaging(data?.GetType())
-                ? new(queryContext.Paging.Page, queryContext.Paging.Size, queryContext.TotalItems)
-                : PagingInfo.NotPaged
+            Paging = ObservableQueryPaging.ReportsPaging(data?.GetType()) ? paging : PagingInfo.NotPaged
         };
 
-    static bool TryGetCurrentValue(object streamingData, out object? currentValue)
+    static bool TryGetCurrentValue(object streamingData, QueryContext queryContext, out (object? Value, PagingInfo Paging) current)
     {
         var valueProperty = streamingData.GetType().GetProperty("Value");
         if (valueProperty is not null)
         {
-            currentValue = valueProperty.GetValue(streamingData);
+            current = (valueProperty.GetValue(streamingData), ObservableQueryPaging.Capture(queryContext));
             return true;
         }
 
-        currentValue = null;
+        current = default;
         return false;
     }
 
@@ -449,7 +445,7 @@ public static class ObservableQueryHttp
         value = string.Empty;
         return false;
     }
-    readonly record struct ObservableWaitResult<T>(bool TimedOut, bool CompletedWithoutResult, T Value);
+    readonly record struct ObservableWaitResult<T>(bool TimedOut, bool CompletedWithoutResult, T Value, PagingInfo Paging);
 
     sealed record EmissionProcessingContext(
         ObservableQueryHttpContext Http,

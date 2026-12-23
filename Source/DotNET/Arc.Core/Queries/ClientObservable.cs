@@ -144,9 +144,10 @@ public class ClientObservable<T>(
             var gateHeld = false;
             try
             {
+                var paging = ObservableQueryPaging.PagingFor(data, queryContext);
                 await emissionGate.WaitAsync(cts.Token);
                 gateHeld = true;
-                await EmitWithinGate(data);
+                await EmitWithinGate(data, paging);
             }
             catch (Exception ex)
             {
@@ -172,7 +173,7 @@ public class ClientObservable<T>(
             tcs.TrySetResult();
         }
 
-        async Task EmitWithinGate(T data)
+        async Task EmitWithinGate(T data, PagingInfo paging)
         {
             if (cts.IsCancellationRequested || isTerminated)
             {
@@ -188,7 +189,7 @@ public class ClientObservable<T>(
                 logger.ObservableForwardingNullItem();
             }
 
-            queryResult.Paging = ObservableQueryPaging.PagingFor(data, queryContext);
+            queryResult.Paging = paging;
 
             // Next() is invoked by the subject's producer on its own thread, where the AsyncLocal tenant
             // context set up for this connection does not flow. Restoring it here — and resolving through
