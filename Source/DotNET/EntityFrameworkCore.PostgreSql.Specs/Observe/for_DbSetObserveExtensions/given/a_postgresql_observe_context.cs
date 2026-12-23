@@ -182,7 +182,11 @@ public class a_postgresql_observe_context(PostgreSqlFixture fixture) : Specifica
         _logger.LogInformation(message);
     }
 
-    string GetConnectionString()
+    /// <summary>
+    /// Gets the connection string of the test database.
+    /// </summary>
+    /// <returns>The connection string.</returns>
+    protected string GetConnectionString()
     {
         // Modify the connection string to use our test database
         var builder = new NpgsqlConnectionStringBuilder(_fixture.ConnectionString)
