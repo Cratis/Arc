@@ -7,6 +7,7 @@ using Cratis.Arc.Screenplay.Embedded.Generation;
 using Cratis.Screenplay.Semantics;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+using MarkedValuesChoice = Cratis.Arc.Screenplay.MarkedScenarioValues;
 
 namespace Cratis.Arc.Screenplay.Embedded.Build;
 
@@ -112,6 +113,11 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
     public string? MaximumExecutableModelVersion { get; set; }
 
     /// <summary>
+    /// Gets or sets whether to leave out or keep scenarios that state marked values.
+    /// </summary>
+    public string? MarkedScenarioValues { get; set; }
+
+    /// <summary>
     /// Gets or sets the directory the generated files are written to.
     /// </summary>
     [Required]
@@ -214,6 +220,7 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             .WithSetting(nameof(OutputType), OutputType)
             .WithSetting(nameof(AuthoringOnlyConstructs), AuthoringOnlyConstructs.ToString())
             .WithSetting(nameof(MaximumExecutableModelVersion), MaximumExecutableModelVersion)
+            .WithSetting(nameof(MarkedScenarioValues), MarkedScenarioValues)
             .WithFiles(nameof(Sources), Sources.Select(_ => _.GetMetadata("FullPath")))
             .WithFiles(nameof(References), references.Select(_ => _.Path))
             .WithReferenceAliases(references)
@@ -233,6 +240,28 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             InterceptorsPreviewNamespaces = InterceptorsPreviewNamespaces
         });
 
+    MarkedValuesChoice? ParseMarkedValues()
+    {
+        var choice = MarkedScenarioValues?.Trim();
+        if (string.IsNullOrEmpty(choice))
+        {
+            return null;
+        }
+
+        if (string.Equals(choice, nameof(MarkedValuesChoice.LeaveOut), StringComparison.OrdinalIgnoreCase))
+        {
+            return MarkedValuesChoice.LeaveOut;
+        }
+
+        if (string.Equals(choice, nameof(MarkedValuesChoice.Keep), StringComparison.OrdinalIgnoreCase))
+        {
+            return MarkedValuesChoice.Keep;
+        }
+
+        Log.LogError("CratisEmbeddedScreenplayMarkedScenarioValues must be LeaveOut or Keep.");
+        return null;
+    }
+
     /// <summary>
     /// Generates the documents and writes them.
     /// </summary>
@@ -250,6 +279,12 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
             }
 
             maximumVersion = parsed;
+        }
+
+        var markedValues = ParseMarkedValues();
+        if (Log.HasLoggedErrors)
+        {
+            return false;
         }
 
         var references = References.Select(_ => (Path: _.GetMetadata("FullPath"), Aliases: _.GetMetadata("Aliases"))).ToArray();
@@ -303,7 +338,8 @@ public class GenerateEmbeddedScreenplayDocuments : Microsoft.Build.Utilities.Tas
         var generation = new EmbeddedDocumentGenerator().Generate(generated.Compilation, new(AssemblyName, RootNamespace)
         {
             AuthoringOnlyConstructs = AuthoringOnlyConstructs,
-            MaximumExecutableModelVersion = maximumVersion
+            MaximumExecutableModelVersion = maximumVersion,
+            MarkedScenarioValues = markedValues
         });
         foreach (var diagnostic in generation.Diagnostics)
         {

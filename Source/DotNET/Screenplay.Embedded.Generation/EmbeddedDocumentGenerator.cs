@@ -120,7 +120,8 @@ public class EmbeddedDocumentGenerator(
             Module = scope.ModuleName,
             SegmentsToSkip = scope.SegmentsToSkip,
             AuthoringOnlyConstructs = options.AuthoringOnlyConstructs,
-            MaximumExecutableModelVersion = options.MaximumExecutableModelVersion
+            MaximumExecutableModelVersion = options.MaximumExecutableModelVersion,
+            MarkedScenarioValues = options.MarkedScenarioValues
         }.WithDefaults(options.AssemblyName);
 
     /// <summary>
