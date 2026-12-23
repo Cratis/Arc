@@ -46,13 +46,12 @@ public class with_a_marked_uuid : a_uuid_event_predicate
     [InlineData($"(ProjectId){Parsed}", "public static explicit operator ProjectId(Guid value) => new(value);")]
     public void should_not_reveal_a_uuid_marked_further_along_the_constructors(string value, string conversion)
     {
-        GenerateExpectation(
-            $"@event.Id == {value}",
-            "ProjectId",
-            $$"""
+        var concepts = $$"""
             public record ProjectId(Guid Input) : BaseId(Input) { {{conversion}} }
             public record BaseId([property: {{Pii}}] Guid Raw) : ConceptAs<Guid>(Raw);
-            """);
+            """;
+
+        GenerateExpectation($"@event.Id == {value}", "ProjectId", concepts);
         AssertRefused();
         AssertNoUuidDisclosed();
     }
