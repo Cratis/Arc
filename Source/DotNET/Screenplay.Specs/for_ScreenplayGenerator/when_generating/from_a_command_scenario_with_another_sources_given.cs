@@ -45,7 +45,9 @@ public partial class from_a_command_scenario_with_another_sources_given : a_gene
 
     void Because() => GenerateScenario(Slice, Scenario);
 
-    void GenerateScenario(string slice, string scenario)
+    void GenerateScenario(string slice, string scenario) => Generate(ScenarioSources(slice, scenario));
+
+    static (string Path, string Text)[] ScenarioSources(string slice, string scenario)
     {
         (string Path, string Text)[] sources =
         [
@@ -54,7 +56,7 @@ public partial class from_a_command_scenario_with_another_sources_given : a_gene
             (IntegrationTesting.Path, IntegrationTesting.Source)
         ];
         Analyzed.ErrorsIn(sources).ShouldBeEmpty();
-        Generate(sources);
+        return sources;
     }
 
     [Fact] void should_preserve_the_other_source() => string.Join('\n', Result.Source.Split('\n').Select(line => line.Trim())).ShouldContain("given AuthorRegistered\nfor \"other\"");

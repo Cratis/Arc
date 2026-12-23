@@ -11,17 +11,17 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
 /// <summary>
-/// Reads the compiler's standard numeric conversions on the input to an event-source conversion operator.
+/// Reads the compiler's standard conversions around an event-source conversion operator.
 /// </summary>
 static class EventSourceConversionOperands
 {
     /// <summary>
-    /// Finds the numeric conversion that supplies an operator's parameter, even when C# inserts it inside a cast.
+    /// Finds a nullable conversion or the numeric conversion that supplies an operator's parameter.
     /// </summary>
     /// <param name="expression">The event source.</param>
     /// <param name="model">The semantic model resolving the expression.</param>
-    /// <returns>The operand conversion, or null if there is none.</returns>
-    internal static IConversionOperation? NumericOperand(ExpressionSyntax expression, SemanticModel model)
+    /// <returns>The conversion to validate, or null if there is none.</returns>
+    internal static IConversionOperation? Find(ExpressionSyntax expression, SemanticModel model)
     {
         var operation = OperationOf(expression, model);
         while (operation?.Parent is IConversionOperation parent && expression.Span.Contains(parent.Syntax.Span))
@@ -29,16 +29,25 @@ static class EventSourceConversionOperands
             operation = parent;
         }
 
-        return NumericOperatorOperand(operation);
+        // Roslyn distinguishes nullable conversions from numeric ones. Stripping one could recover a different value.
+        return NullableOperand(operation) ?? NumericOperatorOperand(operation);
     }
 
     /// <summary>
-    /// Gets the portable value folded by C#, or null when the numeric conversion cannot be restated.
+    /// Gets the portable numeric value folded by C#, or null when the conversion cannot be restated.
     /// </summary>
-    /// <param name="conversion">The numeric conversion that supplies the operator's parameter.</param>
+    /// <param name="conversion">The conversion to validate.</param>
     /// <returns>The exact converted scalar, or null.</returns>
     internal static object? ExactValue(IConversionOperation conversion) =>
-        conversion.ConstantValue is { HasValue: true, Value: { } value } && IsPortable(conversion) && FitsLiteral(value) ? value : null;
+        IsNumeric(conversion) && conversion.ConstantValue is { HasValue: true, Value: { } value } && IsPortable(conversion) && FitsLiteral(value) ? value : null;
+
+    static IConversionOperation? NullableOperand(IOperation? operation) => operation switch
+    {
+        IConversionOperation conversion when conversion.GetConversion().IsNullable => conversion,
+        IConversionOperation conversion => NullableOperand(conversion.Operand),
+        IParenthesizedOperation parentheses => NullableOperand(parentheses.Operand),
+        _ => null
+    };
 
     static IConversionOperation? NumericOperatorOperand(IOperation? operation)
     {

@@ -9,54 +9,74 @@ public partial class from_a_command_scenario_with_another_sources_given
     const string CanonicalGuidSource = "aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee";
     const string TextSource = "new EventSourceId(\"" + ConceptValue + "\")";
 
-    [Theory]
-    [InlineData("System.Guid", GuidSource, "value.ToString()", CanonicalGuidSource)]
-    [InlineData("EventSourceId", TextSource, "value.Value", ConceptValue)]
-    [InlineData("EventSourceId", "new EventSourceId(\"AAAAAAAABBBB7CCC8DDDEEEEEEEEEEEE\")", "value.Value", "AAAAAAAABBBB7CCC8DDDEEEEEEEEEEEE")]
-    public void should_state_the_text_forwarded_by_a_conversion(string parameter, string input, string argument, string expected)
+    public class with_forwarded_source_text : Specification
     {
-        GenerateTextProjection(parameter, input, argument, string.Empty);
+        (SourceConversionDocument Document, string Text)[] _forwarded;
+        SourceConversionDocument[] _unproven;
+        (SourceConversionDocument Document, string Text)[] _marked;
 
-        AssertStatedSource(expected);
-    }
-
-    [Theory]
-    [InlineData("System.Guid", GuidSource, "value.ToString(\"N\")")]
-    [InlineData("System.Guid", GuidSource, "value.ToString(null)")]
-    [InlineData("System.Guid", GuidSource, "System.Guid.Empty.ToString()")]
-    [InlineData("EventSourceId", TextSource, "EventSourceId.Unspecified.Value")]
-    [InlineData("decimal", "42.9m", "value.ToString()")]
-    public void should_refuse_a_conversion_that_does_not_prove_it_forwards_the_parameters_text(string parameter, string input, string argument)
-    {
-        GenerateTextProjection(parameter, input, argument, string.Empty);
-
-        AssertSourceWithheld();
-    }
-
-    [Theory]
-    [InlineData(true, "Cratis.Chronicle.Compliance.GDPR.PII")]
-    [InlineData(false, "Cratis.Chronicle.ProtectedValues.Encrypted")]
-    [InlineData(false, "Cratis.Arc.Chronicle.Commands.NotAudited")]
-    public void should_not_state_text_forwarded_into_a_marked_concept(bool fromGuid, string marking)
-    {
-        var attribute = $"[property: {marking}] ";
-        if (fromGuid)
+        void Because()
         {
-            GenerateTextProjection("System.Guid", GuidSource, "value.ToString()", attribute);
-        }
-        else
-        {
-            GenerateTextProjection("EventSourceId", TextSource, "value.Value", attribute);
+            _forwarded =
+            [
+                (TextProjection("System.Guid", GuidSource, "value.ToString()"), CanonicalGuidSource),
+                (TextProjection("EventSourceId", TextSource, "value.Value"), ConceptValue),
+                (TextProjection("EventSourceId", "new EventSourceId(\"AAAAAAAABBBB7CCC8DDDEEEEEEEEEEEE\")", "value.Value"), "AAAAAAAABBBB7CCC8DDDEEEEEEEEEEEE")
+            ];
+            _unproven =
+            [
+                TextProjection("System.Guid", GuidSource, "value.ToString(\"N\")"),
+                TextProjection("System.Guid", GuidSource, "value.ToString(null)"),
+                TextProjection("System.Guid", GuidSource, "System.Guid.Empty.ToString()"),
+                TextProjection("EventSourceId", TextSource, "EventSourceId.Unspecified.Value"),
+                TextProjection("decimal", "42.9m", "value.ToString()")
+            ];
+            _marked =
+            [
+                (TextProjection("System.Guid", GuidSource, "value.ToString()", "[property: Cratis.Chronicle.Compliance.GDPR.PII] "), CanonicalGuidSource),
+                (TextProjection("EventSourceId", TextSource, "value.Value", "[property: Cratis.Chronicle.ProtectedValues.Encrypted] "), ConceptValue),
+                (TextProjection("EventSourceId", TextSource, "value.Value", "[property: Cratis.Arc.Chronicle.Commands.NotAudited] "), ConceptValue)
+            ];
         }
 
-        var secret = fromGuid ? CanonicalGuidSource : ConceptValue;
+        [Fact]
+        public void should_state_the_text_forwarded_by_a_conversion()
+        {
+            foreach (var (document, text) in _forwarded)
+            {
+                document.AssertStatedSource(text);
+            }
+        }
 
-        AssertSourceWithheld();
-        Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(secret, StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
-        Result.Source.Contains(secret, StringComparison.OrdinalIgnoreCase).ShouldBeFalse();
+        [Fact]
+        public void should_refuse_a_conversion_that_does_not_prove_it_forwards_the_parameters_text()
+        {
+            foreach (var document in _unproven)
+            {
+                document.AssertSourceWithheld();
+            }
+        }
+
+        [Fact]
+        public void should_not_state_text_forwarded_into_a_marked_concept()
+        {
+            foreach (var (document, _) in _marked)
+            {
+                document.AssertSourceWithheld();
+            }
+        }
+
+        [Fact]
+        public void should_not_disclose_text_forwarded_into_a_marked_concept()
+        {
+            foreach (var (document, text) in _marked)
+            {
+                document.AssertNotDisclosed(text);
+            }
+        }
     }
 
-    void GenerateTextProjection(string parameter, string input, string argument, string attribute)
+    static SourceConversionDocument TextProjection(string parameter, string input, string argument, string attribute = "")
     {
         var concept = $$"""
 
@@ -66,6 +86,7 @@ public partial class from_a_command_scenario_with_another_sources_given
                 public static implicit operator EventSourceId(OtherSourceId value) => new(value.Value);
             }
             """;
-        GenerateScenario(Slice + concept, Scenario.Replace("ForEventSource(\"other\")", $"ForEventSource((OtherSourceId){input})", StringComparison.Ordinal));
+        var scenario = Scenario.Replace("ForEventSource(\"other\")", $"ForEventSource((OtherSourceId){input})", StringComparison.Ordinal);
+        return SourceConversionDocument.GenerateFor(ScenarioSources(Slice + concept, scenario));
     }
 }

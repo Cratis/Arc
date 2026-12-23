@@ -249,7 +249,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return (null, $"it cannot prove that the conversion declared by '{conversion.ContainingType.Name}' forwards its value unchanged");
         }
 
-        var operand = EventSourceConversionOperands.NumericOperand(expression, semanticModel);
+        var operand = EventSourceConversionOperands.Find(expression, semanticModel);
         if (StatesProtectedConversion(expression, semanticModel, models, projectsText || operand is not null))
         {
             return (null, "its event source is marked as personal or secret data");
