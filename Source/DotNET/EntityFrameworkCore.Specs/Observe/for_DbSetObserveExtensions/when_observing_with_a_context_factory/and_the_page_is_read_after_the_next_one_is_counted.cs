@@ -20,10 +20,10 @@ public class and_the_page_is_read_after_the_next_one_is_counted : when_observing
 
     void Establish() => _options = (DbContextOptions<TestDbContext>)_dbContext.GetService<IDbContextOptions>();
 
-    [Fact] void should_have_counted_the_next_page() => _countedWhileHeld.ShouldEqual(4);
-    [Fact] void should_report_the_total_of_the_current_page() => _currentValuePaging.ShouldEqual(new PagingInfo(0, 2, 3));
-    [Fact] void should_report_the_total_of_the_replayed_page() => _replayedPaging.ShouldEqual(new PagingInfo(0, 2, 3));
-    [Fact] void should_report_the_new_total_once_the_next_page_is_emitted() => _pagingAfterTheChange.ShouldEqual(new PagingInfo(0, 2, 4));
+    [Fact] void should_have_counted_the_next_page_through_a_created_context() => _countedWhileHeld.ShouldEqual(4);
+    [Fact] void should_report_the_total_of_the_current_page_from_a_created_context() => _currentValuePaging.ShouldEqual(new PagingInfo(0, 2, 3));
+    [Fact] void should_report_the_total_of_the_replayed_page_from_a_created_context() => _replayedPaging.ShouldEqual(new PagingInfo(0, 2, 3));
+    [Fact] void should_report_the_new_total_once_a_created_context_emits_the_next_page() => _pagingAfterTheChange.ShouldEqual(new PagingInfo(0, 2, 4));
     [Fact] void should_read_every_page_through_a_created_context() => _contextsCreated.ShouldBeGreaterThanOrEqual(2);
 
     protected override ISubject<IEnumerable<TestEntity>> Observe() => _dbContext.TestEntities.ObserveUsing(() =>
