@@ -75,14 +75,23 @@ public class leaving_them_out : a_generated_document
         AssertOmitted(Name, "RegisterProject.Id", Uuid);
     }
 
-    [Fact]
-    void should_leave_out_a_rendered_publication_stating_a_marked_value()
+    public class with_a_rendered_publication : a_generated_document
     {
-        var files = stage_publication_specification_source.Files().Select(file =>
-            (file.Path, file.Text.Replace("string Carrier)", $"{Mark(Pii)}string Carrier)", StringComparison.Ordinal))).ToArray();
-        Generate(_options, files);
+        (string Path, string Text)[] _files;
 
-        AssertOmitted("WhenPublishingAPackedOrder", "OrderPacked.Carrier", "DHL");
+        void Establish() => _files = stage_publication_specification_source.Files().Select(file =>
+            (file.Path, file.Text.Replace("string Carrier)", $"{Mark(Pii)}string Carrier)", StringComparison.Ordinal))).ToArray();
+
+        void Because() => Generate(_options, _files);
+
+        [Fact] void should_leave_out_the_scenario() => Result.Source.ShouldNotContain("specification WhenPublishingAPackedOrder");
+        [Fact] void should_not_state_the_marked_value() => Result.Source.ShouldNotContain("DHL", StringComparison.OrdinalIgnoreCase);
+        [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic =>
+            diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
+            diagnostic.Message.Contains("OrderPacked.Carrier", StringComparison.Ordinal) &&
+            diagnostic.Message.Contains("marked as personal or secret data", StringComparison.Ordinal));
+        [Fact] void should_not_repeat_the_marked_value_in_diagnostics() => Result.Diagnostics.ShouldNotContain(diagnostic =>
+            diagnostic.Message.Contains("DHL", StringComparison.OrdinalIgnoreCase));
     }
 
     void AssertOmitted(string scenario, string property, string value)

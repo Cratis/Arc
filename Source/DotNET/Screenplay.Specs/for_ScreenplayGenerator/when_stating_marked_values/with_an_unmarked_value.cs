@@ -6,19 +6,24 @@ using static Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_marked_v
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_marked_values;
 
-public class with_an_unmarked_value : a_generated_document
+public abstract class with_an_unmarked_value(MarkedScenarioValues setting) : a_generated_document
 {
-    [Theory]
-    [InlineData(MarkedScenarioValues.LeaveOut)]
-    [InlineData(MarkedScenarioValues.Keep)]
-    public void should_preserve_the_default_document(MarkedScenarioValues setting)
-    {
-        var sources = Command("Guid", Parse, assertion: EventAssertion);
-        Generate(sources);
-        var defaultSource = Result.Source;
-        defaultSource.ShouldContain($"specification {Name}");
+    (string Path, string Text)[] _sources;
+    string _defaultSource;
 
-        Generate(new ScreenplayOptions { MarkedScenarioValues = setting }, sources);
-        Result.Source.ShouldEqual(defaultSource);
+    void Establish()
+    {
+        _sources = Command("Guid", Parse, assertion: EventAssertion);
+        Generate(_sources);
+        _defaultSource = Result.Source;
     }
+
+    void Because() => Generate(new ScreenplayOptions { MarkedScenarioValues = setting }, _sources);
+
+    [Fact] void should_preserve_the_default_document() => Result.Source.ShouldEqual(_defaultSource);
+    [Fact] void should_state_the_unmarked_scenario() => Result.Source.ShouldContain($"specification {Name}");
+
+    public class when_leaving_marked_values_out() : with_an_unmarked_value(MarkedScenarioValues.LeaveOut);
+
+    public class when_keeping_marked_values() : with_an_unmarked_value(MarkedScenarioValues.Keep);
 }

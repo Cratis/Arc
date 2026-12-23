@@ -139,6 +139,49 @@ public class with_specification_event_routes : a_generated_document
         AssertAuthoringRoutes();
     }
 
+    public abstract class with_a_marked_stream_id(MarkedScenarioValues? policy) : a_generated_document
+    {
+        protected const string ScenarioName = "WhenRegisteringAndItSucceeds";
+        protected const string StreamId = "synthetic-marked-stream";
+
+        const string MarkedType = """
+
+            [Cratis.Chronicle.Compliance.GDPR.PII]
+            public record StreamKey(string Value) : Cratis.Concepts.ConceptAs<string>(Value)
+            {
+                public static implicit operator StreamKey(string value) => new(value);
+                public static implicit operator EventStreamId(StreamKey key) => key.Value;
+            }
+            """;
+
+        string _scenario;
+
+        void Establish() => _scenario = Scenario.Replace("eventStreamId: \"October\"", $"eventStreamId: (EventStreamId)(StreamKey)\"{StreamId}\"", StringComparison.Ordinal);
+
+        void Because() => Generate(
+            new ScreenplayOptions { MarkedScenarioValues = policy },
+            (Analyzed.SlicePath, Command + MarkedType),
+            ("Library/Feature/Slice/when_registering/and_it_succeeds.cs", _scenario),
+            (IntegrationTesting.Path, IntegrationTesting.Source));
+    }
+
+    public class leaving_out_the_marked_stream_id() : with_a_marked_stream_id(MarkedScenarioValues.LeaveOut)
+    {
+        [Fact] void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain($"specification {ScenarioName}");
+        [Fact] void should_not_state_the_stream_id() => Result.Source.ShouldNotContain(StreamId);
+        [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
+    }
+
+    public abstract class stating_the_marked_stream_id(MarkedScenarioValues? policy) : with_a_marked_stream_id(policy)
+    {
+        [Fact] void should_keep_the_scenario() => Result.Source.ShouldContain($"specification {ScenarioName}");
+        [Fact] void should_state_the_stream_id() => Result.Source.ShouldContain($"streamId = \"{StreamId}\"");
+    }
+
+    public class keeping_the_marked_stream_id() : stating_the_marked_stream_id(MarkedScenarioValues.Keep);
+
+    public class with_no_marked_stream_id_policy() : stating_the_marked_stream_id(null);
+
     void GenerateScenario(bool authoring, string scenario, string? command = null, SemanticVersion? cap = null) => Generate(
         new ScreenplayOptions { AuthoringOnlyConstructs = authoring, MaximumExecutableModelVersion = cap },
         (Analyzed.SlicePath, command ?? Command),
