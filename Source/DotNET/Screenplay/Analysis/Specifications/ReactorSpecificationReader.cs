@@ -130,6 +130,14 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         return specification;
     }
 
+    static string CalledName(ExpressionSyntax expression) => expression switch
+    {
+        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax member => member.Name.Identifier.ValueText,
+        SimpleNameSyntax name => name.Identifier.ValueText,
+        _ => "unknown method"
+    };
+
     /// <summary>
     /// Determines whether a method is an assertion on what a reactor scenario recorded.
     /// </summary>
@@ -169,7 +177,8 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         {
             if (method is null || !IsReactorAssertion(method))
             {
-                return $"that asserts something other than what '{reactor.Name}' returned, such as what a collaborator was asked to do ('{invocation.Expression}')";
+                var called = method?.Name ?? CalledName(invocation.Expression);
+                return $"that asserts something other than what '{reactor.Name}' returned, such as what a collaborator was asked to do ('{called}')";
             }
 
             if (method.TypeArguments is [var asserted] && CommandReader.IsCommand(asserted) && method.Name == ProducedAssertion)
