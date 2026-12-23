@@ -17,13 +17,21 @@ namespace Cratis.Arc.Queries;
 /// </remarks>
 public sealed class ObservedCollection<TDocument>(
     IReadOnlyList<TDocument> items,
-    IReadOnlyList<CollectionChange>? changes) : IReadOnlyList<TDocument>, IHaveKnownChanges
+    IReadOnlyList<CollectionChange>? changes) : IReadOnlyList<TDocument>, IHaveKnownChanges, IHaveTotalItems
 {
     /// <inheritdoc/>
     public IReadOnlyList<CollectionChange>? Changes { get; } = changes;
 
     /// <inheritdoc/>
     public int Count => items.Count;
+
+    /// <inheritdoc/>
+    int? IHaveTotalItems.TotalItems => TotalItems;
+
+    /// <summary>
+    /// Gets the total the snapshot was read with, or <see langword="null"/> when only the <see cref="QueryContext"/> carries it.
+    /// </summary>
+    internal int? TotalItems { get; init; }
 
     /// <inheritdoc/>
     public TDocument this[int index] => items[index];

@@ -438,7 +438,7 @@ internal sealed class ObservedQueryEmissions(QueryResult admitted, Func<object?,
             _emissions.Writer.TryWrite(new(
                 materialize(value),
                 typeof(T),
-                new PagingInfo(Context.Paging.Page, Context.Paging.Size, Context.TotalItems),
+                ObservableQueryPaging.CaptureFor(value, Context),
                 false,
                 null));
         }
