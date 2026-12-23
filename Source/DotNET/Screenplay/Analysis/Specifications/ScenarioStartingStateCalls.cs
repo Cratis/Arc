@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Frozen;
+using Cratis.Arc.Screenplay.Analysis.Commands;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -10,6 +12,48 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 /// <summary>Classifies scenario setup by the declaring symbols, independently of the spelling at the call site.</summary>
 internal static class ScenarioStartingStateCalls
 {
+    static readonly FrozenSet<string> _scenarioTypes = new[]
+    {
+        WellKnownTypeNames.CommandScenario,
+        WellKnownTypeNames.CommandScenarioChronicleGivenBuilder,
+        WellKnownTypeNames.CommandScenarioSourceGivenBuilder,
+        WellKnownTypeNames.ReadModelScenario,
+        WellKnownTypeNames.ReadModelScenarioGivenBuilder,
+        WellKnownTypeNames.ReadModelSourceGivenBuilder,
+        WellKnownTypeNames.ReadModelKeyGivenBuilder,
+        WellKnownTypeNames.EventScenario,
+        WellKnownTypeNames.EventScenarioGivenBuilder,
+        WellKnownTypeNames.EventSourceGivenBuilder,
+        WellKnownTypeNames.EventScenarioWhenBuilder,
+        WellKnownTypeNames.EventSourceWhenBuilder,
+        WellKnownTypeNames.ReactorScenario,
+        WellKnownTypeNames.ReactorScenarioGivenBuilder,
+        WellKnownTypeNames.ReactorSourceGivenBuilder
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    static readonly FrozenSet<string> _harmlessNames = new[]
+    {
+        "ScenarioTime", "Clock", "Tenant", "PinGeneratedValue", "AllowGeneration", "WithPrincipal", "WithClaims",
+        "Unauthenticated", "UseDecisionReads", "EnableDecisionReads", "WithProjection", "WithStrictEventSubscription", "WithStrictFidelity",
+        SpecificationCalls.ValidateMethod, "ForEventSource", "ForEventSourceId", "ForKey", "OnStream", "WithTags", "OnRoute"
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>How a call affects what a scenario states.</summary>
+    internal enum Kind
+    {
+        /// <summary>The call is unrelated or allowed.</summary>
+        Ignored = 0,
+
+        /// <summary>The call gives state the reader can read if placed directly in the appropriate step.</summary>
+        ReadableSeed = 1,
+
+        /// <summary>The call gives state the reader never reads.</summary>
+        UnreadSeed = 2,
+
+        /// <summary>The call can be the action a scenario is about, but cannot give starting state.</summary>
+        Action = 3
+    }
+
     /// <summary>Classifies a resolved call without deciding whether its location can be read.</summary>
     /// <param name="method">The method being called.</param>
     /// <returns>Whether the call changes the scenario and how the reader handles that change.</returns>
@@ -84,11 +128,39 @@ internal static class ScenarioStartingStateCalls
             return false;
         }
 
-        return call.Ancestors().OfType<InvocationExpressionSyntax>()
-                   .Any(wrapper => IsSubstituteCall(wrapper, model, "Returns", "When", "InOrder")) ||
-               (call.Expression is MemberAccessExpressionSyntax access && access.Expression.DescendantNodesAndSelf()
-                   .OfType<InvocationExpressionSyntax>().Any(receiver => IsSubstituteCall(receiver, model, "Received", "DidNotReceive")));
+        return IsConfiguredCall(call, model) || IsInsideSubstituteCallback(call, model) || IsReceivedCheck(call, model);
     }
+
+    static bool IsConfiguredCall(InvocationExpressionSyntax call, SemanticModel model) =>
+        call.Ancestors().OfType<InvocationExpressionSyntax>().Any(wrapper =>
+            IsSubstituteCall(wrapper, model, "Returns", "Throws") && HasConfiguredReceiver(wrapper, call, model));
+
+    static bool HasConfiguredReceiver(InvocationExpressionSyntax wrapper, InvocationExpressionSyntax call, SemanticModel model)
+    {
+        if (model.GetSymbolInfo(wrapper).Symbol is not IMethodSymbol method)
+        {
+            return false;
+        }
+
+        if (method.ReducedFrom is not null && wrapper.Expression is MemberAccessExpressionSyntax access)
+        {
+            return MappingSourceReader.Unwrap(access.Expression) == call;
+        }
+
+        // Static spelling of the same extension: the argument bound to `this` is the configured call.
+        return method.IsExtensionMethod && wrapper.ArgumentList.Arguments.Any(argument =>
+            MappingSourceReader.Unwrap(argument.Expression) == call &&
+            model.GetOperation(argument) is IArgumentOperation { Parameter.Ordinal: 0 });
+    }
+
+    static bool IsInsideSubstituteCallback(InvocationExpressionSyntax call, SemanticModel model) =>
+        call.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().Any(callback =>
+            callback.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax wrapper } && IsSubstituteCall(wrapper, model, "When", "InOrder"));
+
+    static bool IsReceivedCheck(InvocationExpressionSyntax call, SemanticModel model) =>
+        call.Expression is MemberAccessExpressionSyntax access &&
+        MappingSourceReader.Unwrap(access.Expression) is InvocationExpressionSyntax receiver &&
+        IsSubstituteCall(receiver, model, "Received", "DidNotReceive");
 
     static bool IsAction(IMethodSymbol method, INamedTypeSymbol declaring) =>
         (SpecificationCalls.IsExecution(method) && method.Name != SpecificationCalls.ValidateMethod) ||
@@ -96,7 +168,9 @@ internal static class ScenarioStartingStateCalls
 
     static bool IsReadableSeed(IMethodSymbol method, INamedTypeSymbol declaring) =>
         SpecificationCalls.IsGivenEvents(method) || SpecificationCalls.IsGivenReadModel(method) || SpecificationCalls.IsSeedingTheEventLog(method) ||
-        (declaring.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && method.Name is SpecificationCalls.EventsMethod or SpecificationCalls.ReadModelMethod);
+        (declaring.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && IsReactorSeed(method.Name));
+
+    static bool IsReactorSeed(string name) => name == SpecificationCalls.EventsMethod || name == SpecificationCalls.ReadModelMethod;
 
     static bool IsSubstituteCall(InvocationExpressionSyntax invocation, SemanticModel model, params string[] prefixes) =>
         model.GetSymbolInfo(invocation).Symbol is IMethodSymbol method &&
@@ -106,7 +180,7 @@ internal static class ScenarioStartingStateCalls
     static Kind ClassifySequence(IMethodSymbol method, INamedTypeSymbol declaring)
     {
         var name = method.Name;
-        if (name is "Prepare" || StartsWithAny(name, "Get", "Has", "Is", "Verify"))
+        if (name == "Prepare" || StartsWithAny(name, "Get", "Has", "Is", "Verify"))
         {
             return Kind.Ignored;
         }
@@ -124,40 +198,18 @@ internal static class ScenarioStartingStateCalls
     static bool IsOrImplements(ITypeSymbol? type, string name) => type.Is(name) || type?.FindInterface(name) is not null;
 
     static bool IsExtensionSeed(INamedTypeSymbol type, string name) =>
-        OnExtension(type, WellKnownTypeNames.CommandScenarioChronicleExtensions) && name == "AppendConcurrently" ||
-        OnExtension(type, WellKnownTypeNames.EventSequenceEventSourceExtensions) && name is "Append" or "AppendMany" or "AppendPrepared" ||
-        OnExtension(type, WellKnownTypeNames.DecisionReadExtensions) && name == "AppendMany" ||
-        OnExtension(type, WellKnownTypeNames.EventSequenceOperations) && name == "Perform";
+        (OnExtension(type, WellKnownTypeNames.CommandScenarioChronicleExtensions) && name == "AppendConcurrently") ||
+        (OnExtension(type, WellKnownTypeNames.EventSequenceEventSourceExtensions) && IsTypedAppend(name)) ||
+        (OnExtension(type, WellKnownTypeNames.DecisionReadExtensions) && name == "AppendMany") ||
+        (OnExtension(type, WellKnownTypeNames.EventSequenceOperations) && name == "Perform");
+
+    static bool IsTypedAppend(string name) => name == "Append" || name == "AppendMany" || name == "AppendPrepared";
 
     static bool OnExtension(INamedTypeSymbol type, string name) => type.Is(name) || type.ContainingType.Is(name);
 
-    static bool IsScenarioOrBuilder(ITypeSymbol? type) => (type as INamedTypeSymbol)?.FullMetadataName() is
-        WellKnownTypeNames.CommandScenario or WellKnownTypeNames.CommandScenarioChronicleGivenBuilder or WellKnownTypeNames.CommandScenarioSourceGivenBuilder or
-        WellKnownTypeNames.ReadModelScenario or WellKnownTypeNames.ReadModelScenarioGivenBuilder or WellKnownTypeNames.ReadModelSourceGivenBuilder or WellKnownTypeNames.ReadModelKeyGivenBuilder or
-        WellKnownTypeNames.EventScenario or WellKnownTypeNames.EventScenarioGivenBuilder or WellKnownTypeNames.EventSourceGivenBuilder or WellKnownTypeNames.EventScenarioWhenBuilder or WellKnownTypeNames.EventSourceWhenBuilder or
-        WellKnownTypeNames.ReactorScenario or WellKnownTypeNames.ReactorScenarioGivenBuilder or WellKnownTypeNames.ReactorSourceGivenBuilder;
+    static bool IsScenarioOrBuilder(ITypeSymbol? type) => type is INamedTypeSymbol named && _scenarioTypes.Contains(named.FullMetadataName());
 
-    static bool IsHarmless(string name) => name is
-        "ScenarioTime" or "Clock" or "Tenant" or "PinGeneratedValue" or "AllowGeneration" or "WithPrincipal" or "WithClaims" or
-        "Unauthenticated" or "UseDecisionReads" or "EnableDecisionReads" or "WithProjection" or "WithStrictEventSubscription" or "WithStrictFidelity" or
-        SpecificationCalls.ValidateMethod or "ForEventSource" or "ForEventSourceId" or "ForKey" or "OnStream" or "WithTags" or "OnRoute" ||
-        StartsWithAny(name, "Instance", "Should", "Dispose");
+    static bool IsHarmless(string name) => _harmlessNames.Contains(name) || StartsWithAny(name, "Instance", "Should", "Dispose");
 
     static bool StartsWithAny(string name, params string[] prefixes) => prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
-
-    /// <summary>How a call affects what a scenario states.</summary>
-    internal enum Kind
-    {
-        /// <summary>The call is unrelated or allowed.</summary>
-        Ignored,
-
-        /// <summary>The call gives state the reader can read if placed directly in the appropriate step.</summary>
-        ReadableSeed,
-
-        /// <summary>The call gives state the reader never reads.</summary>
-        UnreadSeed,
-
-        /// <summary>The call can be the action a scenario is about, but cannot give starting state.</summary>
-        Action
-    }
 }

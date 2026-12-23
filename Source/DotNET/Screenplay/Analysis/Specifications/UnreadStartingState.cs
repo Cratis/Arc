@@ -12,7 +12,17 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 /// <param name="models">The models owning the authored setup and its helpers.</param>
 internal sealed class UnreadStartingState(SemanticModels models)
 {
+    const string GivenAlias = "Given";
+    const string WhenAlias = "When";
     const string InitializeMethod = "InitializeAsync";
+
+    enum ScenarioKind
+    {
+        Command = 0,
+        Event = 1,
+        ReadModel = 2,
+        Reactor = 3
+    }
 
     /// <summary>Rejects incomplete setup without replacing any reason the reader has already found.</summary>
     /// <param name="steps">The type the scenario's steps are written on.</param>
@@ -26,7 +36,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
         }
 
         var chain = SpecificationMembers.ChainOf(steps).Select(type => models.SourceOf(type.OriginalDefinition)).ToArray();
-        var reads = new ReadableSteps(chain, KindOf(steps, reactor));
+        var reads = new ReadableSteps(chain, KindOf(steps, reactor), ActionAt(draft));
         var reason = RootsOf(chain)
             .Select(body => FirstUnread(body, new(reads)))
             .FirstOrDefault(_ => _ is not null);
@@ -35,6 +45,9 @@ internal sealed class UnreadStartingState(SemanticModels models)
             draft.CannotRead(reason);
         }
     }
+
+    static Location? ActionAt(SpecificationDraft draft) =>
+        draft.When is { } action && draft.GetStateEvidence().TryGetValue(action, out var evidence) ? evidence.Source : null;
 
     static ScenarioKind KindOf(INamedTypeSymbol steps, bool reactor)
     {
@@ -59,7 +72,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
 
     static IEnumerable<Body> PrimaryConstructorRoots(TypeDeclarationSyntax declaration) =>
         declaration.BaseList is { } bases
-            ? bases.Types.OfType<PrimaryConstructorBaseTypeSyntax>().Select(constructor => new Body(constructor.ArgumentList, "a constructor"))
+            ? bases.Types.OfType<PrimaryConstructorBaseTypeSyntax>().Select(constructor => new Body(constructor, "a constructor"))
             : [];
 
     static IEnumerable<Body> MemberRoots(MemberDeclarationSyntax declaration) => declaration switch
@@ -77,17 +90,22 @@ internal sealed class UnreadStartingState(SemanticModels models)
     static IEnumerable<Body> StepRoots(MethodDeclarationSyntax method)
     {
         var name = method.Identifier.ValueText;
-        return name is SpecificationMembers.EstablishMethod or SpecificationMembers.BecauseMethod or InitializeMethod &&
-            ((SyntaxNode?)method.Body ?? method.ExpressionBody?.Expression) is { } body
+        return IsSetupStep(method, name) && ((SyntaxNode?)method.Body ?? method.ExpressionBody?.Expression) is { } body
             ? [new(body, name, name)]
             : [];
     }
+
+    static bool IsSetupStep(MethodDeclarationSyntax method, string name) =>
+        name == SpecificationMembers.EstablishMethod || name == SpecificationMembers.BecauseMethod || name == InitializeMethod ||
+        (IsAlias(name) && method.ParameterList.Parameters.Count == 0);
+
+    static bool IsAlias(string name) => name == GivenAlias || name == WhenAlias;
 
     static IEnumerable<Body> ConstructorBodies(ConstructorDeclarationSyntax constructor)
     {
         if (constructor.Initializer is { } initializer)
         {
-            yield return new(initializer.ArgumentList, "a constructor");
+            yield return new(initializer, "a constructor");
         }
 
         if (((SyntaxNode?)constructor.Body ?? constructor.ExpressionBody?.Expression) is { } body)
@@ -97,6 +115,61 @@ internal sealed class UnreadStartingState(SemanticModels models)
     }
 
     static Body Initializer(EqualsValueClauseSyntax value, string member) => new(value.Value, $"the initializer of '{member}'");
+
+    static bool IsFact(SyntaxNode body, SemanticModel model) =>
+        body.Parent?.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } declaration &&
+        model.GetDeclaredSymbol(declaration)?.GetAttribute(WellKnownTypeNames.FactAttribute) is not null;
+
+    static IEnumerable<Body> BodiesOf(IMethodSymbol source, string place) => source.MethodKind == MethodKind.Constructor
+        ? source.DeclaringSyntaxReferences.Select(_ => _.GetSyntax()).OfType<ConstructorDeclarationSyntax>().SelectMany(ConstructorBodies)
+        : HandlerBodies.Of(source).Select(body => new Body(body, place));
+
+    static bool PassesSetup(Call call) => PassesSetup(call.Invocation.ArgumentList, call.Model) ||
+        (call.Invocation.Expression is MemberAccessExpressionSyntax access && ReceivesSetup(access.Expression, call.Model)) ||
+        (call.Model.GetOperation(call.Invocation) is IInvocationOperation operation && ScenarioStartingStateCalls.CarriesSetup(operation.Instance?.Type));
+
+    static bool ReceivesSetup(ExpressionSyntax receiver, SemanticModel model) =>
+        ScenarioStartingStateCalls.CarriesSetup(model.GetTypeInfo(receiver).Type) ||
+        (MappingSourceReader.Unwrap(receiver) is BaseObjectCreationExpressionSyntax creation && PassesSetup(creation.ArgumentList, model));
+
+    static bool PassesSetup(ArgumentListSyntax? arguments, SemanticModel model) => arguments?.Arguments.Any(argument => ScenarioStartingStateCalls.CarriesSetup(model.GetTypeInfo(argument.Expression).Type)) == true;
+
+    static string UnreadSeed(string call) => $"it gives starting state with '{call}', which Arc does not read";
+
+    static string UnreadAction(Body body, IMethodSymbol method, string call) =>
+        body.Step == SpecificationMembers.EstablishMethod
+            ? EarlierAction(method, call)
+            : $"{body.Place} uses '{call}', which Arc does not read as this scenario's action";
+
+    static string EarlierAction(IMethodSymbol method, string call) => method.Name == SpecificationCalls.EventsMethod
+        ? $"it appends events with '{call}' before the append it is about, and Arc does not read what that append changed"
+        : $"it runs a command with '{call}' before the one it is about, and Arc does not read what that command changed";
+
+    static string MisplacedSeed(Body body, ReadableSteps reads, string call) =>
+        $"{body.Place} gives starting state with '{call}', and Arc reads starting state only directly in " +
+        (reads.Kind is ScenarioKind.ReadModel or ScenarioKind.Reactor ? "Establish or Because" : "Establish");
+
+    static bool ReadsAction(ReadableSteps reads, Body body, Call call) =>
+        body.Step == SpecificationMembers.BecauseMethod && reads.Action is { } action &&
+        action.SourceTree == call.Invocation.SyntaxTree && action.SourceSpan == call.Invocation.Span;
+
+    static bool AllowsSeed(ReadableSteps reads, Body body, Call call) =>
+        reads.Kind == ScenarioKind.Reactor ? AllowsReactorStep(body, call) : AllowsStep(reads, body, call);
+
+    static bool AllowsReactorStep(Body body, Call call) =>
+        call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && IsExplicitStep(body.Step);
+
+    static bool IsExplicitStep(string? step) => step == SpecificationMembers.EstablishMethod || step == SpecificationMembers.BecauseMethod;
+
+    static bool AllowsStep(ReadableSteps reads, Body body, Call call) =>
+        !call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && ReadsSeedAtStep(reads, body, call);
+
+    static bool ReadsSeedAtStep(ReadableSteps reads, Body body, Call call) => body.Step switch
+    {
+        SpecificationMembers.EstablishMethod => true,
+        SpecificationMembers.BecauseMethod => reads.Kind == ScenarioKind.ReadModel || (reads.Kind == ScenarioKind.Event && ReadsAction(reads, body, call)),
+        _ => false
+    };
 
     string? FirstUnread(Body body, Traversal traversal)
     {
@@ -110,13 +183,11 @@ internal sealed class UnreadStartingState(SemanticModels models)
             .FirstOrDefault(_ => _ is not null);
     }
 
-    static bool IsFact(SyntaxNode body, SemanticModel model) =>
-        body.Parent?.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } declaration &&
-        model.GetDeclaredSymbol(declaration)?.GetAttribute(WellKnownTypeNames.FactAttribute) is not null;
-
     string? CheckNode(Body body, Traversal traversal, SemanticModel model, SyntaxNode node) => node switch
     {
-        BaseObjectCreationExpressionSyntax creation when ScenarioStartingStateCalls.InitialStateOf(creation, model) is { } label => UnreadSeed(label),
+        BaseObjectCreationExpressionSyntax creation => CheckCreation(traversal, model, creation),
+        ConstructorInitializerSyntax initializer => FollowConstructor(traversal, model, initializer, initializer.ArgumentList),
+        PrimaryConstructorBaseTypeSyntax initializer => FollowConstructor(traversal, model, initializer, initializer.ArgumentList),
         InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation).Symbol is IMethodSymbol method =>
             CheckCall(body, traversal, new(invocation, method, model)),
         _ => null
@@ -132,7 +203,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
         var kind = ScenarioStartingStateCalls.Classify(call.Method);
         if (kind == ScenarioStartingStateCalls.Kind.Ignored)
         {
-            return Follow(body, traversal, call);
+            return FollowCall(body, traversal, call);
         }
 
         if (ScenarioStartingStateCalls.IsSubstituteSetup(call.Invocation, call.Method, call.Model))
@@ -144,47 +215,47 @@ internal sealed class UnreadStartingState(SemanticModels models)
         return kind switch
         {
             ScenarioStartingStateCalls.Kind.UnreadSeed => UnreadSeed(label),
-            ScenarioStartingStateCalls.Kind.Action => body.Step == SpecificationMembers.BecauseMethod ? null : EarlierAction(call.Method, label),
-            _ => traversal.Reads.Allows(body, call) ? null : MisplacedSeed(body, traversal.Reads, label)
+            ScenarioStartingStateCalls.Kind.Action => ReadsAction(traversal.Reads, body, call) ? null : UnreadAction(body, call.Method, label),
+            _ => AllowsSeed(traversal.Reads, body, call) ? null : MisplacedSeed(body, traversal.Reads, label)
         };
     }
 
-    string? Follow(Body body, Traversal traversal, Call call)
+    string? CheckCreation(Traversal traversal, SemanticModel model, BaseObjectCreationExpressionSyntax creation) =>
+        ScenarioStartingStateCalls.InitialStateOf(creation, model) is { } label
+            ? UnreadSeed(label)
+            : FollowConstructor(traversal, model, creation, creation.ArgumentList);
+
+    string? FollowConstructor(Traversal traversal, SemanticModel model, SyntaxNode construction, ArgumentListSyntax? arguments) =>
+        PassesSetup(arguments, model) && model.GetSymbolInfo(construction).Symbol is IMethodSymbol constructor
+            ? Follow(traversal, constructor, "a constructor")
+            : null;
+
+    string? FollowCall(Body body, Traversal traversal, Call call)
     {
         var original = (call.Method.ReducedFrom ?? call.Method).OriginalDefinition;
         var owner = models.SourceOf(original.ContainingType.OriginalDefinition);
-        if (!traversal.Reads.Chain.Contains(owner, SymbolEqualityComparer.Default) && !PassesSetup(call.Invocation, call.Model))
-        {
-            return null;
-        }
+        return traversal.Reads.Chain.Contains(owner, SymbolEqualityComparer.Default) ||
+            SymbolEqualityComparer.Default.Equals(body.HelperOwner, owner) || PassesSetup(call)
+            ? Follow(traversal, original, $"'{original.Name}'")
+            : null;
+    }
 
+    string? Follow(Traversal traversal, IMethodSymbol method, string place)
+    {
+        var original = method.OriginalDefinition;
         var source = original.DeclaringSyntaxReferences.Length > 0 ? original : models.SourceOf(original);
         if (source is null || !traversal.Visited.Add(source))
         {
             return null;
         }
 
-        return HandlerBodies.Of(source)
-            .Select(helper => FirstUnread(new(helper, $"'{source.Name}'", body.Step, InHelper: true), traversal))
+        var owner = models.SourceOf(source.ContainingType.OriginalDefinition);
+        return BodiesOf(source, place)
+            .Select(body => FirstUnread(body with { HelperOwner = owner }, traversal))
             .FirstOrDefault(_ => _ is not null);
     }
 
-    static bool PassesSetup(InvocationExpressionSyntax call, SemanticModel model) =>
-        (call.Expression is MemberAccessExpressionSyntax access && ScenarioStartingStateCalls.CarriesSetup(model.GetTypeInfo(access.Expression).Type)) ||
-        (model.GetOperation(call) is IInvocationOperation operation && ScenarioStartingStateCalls.CarriesSetup(operation.Instance?.Type)) ||
-        call.ArgumentList.Arguments.Any(argument => ScenarioStartingStateCalls.CarriesSetup(model.GetTypeInfo(argument.Expression).Type));
-
-    static string UnreadSeed(string call) => $"it gives starting state with '{call}', which Arc does not read";
-
-    static string EarlierAction(IMethodSymbol method, string call) => method.Name == SpecificationCalls.EventsMethod
-        ? $"it appends events with '{call}' before the append it is about, and Arc does not read what that append changed"
-        : $"it runs a command with '{call}' before the one it is about, and Arc does not read what that command changed";
-
-    static string MisplacedSeed(Body body, ReadableSteps reads, string call) =>
-        $"{body.Place} gives starting state with '{call}', and Arc reads starting state only directly in " +
-        (reads.Kind is ScenarioKind.ReadModel or ScenarioKind.Reactor ? "Establish or Because" : "Establish");
-
-    readonly record struct Body(SyntaxNode Node, string Place, string? Step = null, bool InHelper = false);
+    readonly record struct Body(SyntaxNode Node, string Place, string? Step = null, INamedTypeSymbol? HelperOwner = null);
 
     readonly record struct Call(InvocationExpressionSyntax Invocation, IMethodSymbol Method, SemanticModel Model);
 
@@ -193,27 +264,5 @@ internal sealed class UnreadStartingState(SemanticModels models)
         public HashSet<IMethodSymbol> Visited { get; } = new(SymbolEqualityComparer.Default);
     }
 
-    enum ScenarioKind
-    {
-        Command,
-        Event,
-        ReadModel,
-        Reactor
-    }
-
-    sealed record ReadableSteps(IReadOnlyList<INamedTypeSymbol> Chain, ScenarioKind Kind)
-    {
-        public bool Allows(Body body, Call call) => !body.InHelper && (Kind == ScenarioKind.Reactor ? AllowsReactorStep(body, call) : AllowsStep(body, call));
-
-        static bool AllowsReactorStep(Body body, Call call) =>
-            call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && body.Step is
-                SpecificationMembers.EstablishMethod or SpecificationMembers.BecauseMethod;
-
-        bool AllowsStep(Body body, Call call) => !call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && (body.Step switch
-        {
-            SpecificationMembers.EstablishMethod => true,
-            SpecificationMembers.BecauseMethod => Kind == ScenarioKind.ReadModel || (Kind == ScenarioKind.Event && SpecificationCalls.IsAppendAction(call.Invocation, call.Method, call.Model)),
-            _ => false
-        });
-    }
+    sealed record ReadableSteps(IReadOnlyList<INamedTypeSymbol> Chain, ScenarioKind Kind, Location? Action);
 }

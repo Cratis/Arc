@@ -1026,7 +1026,11 @@ Arc leaves out the whole scenario if it finds starting state it cannot read:
 - **Command and event scenarios:** event-sequence writes other than the supported `Append` and `AppendMany` calls. For example, `AppendOnce`, `CompleteStream`, transactional writes, and `Append<TSource>` are not read.
 - **Reactor scenarios:** `History`, `NoReadModel`, `Given.Page`, or `Redeliver`.
 
-A seed in a called helper, a constructor, a field or property initializer, or `InitializeAsync` also leaves the scenario out. So does a seed in `Because` when that step is read only for the action. The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts. Arc cannot detect a seed inside a compiled extension method it does not know.
+Arc looks for unread state in scenario constructors, field and property initializers, and `InitializeAsync`. It also checks `Given()` and `When()` lifecycle methods, including methods on source-available base contexts. These aliases run in Cratis.Specifications, but Arc does not use them to read starting state or the action. In `Because`, an event append or command execution only counts if Arc reads that call as the scenario's action. A call hidden in a helper is not the action.
+
+Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers and base contexts.
+
+The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts.
 
 ### Neutral specification facts are stricter
 
