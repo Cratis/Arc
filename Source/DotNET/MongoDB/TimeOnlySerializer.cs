@@ -17,7 +17,7 @@ namespace Cratis.Arc.MongoDB;
 /// </remarks>
 public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
 {
-    const string TextFormat = "HH:mm:ss.fffffff";
+    const string TextFormat = @"hh\:mm\:ss\.fffffff";
 
     /// <inheritdoc/>
     public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TimeOnly value)
@@ -33,7 +33,8 @@ public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
     {
         if (context.Reader.GetCurrentBsonType() == BsonType.String)
         {
-            return TimeOnly.ParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture);
+            // TimeOnly.ParseExact reads 24:00:00.0000000 on .NET 11. TimeSpan refuses any hour above 23.
+            return TimeOnly.FromTimeSpan(TimeSpan.ParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture));
         }
 
         var ticks = context.Reader.ReadDateTime();
