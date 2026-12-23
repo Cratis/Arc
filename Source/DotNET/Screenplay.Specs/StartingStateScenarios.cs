@@ -25,8 +25,6 @@ internal static class StartingStateScenarios
 
         [EventType] public record ProjectRegistered(string Name);
 
-        [EventType] public record ProjectArchived(string Name);
-
         [Command]
         public record RegisterProject([Key] string Id, string Name)
         {
@@ -350,13 +348,13 @@ internal static class StartingStateScenarios
 
             async Task Establish()
             {
-                await _scenario.Given.ForEventSource(_id).Events(new ProjectRegistered("Prior"));
+                {{(withCommandTarget ? string.Empty : "await _scenario.Given.ForEventSource(_id).Events(new ProjectRegistered(\"Prior\"));")}}
                 {{EventSetup(addition)}}
             }
 
             async Task Because() => await _scenario.When.ForEventSource(_id).Events(new ProjectRegistered("Registered"));
 
-            [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectArchived>(_id, e => e.Name == "Registered");
+            [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>(_id, e => e.Name == "Registered");
         }
         """;
 

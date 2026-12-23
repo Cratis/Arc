@@ -35,5 +35,5 @@ public class with_harmless_calls : Specification
 
     [Fact]
     void should_keep_the_event_appended_as_the_action() =>
-        _event.Model.Slices.SelectMany(_ => _.Specifications).Select(_ => _.When!.Type).ShouldEqual(["ProjectRegistered"]);
+        _event.Model.Slices.SelectMany(_ => _.Specifications).Select(_ => _.When!.Name).ShouldEqual(["ProjectRegistered"]);
 }
