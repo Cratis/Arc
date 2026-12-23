@@ -3,7 +3,7 @@
 
 namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer.when_deserializing_text_in_another_form;
 
-public class that_is_empty : given.a_time_only_serializer
+public class with_empty_text : given.a_time_only_serializer
 {
     Exception _exception;
 

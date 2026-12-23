@@ -3,11 +3,11 @@
 
 namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer.when_deserializing_text;
 
-public class at_midnight : given.a_time_only_serializer
+public class without_reading_the_name : given.a_time_only_serializer
 {
     TimeOnly _result;
 
-    void Because() => _result = Deserialize("00:00:00.0000000");
+    void Because() => _result = Deserialize("23:59:59.1234567", readName: false);
 
-    [Fact] void should_read_midnight() => _result.ShouldEqual(TimeOnly.MinValue);
+    [Fact] void should_read_every_digit() => _result.ShouldEqual(new TimeOnly(863991234567L));
 }

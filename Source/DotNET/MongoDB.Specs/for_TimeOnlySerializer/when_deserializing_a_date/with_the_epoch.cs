@@ -5,11 +5,11 @@ using MongoDB.Bson;
 
 namespace Cratis.Arc.MongoDB.for_TimeOnlySerializer.when_deserializing_a_date;
 
-public class before_the_name_is_read : given.a_time_only_serializer
+public class with_the_epoch : given.a_time_only_serializer
 {
     TimeOnly _result;
 
-    void Because() => _result = Deserialize(new BsonDateTime(86399123L), readName: false);
+    void Because() => _result = Deserialize(new BsonDateTime(0L));
 
-    [Fact] void should_read_the_milliseconds() => _result.ShouldEqual(new TimeOnly(863991230000L));
+    [Fact] void should_read_midnight() => _result.ShouldEqual(TimeOnly.MinValue);
 }
