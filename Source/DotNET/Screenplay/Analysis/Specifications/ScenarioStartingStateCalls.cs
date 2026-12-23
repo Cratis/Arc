@@ -81,7 +81,7 @@ internal static class ScenarioStartingStateCalls
             return Kind.ReadableSeed;
         }
 
-        return IsScenarioOrBuilder(declaring) && !IsHarmless(name) ? Kind.UnreadSeed : Kind.Ignored;
+        return IsScenarioOrBuilder(declaring) && !IsHarmless(declaring, name) ? Kind.UnreadSeed : Kind.Ignored;
     }
 
     /// <summary>Checks whether a value's type can carry scenario setup to a helper.</summary>
@@ -209,7 +209,11 @@ internal static class ScenarioStartingStateCalls
 
     static bool IsScenarioOrBuilder(ITypeSymbol? type) => type is INamedTypeSymbol named && _scenarioTypes.Contains(named.FullMetadataName());
 
-    static bool IsHarmless(string name) => _harmlessNames.Contains(name) || StartsWithAny(name, "Instance", "Should", "Dispose");
+    static bool IsHarmless(INamedTypeSymbol declaring, string name) =>
+        _harmlessNames.Contains(name) || StartsWithAny(name, "Instance", "Should", "Dispose") ||
+        (declaring.Is(WellKnownTypeNames.EventScenario) && IsAtRestRead(name));
+
+    static bool IsAtRestRead(string name) => name == "ReadContentAtRest" || name == "ReadAppendedGenerationAtRest";
 
     static bool StartsWithAny(string name, params string[] prefixes) => prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
 }

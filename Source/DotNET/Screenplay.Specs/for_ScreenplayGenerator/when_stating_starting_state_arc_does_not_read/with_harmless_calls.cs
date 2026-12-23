@@ -31,7 +31,14 @@ public class with_harmless_calls : Specification
     void should_add_no_warnings_for_harmless_calls() => _cases
         .Where(_ => !_.Changed.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message))
             .SequenceEqual(_.Baseline.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message))))
-        .Select(_ => _.Name).ShouldBeEmpty();
+        .Select(_ => $"{_.Name}: {string.Join("; ", _.Changed.Diagnostics.Select(diagnostic => diagnostic.Message))}").ShouldBeEmpty();
+
+    [Fact]
+    void should_keep_the_seed_and_command_when_steps_are_called_explicitly() => _cases
+        .Where(_ => _.Name == "InitializeAsync calls both steps" || _.Name == "override calls base Establish")
+        .SelectMany(_ => _.Changed.Model.Slices.SelectMany(slice => slice.Specifications))
+        .Select(_ => (Seed: string.Join(',', _.Given.Select(state => state.Name)), Action: _.When?.Name))
+        .ShouldEqual([("ProjectRegistered", "RegisterProject"), ("ProjectRegistered", "RegisterProject")]);
 
     [Fact]
     void should_keep_the_event_appended_as_the_action() =>

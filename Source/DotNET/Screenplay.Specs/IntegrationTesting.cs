@@ -263,6 +263,8 @@ public static class IntegrationTesting
                 public EventScenarioWhenBuilder When => new();
 
                 public IEventSequence EventSequence => null!;
+
+                public EventTypeGeneration? ReadAppendedGenerationAtRest(EventSequenceNumber sequenceNumber) => null;
             }
 
             public class EventScenarioGivenBuilder

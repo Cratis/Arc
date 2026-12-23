@@ -14,6 +14,8 @@ internal static class StartingStateScenarios
     const string AppendOnceCall = $"_scenario.EventSequence.AppendOnce({Source}, {Event}, new IdempotencyKey(\"fixture-value-not-for-diagnostics\"))";
     const string AppendOnce = $"await {AppendOnceCall};";
     const string Seed = $"_scenario.Given.ForEventSource({Source}).Events({Event});";
+    const string CommandSeed = "await _scenario.EventScenario.Given.ForEventSource(\"project\").Events(new ProjectRegistered(\"Prior\"));";
+    const string AtRestRead = "_ = _scenario.EventScenario.ReadAppendedGenerationAtRest(EventSequenceNumber.First);";
     const string Execute = "await _scenario.Execute(new RegisterProject(\"project\", FixtureValue));";
 
     const string Registration = """
@@ -51,7 +53,7 @@ internal static class StartingStateScenarios
     public const string FixtureValue = "fixture-value-not-for-diagnostics";
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for the read-model cases.</summary>
-    public static (string Scenario, string Addition, string Call)[] ReadModelCases =>
+    public static (string Scenario, string Addition, string? Call)[] ReadModelCases =>
     [
         ("read model", $"_scenario.CollectEventsFor({Source}, [{Event}]);", "CollectEventsFor"),
         ("read model", $"await _scenario.ProcessEventsFor({Source}, [{Event}]);", "ProcessEventsFor"),
@@ -65,7 +67,7 @@ internal static class StartingStateScenarios
     ];
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for the command cases.</summary>
-    public static (string Scenario, string Addition, string Call)[] CommandCases =>
+    public static (string Scenario, string Addition, string? Call)[] CommandCases =>
     [
         ("command", $"_scenario.AppendConcurrently({Source}, {Event});", "AppendConcurrently"),
         ("command", $"_scenario.AppendConcurrently({Source}, default(Cratis.Arc.Chronicle.Streams.EventRoute)!, {Event});", "AppendConcurrently"),
@@ -80,7 +82,7 @@ internal static class StartingStateScenarios
     ];
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for setup reached outside the direct steps.</summary>
-    public static (string Scenario, string Addition, string Call)[] IndirectCases =>
+    public static (string Scenario, string Addition, string? Call)[] IndirectCases =>
     [
         ("command", "base context", "AppendOnce"),
         ("command", "helper", "Events"),
@@ -92,7 +94,10 @@ internal static class StartingStateScenarios
         ("command", "write in Returns argument", "AppendOnce"),
         ("command", "write in Throws argument", "AppendOnce"),
         ("command", "helper object", "Events"),
-        ("command", "helper object constructor", "Events")
+        ("command", "helper object constructor", "Events"),
+        ("command", "Because calls Establish", "Events"),
+        ("command", "extra Execute in InitializeAsync", "Execute"),
+        ("command", "base Because executes a command", null)
     ];
 
     /// <summary>Gets the harmless modifications that must leave the complete scenario unchanged.</summary>
@@ -112,7 +117,10 @@ internal static class StartingStateScenarios
         ("command", "ThrowsForAnyArgs"),
         ("command", "ThrowsAsync"),
         ("command", "ThrowsAsyncForAnyArgs"),
-        ("command", "harmless helper object")
+        ("command", "harmless helper object"),
+        ("command", "InitializeAsync calls both steps"),
+        ("command", "override calls base Establish"),
+        ("command", "read append generation at rest")
     ];
 
     /// <summary>Builds the app and the scenario differing from the baseline only by the given modification.</summary>
@@ -214,6 +222,10 @@ internal static class StartingStateScenarios
 
     static string Command(string addition)
     {
+        var plainXunit = addition == "InitializeAsync calls both steps" || addition == "extra Execute in InitializeAsync";
+        var overridesEstablish = addition == "override calls base Establish";
+        var overridesBecause = addition == "base Because executes a command";
+        var usesBaseScenario = overridesEstablish || overridesBecause;
         var (establish, extraMember) = addition switch
         {
             "helper" => ("SeedProject();", $"void SeedProject() => {Seed}"),
@@ -232,16 +244,18 @@ internal static class StartingStateScenarios
             "Throws" or "ThrowsForAnyArgs" or "ThrowsAsync" or "ThrowsAsyncForAnyArgs" => (SubstituteThrows(addition), string.Empty),
             "helper object" or "harmless helper object" => ("new ProjectSeeder(_scenario).Seed();", string.Empty),
             "helper object constructor" => ("_ = new ProjectSeeder(_scenario);", string.Empty),
+            "InitializeAsync calls both steps" or "extra Execute in InitializeAsync" => (string.Empty, XunitLifecycle(addition)),
             "uncalled helper" => (string.Empty, $"async Task NeverCalled() {{ {AppendOnce} }}"),
             _ => (addition.EndsWith(';') ? addition : string.Empty, string.Empty)
         };
         var lifecycle = BaseLifecycle(addition);
-        var baseClass = lifecycle.Length > 0 ? "given_a_project" : "Specification";
+        var baseClass = plainXunit ? "IAsyncLifetime" : lifecycle.Length > 0 ? "given_a_project" : "Specification";
+        var baseFieldAccess = usesBaseScenario ? "protected " : string.Empty;
         var baseContext = lifecycle.Length > 0 ? $$"""
-            public class given_a_project : Specification
+            public {{(usesBaseScenario ? "abstract " : string.Empty)}}class given_a_project : Specification
             {
                 const string FixtureValue = "{{FixtureValue}}";
-                readonly CommandScenario<RegisterProject> _scenario = new();
+                {{baseFieldAccess}}readonly CommandScenario<RegisterProject> _scenario = new();
 
                 {{lifecycle}}
             }
@@ -255,6 +269,9 @@ internal static class StartingStateScenarios
             "recognised seed in Because" => Seed,
             "event action in Because" => $"await _scenario.EventScenario.When.ForEventSource(\"project\").Events({Event});",
             "command helper in Because" => "await ExecuteFirst();",
+            "Because calls Establish" => "await Establish();",
+            "base Because executes a command" => "await base.Because();",
+            "read append generation at rest" => AtRestRead,
             _ => string.Empty
         };
 
@@ -284,22 +301,22 @@ internal static class StartingStateScenarios
             public class and_issuing_a_command : {{baseClass}}
             {
                 const string FixtureValue = "{{FixtureValue}}";
-                readonly CommandScenario<RegisterProject> _scenario = new();
+                {{(usesBaseScenario ? string.Empty : "readonly CommandScenario<RegisterProject> _scenario = new();")}}
                 {{extraMember}}
 
-                async Task Establish()
+                {{(overridesEstablish ? "protected override " : string.Empty)}}async Task Establish()
                 {
-                    await _scenario.EventScenario.Given.ForEventSource("project").Events(new ProjectRegistered("Prior"));
+                    {{(overridesEstablish ? "await base.Establish();" : CommandSeed)}}
                     {{establish}}
                 }
 
-                async Task Because()
+                {{(overridesBecause ? "protected override " : string.Empty)}}async Task Because()
                 {
                     {{because}}
                     await _scenario.Execute(new RegisterProject("project", "Registered"));
                 }
 
-                [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>("project", e => e.Name == "Registered");
+                [Fact] {{(plainXunit ? "public " : string.Empty)}}Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>("project", e => e.Name == "Registered");
             }
 
             {{Seeder(addition)}}
@@ -314,9 +331,22 @@ internal static class StartingStateScenarios
             """;
     }
 
+    static string XunitLifecycle(string addition) => $$"""
+        public async ValueTask InitializeAsync()
+        {
+            await Establish();
+            {{(addition == "extra Execute in InitializeAsync" ? Execute : string.Empty)}}
+            await Because();
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        """;
+
     static string BaseLifecycle(string addition) => addition switch
     {
         "base context" => $"async Task Establish() => {AppendOnce}",
+        "override calls base Establish" => $"protected virtual async Task Establish() => {CommandSeed}",
+        "base Because executes a command" => $"protected virtual async Task Because() => {Execute}",
         "base Given" => $"void Given() => {Seed}",
         "base When" => $"async Task When() => {Execute}",
         "harmless aliases" => """

@@ -10,9 +10,9 @@ public class with_unread_calls : Specification
 {
     const string EarlyExecutionBeforeCaller = "early Execute before caller registration on an open command";
 
-    (string Case, string Call, string? Location, string[] Errors, ScreenplayGenerationResult Result)[] _cases;
+    (string Case, string? Call, string? Location, string[] Errors, ScreenplayGenerationResult Result)[] _cases;
 
-    static IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+    static IEnumerable<(string Name, string? Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
         StartingStateScenarios.ReadModelCases.Concat(StartingStateScenarios.CommandCases).Concat(StartingStateScenarios.IndirectCases)
             .Select(_ => (_.Addition, _.Call, LocationOf(_.Addition), StartingStateScenarios.With(_.Scenario, _.Addition)))
             .Concat([
@@ -40,7 +40,7 @@ public class with_unread_calls : Specification
 
     [Fact]
     void should_name_the_unread_call() => _cases
-        .Where(_ => !_.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{_.Call}'", StringComparison.Ordinal)))
+        .Where(_ => _.Call is { } call && !_.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{call}'", StringComparison.Ordinal)))
         .Select(_ => _.Case).ShouldBeEmpty();
 
     [Fact]

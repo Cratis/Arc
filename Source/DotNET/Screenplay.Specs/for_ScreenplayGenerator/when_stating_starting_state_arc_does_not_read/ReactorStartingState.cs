@@ -14,7 +14,7 @@ internal static class ReactorStartingState
         }
         """;
 
-    public static IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+    public static IEnumerable<(string Name, string? Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
     [
         With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue));", "History"),
         With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue), new AuthorFiled(\"UK\"));", "History"),
@@ -23,7 +23,7 @@ internal static class ReactorStartingState
         With("await _scenario.Redeliver(new RecordedOccurrence(new AuthorRegistered(FixtureValue, \"UK\"), default!));", "Redeliver")
     ];
 
-    static (string Name, string Call, string? Location, (string Path, string Text)[] Sources) With(string addition, string call)
+    static (string Name, string? Call, string? Location, (string Path, string Text)[] Sources) With(string addition, string call)
     {
         var scenario = $$"""
             using System.Threading.Tasks;

@@ -10,13 +10,13 @@ namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
 
 public class when_a_scenario_has_starting_state_arc_does_not_read : Specification
 {
-    (string Name, string Call, Analysis Analysis)[] _unread;
+    (string Name, string? Call, Analysis Analysis)[] _unread;
     (string Name, Analysis Baseline, Analysis Changed, string BaselineDocument, string ChangedDocument)[] _harmless;
 
     void Because()
     {
         _unread = StartingStateScenarios.ReadModelCases.Concat(StartingStateScenarios.CommandCases).Concat(StartingStateScenarios.IndirectCases)
-            .Append((Scenario: "event with command target", Addition: "AppendOnce", Call: "AppendOnce"))
+            .Append((Scenario: "event with command target", Addition: "AppendOnce", Call: (string?)"AppendOnce"))
             .Select(input => ($"{input.Scenario}: {input.Addition}", input.Call, Analyze(input.Scenario, input.Addition)))
             .ToArray();
         _harmless = StartingStateScenarios.HarmlessCases.Select(input =>
@@ -42,7 +42,7 @@ public class when_a_scenario_has_starting_state_arc_does_not_read : Specificatio
 
     [Fact]
     void should_name_the_unread_call() => _unread
-        .Where(_ => !_.Analysis.Contribution.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{_.Call}'", StringComparison.Ordinal)))
+        .Where(_ => _.Call is { } call && !_.Analysis.Contribution.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{call}'", StringComparison.Ordinal)))
         .Select(_ => _.Name).ShouldBeEmpty();
 
     [Fact]

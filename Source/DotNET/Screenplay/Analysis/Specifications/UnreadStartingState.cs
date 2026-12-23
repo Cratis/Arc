@@ -161,6 +161,13 @@ internal sealed class UnreadStartingState(SemanticModels models)
 
     static bool IsExplicitStep(string? step) => step == SpecificationMembers.EstablishMethod || step == SpecificationMembers.BecauseMethod;
 
+    /// <summary>Checks whether the target is already scanned in the step where its work belongs.</summary>
+    /// <param name="body">The calling body.</param>
+    /// <param name="method">The method declared on the scenario chain.</param>
+    /// <returns>False for cross-step calls, which can change when the target's work happens.</returns>
+    static bool IsScannedStep(Body body, IMethodSymbol method) =>
+        method.MethodKind == MethodKind.Ordinary && IsExplicitStep(method.Name) && (!IsExplicitStep(body.Step) || body.Step == method.Name);
+
     static bool AllowsStep(ReadableSteps reads, Body body, Call call) =>
         !call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && ReadsSeedAtStep(reads, body, call);
 
@@ -234,8 +241,13 @@ internal sealed class UnreadStartingState(SemanticModels models)
     {
         var original = (call.Method.ReducedFrom ?? call.Method).OriginalDefinition;
         var owner = models.SourceOf(original.ContainingType.OriginalDefinition);
-        return traversal.Reads.Chain.Contains(owner, SymbolEqualityComparer.Default) ||
-            SymbolEqualityComparer.Default.Equals(body.HelperOwner, owner) || PassesSetup(call)
+        var onChain = traversal.Reads.Chain.Contains(owner, SymbolEqualityComparer.Default);
+        if (onChain && IsScannedStep(body, original))
+        {
+            return null;
+        }
+
+        return onChain || SymbolEqualityComparer.Default.Equals(body.HelperOwner, owner) || PassesSetup(call)
             ? Follow(traversal, original, $"'{original.Name}'")
             : null;
     }
