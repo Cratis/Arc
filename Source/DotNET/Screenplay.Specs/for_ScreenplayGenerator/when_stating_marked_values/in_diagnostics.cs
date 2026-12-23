@@ -52,12 +52,15 @@ public class in_diagnostics : a_reacting_application
         }
         """;
 
-    [Fact]
-    void should_not_state_an_unrecognized_marked_enum_value()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(MarkedScenarioValues.Keep)]
+    [InlineData(MarkedScenarioValues.LeaveOut)]
+    public void should_not_state_an_unrecognized_marked_enum_value(MarkedScenarioValues? setting)
     {
         const string Value = "471123";
         var files = MarkedScenarioSources.Command("Code", "(Code)" + Value, MarkedScenarioSources.Pii, declarations: "public enum Code { Ordinary }");
-        var result = new ScreenplayGenerator().Generate(Analyzed.Compile(files), new ScreenplayOptions());
+        var result = new ScreenplayGenerator().Generate(Analyzed.Compile(files), new ScreenplayOptions { MarkedScenarioValues = setting });
 
         result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification &&
             diagnostic.Message.Contains("RegisterProject.Value", StringComparison.Ordinal));
@@ -65,12 +68,20 @@ public class in_diagnostics : a_reacting_application
     }
 
     [Theory]
-    [InlineData("_notifier.For(new Ssn(\"" + MarkedValue + "\")).Received(1)", "Received")]
-    [InlineData("new Ssn(\"" + MarkedValue + "\").Value.ShouldEqual(_sent)", "ShouldEqual")]
-    public void should_report_the_reactor_assertion_without_its_marked_receiver(string assertion, string method)
+    [InlineData(null, "_notifier.For(new Ssn(\"" + MarkedValue + "\")).Received(1)", "Received")]
+    [InlineData(MarkedScenarioValues.LeaveOut, "_notifier.For(new Ssn(\"" + MarkedValue + "\")).Received(1)", "Received")]
+    [InlineData(MarkedScenarioValues.Keep, "_notifier.For(new Ssn(\"" + MarkedValue + "\")).Received(1)", "Received")]
+    [InlineData(null, "new Ssn(\"" + MarkedValue + "\").Value.ShouldEqual(_sent)", "ShouldEqual")]
+    [InlineData(MarkedScenarioValues.LeaveOut, "new Ssn(\"" + MarkedValue + "\").Value.ShouldEqual(_sent)", "ShouldEqual")]
+    [InlineData(MarkedScenarioValues.Keep, "new Ssn(\"" + MarkedValue + "\").Value.ShouldEqual(_sent)", "ShouldEqual")]
+    public void should_report_the_reactor_assertion_without_its_marked_receiver(MarkedScenarioValues? setting, string assertion, string method)
     {
         var file = ("Library/Authors/Welcoming/when_an_author_is_registered/and_the_librarian_is_notified.cs", Scenario.Replace("ASSERTION", assertion, StringComparison.Ordinal));
-        GenerateWith(Reactor, file);
+        Generate(new ScreenplayOptions { MarkedScenarioValues = setting },
+            ("Library/Authors/Registration/Registration.cs", Registration),
+            ("Library/Authors/Welcoming/Welcoming.cs", Welcoming + Reactor),
+            (IntegrationTesting.Path, IntegrationTesting.Source),
+            file);
 
         var report = ScenarioReports.Single();
         report.Code.ShouldEqual(ScreenplayDiagnosticCodes.ScenarioWithoutCounterpart);

@@ -198,6 +198,14 @@ internal class SpecificationQueryReader(SemanticModels models, IReadOnlyList<Spe
             return false;
         }
 
+        var marked = new SpecificationMarkedValues(models);
+        if (marked.LeavesOut && (marked.Protects(keyProperties[0]) || marked.Protects(input.Type) ||
+            marked.States(argumentEvidence.Single().Source)))
+        {
+            reason = SpecificationMarkedValues.Reason(input.Name);
+            return false;
+        }
+
         if (!TryReadAssertion(type, resultSymbol, calledMethod.ContainingType, out var expectedSymbol, out var construction, out reason))
         {
             return false;
@@ -230,6 +238,12 @@ internal class SpecificationQueryReader(SemanticModels models, IReadOnlyList<Spe
             applicationProperties.Zip(result).Any(pair => !string.Equals(pair.First.Name, pair.Second.Property, StringComparison.Ordinal)))
         {
             reason = "the expected read model values do not match the application read model in declaration order";
+            return false;
+        }
+
+        if (marked.ResultRefusal(matched.ReadModel, applicationProperties, result, draft) is { } resultRefusal)
+        {
+            reason = resultRefusal;
             return false;
         }
 

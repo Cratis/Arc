@@ -102,6 +102,8 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
             ReadOutcome(type, reaction, draft);
         }
 
+        new SpecificationMarkedValues(models).Check(draft);
+
         if (draft.Unreadable is not null)
         {
             diagnostics.Warning(

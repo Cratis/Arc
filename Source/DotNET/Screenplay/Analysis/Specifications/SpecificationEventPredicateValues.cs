@@ -183,8 +183,8 @@ static class SpecificationEventPredicateValues
         if (!StatableValues.TryState(property.Type, constant.Value, out var value))
         {
             var semanticModels = models ?? new SemanticModels([semanticModel.Compilation]);
-            var marked = new ProtectedExpressions(semanticModels);
-            unstatable.Add(StatableValues.WhyNot(eventType, property, constant.Value, semanticModels.ProtectedConcepts.Protects(property) || marked.States(valueOperand, semanticModel)));
+            var marked = new SpecificationMarkedValues(semanticModels);
+            unstatable.Add(StatableValues.WhyNot(eventType, property, constant.Value, marked.Protects(property) || marked.States(valueOperand, semanticModel)));
             return false;
         }
 
@@ -226,7 +226,7 @@ static class SpecificationEventPredicateValues
             return false;
         }
 
-        if (isProtected)
+        if (SpecificationMarkedValues.RefusesUuid(isProtected, models))
         {
             unstatable.Add($"'{property.ContainingType.Name}.{property.Name}' with a UUID that is marked as personal or secret data");
             return false;

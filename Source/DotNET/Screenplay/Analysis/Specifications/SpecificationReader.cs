@@ -99,6 +99,8 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
 
         CheckOutcome(type, steps, readModel, draft);
 
+        new SpecificationMarkedValues(models).Check(draft);
+
         if (draft.Unreadable is not null)
         {
             diagnostics.Warning(
@@ -108,8 +110,6 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
 
             return null;
         }
-
-        diagnostics.AddRange(stated.All);
 
         var caller = ReadCaller(draft, steps);
         var pins = new GeneratedValuePins(models, _held);
@@ -122,7 +122,15 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
                 Returns = draft.Returns,
                 Caller = caller.Caller,
                 CallerFailure = caller.Reason
-            });
+            },
+            draft);
+        if (draft.Unreadable is { } pinFailure)
+        {
+            diagnostics.Warning(ScreenplayDiagnosticCodes.UnreadableSpecification, $"The scenario '{name}' was left out because {pinFailure}", location);
+            return null;
+        }
+
+        diagnostics.AddRange(stated.All);
         var issued = draft.When is { Kind: SpecificationStateKind.Command } when && draft.GetStateEvidence().TryGetValue(when, out var state)
             ? state.Artifact
             : null;
