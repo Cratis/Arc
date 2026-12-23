@@ -15,10 +15,10 @@ public class and_the_page_is_read_after_the_next_one_is_counted : a_db_set_obser
 {
     static readonly TimeSpan _deadline = TimeSpan.FromSeconds(30);
 
-    PagingInfo _currentValuePaging;
-    PagingInfo _replayedPaging;
-    PagingInfo _pagingAfterTheChange;
-    int _countedWhileHeld;
+    protected PagingInfo _currentValuePaging;
+    protected PagingInfo _replayedPaging;
+    protected PagingInfo _pagingAfterTheChange;
+    protected int _countedWhileHeld;
 
     void Establish()
     {
