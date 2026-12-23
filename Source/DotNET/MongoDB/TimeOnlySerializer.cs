@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -10,8 +11,14 @@ namespace Cratis.Arc.MongoDB;
 /// <summary>
 /// Represents a serializer for handling serialization of <see cref="TimeOnly"/>.
 /// </summary>
+/// <remarks>
+/// Values are written as a BSON date, which holds milliseconds. Reading accepts that date and also text in exactly the
+/// form <c>HH:mm:ss.fffffff</c>, which holds every digit of a <see cref="TimeOnly"/>.
+/// </remarks>
 public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
 {
+    const string TextFormat = "HH:mm:ss.fffffff";
+
     /// <inheritdoc/>
     public override void Serialize(BsonSerializationContext context, BsonSerializationArgs args, TimeOnly value)
     {
@@ -24,6 +31,11 @@ public class TimeOnlySerializer : StructSerializerBase<TimeOnly>
     /// <inheritdoc/>
     public override TimeOnly Deserialize(BsonDeserializationContext context, BsonDeserializationArgs args)
     {
+        if (context.Reader.GetCurrentBsonType() == BsonType.String)
+        {
+            return TimeOnly.ParseExact(context.Reader.ReadString(), TextFormat, CultureInfo.InvariantCulture);
+        }
+
         var ticks = context.Reader.ReadDateTime();
         var dateTime = BsonUtils.ToDateTimeFromMillisecondsSinceEpoch(ticks);
         return new TimeOnly(dateTime.Hour, dateTime.Minute, dateTime.Second, dateTime.Millisecond);
