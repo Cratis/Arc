@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "builtAt": "765c925c83c4e95015b3bcebd1e10b090a398476",
+  "builtAt": "2e4fe7dfd5dae90c183ce421ccc0c891463391fe",
   "project": "Source/DotNET/Arc.Core.Generators.Specs/Arc.Core.Generators.Specs.csproj",
   "granularity": "class",
   "files": [
