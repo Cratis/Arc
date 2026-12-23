@@ -63,7 +63,7 @@ internal sealed class ProtectedReadAdmission(IScreenplayEmitter emitter, IScreen
                 return new(current, diagnostics.All) { Model = withheld };
             }
 
-            withheld = Withhold(withheld, refusals.Mapped, diagnostics);
+            withheld = Withhold(withheld, current.Source, refusals.Mapped, diagnostics);
             current = emitter.Emit(withheld, options);
         }
 
@@ -108,7 +108,8 @@ internal sealed class ProtectedReadAdmission(IScreenplayEmitter emitter, IScreen
 
         // A refused read no longer resolves its paths, so PLAY0784 and PLAY0785 follow from any other refusal; alone they mean the generator wrote a bad path.
         var primary = reasons.Where(reason => !IsDefect(reason.Code)).ToArray();
-        var text = string.Join("; ", (primary.Length > 0 ? primary : reasons).Select(reason => $"{reason.Code}: {ProtectedReadDiagnostic.Message(reason)}"));
+        var text = string.Join("; ", (primary.Length > 0 ? primary : reasons).Select(reason =>
+            GeneratedDocumentDiagnostic.WithheldText(pass.Source, reason) ?? $"{reason.Code}: {ProtectedReadDiagnostic.Message(reason)}"));
         if (primary.Length == 0)
         {
             pass.Diagnostics.Error(
@@ -146,9 +147,9 @@ internal sealed class ProtectedReadAdmission(IScreenplayEmitter emitter, IScreen
             ? (owner.Reads ?? []).Where(read => read.Location.Line == diagnostic.Location.Line).Select(read => new ProtectedReadRefusal(placed.Slice.Name, owner.Name, read.Alias ?? read.ReadModel, diagnostic))
             : [];
 
-    ApplicationModel Withhold(ApplicationModel model, IReadOnlyList<ProtectedReadRefusal> refusals, ScreenplayDiagnostics diagnostics)
+    ApplicationModel Withhold(ApplicationModel model, string source, IReadOnlyList<ProtectedReadRefusal> refusals, ScreenplayDiagnostics diagnostics)
     {
-        var pass = new WithholdingPass(model, refusals, diagnostics);
+        var pass = new WithholdingPass(model, source, refusals, diagnostics);
 
         return model with
         {
@@ -175,7 +176,7 @@ internal sealed class ProtectedReadAdmission(IScreenplayEmitter emitter, IScreen
 
     string EmittedName(CommandReadModel read) => read.NamedByView ? _naming.ToDeclarationName(read.Name) : _naming.ToPropertyName(read.Alias);
 
-    sealed record WithholdingPass(ApplicationModel Model, IReadOnlyList<ProtectedReadRefusal> Refusals, ScreenplayDiagnostics Diagnostics);
+    sealed record WithholdingPass(ApplicationModel Model, string Source, IReadOnlyList<ProtectedReadRefusal> Refusals, ScreenplayDiagnostics Diagnostics);
 
     sealed record RefusedRead(CommandModel Command, CommandReadModel Read, Diagnostic[] Reasons, string Location);
 
