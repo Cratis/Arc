@@ -27,8 +27,72 @@ public class a_paged_observable_connection : Specification
 
     protected static async Task<PagingInfo> CapturePaging(object? value, bool useSse)
     {
-        await using var services = new ServiceCollection().BuildServiceProvider();
         using var subject = new BehaviorSubject<object?>(value);
+        var sent = new TaskCompletionSource<PagingInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await RunConnection(subject, useSse, RecordPaging, _ => sent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        return await sent.Task;
+
+        Task RecordPaging(QueryResult result)
+        {
+            sent.TrySetResult(result.Paging);
+            return Task.CompletedTask;
+        }
+    }
+
+    protected static async Task<long[]> CaptureTotalsOfOverlappingEmissions(bool useSse)
+    {
+        using var subject = new Subject<object?>();
+        var firstSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var totals = new List<long>();
+        await RunConnection(subject, useSse, RecordTotal, Emit);
+
+        return [.. totals];
+
+        async Task RecordTotal(QueryResult result)
+        {
+            totals.Add(result.Paging.TotalItems);
+            if (totals.Count == 1)
+            {
+                firstSent.TrySetResult();
+                await release.Task;
+            }
+            else if (totals.Count == 3)
+            {
+                allSent.TrySetResult();
+            }
+        }
+
+        async Task Emit(QueryContext queryContext)
+        {
+            try
+            {
+                queryContext.TotalItems = 31;
+                subject.OnNext(new[] { "first" });
+                await firstSent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                queryContext.TotalItems = 47;
+                subject.OnNext(new[] { "second" });
+                queryContext.TotalItems = 53;
+                subject.OnNext(new[] { "third" });
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+
+            await allSent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    static async Task RunConnection(
+        ISubject<object?> subject,
+        bool useSse,
+        Func<QueryResult, Task> send,
+        Func<QueryContext, Task> emit)
+    {
+        await using var services = new ServiceCollection().BuildServiceProvider();
         var queryContext = new QueryContext("TestQuery", CorrelationId.New(), new Paging(2, 10, true), Sorting.None)
         {
             TotalItems = 73
@@ -44,7 +108,6 @@ public class a_paged_observable_connection : Specification
         lifetime.ApplicationStopping.Returns(CancellationToken.None);
         var guards = Substitute.For<IObservableQueryEmissionGuards>();
         var accessor = Substitute.For<IHttpRequestContextAccessor>();
-        var sent = new TaskCompletionSource<PagingInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
         IClientObservable observable;
         if (useSse)
         {
@@ -52,8 +115,7 @@ public class a_paged_observable_connection : Specification
             context.Write(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call =>
             {
                 var result = JsonSerializer.Deserialize<QueryResult>(call.Arg<string>()["data: ".Length..].Trim(), options.Value.JsonSerializerOptions)!;
-                sent.TrySetResult(result.Paging);
-                return Task.CompletedTask;
+                return send(result);
             });
             observable = new ClientObservableSSE<object?>(queryContext, subject, interceptors, accessor, options, lifetime, guards, Substitute.For<ILogger<ClientObservableSSE<object?>>>());
         }
@@ -71,10 +133,10 @@ public class a_paged_observable_connection : Specification
                     await using var registration = call.Arg<CancellationToken>().Register(() => incoming.TrySetResult());
                     await incoming.Task;
                 });
-            handler.SendMessage(Arg.Any<IWebSocket>(), Arg.Any<QueryResult>(), Arg.Any<SemaphoreSlim>(), Arg.Any<CancellationToken>()).Returns(call =>
+            handler.SendMessage(Arg.Any<IWebSocket>(), Arg.Any<QueryResult>(), Arg.Any<SemaphoreSlim>(), Arg.Any<CancellationToken>()).Returns(async call =>
             {
-                sent.TrySetResult(call.Arg<QueryResult>().Paging);
-                return Task.FromResult<Exception?>(null);
+                await send(call.Arg<QueryResult>());
+                return null;
             });
             observable = new ClientObservable<object?>(queryContext, subject, interceptors, accessor, handler, lifetime, guards, Substitute.For<ILogger<ClientObservable<object?>>>());
         }
@@ -82,7 +144,7 @@ public class a_paged_observable_connection : Specification
         var connection = observable.HandleConnection(context);
         try
         {
-            return await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await emit(queryContext);
         }
         finally
         {
