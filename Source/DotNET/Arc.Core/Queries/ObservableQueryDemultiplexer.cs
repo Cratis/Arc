@@ -238,16 +238,18 @@ public partial class ObservableQueryDemultiplexer(
 
         // The pipeline's context survives its AsyncLocal boundary. Keep the instance so provider updates to
         // TotalItems remain visible on later emissions; custom pipelines can still use the ambient context.
+        var subscriptionQueryContext = authorizedQueryContext ?? queryContextManager.Current;
+        var reportsPaging = ObservableQueryPaging.ReportsPaging(typeof(T));
+        var fallbackPaging = reportsPaging ? paging : PagingInfo.NotPaged;
+        var pagingQueryContext = reportsPaging && subscriptionQueryContext != QueryContext.NotSet ? subscriptionQueryContext : null;
         var state = new SubjectEmissionState
         {
             QueryId = queryId,
             Identity = identity,
             CorrelationId = correlationId,
-            Paging = paging,
             EnumerableItemType = enumerableItemType,
-            ReportsPaging = ObservableQueryPaging.ReportsPaging(typeof(T)),
             TransferMode = transferMode,
-            SubscriptionQueryContext = authorizedQueryContext ?? queryContextManager.Current
+            SubscriptionQueryContext = subscriptionQueryContext
         };
 
         // Interception (compliance/PII release) is asynchronous. Emissions are serialized through this gate so
@@ -306,9 +308,10 @@ public partial class ObservableQueryDemultiplexer(
             var previousContext = httpRequestContextAccessor.Current;
             try
             {
+                var emissionPaging = pagingQueryContext is null ? fallbackPaging : ObservableQueryPaging.Capture(pagingQueryContext);
                 await emissionGate.WaitAsync(subscriptionToken);
                 gateAcquired = true;
-                await DeliverEmission(data);
+                await DeliverEmission(data, emissionPaging);
             }
             catch (Exception error) when (IsDisconnect(error, subscriptionToken))
             {
@@ -376,7 +379,7 @@ public partial class ObservableQueryDemultiplexer(
             }
         }
 
-        async Task DeliverEmission(T data)
+        async Task DeliverEmission(T data, PagingInfo emissionPaging)
         {
             // An emission that was already queued behind the gate when a guard terminated the subscription must
             // not still be written — the operation is ending.
@@ -398,7 +401,7 @@ public partial class ObservableQueryDemultiplexer(
             subscriptionToken.ThrowIfCancellationRequested();
 
             var changes = ComputeEmissionChanges(state, data, interceptedData);
-            var result = CreateSubjectResult(state, interceptedData, changes);
+            var result = CreateSubjectResult(state, interceptedData, changes, emissionPaging);
 
             subscriptionToken.ThrowIfCancellationRequested();
             var request = emissionGuards.HasGuards

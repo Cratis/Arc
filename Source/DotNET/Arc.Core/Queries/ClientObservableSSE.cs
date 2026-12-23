@@ -99,6 +99,7 @@ public class ClientObservableSSE<T>(
             var gateHeld = false;
             try
             {
+                var paging = ObservableQueryPaging.PagingFor(data, queryContext);
                 await emissionGate.WaitAsync(cts.Token);
                 gateHeld = true;
                 if (cts.IsCancellationRequested || isTerminated)
@@ -106,7 +107,7 @@ public class ClientObservableSSE<T>(
                     return;
                 }
 
-                await WriteEmission(data);
+                await WriteEmission(data, paging);
             }
             catch (Exception ex)
             {
@@ -130,7 +131,7 @@ public class ClientObservableSSE<T>(
             }
         }
 
-        async Task WriteEmission(T data)
+        async Task WriteEmission(T data, PagingInfo paging)
         {
             using var emissionIdentity = context is ObservableQuerySubscriptionHttpRequestContext selectedSubscription
                 ? selectedSubscription.BeginEmission()
@@ -143,7 +144,7 @@ public class ClientObservableSSE<T>(
                 logger.ObservableForwardingNullItem();
             }
 
-            queryResult.Paging = ObservableQueryPaging.PagingFor(data, queryContext);
+            queryResult.Paging = paging;
 
             // Next() is invoked by the subject's producer on its own thread, where the AsyncLocal tenant
             // context set up for this connection does not flow. Restoring it here — and resolving through
