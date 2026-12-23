@@ -59,6 +59,35 @@ public static class DbSetObserveExtensions
             (entities, observable) => observable.OnNext([.. entities]));
     }
 
+    /// <summary>
+    /// Create an observable query for a <see cref="DbContext"/> that the application creates itself, one that is not registered in dependency injection.
+    /// </summary>
+    /// <param name="dbSet"><see cref="DbSet{TEntity}"/> to observe. Only its model and connection are read, so it can belong to a short-lived context.</param>
+    /// <param name="createDbContext">Creates a fresh <see cref="DbContext"/>, with the connection to observe, for every re-query. It is disposed after the query.</param>
+    /// <param name="filter">Optional filter expression.</param>
+    /// <param name="configure">Optional function to configure the query (e.g., adding includes).</param>
+    /// <param name="ignoreQueryContext">Whether to ignore client paging, sorting, and total count updates.</param>
+    /// <typeparam name="TEntity">Type of entity in the DbSet.</typeparam>
+    /// <returns><see cref="ISubject{T}"/> with a collection of the type for the DbSet.</returns>
+    /// <remarks>
+    /// Observations of the same database share one listener connection.
+    /// </remarks>
+    public static ISubject<IEnumerable<TEntity>> ObserveUsing<[DynamicallyAccessedMembers(EntityTypeMembers.Required)] TEntity>(
+        this DbSet<TEntity> dbSet,
+        Func<DbContext> createDbContext,
+        Expression<Func<TEntity, bool>>? filter = null,
+        Func<DbSet<TEntity>, IQueryable<TEntity>>? configure = null,
+        bool ignoreQueryContext = false)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(createDbContext);
+        filter ??= _ => true;
+        return dbSet.ObserveCore(
+            new ObservationRequest<TEntity>(filter, configure, ignoreQueryContext, createDbContext),
+            entities => new BehaviorSubject<IEnumerable<TEntity>>(entities),
+            (entities, observable) => observable.OnNext([.. entities]));
+    }
+
     /// <summary>Observe all entities with the query-context option before the optional configuration.</summary>
     /// <param name="dbSet">The DbSet to observe.</param>
     /// <param name="ignoreQueryContext">Whether to ignore client paging, sorting, and total count updates.</param>
@@ -730,10 +759,12 @@ public static class DbSetObserveExtensions
     /// <param name="Filter">The filter expression.</param>
     /// <param name="Configure">Optional function to configure the query.</param>
     /// <param name="IgnoreQueryContext">Whether to ignore client paging, sorting, and total count updates.</param>
+    /// <param name="ContextFactory">Optional factory creating a fresh DbContext for each re-query, instead of resolving one from dependency injection.</param>
     internal sealed record ObservationRequest<TEntity>(
         Expression<Func<TEntity, bool>> Filter,
         Func<DbSet<TEntity>, IQueryable<TEntity>>? Configure,
-        bool IgnoreQueryContext)
+        bool IgnoreQueryContext,
+        Func<DbContext>? ContextFactory = null)
         where TEntity : class;
 
     /// <summary>
@@ -765,8 +796,25 @@ public static class DbSetObserveExtensions
         /// <returns>The matching entities.</returns>
         public List<TEntity> Execute()
         {
-            using var scope = ScopeFactory.CreateScope();
-            var freshDbContext = (DbContext)scope.ServiceProvider.GetRequiredService(DbContextType);
+            using var scope = Request.ContextFactory is null ? ScopeFactory.CreateScope() : null;
+            var freshDbContext = Request.ContextFactory is { } factory
+                ? factory()
+                : (DbContext)scope!.ServiceProvider.GetRequiredService(DbContextType);
+            try
+            {
+                return Execute(freshDbContext);
+            }
+            finally
+            {
+                if (Request.ContextFactory is not null)
+                {
+                    freshDbContext.Dispose();
+                }
+            }
+        }
+
+        List<TEntity> Execute(DbContext freshDbContext)
+        {
             var freshDbSet = EntityType.HasSharedClrType ? freshDbContext.Set<TEntity>(EntityType.Name) : freshDbContext.Set<TEntity>();
             var baseQuery = ApplyConfigure(freshDbSet, Request.Configure).Where(Request.Filter);
             if (!Request.IgnoreQueryContext)

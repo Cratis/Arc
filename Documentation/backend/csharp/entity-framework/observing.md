@@ -57,17 +57,29 @@ These fragments use the `dbContext`, `email`, and `customerId` from the earlier 
 
 `TotalItems` describes the primary DbSet's filtered count. It does not count an arbitrary result derived by combining sources. If combining them changes how the result should be paged, compute that result's count explicitly.
 
+### Observe a context you create yourself
+
+`Observe()` re-queries by resolving the `DbContext` type from dependency injection. A host that creates its contexts at runtime, for example one per tenant or database with its own connection string, has nothing to resolve. Use `ObserveUsing` and supply the factory. It is called for every re-query, and Arc disposes the context it returns:
+
+```csharp
+var observable = dbContext.Orders.ObserveUsing(() => CreateContextFor(connectionString));
+```
+
+The `dbSet` you call it on only provides the model and the connection to listen on, so it can belong to a short-lived context. `filter`, `configure` and `ignoreQueryContext` work as for `Observe`.
+
 ## Provider capabilities
 
 | Provider | In-process writes | External writes and prerequisites |
 | --- | --- | --- |
 | SQLite | SaveChanges through contexts with Arc's observation interceptor | No external notifier; `StartListening` is a no-op. No polling fallback. |
-| PostgreSQL | Same interception path | `LISTEN/NOTIFY`; Arc attempts to create a function and table trigger. The database user needs suitable permissions, or an administrator must supply a compatible trigger/channel. |
+| PostgreSQL | Same interception path | `LISTEN/NOTIFY`; Arc attempts to create a function and a statement-level table trigger that sends the table name on the `arc_table_change` channel. The database user needs suitable permissions, or an administrator must supply a compatible trigger. All observations of one database share a single listener connection, released with the last observation. |
 | SQL Server | Same interception path | `SqlDependency` with Service Broker enabled and query-notification permissions/compatible queries. Arc attempts to enable Service Broker. No general polling fallback. |
 
 :::danger[Enabling Service Broker can terminate connections]
 When Service Broker is disabled, Arc attempts `ALTER DATABASE [databaseName] SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE`. With sufficient permissions, this operation can terminate other connections and roll back their transactions. Pre-provision Service Broker through a controlled administrative maintenance/deployment procedure and use least-privilege application credentials. Do not grant `ALTER DATABASE` merely to make `Observe()` initialize.
 :::
+
+The PostgreSQL listener needs a direct connection to the database. A pooler in transaction mode, such as PgBouncer, does not support `LISTEN`; point the connection string of the observed context at the database itself. Notifications are lost while the listener is disconnected, so after it reconnects every observation of the database queries again. The trigger survives `ALTER TABLE ... RENAME` and reports the name the table has when a statement runs, but a rename fires nothing itself. When you swap a table in that way, call `PostgreSqlChangeSignal.EnsureTrigger` for the new table and `PostgreSqlChangeSignal.Notify` for its final name in the same transaction.
 
 A PostgreSQL listener can start even when trigger creation fails. That alone does not establish that external changes are observable. Notifier setup failures are logged and observation can continue with in-process notifications only. Monitor logs and verify an external write in a test database before relying on cross-process updates.
 
