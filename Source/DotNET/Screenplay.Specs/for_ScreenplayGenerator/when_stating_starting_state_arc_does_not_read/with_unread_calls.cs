@@ -1,11 +1,15 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Screenplay.for_ScreenplayGenerator.given;
+
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
 /// <summary>Checks each source variation against the document and its diagnostics.</summary>
 public class with_unread_calls : Specification
 {
+    const string EarlyExecutionBeforeCaller = "early Execute before caller registration on an open command";
+
     (string Case, string Call, string? Location, string[] Errors, ScreenplayGenerationResult Result)[] _cases;
 
     static IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
@@ -13,7 +17,8 @@ public class with_unread_calls : Specification
             .Select(_ => (_.Addition, _.Call, LocationOf(_.Addition), StartingStateScenarios.With(_.Scenario, _.Addition)))
             .Concat([
                 ("event: AppendOnce", "AppendOnce", null, StartingStateScenarios.With("event", "AppendOnce")),
-                ("event: arrange through When", "Events", null, StartingStateScenarios.With("event", "arrange through When"))
+                ("event: arrange through When", "Events", null, StartingStateScenarios.With("event", "arrange through When")),
+                (EarlyExecutionBeforeCaller, "Execute", null, OpenCommandWithEarlyExecution())
             ])
             .Concat(ReactorStartingState.Cases);
 
@@ -47,6 +52,19 @@ public class with_unread_calls : Specification
     void should_not_disclose_any_fixture_value() => _cases
         .Where(_ => _.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(StartingStateScenarios.FixtureValue, StringComparison.Ordinal)))
         .Select(_ => _.Case).ShouldBeEmpty();
+
+    [Fact]
+    void should_name_early_execution_before_the_caller_initialization_reason()
+    {
+        var message = _cases.Single(_ => _.Case == EarlyExecutionBeforeCaller).Result.Diagnostics.Single().Message;
+        var action = message.IndexOf("'Execute'", StringComparison.Ordinal);
+        var initialization = message.IndexOf("initialized before the caller is registered", StringComparison.Ordinal);
+        (action >= 0 && initialization > action).ShouldBeTrue();
+    }
+
+    static (string Path, string Text)[] OpenCommandWithEarlyExecution() => CallerScenarioSources.With(
+        $"_scenario.Execute(new RegisterAuthor(\"author\", \"Prior\")); {CallerScenarioSources.Setup(CallerScenarioSources.RolePrincipal)}",
+        authorization: string.Empty);
 
     static string? LocationOf(string addition) => addition switch
     {

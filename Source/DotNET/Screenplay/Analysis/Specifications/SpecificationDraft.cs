@@ -61,6 +61,9 @@ public class SpecificationDraft
     /// </summary>
     public string? Unreadable { get; private set; }
 
+    /// <summary>Gets whether unread starting state was the first reason the scenario could not be read.</summary>
+    internal bool HasUnreadStartingState { get; private set; }
+
     /// <summary>
     /// Gets the occurrence sources being compared while an event scenario is read.
     /// </summary>
@@ -81,6 +84,17 @@ public class SpecificationDraft
     /// </summary>
     /// <param name="reason">What made it unreadable.</param>
     public void CannotRead(string reason) => Unreadable ??= reason;
+
+    /// <summary>Records unread starting state without replacing an existing rejection.</summary>
+    /// <param name="reason">What made the starting state unreadable.</param>
+    internal void CannotReadStartingState(string reason)
+    {
+        if (Unreadable is null)
+        {
+            HasUnreadStartingState = true;
+            CannotRead(reason);
+        }
+    }
 
     /// <summary>
     /// Gets exact rejection assertion locations.

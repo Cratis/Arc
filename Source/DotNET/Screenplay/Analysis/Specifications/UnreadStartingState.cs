@@ -42,7 +42,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
             .FirstOrDefault(_ => _ is not null);
         if (reason is not null)
         {
-            draft.CannotRead(reason);
+            draft.CannotReadStartingState(reason);
         }
     }
 
