@@ -77,9 +77,19 @@ public static class IntegrationTesting
         {
             public class CommandScenario<TCommand>
             {
+                public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; } = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+
                 public Task<CommandResult> Execute(TCommand command) => Task.FromResult(new CommandResult());
 
                 public Task<Result> Validate(TCommand command) => Task.FromResult(new Result());
+            }
+
+            public static class CommandScenarioGeneratedValueExtensions
+            {
+                extension<TCommand>(CommandScenario<TCommand> scenario)
+                {
+                    public CommandScenario<TCommand> Clock(System.DateTimeOffset instant) => scenario;
+                }
             }
 
             public class Result
@@ -102,6 +112,10 @@ public static class IntegrationTesting
                     public IEventSequence EventSequence => null!;
 
                     public Cratis.Chronicle.Testing.EventSequences.EventScenario EventScenario => new();
+
+                    public void AppendConcurrently(EventSourceId eventSourceId, params object[] events) { }
+
+                    public void AppendConcurrently(EventSourceId eventSourceId, Cratis.Arc.Chronicle.Streams.EventRoute route, params object[] events) { }
                 }
             }
 
@@ -137,6 +151,20 @@ public static class IntegrationTesting
             public class ReadModelScenario<TReadModel> : System.IDisposable
                 where TReadModel : class
             {
+                public ReadModelScenario(TReadModel? initialState = null) { }
+
+                public void CollectEventsFor(EventSourceId eventSourceId, System.Collections.Generic.IEnumerable<object> events) { }
+
+                public Task ProcessEventsFor(EventSourceId eventSourceId, System.Collections.Generic.IEnumerable<object> events) => Task.CompletedTask;
+
+                public Task ProcessAppendedEvents(System.Collections.Generic.IEnumerable<AppendedEvent> events) => Task.CompletedTask;
+
+                public void CollectReadModelFor(EventSourceId eventSourceId, TReadModel instance) { }
+
+                public void CollectReadModelFor(System.Collections.Generic.IReadOnlyDictionary<string, object> keyParts, TReadModel instance) { }
+
+                public ReadModelScenario<TReadModel> WithStrictFidelity() => this;
+
                 public TReadModel? Instance => null;
 
                 public System.Collections.Generic.IReadOnlyDictionary<EventSourceId, TReadModel> Instances => throw new System.NotSupportedException();
@@ -153,7 +181,15 @@ public static class IntegrationTesting
             {
                 public ReadModelSourceGivenBuilder<TReadModel> ForEventSource(EventSourceId eventSourceId) => new();
 
+                public ReadModelKeyGivenBuilder<TReadModel> ForKey(System.Collections.Generic.IReadOnlyDictionary<string, object> keyParts) => new();
+
                 public ReadModelSourceGivenBuilder<TReadModel> ForEventSourceId(EventSourceId eventSourceId) => new();
+            }
+
+            public class ReadModelKeyGivenBuilder<TReadModel>
+                where TReadModel : class
+            {
+                public Task ReadModel(TReadModel readModel) => Task.CompletedTask;
             }
 
             public class ReadModelSourceGivenBuilder<TReadModel>
@@ -175,6 +211,8 @@ public static class IntegrationTesting
             {
                 public ReactorScenarioGivenBuilder<TReactor> Given => new();
 
+                public Task Redeliver(RecordedOccurrence occurrence) => Task.CompletedTask;
+
                 public System.Collections.Generic.IReadOnlyList<object> Produced => [];
 
                 public void ShouldHaveProduced<T>()
@@ -190,8 +228,12 @@ public static class IntegrationTesting
                 }
             }
 
+            public record RecordedOccurrence(object Event, EventContext Context);
+
             public class ReactorScenarioGivenBuilder<TReactor>
             {
+                public Task Page(params EventForEventSourceId[] events) => Task.CompletedTask;
+
                 public ReactorSourceGivenBuilder<TReactor> ForEventSource(EventSourceId eventSourceId) => new();
 
                 public ReactorSourceGivenBuilder<TReactor> ForEventSourceId(EventSourceId eventSourceId) => new();
@@ -200,6 +242,12 @@ public static class IntegrationTesting
             public class ReactorSourceGivenBuilder<TReactor>
             {
                 public Task Events(params object[] events) => Task.CompletedTask;
+
+                public RecordedOccurrence History(object @event) => new();
+
+                public System.Collections.Generic.IReadOnlyList<RecordedOccurrence> History(params object[] events) => [];
+
+                public ReactorSourceGivenBuilder<TReactor> NoReadModel<TReadModel>() => this;
 
                 public ReactorSourceGivenBuilder<TReactor> ReadModel<TReadModel>(TReadModel readModel) => this;
             }
