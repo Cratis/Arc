@@ -11,7 +11,10 @@ internal static class StartingStateScenarios
     const string Key = "new Dictionary<string, object> { [\"Number\"] = 42 }";
     const string Source = "EventSourceId.New()";
     const string Given = "await _scenario.Given.ForEventSource(\"project\").Events(new ProjectRegistered(\"Prior\"));";
-    const string AppendOnce = $"await _scenario.EventSequence.AppendOnce({Source}, {Event}, new IdempotencyKey(\"fixture-value-not-for-diagnostics\"));";
+    const string AppendOnceCall = $"_scenario.EventSequence.AppendOnce({Source}, {Event}, new IdempotencyKey(\"fixture-value-not-for-diagnostics\"))";
+    const string AppendOnce = $"await {AppendOnceCall};";
+    const string Seed = $"_scenario.Given.ForEventSource({Source}).Events({Event});";
+    const string Execute = "await _scenario.Execute(new RegisterProject(\"project\", FixtureValue));";
 
     const string Registration = """
         using Cratis.Arc.Commands.ModelBound;
@@ -48,55 +51,69 @@ internal static class StartingStateScenarios
     public const string FixtureValue = "fixture-value-not-for-diagnostics";
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for the read-model cases.</summary>
-    public static TheoryData<string, string, string> ReadModelCases => new()
-    {
-        { "read model", $"_scenario.CollectEventsFor({Source}, [{Event}]);", "CollectEventsFor" },
-        { "read model", $"await _scenario.ProcessEventsFor({Source}, [{Event}]);", "ProcessEventsFor" },
-        { "read model", "await _scenario.ProcessAppendedEvents([new AppendedEvent(default!, new ProjectRegistered(\"fixture-value-not-for-diagnostics\"))]);", "ProcessAppendedEvents" },
-        { "read model", $"_scenario.CollectReadModelFor({Source}, {State});", "CollectReadModelFor" },
-        { "read model", $"_scenario.CollectReadModelFor({Key}, {State});", "CollectReadModelFor" },
-        { "read model", $"await _scenario.Given.ForKey({Key}).ReadModel({State});", "Given.ForKey(...).ReadModel" },
-        { "read model", "initial state in a field", "new ReadModelScenario<ProjectOverview>(initialState)" },
-        { "read model", "initial state in a constructor", "new ReadModelScenario<ProjectOverview>(initialState)" },
-        { "read model", "initial state in Establish", "new ReadModelScenario<ProjectOverview>(initialState)" }
-    };
+    public static (string Scenario, string Addition, string Call)[] ReadModelCases =>
+    [
+        ("read model", $"_scenario.CollectEventsFor({Source}, [{Event}]);", "CollectEventsFor"),
+        ("read model", $"await _scenario.ProcessEventsFor({Source}, [{Event}]);", "ProcessEventsFor"),
+        ("read model", "await _scenario.ProcessAppendedEvents([new AppendedEvent(default!, new ProjectRegistered(\"fixture-value-not-for-diagnostics\"))]);", "ProcessAppendedEvents"),
+        ("read model", $"_scenario.CollectReadModelFor({Source}, {State});", "CollectReadModelFor"),
+        ("read model", $"_scenario.CollectReadModelFor({Key}, {State});", "CollectReadModelFor"),
+        ("read model", $"await _scenario.Given.ForKey({Key}).ReadModel({State});", "Given.ForKey(...).ReadModel"),
+        ("read model", "initial state in a field", "new ReadModelScenario<ProjectOverview>(initialState)"),
+        ("read model", "initial state in a constructor", "new ReadModelScenario<ProjectOverview>(initialState)"),
+        ("read model", "initial state in Establish", "new ReadModelScenario<ProjectOverview>(initialState)")
+    ];
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for the command cases.</summary>
-    public static TheoryData<string, string, string> CommandCases => new()
-    {
-        { "command", $"_scenario.AppendConcurrently({Source}, {Event});", "AppendConcurrently" },
-        { "command", $"_scenario.AppendConcurrently({Source}, default(Cratis.Arc.Chronicle.Streams.EventRoute)!, {Event});", "AppendConcurrently" },
-        { "command", AppendOnce, "AppendOnce" },
-        { "command", $"await _scenario.EventSequence.Append<ProjectEventSource>({Source}, {Event});", "Append" },
-        { "command", "await _scenario.EventSequence.CompleteStream(EventStreamType.All, EventStreamId.Default);", "CompleteStream" },
-        { "command", "await _scenario.Execute(new RegisterProject(\"project\", FixtureValue));", "Execute" },
-        { "command", "await new HttpClient().ExecuteCommand(\"/register\", new RegisterProject(\"project\", FixtureValue));", "ExecuteCommand" },
-        { "command", "recognised seed in Because", "Events" }
-    };
+    public static (string Scenario, string Addition, string Call)[] CommandCases =>
+    [
+        ("command", $"_scenario.AppendConcurrently({Source}, {Event});", "AppendConcurrently"),
+        ("command", $"_scenario.AppendConcurrently({Source}, default(Cratis.Arc.Chronicle.Streams.EventRoute)!, {Event});", "AppendConcurrently"),
+        ("command", AppendOnce, "AppendOnce"),
+        ("command", $"await _scenario.EventSequence.Append<ProjectEventSource>({Source}, {Event});", "Append"),
+        ("command", "await _scenario.EventSequence.CompleteStream(EventStreamType.All, EventStreamId.Default);", "CompleteStream"),
+        ("command", "await _scenario.Execute(new RegisterProject(\"project\", FixtureValue));", "Execute"),
+        ("command", "await new HttpClient().ExecuteCommand(\"/register\", new RegisterProject(\"project\", FixtureValue));", "ExecuteCommand"),
+        ("command", "recognised seed in Because", "Events"),
+        ("command", "event action in Because", "Events"),
+        ("command", "command helper in Because", "Execute")
+    ];
 
     /// <summary>Gets the scenario types, fixture additions, and expected call names for setup reached outside the direct steps.</summary>
-    public static TheoryData<string, string, string> IndirectCases => new()
-    {
-        { "command", "base context", "AppendOnce" },
-        { "command", "helper", "Events" },
-        { "command", "extension helper", "AppendOnce" },
-        { "command", "constructor", "Events" },
-        { "command", "unknown method", "ConfigureNewState" }
-    };
+    public static (string Scenario, string Addition, string Call)[] IndirectCases =>
+    [
+        ("command", "base context", "AppendOnce"),
+        ("command", "helper", "Events"),
+        ("command", "extension helper", "AppendOnce"),
+        ("command", "constructor", "Events"),
+        ("command", "unknown method", "ConfigureNewState"),
+        ("command", "base Given", "Events"),
+        ("command", "base When", "Execute"),
+        ("command", "write in Returns argument", "AppendOnce"),
+        ("command", "write in Throws argument", "AppendOnce"),
+        ("command", "helper object", "Events"),
+        ("command", "helper object constructor", "Events")
+    ];
 
     /// <summary>Gets the harmless modifications that must leave the complete scenario unchanged.</summary>
-    public static TheoryData<string, string> HarmlessCases => new()
-    {
-        { "command", "_scenario.Services.AddSingleton<object>();" },
-        { "command", "_scenario.Clock(DateTimeOffset.UnixEpoch);" },
-        { "command", "substitute" },
-        { "read model", "_scenario.WithStrictFidelity();" },
-        { "command", "await _scenario.Validate(new RegisterProject(\"project\", FixtureValue));" },
-        { "read model", "null initial state" },
-        { "read model", "default initial state" },
-        { "command", "_scenario.Describe();" },
-        { "command", "uncalled helper" }
-    };
+    public static (string Scenario, string Addition)[] HarmlessCases =>
+    [
+        ("command", "_scenario.Services.AddSingleton<object>();"),
+        ("command", "_scenario.Clock(DateTimeOffset.UnixEpoch);"),
+        ("command", "substitute"),
+        ("read model", "_scenario.WithStrictFidelity();"),
+        ("command", "await _scenario.Validate(new RegisterProject(\"project\", FixtureValue));"),
+        ("read model", "null initial state"),
+        ("read model", "default initial state"),
+        ("command", "_scenario.Describe();"),
+        ("command", "uncalled helper"),
+        ("command", "harmless aliases"),
+        ("command", "Throws"),
+        ("command", "ThrowsForAnyArgs"),
+        ("command", "ThrowsAsync"),
+        ("command", "ThrowsAsyncForAnyArgs"),
+        ("command", "harmless helper object")
+    ];
 
     /// <summary>Builds the app and the scenario differing from the baseline only by the given modification.</summary>
     /// <param name="scenario">The kind of scenario to write.</param>
@@ -111,10 +128,10 @@ internal static class StartingStateScenarios
             ("Projects/Overview/ListProjects/when_registering/and_reading_projects.cs", ReadModel(addition)),
             (IntegrationTesting.Path, IntegrationTesting.Source)
         ],
-        "event" =>
+        "event" or "event with command target" =>
         [
             ("Projects/Registration/RegisterProject/RegisterProject.cs", Registration),
-            ("Projects/Registration/RegisterProject/when_registering/and_appending_to_the_log.cs", EventScenario(addition)),
+            ("Projects/Registration/RegisterProject/when_registering/and_appending_to_the_log.cs", EventScenario(addition, scenario == "event with command target")),
             (IntegrationTesting.Path, IntegrationTesting.Source)
         ],
         _ =>
@@ -177,7 +194,7 @@ internal static class StartingStateScenarios
     {
         var (establish, extraMember) = addition switch
         {
-            "helper" => ("SeedProject();", $"void SeedProject() => _scenario.Given.ForEventSource({Source}).Events({Event});"),
+            "helper" => ("SeedProject();", $"void SeedProject() => {Seed}"),
             "extension helper" => ("await _scenario.SeedProject();", string.Empty),
             "constructor" => (string.Empty, $"public and_issuing_a_command() => _scenario.Given.ForEventSource({Source}).Events({Event});"),
             "unknown method" => ("_scenario.ConfigureNewState(FixtureValue);", string.Empty),
@@ -187,25 +204,37 @@ internal static class StartingStateScenarios
                 sequence.Received().AppendOnce({{Source}}, {{Event}}, new IdempotencyKey(FixtureValue));
                 sequence.When(_ => _.AppendOnce({{Source}}, {{Event}}, new IdempotencyKey(FixtureValue))).Do(_ => { });
                 """, string.Empty),
+            "command helper in Because" => (string.Empty, $"async Task ExecuteFirst() {{ {Execute} }}"),
+            "write in Returns argument" => ($"Substitute.For<Func<AppendResult>>()().Returns(await {AppendOnceCall});", string.Empty),
+            "write in Throws argument" => ($"Substitute.For<Func<object>>()().Throws(new InvalidOperationException((await {AppendOnceCall}).ToString()));", string.Empty),
+            "Throws" or "ThrowsForAnyArgs" or "ThrowsAsync" or "ThrowsAsyncForAnyArgs" => (SubstituteThrows(addition), string.Empty),
+            "helper object" or "harmless helper object" => ("new ProjectSeeder(_scenario).Seed();", string.Empty),
+            "helper object constructor" => ("_ = new ProjectSeeder(_scenario);", string.Empty),
             "uncalled helper" => (string.Empty, $"async Task NeverCalled() {{ {AppendOnce} }}"),
             _ => (addition.EndsWith(';') ? addition : string.Empty, string.Empty)
         };
-        var baseClass = addition == "base context" ? "given_a_project" : "Specification";
-        var baseContext = addition == "base context" ? $$"""
+        var lifecycle = BaseLifecycle(addition);
+        var baseClass = lifecycle.Length > 0 ? "given_a_project" : "Specification";
+        var baseContext = lifecycle.Length > 0 ? $$"""
             public class given_a_project : Specification
             {
-                readonly CommandScenario<RegisterProject> _baseScenario = new();
+                const string FixtureValue = "{{FixtureValue}}";
+                readonly CommandScenario<RegisterProject> _scenario = new();
 
-                async Task Establish() => {{AppendOnce.Replace("_scenario", "_baseScenario", StringComparison.Ordinal)}}
+                {{lifecycle}}
             }
             """ : string.Empty;
         var extension = addition == "extension helper" ? $$"""
             public static Task SeedProject(this CommandScenario<RegisterProject> scenario) =>
                 scenario.EventSequence.AppendOnce({{Source}}, {{Event}}, new IdempotencyKey("fixture-value-not-for-diagnostics"));
             """ : string.Empty;
-        var because = addition == "recognised seed in Because"
-            ? $"_scenario.Given.ForEventSource({Source}).Events({Event});"
-            : string.Empty;
+        var because = addition switch
+        {
+            "recognised seed in Because" => Seed,
+            "event action in Because" => $"await _scenario.EventScenario.When.ForEventSource(\"project\").Events({Event});",
+            "command helper in Because" => "await ExecuteFirst();",
+            _ => string.Empty
+        };
 
         return $$"""
             using System;
@@ -221,6 +250,7 @@ internal static class StartingStateScenarios
             using Cratis.Specifications;
             using Microsoft.Extensions.DependencyInjection;
             using NSubstitute;
+            using NSubstitute.ExceptionExtensions;
             using Projects.Projects.Overview.ListProjects;
             using Projects.Projects.Registration.RegisterProject;
             using Xunit;
@@ -250,6 +280,8 @@ internal static class StartingStateScenarios
                 [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>("project", e => e.Name == "Registered");
             }
 
+            {{Seeder(addition)}}
+
             public class ProjectEventSource : Cratis.Chronicle.EventSources.IEventSource;
 
             public static class ProjectSetup
@@ -260,8 +292,46 @@ internal static class StartingStateScenarios
             """;
     }
 
-    static string EventScenario(string addition) => $$"""
+    static string BaseLifecycle(string addition) => addition switch
+    {
+        "base context" => $"async Task Establish() => {AppendOnce}",
+        "base Given" => $"void Given() => {Seed}",
+        "base When" => $"async Task When() => {Execute}",
+        "harmless aliases" => """
+            void Given() => _scenario.Describe();
+
+            async Task When() => await _scenario.Validate(new RegisterProject("project", FixtureValue));
+            """,
+        _ => string.Empty
+    };
+
+    static string SubstituteThrows(string method) => $$"""
+        var sequence = Substitute.For<IEventSequence>();
+        sequence.AppendOnce({{Source}}, {{Event}}, new IdempotencyKey(FixtureValue)).{{method}}(new InvalidOperationException());
+        """;
+
+    static string Seeder(string addition) => addition switch
+    {
+        "helper object" or "harmless helper object" => $$"""
+            public class ProjectSeeder(CommandScenario<RegisterProject> _scenario)
+            {
+                public void Seed() => Prepare();
+
+                void Prepare() => {{(addition == "helper object" ? Seed : "_scenario.Describe();")}}
+            }
+            """,
+        "helper object constructor" => $$"""
+            public class ProjectSeeder
+            {
+                public ProjectSeeder(CommandScenario<RegisterProject> _scenario) => {{Seed}}
+            }
+            """,
+        _ => string.Empty
+    };
+
+    static string EventScenario(string addition, bool withCommandTarget) => $$"""
         using System.Threading.Tasks;
+        using Cratis.Arc.Testing.Commands;
         using Cratis.Chronicle.EventSequences;
         using Cratis.Chronicle.Events;
         using Cratis.Chronicle.Testing.EventSequences;
@@ -273,12 +343,13 @@ internal static class StartingStateScenarios
         public class and_appending_to_the_log
         {
             readonly EventScenario _scenario = new();
+            {{(withCommandTarget ? "readonly CommandScenario<RegisterProject> _command = new();" : string.Empty)}}
             readonly EventSourceId _id = new("project");
 
             async Task Establish()
             {
                 await _scenario.Given.ForEventSource(_id).Events(new ProjectRegistered("Prior"));
-                {{(addition == "AppendOnce" ? AppendOnce : $"await _scenario.When.ForEventSource(_id).Events({Event});")}}
+                {{EventSetup(addition)}}
             }
 
             async Task Because() => await _scenario.When.ForEventSource(_id).Events(new ProjectRegistered("Registered"));
@@ -286,4 +357,11 @@ internal static class StartingStateScenarios
             [Fact] Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>(_id, e => e.Name == "Registered");
         }
         """;
+
+    static string EventSetup(string addition) => addition switch
+    {
+        "AppendOnce" => AppendOnce,
+        "arrange through When" => $"await _scenario.When.ForEventSource(_id).Events({Event});",
+        _ => string.Empty
+    };
 }

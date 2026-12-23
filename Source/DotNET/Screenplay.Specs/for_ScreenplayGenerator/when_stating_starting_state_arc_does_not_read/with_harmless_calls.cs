@@ -3,19 +3,33 @@
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
-public class with_harmless_calls
+public class with_harmless_calls : Specification
 {
-    public static TheoryData<string, string> Cases => StartingStateScenarios.HarmlessCases;
+    (string Name, string[] Errors, ScreenplayGenerationResult Baseline, ScreenplayGenerationResult Changed)[] _cases;
+    ScreenplayGenerationResult _event;
+    string[] _eventErrors;
 
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void should_keep_the_same_document(string scenario, string addition)
+    void Because()
     {
-        var baseline = LeftOutScenario.Generate(StartingStateScenarios.With(scenario));
-        var changed = LeftOutScenario.Generate(StartingStateScenarios.With(scenario, addition));
-
-        Assert.Single(baseline.Model.Slices.SelectMany(_ => _.Specifications));
-        changed.Source.ShouldEqual(baseline.Source);
-        changed.Diagnostics.ShouldBeEmpty();
+        _cases = StartingStateScenarios.HarmlessCases.Select(input =>
+        {
+            var (baselineErrors, baseline) = a_rejected_starting_state.Generate(StartingStateScenarios.With(input.Scenario));
+            var (changedErrors, changed) = a_rejected_starting_state.Generate(StartingStateScenarios.With(input.Scenario, input.Addition));
+            return (input.Addition, baselineErrors.Concat(changedErrors).ToArray(), baseline, changed);
+        }).ToArray();
+        (_eventErrors, _event) = a_rejected_starting_state.Generate(StartingStateScenarios.With("event"));
     }
+
+    [Fact] void should_bind_each_fixture() => _cases.SelectMany(_ => _.Errors).Concat(_eventErrors).ShouldBeEmpty();
+
+    [Fact]
+    void should_keep_each_scenario_and_its_document() => _cases
+        .Where(_ => _.Baseline.Model.Slices.SelectMany(slice => slice.Specifications).Count() != 1 || _.Changed.Source != _.Baseline.Source)
+        .Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact] void should_not_warn_about_harmless_calls() => _cases.Where(_ => _.Changed.Diagnostics.Count > 0).Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact] void should_keep_the_event_appended_as_the_action() => _event.Model.Slices.SelectMany(_ => _.Specifications).Count().ShouldEqual(1);
+
+    [Fact] void should_not_warn_about_the_event_action() => _event.Diagnostics.ShouldBeEmpty();
 }

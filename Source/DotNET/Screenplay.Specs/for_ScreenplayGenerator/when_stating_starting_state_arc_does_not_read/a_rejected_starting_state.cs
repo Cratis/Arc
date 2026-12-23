@@ -1,0 +1,53 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
+
+/// <summary>Checks each source variation against the document and its diagnostics.</summary>
+public abstract class a_rejected_starting_state : Specification
+{
+    (string Case, string Call, string? Location, string[] Errors, ScreenplayGenerationResult Result)[] _cases;
+
+    /// <summary>Gets named source variations with the call each warning is expected to identify.</summary>
+    protected abstract IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases { get; }
+
+    void Because() => _cases = Cases.Select(input =>
+    {
+        var (errors, result) = Generate(input.Sources);
+        return (input.Name, input.Call, input.Location, errors, result);
+    }).ToArray();
+
+    [Fact] void should_bind_each_fixture() => _cases.SelectMany(_ => _.Errors.Select(error => $"{_.Case}: {error}")).ShouldBeEmpty();
+
+    [Fact] void should_omit_each_scenario() => _cases.Where(_ => _.Result.Model.Slices.Any(slice => slice.Specifications.Any())).Select(_ => _.Case).ShouldBeEmpty();
+
+    [Fact]
+    void should_report_one_unreadable_scenario_warning() => _cases
+        .Where(_ => !_.Result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity))
+            .SequenceEqual([(ScreenplayDiagnosticCodes.UnreadableSpecification, ScreenplayDiagnosticSeverity.Warning)]))
+        .Select(_ => _.Case).ShouldBeEmpty();
+
+    [Fact]
+    void should_name_the_unread_call() => _cases
+        .Where(_ => !_.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{_.Call}'", StringComparison.Ordinal)))
+        .Select(_ => _.Case).ShouldBeEmpty();
+
+    [Fact]
+    void should_identify_where_the_call_is_written_when_needed() => _cases
+        .Where(_ => _.Location is { } location && !_.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(location, StringComparison.Ordinal)))
+        .Select(_ => _.Case).ShouldBeEmpty();
+
+    [Fact]
+    void should_not_disclose_any_fixture_value() => _cases
+        .Where(_ => _.Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(StartingStateScenarios.FixtureValue, StringComparison.Ordinal)))
+        .Select(_ => _.Case).ShouldBeEmpty();
+
+    /// <summary>Generates the document and collects source binding errors for the test.</summary>
+    /// <param name="sources">The application and specification source.</param>
+    /// <returns>The binding errors and the generation result.</returns>
+    internal static (string[] Errors, ScreenplayGenerationResult Result) Generate((string Path, string Text)[] sources)
+    {
+        var compilation = Analyzed.Compile(sources);
+        return (Analyzed.ErrorsIn(compilation).ToArray(), new ScreenplayGenerator().Generate(compilation, new ScreenplayOptions()));
+    }
+}

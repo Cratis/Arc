@@ -5,7 +5,7 @@ using Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating_reactions.gi
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
-public class in_a_reactor_scenario : a_reacting_application
+public class in_a_reactor_scenario : a_rejected_starting_state
 {
     const string Reactor = """
         public class Welcomer : IReactor
@@ -14,13 +14,17 @@ public class in_a_reactor_scenario : a_reacting_application
         }
         """;
 
-    [Theory]
-    [InlineData("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue));", "History")]
-    [InlineData("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue), new AuthorFiled(\"UK\"));", "History")]
-    [InlineData("_scenario.Given.ForEventSource(_id).NoReadModel<AuthorFiled>();", "NoReadModel")]
-    [InlineData("await _scenario.Given.Page(new EventForEventSourceId(_id, new AuthorFiled(FixtureValue)));", "Page")]
-    [InlineData("await _scenario.Redeliver(new RecordedOccurrence(new AuthorRegistered(FixtureValue, \"UK\"), default!));", "Redeliver")]
-    public void should_leave_out_the_scenario_and_name_the_call(string addition, string call)
+    /// <inheritdoc/>
+    protected override IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+    [
+        With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue));", "History"),
+        With("_scenario.Given.ForEventSource(_id).History(new AuthorFiled(FixtureValue), new AuthorFiled(\"UK\"));", "History"),
+        With("_scenario.Given.ForEventSource(_id).NoReadModel<AuthorFiled>();", "NoReadModel"),
+        With("await _scenario.Given.Page(new EventForEventSourceId(_id, new AuthorFiled(FixtureValue)));", "Page"),
+        With("await _scenario.Redeliver(new RecordedOccurrence(new AuthorRegistered(FixtureValue, \"UK\"), default!));", "Redeliver")
+    ];
+
+    static (string Name, string Call, string? Location, (string Path, string Text)[] Sources) With(string addition, string call)
     {
         var scenario = $$"""
             using System.Threading.Tasks;
@@ -51,13 +55,18 @@ public class in_a_reactor_scenario : a_reacting_application
                     _scenario.ShouldHaveProduced<AuthorWelcomed>(e => e.Name == "Jane Austen" && e.Greeting == "Welcome");
             }
             """;
-        LeftOutScenario.Assert(
-            [
-                ("Library/Authors/Registration/Registration.cs", Registration),
-                ("Library/Authors/Welcoming/Welcoming.cs", Welcoming + Reactor),
-                ("Library/Authors/Welcoming/when_an_author_is_registered/and_the_author_is_welcomed.cs", scenario),
-                (IntegrationTesting.Path, IntegrationTesting.Source)
-            ],
-            call);
+        return (addition, call, null,
+        [
+            ("Library/Authors/Registration/Registration.cs", ReactorStartingStateSources.RegistrationSource),
+            ("Library/Authors/Welcoming/Welcoming.cs", ReactorStartingStateSources.WelcomingSource + Reactor),
+            ("Library/Authors/Welcoming/when_an_author_is_registered/and_the_author_is_welcomed.cs", scenario),
+            (IntegrationTesting.Path, IntegrationTesting.Source)
+        ]);
+    }
+
+    abstract class ReactorStartingStateSources : a_reacting_application
+    {
+        public const string RegistrationSource = Registration;
+        public const string WelcomingSource = Welcoming;
     }
 }

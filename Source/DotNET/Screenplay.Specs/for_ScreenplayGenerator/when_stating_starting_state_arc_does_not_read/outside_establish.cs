@@ -3,19 +3,18 @@
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
-public class outside_establish
+public class outside_establish : a_rejected_starting_state
 {
-    [Theory]
-    [InlineData("base context", "AppendOnce", null)]
-    [InlineData("helper", "Events", "SeedProject")]
-    [InlineData("extension helper", "AppendOnce", null)]
-    [InlineData("constructor", "Events", "a constructor")]
-    public void should_leave_out_the_scenario_and_name_the_call(string addition, string call, string? location)
+    /// <inheritdoc/>
+    protected override IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+        StartingStateScenarios.IndirectCases.Select(_ => (_.Addition, _.Call, LocationOf(_.Addition), StartingStateScenarios.With(_.Scenario, _.Addition)));
+
+    static string? LocationOf(string addition) => addition switch
     {
-        var diagnostic = LeftOutScenario.Assert(StartingStateScenarios.With("command", addition), call);
-        if (location is not null)
-        {
-            diagnostic.Message.ShouldContain(location);
-        }
-    }
+        "helper" => "SeedProject",
+        "constructor" or "helper object constructor" => "a constructor",
+        "base Given" => "Given",
+        "base When" => "When",
+        _ => null
+    };
 }

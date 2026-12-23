@@ -8,49 +8,70 @@ using Cratis.Screenplay.Printing;
 
 namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
 
-public class when_a_scenario_has_starting_state_arc_does_not_read
+public class when_a_scenario_has_starting_state_arc_does_not_read : Specification
 {
-    public static TheoryData<string, string, string> ReadModelCases => StartingStateScenarios.ReadModelCases;
-    public static TheoryData<string, string, string> CommandCases => StartingStateScenarios.CommandCases;
-    public static TheoryData<string, string, string> IndirectCases => StartingStateScenarios.IndirectCases;
-    public static TheoryData<string, string> HarmlessCases => StartingStateScenarios.HarmlessCases;
+    (string Name, string Call, Analysis Analysis)[] _unread;
+    (string Name, Analysis Baseline, Analysis Changed, string BaselineDocument, string ChangedDocument)[] _harmless;
 
-    [Theory]
-    [MemberData(nameof(ReadModelCases))]
-    [MemberData(nameof(CommandCases))]
-    [MemberData(nameof(IndirectCases))]
-    public void should_replace_the_scenario_facts_with_one_diagnostic(string scenario, string addition, string call)
+    void Because()
     {
-        var contribution = Analyze(scenario, addition);
-
-        contribution.Facts.ShouldBeEmpty();
-        var diagnostic = Assert.Single(contribution.Diagnostics);
-        diagnostic.Code.ShouldEqual("ARCSP0001");
-        diagnostic.Message.ShouldContain($"'{call}'");
-        diagnostic.Message.ShouldNotContain(StartingStateScenarios.FixtureValue);
+        _unread = StartingStateScenarios.ReadModelCases.Concat(StartingStateScenarios.CommandCases).Concat(StartingStateScenarios.IndirectCases)
+            .Append(("event with command target", "AppendOnce", "AppendOnce"))
+            .Select(input => ($"{input.Scenario}: {input.Addition}", input.Call, Analyze(input.Scenario, input.Addition)))
+            .ToArray();
+        _harmless = StartingStateScenarios.HarmlessCases.Select(input =>
+        {
+            var baseline = Analyze(input.Scenario);
+            var changed = Analyze(input.Scenario, input.Addition);
+            return (input.Addition, baseline, changed, Lower(baseline.Contribution), Lower(changed.Contribution));
+        }).ToArray();
     }
 
-    [Theory]
-    [MemberData(nameof(HarmlessCases))]
-    public void should_contribute_the_same_scenario_with_harmless_calls(string scenario, string addition)
-    {
-        var baseline = Analyze(scenario);
-        var changed = Analyze(scenario, addition);
+    [Fact]
+    void should_bind_each_fixture() => _unread.SelectMany(_ => _.Analysis.Errors)
+        .Concat(_harmless.SelectMany(_ => _.Baseline.Errors.Concat(_.Changed.Errors))).ShouldBeEmpty();
 
-        Assert.Single(baseline.Facts.OfType<SpecificationScenarioFact>());
-        changed.Diagnostics.ShouldBeEmpty();
-        changed.Facts.Select(_ => _.Id.Value).ShouldEqual(baseline.Facts.Select(_ => _.Id.Value));
-        Lower(changed).ShouldEqual(Lower(baseline));
-    }
+    [Fact]
+    void should_omit_the_facts_for_unread_scenarios() => _unread
+        .Where(_ => _.Analysis.Contribution.Facts.Any()).Select(_ => _.Name).ShouldBeEmpty();
 
-    static AdapterContribution Analyze(string scenario, string addition = "")
+    [Fact]
+    void should_report_one_unreadable_scenario_diagnostic_for_each_unread_scenario() => _unread
+        .Where(_ => !_.Analysis.Contribution.Diagnostics.Select(diagnostic => diagnostic.Code).SequenceEqual(["ARCSP0001"]))
+        .Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact]
+    void should_name_the_unread_call() => _unread
+        .Where(_ => !_.Analysis.Contribution.Diagnostics.Any(diagnostic => diagnostic.Message.Contains($"'{_.Call}'", StringComparison.Ordinal)))
+        .Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact]
+    void should_not_disclose_any_fixture_value() => _unread
+        .Where(_ => _.Analysis.Contribution.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(StartingStateScenarios.FixtureValue, StringComparison.Ordinal)))
+        .Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact]
+    void should_keep_the_scenario_facts_with_harmless_calls() => _harmless
+        .Where(_ => _.Baseline.Contribution.Facts.OfType<SpecificationScenarioFact>().Count() != 1 ||
+            !_.Changed.Contribution.Facts.Select(fact => fact.Id.Value).SequenceEqual(_.Baseline.Contribution.Facts.Select(fact => fact.Id.Value)))
+        .Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact]
+    void should_lower_the_same_document_with_harmless_calls() => _harmless
+        .Where(_ => _.ChangedDocument != _.BaselineDocument).Select(_ => _.Name).ShouldBeEmpty();
+
+    [Fact]
+    void should_not_warn_about_harmless_calls() => _harmless
+        .Where(_ => _.Changed.Contribution.Diagnostics.Any()).Select(_ => _.Name).ShouldBeEmpty();
+
+    static Analysis Analyze(string scenario, string addition = "")
     {
         var compilation = Analyzed.Project("Projects", [], StartingStateScenarios.With(scenario, addition));
-        Analyzed.ErrorsIn(compilation).ShouldBeEmpty();
         var project = SourceProjects.Create("Projects", DotNetProjectRole.Application, compilation);
-        return new ArcSpecificationFactAdapter().Analyze(
+        var contribution = new ArcSpecificationFactAdapter().Analyze(
             new DotNetAnalysisContext([project]),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
+        return new(Analyzed.ErrorsIn(compilation).ToArray(), contribution);
     }
 
     static string Lower(AdapterContribution contribution)
@@ -59,4 +80,6 @@ public class when_a_scenario_has_starting_state_arc_does_not_read
         var lowering = new ScreenplayLowerer().Lower(graph, "Projects");
         return new ScreenplayPrinter().Print(lowering.Application);
     }
+
+    sealed record Analysis(string[] Errors, AdapterContribution Contribution);
 }

@@ -3,11 +3,12 @@
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_stating_starting_state_arc_does_not_read;
 
-public class in_an_event_scenario
+public class in_an_event_scenario : a_rejected_starting_state
 {
-    [Theory]
-    [InlineData("AppendOnce", "AppendOnce")]
-    [InlineData("arrange through When", "Events")]
-    public void should_leave_out_the_scenario_and_name_the_call(string addition, string call) =>
-        LeftOutScenario.Assert(StartingStateScenarios.With("event", addition), call);
+    /// <inheritdoc/>
+    protected override IEnumerable<(string Name, string Call, string? Location, (string Path, string Text)[] Sources)> Cases =>
+    [
+        ("AppendOnce", "AppendOnce", null, StartingStateScenarios.With("event", "AppendOnce")),
+        ("arrange through When", "Events", null, StartingStateScenarios.With("event", "arrange through When"))
+    ];
 }
