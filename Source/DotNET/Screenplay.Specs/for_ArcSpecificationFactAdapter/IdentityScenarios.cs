@@ -117,6 +117,7 @@ internal static class IdentityScenarios
     /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
     /// <param name="identity">The command identifier and event source expressions, when the event carries only its label.</param>
     /// <param name="separateReferences">Whether each scenario project loads its own copies of the packages, as projects restored separately do.</param>
+    /// <param name="predicate">The event predicate, or null to use the identity fixture's default.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
     public static AdapterContribution Analyze(
         string commandInputs,
@@ -126,11 +127,12 @@ internal static class IdentityScenarios
         IReadOnlyList<bool> statedSources,
         (string Text, bool SeparateProject)? elsewhere = null,
         (string CommandId, string EventSource)? identity = null,
-        bool separateReferences = false)
+        bool separateReferences = false,
+        string? predicate = null)
     {
         var commandId = identity?.CommandId ?? "\"project\"";
         var eventSource = identity?.EventSource ?? "\"other-project\"";
-        var predicate = identity is null
+        predicate ??= identity is null
             ? "@event.Id == \"project\" && @event.Label == \"Screenplay\""
             : "@event.Label == \"Screenplay\"";
         var slice = $$"""

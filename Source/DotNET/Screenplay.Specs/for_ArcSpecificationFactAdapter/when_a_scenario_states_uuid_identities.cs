@@ -63,4 +63,38 @@ public class when_a_scenario_states_uuid_identities
         contribution.Diagnostics.ShouldEachConformTo(diagnostic => !diagnostic.Message.Contains(CommandId, StringComparison.OrdinalIgnoreCase));
         contribution.Facts.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void should_state_the_event_uuid_in_neutral_facts()
+    {
+        var contribution = AnalyzeEvent("System.Guid", string.Empty, "== System.Guid.Parse(\"F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E\")");
+        contribution.Diagnostics.ShouldBeEmpty();
+        var graph = new GenerationResolver().Resolve([contribution]);
+        graph.Diagnostics.ShouldBeEmpty();
+        var lowering = new ScreenplayLowerer().Lower(graph, "Projects");
+        lowering.Diagnostics.ShouldBeEmpty();
+        var scenario = lowering.Application.Modules.Single().Features.Single().Slices.Single().Specifications.Single();
+        ((LiteralExpressionSyntax)scenario.ThenEvents.Single().Values.Single(value => value.Property == "Id").Source).Value.ShouldEqual(CommandId);
+    }
+
+    [Theory]
+    [InlineData("System.Guid", "", $"!= System.Guid.Parse(\"{CommandId}\")")]
+    [InlineData("ProjectId", $"[PII] {Concept}", $"== new ProjectId(System.Guid.Parse(\"{CommandId}\"))")]
+    public void should_not_contribute_a_scenario_with_an_unreadable_predicate(string type, string declarations, string comparison)
+    {
+        var contribution = AnalyzeEvent(type, declarations, comparison);
+        contribution.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldContain("ARCSP0001");
+        contribution.Facts.OfType<SpecificationScenarioFact>().ShouldBeEmpty();
+        contribution.Diagnostics.ShouldEachConformTo(diagnostic => !diagnostic.Message.Contains(CommandId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    static AdapterContribution AnalyzeEvent(string type, string declarations, string comparison) =>
+        IdentityScenarios.Analyze(
+            IdentityScenarios.StringInputs,
+            $"{type} Id",
+            declarations,
+            "ProjectRegistered Handle() => new(default!);",
+            [true],
+            identity: ("\"project\"", "\"other-project\""),
+            predicate: $"@event.Id {comparison}");
 }
