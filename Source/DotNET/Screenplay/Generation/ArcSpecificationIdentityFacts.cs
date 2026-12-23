@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Events;
+using Cratis.Arc.Screenplay.Emission.Types;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
@@ -19,6 +20,53 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// <param name="models">The semantic models resolving source declarations.</param>
 internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext context, SemanticModels models)
 {
+    static readonly string[] _identifierPrimitives =
+    [
+        ScreenplayPrimitiveTypes.String,
+        ScreenplayPrimitiveTypes.Int,
+        ScreenplayPrimitiveTypes.Decimal,
+        ScreenplayPrimitiveTypes.Bool,
+        ScreenplayPrimitiveTypes.Uuid
+    ];
+
+    readonly Dictionary<ArtifactKey, INamedTypeSymbol[]> _producers = [];
+
+    /// <summary>
+    /// Reads the identity evidence of the commands producing a read-model scenario's sourced events.
+    /// </summary>
+    /// <param name="candidate">The scenario's contribution.</param>
+    /// <param name="contributed">The facts every scenario contributes, including the placement of each command.</param>
+    /// <returns>The identity evidence, or no facts unless every sourced event has one proven producer the contribution already places.</returns>
+    public IReadOnlyList<GenerationFact> ReadProducers(ArcSpecificationFactCandidate candidate, IReadOnlyList<GenerationFact> contributed)
+    {
+        if (candidate.SourceEvidence is not { } evidence)
+        {
+            return [];
+        }
+
+        var productions = new List<(ArtifactKey CommandKey, INamedTypeSymbol Command, (ArtifactKey Key, INamedTypeSymbol Type) Event)>();
+        foreach (var sourced in candidate.SourcedGivenEvents)
+        {
+            if (ProducersOf(sourced) is not [var command] ||
+                !ProvesSource(command, sourced.Type) ||
+                ArcSpecificationArtifactFacts.SubjectOf(context, command) is not { } subject)
+            {
+                return [];
+            }
+
+            productions.Add((new() { Subject = subject, Kind = ArtifactKind.Command }, command, sourced));
+        }
+
+        GenerationFact[] facts =
+        [
+            .. productions
+                .GroupBy(production => production.CommandKey)
+                .SelectMany(group => Read(group.First().Command, group.Key, [.. group.Select(production => production.Event)], evidence))
+        ];
+        var artifacts = productions.SelectMany(production => new[] { production.CommandKey, production.Event.Key }).Distinct();
+        return artifacts.All(artifact => IsEmitted(artifact, contributed, facts)) ? facts : [];
+    }
+
     /// <summary>
     /// Reads the command's identifier, its productions for the stated events, and their concept declarations.
     /// </summary>
@@ -34,10 +82,7 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         ArcSpecificationEvidence evidence)
     {
         var command = models.SourceOf(target);
-        var identifier = new CommandIdentifierReader(models, new ScreenplayDiagnostics()).Read(command, command.Name);
-        if (identifier is null ||
-            command.DeclaredProperties().SingleOrDefault(property => property.Name == identifier) is not { } property ||
-            AuthoredLocation(property) is not { } source)
+        if (IdentifierOf(command) is not { } property || AuthoredLocation(property) is not { } source)
         {
             yield break;
         }
@@ -78,6 +123,21 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         }
     }
 
+    /// <summary>
+    /// Determines whether the document will state an artifact, because it is placed and every analyzed type it refers to is a represented concept.
+    /// </summary>
+    /// <param name="artifact">The artifact to look for.</param>
+    /// <param name="contributed">The facts already contributed.</param>
+    /// <param name="added">The facts about to be contributed.</param>
+    /// <returns><see langword="true"/> when the document will state the artifact.</returns>
+    /// <remarks>A stated event source must not outlive the command that gives it a type, or the document cannot be bound.</remarks>
+    static bool IsEmitted(ArtifactKey artifact, IReadOnlyList<GenerationFact> contributed, IReadOnlyList<GenerationFact> added) =>
+        contributed.OfType<ArtifactPlacementFact>().Any(fact => fact.Artifact == artifact) &&
+        contributed.OfType<ArtifactFact>().FirstOrDefault(fact => fact.Definition.Key == artifact) is { } declared &&
+        declared.Definition.Properties.All(property =>
+            property.Type.Subject is not { } type ||
+            contributed.Concat(added).OfType<ConceptRepresentationFact>().Any(fact => fact.Definition.Concept == type));
+
     static bool KeepsCommandContext(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => KeepsCommandContext(array.ElementType),
@@ -86,6 +146,31 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         INamedTypeSymbol named => named.TypeArguments.All(KeepsCommandContext),
         _ => true
     };
+
+    INamedTypeSymbol[] ProducersOf((ArtifactKey Key, INamedTypeSymbol Type) sourced)
+    {
+        if (!_producers.TryGetValue(sourced.Key, out var producers))
+        {
+            producers = [.. ArcSpecificationEventPlacement.ProducersOf(context, sourced.Type)];
+            _producers[sourced.Key] = producers;
+        }
+
+        return producers;
+    }
+
+    bool ProvesSource(INamedTypeSymbol command, INamedTypeSymbol eventType) =>
+        IdentifierOf(command) is { } identifier &&
+        AuthoredLocation(identifier) is not null &&
+        !models.ProtectedConcepts.Protects(identifier) &&
+        TypeReference(identifier.Type, context) is var type &&
+        (type.Subject is not null || _identifierPrimitives.Contains(type.Name)) &&
+        ProductionSource(command, eventType) is not null;
+
+    IPropertySymbol? IdentifierOf(INamedTypeSymbol command)
+    {
+        var identifier = new CommandIdentifierReader(models, new ScreenplayDiagnostics()).Read(command, command.Name);
+        return identifier is null ? null : command.DeclaredProperties().SingleOrDefault(property => property.Name == identifier);
+    }
 
     Location? ProductionSource(INamedTypeSymbol command, INamedTypeSymbol eventType)
     {

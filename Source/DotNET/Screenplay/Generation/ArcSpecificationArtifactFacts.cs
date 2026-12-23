@@ -48,6 +48,22 @@ internal sealed class ArcSpecificationArtifactFacts(
     };
 
     /// <summary>
+    /// Resolves the identity every scenario gives one exact source type.
+    /// </summary>
+    /// <param name="context">The analyzed application projects.</param>
+    /// <param name="type">The exact source type.</param>
+    /// <returns>The subject, or <see langword="null"/> when source identity is ambiguous.</returns>
+    public static SubjectId? SubjectOf(DotNetAnalysisContext context, INamedTypeSymbol type)
+    {
+        var sourceProjects = context.Projects
+            .Where(project => type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree)))
+            .ToArray();
+        return sourceProjects.Length == 1
+            ? sourceProjects[0].SubjectForType(type)
+            : context.SubjectForType(type);
+    }
+
+    /// <summary>
     /// Adds or resolves one exact source artifact.
     /// </summary>
     /// <param name="type">The exact source type.</param>
@@ -63,12 +79,7 @@ internal sealed class ArcSpecificationArtifactFacts(
         Func<string, string>? propertyName = null,
         Func<ITypeSymbol, TypeReferenceDefinition>? typeReference = null)
     {
-        var sourceProjects = context.Projects
-            .Where(project => type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree)))
-            .ToArray();
-        var subject = sourceProjects.Length == 1
-            ? sourceProjects[0].SubjectForType(type)
-            : context.SubjectForType(type);
+        var subject = SubjectOf(context, type);
         if (subject is null)
         {
             return null;

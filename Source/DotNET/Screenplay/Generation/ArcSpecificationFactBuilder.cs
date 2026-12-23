@@ -185,25 +185,31 @@ internal sealed class ArcSpecificationFactBuilder(
             placementRequests.Add(placement);
         }
 
+        if (targetsStateView)
+        {
+            return new(placementRequests, _facts) { SourcedGivenEvents = SourcedEvents(stepFacts), SourceEvidence = _sourceEvidence };
+        }
+
         AddIdentityFacts(target, targetKey, stepFacts);
         return new(placementRequests, _facts);
     }
 
     void AddIdentityFacts(INamedTypeSymbol target, ArtifactKey targetKey, List<SpecificationStepFact> steps)
     {
-        if (targetKey.Kind != ArtifactKind.Command || !steps.Exists(step => step.Definition.EventSource is not null))
+        if (steps.Exists(step => step.Definition.EventSource is not null))
         {
-            return;
+            _facts.AddRange(identityFacts.Read(target, targetKey, SourcedEvents(steps), _sourceEvidence));
         }
+    }
 
-        var sourcedEvents = steps
+    IReadOnlyList<(ArtifactKey Key, INamedTypeSymbol Type)> SourcedEvents(IEnumerable<SpecificationStepFact> steps) =>
+    [
+        .. steps
             .Where(step => step.Definition is { Kind: SpecificationStepKind.Event, EventSource: not null })
             .Select(step => step.Definition.Artifact!)
             .Distinct()
             .Select(key => (key, _artifactTypes[key]))
-            .ToArray();
-        _facts.AddRange(identityFacts.Read(target, targetKey, sourcedEvents, _sourceEvidence));
-    }
+    ];
 
     bool TryAddState(
         SpecificationModel specification,

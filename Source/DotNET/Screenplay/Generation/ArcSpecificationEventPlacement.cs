@@ -20,13 +20,22 @@ static class ArcSpecificationEventPlacement
     /// <param name="eventType">The exact event type.</param>
     /// <returns><see langword="true"/> when one authored command handler returns the event.</returns>
     public static bool IsStateChangeEvent(DotNetAnalysisContext context, INamedTypeSymbol eventType) =>
+        ProducersOf(context, eventType).Any();
+
+    /// <summary>
+    /// Finds every application command whose handler signature names the event, including those overriding its event source.
+    /// </summary>
+    /// <param name="context">The analyzed source context.</param>
+    /// <param name="eventType">The exact event type.</param>
+    /// <returns>The commands, each stated once.</returns>
+    public static IEnumerable<INamedTypeSymbol> ProducersOf(DotNetAnalysisContext context, INamedTypeSymbol eventType) =>
         context.Projects
             .Where(project => project.Role == DotNetProjectRole.Application)
             .SelectMany(project => ArtifactCatalog.From(project.Compilation).Types)
-            .Where(CommandReader.IsCommand)
-            .SelectMany(command => command.GetMembers(CommandReader.HandleMethod)
+            .Where(command => CommandReader.IsCommand(command) && command.GetMembers(CommandReader.HandleMethod)
                 .OfType<IMethodSymbol>()
-                .Where(method => method is { MethodKind: MethodKind.Ordinary, IsStatic: false }))
-            .SelectMany(method => HandlerBodies.EventTypesIn(method.ReturnType))
-            .Any(produced => DeclaredTypeIdentity.IsSame(produced, eventType));
+                .Where(method => method is { MethodKind: MethodKind.Ordinary, IsStatic: false })
+                .SelectMany(method => HandlerBodies.EventTypesIn(method.ReturnType))
+                .Any(produced => DeclaredTypeIdentity.IsSame(produced, eventType)))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 }
