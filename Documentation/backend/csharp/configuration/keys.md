@@ -58,6 +58,7 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 
 | Key | Default | Purpose and when to change it |
 | --- | --- | --- |
+| `RequireAuthenticationByDefault` | Not set | `true` refuses undeclared commands and queries unless the caller is authenticated. `false` keeps them open; not set also logs warnings. See [Require a signed-in caller by default](../core/authorization.md#require-a-signed-in-caller-by-default). |
 | `ExposeExceptionDetails` | `true` only in Development, otherwise `false` | Include exception messages and stack traces in results. Leave `false` in production. See [Environment detection](#how-arc-detects-development). |
 | `CorrelationId:HttpHeader` | `X-Correlation-ID` | Rename the correlation header to match your gateway. |
 | `Calendar:TimeZone` | `UTC` | Set an IANA id such as `Europe/Oslo`. An unknown id stops the host. See [Application calendar](../application-calendar.md). |
