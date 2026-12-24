@@ -10,6 +10,6 @@ namespace Cratis.Arc.Queries;
 /// </summary>
 internal static partial class WebSocketOriginsStartupWarningLogMessages
 {
-    [LoggerMessage(LogLevel.Warning, "Cookie authentication is configured and Cratis:Arc:Query:AllowedWebSocketOrigins is not set, so observable query WebSocket connections are accepted from any origin. Set it to the origins that may connect to restrict them")]
+    [LoggerMessage(LogLevel.Warning, "Cratis:Arc:Query:AllowedWebSocketOrigins is not set, so observable query WebSocket connections are accepted from any origin. Set it to the origins that may connect, or to '*' to accept any origin without this warning")]
     internal static partial void WebSocketOriginsNotRestricted(this ILogger<WebSocketOriginsStartupWarning> logger);
 }
