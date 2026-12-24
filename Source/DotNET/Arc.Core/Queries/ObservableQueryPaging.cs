@@ -26,11 +26,24 @@ internal static class ObservableQueryPaging
     internal static PagingInfo Capture(QueryContext context) => new(context.Paging.Page, context.Paging.Size, context.TotalItems);
 
     /// <summary>
+    /// Captures the paging of an emission, which can be older than the total the provider published last.
+    /// </summary>
+    /// <param name="data">The emitted value, or null for an absent value.</param>
+    /// <param name="context">The <see cref="QueryContext"/> of the subscription.</param>
+    /// <returns>The paging with the total the emission states, or the context's when it states none or application code assigned one.</returns>
+    internal static PagingInfo CaptureFor(object? data, QueryContext context)
+    {
+        var total = context.Total;
+        var totalItems = total.IsObserved && data is IHaveTotalItems { TotalItems: { } stated } ? stated : total.Value;
+        return new(context.Paging.Page, context.Paging.Size, totalItems);
+    }
+
+    /// <summary>
     /// Selects the <see cref="PagingInfo"/> to report for an emitted value.
     /// </summary>
     /// <param name="data">The emitted value, or null for an absent value.</param>
     /// <param name="context">The <see cref="QueryContext"/> of the subscription.</param>
-    /// <returns>The paging of the context for collection results; otherwise <see cref="PagingInfo.NotPaged"/>.</returns>
+    /// <returns>The paging of the emission for collection results; otherwise <see cref="PagingInfo.NotPaged"/>.</returns>
     internal static PagingInfo PagingFor(object? data, QueryContext context) =>
-        ReportsPaging(data?.GetType()) ? Capture(context) : PagingInfo.NotPaged;
+        ReportsPaging(data?.GetType()) ? CaptureFor(data, context) : PagingInfo.NotPaged;
 }

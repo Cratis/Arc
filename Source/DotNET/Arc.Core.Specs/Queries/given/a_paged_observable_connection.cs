@@ -86,11 +86,33 @@ public class a_paged_observable_connection : Specification
         }
     }
 
+    protected static async Task<long> CaptureTotalOfReplayedPage(bool useSse, int total, int nextTotal)
+    {
+        using var subject = new BehaviorSubject<object?>(null);
+        var sent = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await RunConnection(subject, useSse, RecordTotal, _ => sent.Task.WaitAsync(TimeSpan.FromSeconds(5)), BeforeConnecting);
+
+        return await sent.Task;
+
+        Task RecordTotal(QueryResult result)
+        {
+            sent.TrySetResult(result.Paging.TotalItems);
+            return Task.CompletedTask;
+        }
+
+        void BeforeConnecting(QueryContext queryContext)
+        {
+            subject.OnNext(PageProvider.PageOf(queryContext, total, "current"));
+            PageProvider.Count(queryContext, nextTotal);
+        }
+    }
+
     static async Task RunConnection(
         ISubject<object?> subject,
         bool useSse,
         Func<QueryResult, Task> send,
-        Func<QueryContext, Task> emit)
+        Func<QueryContext, Task> emit,
+        Action<QueryContext>? beforeConnecting = null)
     {
         await using var services = new ServiceCollection().BuildServiceProvider();
         var queryContext = new QueryContext("TestQuery", CorrelationId.New(), new Paging(2, 10, true), Sorting.None)
@@ -141,6 +163,7 @@ public class a_paged_observable_connection : Specification
             observable = new ClientObservable<object?>(queryContext, subject, interceptors, accessor, handler, lifetime, guards, Substitute.For<ILogger<ClientObservable<object?>>>());
         }
 
+        beforeConnecting?.Invoke(queryContext);
         var connection = observable.HandleConnection(context);
         try
         {
