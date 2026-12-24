@@ -12,6 +12,7 @@ public class when_binding_values_that_fail_to_convert : given_a_parity_run
     {
         ["Cratis:Arc:Tenancy:ResolverType"] = "Nope",
         ["Cratis:Arc:Query:KeepAliveInterval"] = "soon",
+        ["Cratis:Arc:RequireAuthenticationByDefault"] = "maybe",
         ["Cratis:Arc:ExposeExceptionDetails"] = "maybe"
     };
 }

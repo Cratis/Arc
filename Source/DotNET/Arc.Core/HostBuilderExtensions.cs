@@ -127,6 +127,7 @@ public static class HostBuilderExtensions
         services.AddTransient<AuthorizationDeclarations>();
         services.AddTransient<AuthorizationEvaluation>();
         services.AddTransient<AuthorizationPrincipalScope>();
+        services.AddSingleton<UndeclaredAuthorizationWarnings>();
         services.AddSingleton<AuthorizationConfigurationValidator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOperationAuthorizationSource, CommandAndQueryAuthorizationSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiscoveryEndpointContributor, AuthorizationDiscoveryEndpoints>());
