@@ -10,7 +10,7 @@ namespace Cratis.Arc.OptionsBinding;
 /// as it does in the reflection binder.
 /// </summary>
 [Collection("MutatesTypeDiscovery")]
-public class when_binding_the_key_provider_caller_setting : Specification
+public class when_configuring_the_key_provider_caller_setting : Specification
 {
     const string Setting = "Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers";
 
