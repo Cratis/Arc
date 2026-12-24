@@ -5,7 +5,6 @@ using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Queries;
 using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
-using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -203,7 +202,7 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
         var name = _naming.ToDeclarationName(method.Name);
         return catalog.Where(entry => string.Equals(entry.ReadModel.Namespace(), slice, StringComparison.Ordinal) &&
             string.Equals(_naming.ToDeclarationName(entry.Method.Name), name, StringComparison.Ordinal)).ToArray() is [var entry] &&
-            DotNetMethodSignatures.Matches(method, entry.Signature)
+            entry.IsDeclarationOf(method)
             ? new(method, entry)
             : null;
     }

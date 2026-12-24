@@ -431,7 +431,7 @@ internal class SpecificationQueryReader(SemanticModels models, IReadOnlyList<Spe
                         continue;
                     }
 
-                    var matches = catalog.Where(entry => DotNetMethodSignatures.Matches(candidateMethod, entry.Signature)).ToArray();
+                    var matches = catalog.Where(entry => entry.IsDeclarationOf(candidateMethod)).ToArray();
                     found.Add(new(awaited, candidateInvocation, candidateMethod, candidateModel, candidateBody, matches));
                 }
             }
