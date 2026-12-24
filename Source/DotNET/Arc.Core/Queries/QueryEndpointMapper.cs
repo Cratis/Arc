@@ -52,6 +52,7 @@ public static class QueryEndpointMapper
             .OrderByDescending(IsPublic);
         var registeredUrls = new Dictionary<string, IQueryPerformer>(StringComparer.OrdinalIgnoreCase);
         var logger = serviceProvider.GetService<ILoggerFactory>()?.CreateLogger(typeof(QueryEndpointMapper).FullName!) ?? NullLogger.Instance;
+        var conventional = new List<GeneratedProxyRoutes.MappedEndpoint>();
 
         foreach (var performer in orderedPerformers)
         {
@@ -74,6 +75,7 @@ public static class QueryEndpointMapper
                     performersByNamespace);
                 url = EndpointRouteHelper.BuildRouteUrl(arcOptions.EndpointGroups.RoutePrefixFor(endpointGroup, options.RoutePrefix), performer.Location, options.SegmentsToSkipForRoute, performer.Name.ToString(), includeQueryName);
                 locationForTag = location;
+                conventional.Add(new(performer.Type?.Assembly, endpointGroup));
             }
 
             if (!registeredUrls.TryAdd(url, performer))
@@ -87,6 +89,8 @@ public static class QueryEndpointMapper
                 MapForReader(mapper, new(reader, performer, new(url, locationForTag, endpointGroup)), serviceProvider);
             }
         }
+
+        GeneratedProxyRoutes.WarnAboutQueries(serviceProvider, arcOptions, conventional);
     }
 
     static bool IsPublic(IQueryPerformer performer) =>
