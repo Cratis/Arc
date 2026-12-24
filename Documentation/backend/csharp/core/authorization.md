@@ -188,6 +188,20 @@ Before you turn the setting on, check the following:
 
 `RequireAuthenticationByDefaultEvaluator` supplies the requirement. It is an `IFallbackAuthorizationEvaluator` that Arc discovers by convention.
 
+### Exempt a library's commands and queries
+
+A library cannot decide this setting for the application that hosts it. If your library controls access to its commands and queries in another way, exempt them from the setting and its warnings:
+
+```csharp
+using Cratis.Arc.Authorization;
+
+[assembly: ExemptFromAuthenticationByDefault]
+```
+
+On an assembly, the attribute covers only the commands and queries that assembly declares. An application type that inherits from one of them is not exempt. To exempt one command or one read model, put it on that type instead.
+
+The attribute is not `[AllowAnonymous]`. Explicit declarations and your other `IFallbackAuthorizationEvaluator` implementations still apply. If nothing else protects an exempt command or query, everyone who can reach it can use it, and Arc does not warn about it. In an application, use `[AllowAnonymous]` for what must stay public.
+
 ## Set baseline requirements without overriding anonymous access
 
 To protect commands and queries that have no explicit authorization declaration, implement `IFallbackAuthorizationEvaluator`. Arc discovers implementations by convention, so no manual registration is needed. Add this type to an existing Arc host to require the `Member` role by default:
