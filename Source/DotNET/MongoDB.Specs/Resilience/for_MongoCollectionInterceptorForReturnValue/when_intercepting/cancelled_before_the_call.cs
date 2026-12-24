@@ -19,7 +19,7 @@ public class cancelled_before_the_call : given.an_interceptor
             .AddRetry(new RetryStrategyOptions { MaxRetryAttempts = 5, Delay = TimeSpan.FromMilliseconds(1) })
             .Build();
         _interceptor = new(pipeline, _semaphore);
-        _invocation.Arguments.Returns([new CancellationToken(canceled: true)]);
+        _invocation.Arguments = [new CancellationToken(canceled: true)];
     }
 
     async Task Because()

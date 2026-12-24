@@ -242,14 +242,42 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     static (LiteralSource? Literal, string? Failure) LiteralOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
     {
-        if (ValuePreservingConversions.UnprovenEventSourceConversion(expression, semanticModel, models) is { } conversion)
+        var (literal, failure) = LiteralOf(expression, semanticModel, models, out var projectsText);
+        return projectsText && failure is null ? ProvenLiteral(literal, projectsText) : (literal, failure);
+    }
+
+    static (LiteralSource? Literal, string? Failure) LiteralOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models, out bool projectsText)
+    {
+        var (unproven, projects) = ValuePreservingConversions.EventSourceConversions(expression, semanticModel, models);
+        projectsText = projects;
+        if (unproven is { } conversion)
         {
             return (null, $"it cannot prove that the conversion declared by '{conversion.ContainingType.Name}' forwards its value unchanged");
+        }
+
+        var operand = EventSourceConversionOperands.Find(expression, semanticModel);
+        if (StatesProtectedConversion(expression, semanticModel, models, projectsText || operand is not null))
+        {
+            return (null, "its event source is marked as personal or secret data");
+        }
+
+        if (operand is not null)
+        {
+            var converted = ScalarLiteral(EventSourceConversionOperands.ExactValue(operand));
+            return ProvenLiteral(converted, projectsText);
         }
 
         var (literal, failure) = LiteralValueOf(expression, semanticModel, models);
         return (CanonicalUuid(literal, IsUuidExpression(expression, semanticModel)), failure);
     }
+
+    static bool StatesProtectedConversion(ExpressionSyntax expression, SemanticModel model, SemanticModels models, bool newConversion) =>
+        newConversion && new ProtectedExpressions(models).States(expression, model);
+
+    static (LiteralSource? Literal, string? Failure) ProvenLiteral(LiteralSource? literal, bool projectsText) =>
+        literal is not null && (!projectsText || literal.Value is string)
+            ? (literal, null)
+            : (null, "it cannot prove the value passed to its event source conversion");
 
     static (LiteralSource? Literal, string? Failure) LiteralValueOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
     {
@@ -348,6 +376,17 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             ? LiteralOf(initializer, model, models)
             : (null, null);
 
+    static Source RequireProjectedText(Source source, bool projectsText)
+    {
+        if (!projectsText || source.ForwardingFailure is not null)
+        {
+            return source;
+        }
+
+        var (literal, failure) = ProvenLiteral(source.Literal, projectsText);
+        return source with { Literal = literal, ForwardingFailure = failure };
+    }
+
     bool IsWrittenOnce(ExpressionSyntax expression, SemanticModel model) =>
         model.GetSymbolInfo(MappingSourceReader.Unwrap(expression)).Symbol is not { } symbol || symbol is not (IFieldSymbol or ILocalSymbol or IPropertySymbol) ||
         HeldFor(model).IsOnlyDeclared(symbol);
@@ -396,7 +435,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     bool IsNewlyMade(ExpressionSyntax expression, SemanticModel model, GeneratedIdentities identities, HashSet<ISymbol> followed)
     {
-        if (ValuePreservingConversions.UnprovenEventSourceConversion(expression, model, ModelsFor(model)) is not null)
+        if (ValuePreservingConversions.EventSourceConversions(expression, model, ModelsFor(model)).Unproven is not null)
         {
             return false;
         }
@@ -453,7 +492,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     {
         var type = expectedType ?? semanticModel.GetTypeInfo(expression).Type ?? semanticModel.GetTypeInfo(expression).ConvertedType;
         var models = ModelsFor(semanticModel);
-        var (literal, forwardingFailure) = LiteralOf(expression, semanticModel, models);
+        var (literal, forwardingFailure) = LiteralOf(expression, semanticModel, models, out var projectsText);
         if (forwardingFailure is not null)
         {
             return new(null, null, null, null, forwardingFailure);
@@ -494,7 +533,8 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             (literal, forwardingFailure) = HeldLiteralOf(symbol, held, semanticModel.Compilation, models);
         }
 
-        return NormalizeUuid(new(symbol, receiver, literal, unreadable, forwardingFailure), type, expression, semanticModel);
+        var source = RequireProjectedText(new(symbol, receiver, literal, unreadable, forwardingFailure), projectsText);
+        return NormalizeUuid(source, type, expression, semanticModel);
     }
 
     SemanticModels ModelsFor(SemanticModel model) => sourceModels ?? new([model.Compilation]);
