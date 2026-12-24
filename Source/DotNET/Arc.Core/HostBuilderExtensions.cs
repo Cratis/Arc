@@ -118,6 +118,7 @@ public static class HostBuilderExtensions
             sp.GetRequiredService<ITenantIdResolver>(),
             sp.GetRequiredService<TenantMembershipVerification>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TenantMembershipStartupWarning>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, WebSocketOriginsStartupWarning>());
         services.TryAddSingleton<ITenantIdAccessor>(sp => sp.GetRequiredService<TenantIdAccessor>());
         services.TryAddSingleton<ITenantScope>(sp => sp.GetRequiredService<ITenantIdAccessor>() is TenantIdAccessor accessor && accessor.GetType() == typeof(TenantIdAccessor)
             ? accessor
