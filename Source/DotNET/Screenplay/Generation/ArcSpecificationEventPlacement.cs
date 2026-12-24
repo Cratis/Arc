@@ -5,6 +5,7 @@ using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Generation;
 
@@ -37,5 +38,22 @@ static class ArcSpecificationEventPlacement
                 .Where(method => method is { MethodKind: MethodKind.Ordinary, IsStatic: false })
                 .SelectMany(method => HandlerBodies.EventTypesIn(method.ReturnType))
                 .Any(produced => DeclaredTypeIdentity.IsSame(produced, eventType)))
+            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
+    /// <summary>
+    /// Finds every application command whose declaration constructs the event, whether or not its handler signature says so.
+    /// </summary>
+    /// <param name="context">The analyzed source context.</param>
+    /// <param name="models">The semantic models resolving the declarations.</param>
+    /// <param name="eventType">The exact event type.</param>
+    /// <returns>The commands, each stated once.</returns>
+    public static IEnumerable<INamedTypeSymbol> ConstructorsOf(DotNetAnalysisContext context, SemanticModels models, INamedTypeSymbol eventType) =>
+        context.Projects
+            .Where(project => project.Role == DotNetProjectRole.Application)
+            .SelectMany(project => ArtifactCatalog.From(project.Compilation).Types)
+            .Where(command => CommandReader.IsCommand(command) && command.DeclaringSyntaxReferences.Any(reference =>
+                models.For(reference.SyntaxTree) is { } model &&
+                reference.GetSyntax().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
+                    .Any(creation => model.GetTypeInfo(creation).Type is INamedTypeSymbol created && DeclaredTypeIdentity.IsSame(created, eventType))))
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 }

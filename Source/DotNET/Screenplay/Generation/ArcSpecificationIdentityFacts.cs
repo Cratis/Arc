@@ -30,6 +30,7 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
     ];
 
     readonly Dictionary<ArtifactKey, INamedTypeSymbol[]> _producers = [];
+    readonly ArcSpecificationProductionMappings _mappings = new(models);
 
     /// <summary>
     /// Reads the identity evidence of the commands producing a read-model scenario's sourced events.
@@ -64,11 +65,13 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
                 .SelectMany(group => Read(group.First().Command, group.Key, [.. group.Select(production => production.Event)], evidence))
         ];
         var artifacts = productions.SelectMany(production => new[] { production.CommandKey, production.Event.Key }).Distinct();
-        return artifacts.All(artifact => IsEmitted(artifact, contributed, facts)) ? facts : [];
+        return artifacts.All(artifact => IsEmitted(artifact, contributed, facts)) && facts.OfType<ProductionMappingFact>().All(mapping => IsComplete(mapping, contributed))
+            ? facts
+            : [];
     }
 
     /// <summary>
-    /// Reads the command's identifier, its productions for the stated events, and their concept declarations.
+    /// Reads the command's identifier, its productions for the stated events with their property mappings, and their concept declarations.
     /// </summary>
     /// <param name="target">The scenario's command symbol.</param>
     /// <param name="commandKey">The exact command artifact.</param>
@@ -103,14 +106,23 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
         {
             if (ProductionSource(command, eventType) is { } handler)
             {
+                var production = new RelationshipKey { Kind = RelationshipKind.Produces, Source = commandKey.Subject, Target = eventKey.Subject };
                 yield return new RelationshipFact
                 {
                     Id = FactId("produces", commandKey.Subject, eventKey.Subject.Value),
                     Subject = commandKey.Subject,
                     Evidence = evidence.For(handler, "The command handler signature names this event without overriding its event source"),
+                    Definition = new() { Key = production }
+                };
+                yield return new ProductionMappingFact
+                {
+                    Id = FactId("mapping", commandKey.Subject, eventKey.Subject.Value),
+                    Subject = commandKey.Subject,
+                    Evidence = evidence.For(handler, "The command handler constructs this event from its own properties"),
                     Definition = new()
                     {
-                        Key = new() { Kind = RelationshipKind.Produces, Source = commandKey.Subject, Target = eventKey.Subject }
+                        Production = production,
+                        Mappings = [.. _mappings.Read(command, HandlersOf(command, eventType), models.SourceOf(eventType))]
                     }
                 };
             }
@@ -138,6 +150,24 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
             property.Type.Subject is not { } type ||
             contributed.Concat(added).OfType<ConceptRepresentationFact>().Any(fact => fact.Definition.Concept == type));
 
+    /// <summary>
+    /// Determines whether every property of a produced event is mapped, which the document needs to bind the production.
+    /// </summary>
+    /// <param name="mapping">The mappings of the production.</param>
+    /// <param name="contributed">The facts already contributed, including the event.</param>
+    /// <returns><see langword="true"/> when no property is left without a mapping.</returns>
+    static bool IsComplete(ProductionMappingFact mapping, IReadOnlyList<GenerationFact> contributed) =>
+        contributed.OfType<ArtifactFact>()
+            .First(fact => fact.Definition.Key.Kind == ArtifactKind.Event && fact.Definition.Key.Subject == mapping.Definition.Production.Target)
+            .Definition.Properties.All(property => property.Type.IsOptional || mapping.Definition.Mappings.Any(_ => _.EventProperty == property.Name));
+
+    static IMethodSymbol[] HandlersOf(INamedTypeSymbol command, INamedTypeSymbol eventType) =>
+    [
+        .. command.GetMembers(CommandReader.HandleMethod).OfType<IMethodSymbol>()
+            .Where(method => method is { MethodKind: MethodKind.Ordinary, IsStatic: false } &&
+                HandlerBodies.EventTypesIn(method.ReturnType).Any(produced => DeclaredTypeIdentity.IsSame(produced, eventType)))
+    ];
+
     static bool KeepsCommandContext(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => KeepsCommandContext(array.ElementType),
@@ -151,7 +181,11 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
     {
         if (!_producers.TryGetValue(sourced.Key, out var producers))
         {
-            producers = [.. ArcSpecificationEventPlacement.ProducersOf(context, sourced.Type)];
+            producers =
+            [
+                .. ArcSpecificationEventPlacement.ProducersOf(context, sourced.Type)
+                    .Union<INamedTypeSymbol>(ArcSpecificationEventPlacement.ConstructorsOf(context, models, sourced.Type), SymbolEqualityComparer.Default)
+            ];
             _producers[sourced.Key] = producers;
         }
 
@@ -174,10 +208,7 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
 
     Location? ProductionSource(INamedTypeSymbol command, INamedTypeSymbol eventType)
     {
-        var handlers = command.GetMembers(CommandReader.HandleMethod).OfType<IMethodSymbol>()
-            .Where(method => method is { MethodKind: MethodKind.Ordinary, IsStatic: false } &&
-                HandlerBodies.EventTypesIn(method.ReturnType).Any(produced => DeclaredTypeIdentity.IsSame(produced, eventType)))
-            .ToArray();
+        var handlers = HandlersOf(command, eventType);
         return handlers.All(handler => KeepsCommandContext(handler.ReturnType))
             ? FirstLocation(handlers.SelectMany(handler => handler.Locations))
             : null;
