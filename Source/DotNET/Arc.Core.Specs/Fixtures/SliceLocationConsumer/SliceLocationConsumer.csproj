@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="CratisProxiesOutputPath">
     <!-- A consumer of Arc.Core that sets the proxy generator's namespace mapping through MSBuild, the way an
          application does. The Arc.Core build targets must turn it into slice namespace assembly attributes and its
-         route settings into assembly metadata. The generator itself is not imported, so no proxies are written. -->
+         route settings into assembly metadata. The generator itself is not imported, so no proxies are written.
+         CI clears CratisProxiesOutputPath on the command line; treating it as local keeps the value set here. -->
     <PropertyGroup>
         <AssemblyName>SliceLocationConsumer</AssemblyName>
         <RootNamespace>Company.Product</RootNamespace>

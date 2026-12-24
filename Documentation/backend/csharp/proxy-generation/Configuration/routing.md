@@ -51,7 +51,7 @@ Command proxies generated from Orders can call URLs this host does not map: Crat
 
 The host still starts. If the difference is intended, for example because a gateway rewrites the path, silence the log category `Cratis.Arc.Http.GeneratedProxyRoutes`.
 
-When `CratisProxiesEndpointGroup` is set, Arc compares with that group's prefix. It cannot compare proxies you generate by running the generator directly, or those of a project that sets `GenerateAssemblyInfo` to `false`. Commands and queries with a custom route are left out, because these settings do not change their URLs.
+When `CratisProxiesEndpointGroup` is set, Arc compares with that group's prefix. It cannot compare proxies you generate by running the generator directly, or those of a project that sets `GenerateAssemblyInfo` to `false`. To build without generating proxies and keep the comparison, set `CratisProxiesSkip` to `true`; clearing `CratisProxiesOutputPath` also removes the recorded settings. Commands and queries with a custom route are left out, because these settings do not change their URLs.
 
 | MSBuild property (generator)          | `ArcOptions.GeneratedApis` property (host), config key `Cratis:Arc:GeneratedApis:...` | Build default | Host default |
 | ------------------------------------- | ------------------------------------------------------------------------------------- | ------------- | ------------ |
