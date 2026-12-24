@@ -1058,11 +1058,18 @@ Arc looks for unread state in scenario constructors, field and property initiali
 
 An explicit lifecycle call keeps a scenario readable only when it is an unconditional, awaited `Establish()` then `Because()` (each at most once) or a lone `base.InitializeAsync()` in `InitializeAsync`, or a single `base.Establish()` or `base.Because()` in the matching override before its own state or action; Arc reads any other step call like a helper call, so state or actions reached that way leave the scenario out.
 
-Some lifecycle code is not detected, so check these scenarios yourself: repeated or reordered calls to a step that is abstract or overridden in a derived context, a step called through a delegate, and an override that never calls the base step whose state Arc still reads.
+Arc follows a step call to the override that actually runs, so repeated or reordered calls to an abstract or overridden step also leave the scenario out. Two more forms always do:
 
-Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers and base contexts.
+- A step used as a delegate, such as `Func<Task> step = Establish;`, because Arc cannot tell when or how often it runs.
+- An override that does not call the base step it replaces, unless the base step is empty. The base step never runs, so its state is not part of the scenario. Call `base.Establish()` first in the override, or remove the setup from the base step.
 
-The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts.
+Arc does not check that a custom `InitializeAsync` calls every step, or follow a helper method passed as a delegate. Check these scenarios yourself.
+
+Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers.
+
+A base context can also set up starting state, and Arc can only read it from source. If a scenario inherits from a base context whose source is not part of the analysis, such as one from a shared testing package, Arc leaves the scenario out and the warning names the base type. This applies even if the base context sets up nothing, because Arc cannot tell. To include the scenario, analyze the project that declares the base context together with the application, or move the base context into source that is analyzed. Arc accepts the base classes of Cratis.Specifications and `Cratis.Chronicle.XUnit.Integration` without their source.
+
+The warning names the unread call, without repeating its arguments, or the base type: `SP0039` in document generation and `ARCSP0001` for specification facts.
 
 ### Neutral specification facts are stricter
 

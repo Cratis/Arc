@@ -267,6 +267,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         if (SliceSpecificationReader.CommandOf(steps) is not null)
         {
             new SliceSpecificationReader(models, _held, values).Read(type, draft, name, location);
+            new UnreadBaseContext(models).Reject(steps, draft);
             return;
         }
 
@@ -274,6 +275,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         reader.ReadWhen(steps, draft, name, location);
         reader.ReadGiven(steps, draft, name, location, alsoWhereTheActionIs: SpecificationMembers.ReadModelOf(steps) is not null);
         new UnreadStartingState(models).Reject(steps, draft);
+        new UnreadBaseContext(models).Reject(steps, draft);
         if (draft.RenderedCommand?.Failure is { } failure && draft.When is not null)
         {
             if (failure.Denied && new SpecificationCommandDenialReader(models).Failure(draft) is { } reason)

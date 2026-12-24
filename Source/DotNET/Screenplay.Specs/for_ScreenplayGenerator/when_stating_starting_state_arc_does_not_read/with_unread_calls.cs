@@ -73,6 +73,8 @@ public class with_unread_calls : Specification
         "base Given" => "Given",
         "base When" => "When",
         "Because calls Establish" => "Because calls 'Establish'",
+        "override never calls base Establish" => "given_a_seeded_project",
+        "intermediate override never calls base Establish" => "given_a_lifecycle",
         _ => null
     };
 

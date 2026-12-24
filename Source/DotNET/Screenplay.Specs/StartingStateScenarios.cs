@@ -71,6 +71,35 @@ internal static class StartingStateScenarios
         }
         """;
 
+    const string EmptyStepBase = """
+        public abstract class given_an_empty_step : Specification
+        {
+            protected readonly CommandScenario<RegisterProject> _scenario = new();
+
+            protected virtual Task Establish() => Task.CompletedTask;
+        }
+        """;
+
+    const string SilentMiddleBases = $$"""
+        public abstract class given_a_lifecycle : IAsyncLifetime
+        {
+            protected readonly CommandScenario<RegisterProject> _scenario = new();
+
+            protected virtual async Task Establish() { {{CommandSeed}} }
+            protected abstract Task Because();
+            public async ValueTask InitializeAsync() { await Establish(); await Because(); }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+
+        public abstract class given_a_silent_middle : given_a_lifecycle
+        {
+            protected override Task Establish() => Task.CompletedTask;
+        }
+        """;
+
+    const string OverriddenOwnSteps = $"protected override {OwnEstablish} protected override {OwnBecause}";
+    const string InitializeInOrder = "await Establish(); await Because(); }";
+
     /// <summary>Gets the payload sentinel that diagnostic messages must not disclose.</summary>
     public const string FixtureValue = "fixture-value-not-for-diagnostics";
 
@@ -124,7 +153,7 @@ internal static class StartingStateScenarios
         ("command", "Because calls an override calling base Establish", "Events"),
         ("command", "constructor calls Establish", "Events"),
         ("command", "alias calls Establish", "Events"),
-        ("command", "InitializeAsync calls Because twice", "Events"),
+        ("command", "InitializeAsync calls Because twice", "Because"),
         ("command", "InitializeAsync calls Because before Establish", "Execute"),
         ("command", "InitializeAsync calls Establish in a branch", "Events"),
         ("command", "InitializeAsync calls Establish in a loop", "Events"),
@@ -135,7 +164,14 @@ internal static class StartingStateScenarios
         ("command", "InitializeAsync calls Establish and base InitializeAsync", "Events"),
         ("command", "override seeds before base Establish", "Events"),
         ("command", "override calls base Establish twice", "Events"),
-        ("command", "Establish on another instance", "Events")
+        ("command", "Establish on another instance", "Events"),
+        ("command", "base InitializeAsync repeats an abstract Because", "Because"),
+        ("command", "base InitializeAsync runs Because before an empty virtual Establish", "Execute"),
+        ("command", "base helper calls an abstract Because", "Execute"),
+        ("command", "override never calls base Establish", "base.Establish"),
+        ("command", "intermediate override never calls base Establish", "base.Establish"),
+        ("command", "InitializeAsync runs Establish through a delegate", "Establish"),
+        ("command", "InitializeAsync passes Because as a delegate", "Because")
     ];
 
     /// <summary>Gets the harmless modifications that must leave the complete scenario unchanged.</summary>
@@ -161,7 +197,9 @@ internal static class StartingStateScenarios
         ("command", "read append generation at rest"),
         ("command", "InitializeAsync calls both steps on this"),
         ("command", "InitializeAsync calls base InitializeAsync"),
-        ("command", "override prepares before calling base Establish")
+        ("command", "override prepares before calling base Establish"),
+        ("command", "override replaces an empty base Establish"),
+        ("command", "Establish names a step")
     ];
 
     /// <summary>Builds the app and the scenario differing from the baseline only by the given modification.</summary>
@@ -237,6 +275,29 @@ internal static class StartingStateScenarios
         "override prepares before calling base Establish" => new(
             $"protected override async Task Establish() {{ _scenario.Describe(); await base.Establish(); }} {OwnBecause}",
             SeedingBase),
+        "base InitializeAsync repeats an abstract Because" => new(
+            OverriddenOwnSteps,
+            LifecycleBase.Replace(InitializeInOrder, "await Establish(); await Because(); await Because(); }", StringComparison.Ordinal),
+            "given_a_lifecycle"),
+        "base InitializeAsync runs Because before an empty virtual Establish" => new(
+            OverriddenOwnSteps,
+            LifecycleBase
+                .Replace("protected abstract Task Establish();", "protected virtual Task Establish() => Task.CompletedTask;", StringComparison.Ordinal)
+                .Replace(InitializeInOrder, "await Because(); await Establish(); }", StringComparison.Ordinal),
+            "given_a_lifecycle"),
+        "base helper calls an abstract Because" => new(
+            OverriddenOwnSteps,
+            LifecycleBase.Replace(InitializeInOrder, "await Establish(); await Because(); await Act(); } Task Act() => Because();", StringComparison.Ordinal),
+            "given_a_lifecycle"),
+        "override never calls base Establish" => new($"protected override {OwnEstablish} {OwnBecause}", SeedingBase),
+        "intermediate override never calls base Establish" => new(
+            $"protected override async Task Establish() => await base.Establish(); protected override {OwnBecause}",
+            SilentMiddleBases,
+            "given_a_silent_middle"),
+        "InitializeAsync runs Establish through a delegate" => Xunit("Func<Task> step = Establish; await step(); await step(); await Because();"),
+        "InitializeAsync passes Because as a delegate" => Xunit("await Establish(); await Task.Run(this.Because);"),
+        "override replaces an empty base Establish" => new($"protected override {OwnEstablish} {OwnBecause}", EmptyStepBase, "given_an_empty_step"),
+        "Establish names a step" => new($"async Task Establish() {{ _ = nameof(Because); {CommandSeed} }} {OwnBecause}"),
         _ => null
     };
 

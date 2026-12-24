@@ -35,6 +35,24 @@ internal static class LifecycleCalls
             declaration.Modifiers.Any(SyntaxKind.OverrideKeyword) && IsLeadingBaseCall(body, step, call, model);
     }
 
+    /// <summary>Checks whether a body calls the base of a step.</summary>
+    /// <param name="body">The body to check.</param>
+    /// <param name="step">The name of the step.</param>
+    /// <param name="model">The model owning the body.</param>
+    /// <returns>True when the body calls it.</returns>
+    public static bool CallsBase(SyntaxNode body, string step, SemanticModel model) =>
+        InvocationsIn(body).Any(invocation => RunOf(invocation, model) == $"base.{step}");
+
+    /// <summary>Finds a step a body calls on the scenario more than once.</summary>
+    /// <param name="body">The body to check.</param>
+    /// <param name="model">The model owning the body.</param>
+    /// <returns>The name of the repeated step, or null when none is repeated.</returns>
+    public static string? RepeatedStep(SyntaxNode body, SemanticModel model) => InvocationsIn(body)
+        .Select(invocation => RunOf(invocation, model))
+        .Where(name => name == SpecificationMembers.EstablishMethod || name == SpecificationMembers.BecauseMethod)
+        .GroupBy(name => name)
+        .FirstOrDefault(runs => runs.Count() > 1)?.Key;
+
     static bool IsOrderedRun(SyntaxNode body, InvocationExpressionSyntax call, SemanticModel model)
     {
         var runs = InvocationsIn(body)
