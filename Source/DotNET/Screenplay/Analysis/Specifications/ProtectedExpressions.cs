@@ -41,9 +41,18 @@ internal class ProtectedExpressions(SemanticModels models)
         }
     }
 
-    static IEnumerable<IMethodSymbol> ConversionsOf(ExpressionSyntax expression, SemanticModel model) =>
-        new[] { model.GetConversion(expression).MethodSymbol, expression is CastExpressionSyntax ? model.GetSymbolInfo(expression).Symbol as IMethodSymbol : null }
-            .OfType<IMethodSymbol>();
+    static IEnumerable<IMethodSymbol> ConversionsOf(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (model.GetConversion(expression) is { IsUserDefined: true, MethodSymbol: { } contextual })
+        {
+            yield return contextual;
+        }
+
+        if (expression is CastExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IMethodSymbol applied)
+        {
+            yield return applied;
+        }
+    }
 
     static bool ReceivesMarked(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
         constructor.Parameters.Any(IsMarked) || PropertiesOf(constructor.ContainingType).Any(protects);
