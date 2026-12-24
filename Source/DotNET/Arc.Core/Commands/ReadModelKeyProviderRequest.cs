@@ -13,4 +13,5 @@ namespace Cratis.Arc.Commands;
 /// <param name="CommandType">The command type for safe refusal logging.</param>
 /// <param name="CurrentPrincipal">The observable current principal.</param>
 /// <param name="Logger">The optional framework logger.</param>
-internal readonly record struct ReadModelKeyProviderRequest(Type ReadModelType, Type CommandType, ClaimsPrincipal? CurrentPrincipal, ILogger? Logger = null);
+/// <param name="RefuseUnidentifiedCallers">The configured <see cref="CommandOptions.RefuseUnidentifiedKeyProviderCallers"/>, or null when unset.</param>
+internal readonly record struct ReadModelKeyProviderRequest(Type ReadModelType, Type CommandType, ClaimsPrincipal? CurrentPrincipal, ILogger? Logger = null, bool? RefuseUnidentifiedCallers = null);

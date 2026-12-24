@@ -6,7 +6,7 @@ using Cratis.Arc.Validation;
 namespace Cratis.Arc.Commands;
 
 /// <summary>
-/// Options for caller-supplied validation severity on model-bound command endpoints.
+/// Options for caller-supplied validation severity on model-bound command endpoints and for read-model key providers.
 /// </summary>
 public class CommandOptions
 {
@@ -19,4 +19,14 @@ public class CommandOptions
     /// Gets or sets a value indicating whether to ignore caller-supplied allowed severity, including command opt-ins.
     /// </summary>
     public bool IgnoreCallerAllowedSeverity { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether System and unauthenticated callers are refused before a read-model key provider is invoked.
+    /// </summary>
+    /// <remarks>
+    /// Providers implementing <see cref="IAcceptsAnyCaller"/> are always invoked. When this is <see langword="null"/>, other providers
+    /// are invoked too, and Arc logs a warning once per process and provider type that supplies a key to such a caller.
+    /// <see langword="false"/> invokes them without the warning.
+    /// </remarks>
+    public bool? RefuseUnidentifiedKeyProviderCallers { get; set; }
 }

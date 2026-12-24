@@ -21,6 +21,13 @@ A generic `[LookUpBy<TKeyProvider>]` lookup could not obtain a safe key from the
 
 Resolution is refused when the caller frame is absent or its observable principal changes, the provider returns missing or ambiguous, the provider throws, or the resolved key text is empty, wildcard, unspecified, padded with whitespace or contains an ambiguous `#` separator. Nullable and `[Unprotected]` parameters do not bypass these checks. Arc never falls back to a client-supplied command key after refusal.
 
+When `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers` is `true`, a provider that does not implement `IAcceptsAnyCaller` is not invoked for these callers, and `Reason` is:
+
+| Reason | Caller |
+| --- | --- |
+| `UnauthenticatedCaller` | Not authenticated |
+| `SystemCaller` | A System caller, including a command executed under `AsSystem()` outside an HTTP request |
+
 Supply the intended selected caller before entering the command pipeline and ensure the provider returns one usable key. Do not log claim values while diagnosing the refusal. `CallerSubject` requires an authenticated, non-system caller and reads exactly `sub`, excluding the actor chain. See [caller-derived keys](./injecting-into-commands.md#key-a-read-by-the-caller).
 
 A valid key with no stored model is different: normal nullable-versus-required absence rules apply. Conflicting lookup forms, a `Provide()` value for a caller-keyed parameter or redirecting a per-stream model are declaration errors (`InvalidLookUpBy`), not evidence of missing state.
