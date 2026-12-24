@@ -28,7 +28,7 @@
          Every leg compiles every project, and passing CratisAnalyzerShard=1 or 2 only decides which projects also run
          analyzers and code style: the projects listed below belong to shard 2 and every other project, including one
          added later, belongs to shard 1. A project is therefore analyzed in exactly one shard by construction, and the
-         two shards together analyze the same set as a build without the property. Keep the list to the largest projects
+         two shards, over both frameworks, analyze the same set as a build without the property. Keep the list to the largest projects
          so the shards stay close in size. -->
     <PropertyGroup>
         <CratisAnalyzerShard2Projects>;Arc.Core.Specs;Arc.Specs;Screenplay;Screenplay.Specs;Chronicle.Specs;</CratisAnalyzerShard2Projects>
@@ -39,6 +39,21 @@
     </PropertyGroup>
 
     <PropertyGroup Condition="('$(CratisAnalyzerShard)'=='1' AND '$(_CratisInAnalyzerShard2)'=='True') OR ('$(CratisAnalyzerShard)'=='2' AND '$(_CratisInAnalyzerShard2)'!='True')">
+        <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+        <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+        <RunAnalyzers>false</RunAnalyzers>
+    </PropertyGroup>
+
+    <!-- Both framework legs compile the shipped libraries for both frameworks, but a leg analyzes such a project only for its
+         own framework (CratisSpecsTargetFramework), so each framework is analyzed once instead of in both legs. Only a
+         framework that has a leg of its own is left to that leg: scripts/verify-analyzer-shards.mjs fails when this list and
+         the analyzers matrix in dotnet-build.yml differ. TargetFramework is known here for the inner builds of a project that
+         declares TargetFrameworks; a project that pins TargetFramework in its own file is still analyzed in both legs. -->
+    <PropertyGroup>
+        <CratisAnalyzerFrameworks>;net10.0;net11.0;</CratisAnalyzerFrameworks>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(CratisAnalyzerShard)'!='' AND '$(TargetFramework)'!='' AND '$(TargetFramework)'!='$(CratisSpecsTargetFramework)' AND $(CratisAnalyzerFrameworks.Contains(';$(CratisSpecsTargetFramework);')) AND $(CratisAnalyzerFrameworks.Contains(';$(TargetFramework);'))">
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
         <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
         <RunAnalyzers>false</RunAnalyzers>
