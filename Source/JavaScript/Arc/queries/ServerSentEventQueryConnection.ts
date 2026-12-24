@@ -8,6 +8,7 @@ import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { IReconnectPolicy } from './IReconnectPolicy.js';
 import { DataReceived } from './ObservableQueryConnection.js';
 import { QueryResult } from './QueryResult.js';
+import { PageCacheSuspension } from './PageCacheSuspension.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 
 /**
@@ -33,6 +34,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
     private _unauthorized = false;
     private _open?: () => void;
     private readonly _abandoned = new AbandonedConnection(() => this.startOver());
+    private readonly _pageCache = new PageCacheSuspension(() => this.closeCurrent(), () => this.startOver());
 
     /** @inheritdoc */
     readonly lastPingLatency: number = 0;
@@ -89,19 +91,26 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
             };
             eventSource.onerror = () => this.handleError(eventSource, url, dataReceived);
         };
-        this._open();
+        this._pageCache.start();
+        if (!this._pageCache.isSuspended) this._open();
     }
 
     /** @inheritdoc */
     disconnect(): void {
         if (this._disconnected) return;
         this._disconnected = true;
+        this._pageCache.stop();
         this.retireCurrent();
     }
 
     /** Connecting again replaces the current stream and any attempt to recover it. */
     private retireCurrent(): void {
         this._abandoned.clear();
+        this.closeCurrent();
+    }
+
+    /** Closes the stream and drops any scheduled attempt to open it again. */
+    private closeCurrent(): void {
         this._reconnectPolicy.cancel();
         const eventSource = this._eventSource;
         this._eventSource = undefined;
@@ -109,6 +118,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
     }
 
     private startOver(): void {
+        if (this._pageCache.isSuspended) return;
         this._abandoned.clear();
         this._reconnectPolicy.reset();
         this._open?.();
@@ -168,6 +178,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
     private handleUnauthorized(url: string, result: QueryResult<TDataType>, dataReceived: DataReceived<TDataType>): void {
         console.warn(`SSE: stream for '${url}' was ended by the server - no longer authorized`);
         this._unauthorized = true;
+        this._pageCache.stop();
         this._reconnectPolicy.cancel();
         this._eventSource?.close();
         dataReceived(result);
