@@ -16,6 +16,8 @@ internal sealed class UnreadStartingState(SemanticModels models)
     const string WhenAlias = "When";
     const string InitializeMethod = "InitializeAsync";
 
+    readonly OverriddenSteps _overridden = new(models);
+
     enum ScenarioKind
     {
         Command = 0,
@@ -39,7 +41,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
         var reads = new ReadableSteps(chain, KindOf(steps, reactor), ActionAt(draft));
         var reason = RootsOf(chain)
             .Select(body => FirstUnread(body, new(reads)))
-            .FirstOrDefault(_ => _ is not null);
+            .FirstOrDefault(_ => _ is not null) ?? _overridden.NeverRun(chain);
         if (reason is not null)
         {
             draft.CannotReadStartingState(reason);
@@ -124,6 +126,12 @@ internal sealed class UnreadStartingState(SemanticModels models)
         ? source.DeclaringSyntaxReferences.Select(_ => _.GetSyntax()).OfType<ConstructorDeclarationSyntax>().SelectMany(ConstructorBodies)
         : HandlerBodies.Of(source).Select(body => new Body(body, place));
 
+    static bool IsCalled(IdentifierNameSyntax name)
+    {
+        ExpressionSyntax expression = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
+        return expression.Parent is InvocationExpressionSyntax invocation && invocation.Expression == expression;
+    }
+
     static bool PassesSetup(Call call) => PassesSetup(call.Invocation.ArgumentList, call.Model) ||
         (call.Invocation.Expression is MemberAccessExpressionSyntax access && ReceivesSetup(access.Expression, call.Model)) ||
         (call.Model.GetOperation(call.Invocation) is IInvocationOperation operation && ScenarioStartingStateCalls.CarriesSetup(operation.Instance?.Type));
@@ -194,8 +202,26 @@ internal sealed class UnreadStartingState(SemanticModels models)
         PrimaryConstructorBaseTypeSyntax initializer => FollowConstructor(traversal, model, initializer, initializer.ArgumentList),
         InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation).Symbol is IMethodSymbol method =>
             CheckCall(body, traversal, new(invocation, method, model)),
+        IdentifierNameSyntax name => CheckDelegate(body, traversal, model, name),
         _ => null
     };
+
+    string? CheckDelegate(Body body, Traversal traversal, SemanticModel model, IdentifierNameSyntax name)
+    {
+        var step = name.Identifier.ValueText;
+        if (!IsLifecycle(step) || IsCalled(name))
+        {
+            return null;
+        }
+
+        // Only a bound method counts: nameof() offers its method group as candidates and runs nothing.
+        return model.GetSymbolInfo(name).Symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } method && IsOnChain(traversal, method)
+            ? $"{body.Place} uses '{step}' as a delegate, and Arc cannot tell when or how often it runs"
+            : null;
+    }
+
+    bool IsOnChain(Traversal traversal, IMethodSymbol method) =>
+        traversal.Reads.Chain.Contains(models.SourceOf(method.OriginalDefinition.ContainingType.OriginalDefinition), SymbolEqualityComparer.Default);
 
     string? CheckCall(Body body, Traversal traversal, Call call)
     {
@@ -257,7 +283,13 @@ internal sealed class UnreadStartingState(SemanticModels models)
         }
 
         var receiver = call.Invocation.Expression is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } ? "base." : string.Empty;
-        return Follow(traversal, step, $"{body.Place} calls '{receiver}{step.Name}', which", calledStep: true);
+        var onScenario = call.Invocation.Expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+        var target = onScenario ? _overridden.MostDerived(traversal.Reads.Chain, step) : step;
+        var reason = Follow(traversal, target, $"{body.Place} calls '{receiver}{step.Name}', which", calledStep: true);
+
+        return reason is not null && body.Step == InitializeMethod && LifecycleCalls.RepeatedStep(body.Node, call.Model) is { } repeated
+            ? $"{InitializeMethod} calls '{repeated}' more than once, and Arc does not read what the repeated call changed"
+            : reason;
     }
 
     string? Follow(Traversal traversal, IMethodSymbol method, string place, bool calledStep = false)
