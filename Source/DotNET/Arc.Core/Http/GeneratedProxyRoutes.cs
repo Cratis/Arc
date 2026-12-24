@@ -47,7 +47,7 @@ internal sealed record GeneratedProxyRoutes(
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var metadata in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
-            if (metadata.Key.StartsWith(KeyPrefix, StringComparison.Ordinal))
+            if (metadata.Key?.StartsWith(KeyPrefix, StringComparison.Ordinal) == true)
             {
                 values[metadata.Key] = metadata.Value ?? string.Empty;
             }
@@ -130,8 +130,9 @@ internal sealed record GeneratedProxyRoutes(
             ? $"{nameof(ArcOptions.EndpointGroups)}:{nameof(EndpointGroupsOptions.RoutePrefixes)}:{EndpointGroup}"
             : $"{nameof(ArcOptions.GeneratedApis)}:{nameof(ApiEndpointOptions.RoutePrefix)}";
 
+        // The host trims slashes from its prefix; the generator writes its prefix into the route unchanged.
         yield return new(
-            string.Equals(RoutePrefix.Trim('/'), hostedPrefix.Trim('/'), StringComparison.OrdinalIgnoreCase),
+            string.Equals(RoutePrefix, hostedPrefix.Trim('/'), StringComparison.OrdinalIgnoreCase),
             "CratisProxiesApiPrefix",
             RoutePrefix,
             prefixOption,

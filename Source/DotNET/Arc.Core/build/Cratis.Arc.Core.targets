@@ -49,7 +49,7 @@
             BeforeTargets="GetAssemblyAttributes"
             Condition="'$(GenerateAssemblyInfo)' != 'false' And '$(CratisProxiesOutputPath)' != ''">
         <PropertyGroup>
-            <_CratisArcProxyApiPrefix>$(CratisProxiesApiPrefix)</_CratisArcProxyApiPrefix>
+            <_CratisArcProxyApiPrefix>$(CratisProxiesApiPrefix.Trim())</_CratisArcProxyApiPrefix>
             <_CratisArcProxyApiPrefix Condition="'$(_CratisArcProxyApiPrefix)' == ''">api</_CratisArcProxyApiPrefix>
             <_CratisArcProxySegmentsToSkip>$(CratisProxiesSegmentsToSkip.Trim())</_CratisArcProxySegmentsToSkip>
             <_CratisArcProxySegmentsToSkip Condition="'$(_CratisArcProxySegmentsToSkip)' == ''">0</_CratisArcProxySegmentsToSkip>
@@ -75,9 +75,9 @@
                 <_Parameter1>Cratis.Arc.Proxies.SkipQueryNameInRoute</_Parameter1>
                 <_Parameter2>$(_CratisArcProxySkipQueryName)</_Parameter2>
             </AssemblyAttribute>
-            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(CratisProxiesEndpointGroup)' != ''">
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(CratisProxiesEndpointGroup.Trim())' != ''">
                 <_Parameter1>Cratis.Arc.Proxies.EndpointGroup</_Parameter1>
-                <_Parameter2>$(CratisProxiesEndpointGroup)</_Parameter2>
+                <_Parameter2>$(CratisProxiesEndpointGroup.Trim())</_Parameter2>
             </AssemblyAttribute>
         </ItemGroup>
     </Target>

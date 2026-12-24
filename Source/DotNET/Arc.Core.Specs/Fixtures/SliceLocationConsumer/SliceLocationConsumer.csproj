@@ -8,7 +8,7 @@
         <RootNamespace>Company.Product</RootNamespace>
         <IsPackable>false</IsPackable>
         <CratisProxiesOutputPath>$(MSBuildThisFileDirectory)obj/proxies</CratisProxiesOutputPath>
-        <CratisProxiesApiPrefix>v1</CratisProxiesApiPrefix>
+        <CratisProxiesApiPrefix> v1 </CratisProxiesApiPrefix>
         <CratisProxiesSkipCommandNameInRoute>true</CratisProxiesSkipCommandNameInRoute>
         <CratisProxiesSegmentsToSkip> 2 </CratisProxiesSegmentsToSkip>
     </PropertyGroup>

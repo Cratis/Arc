@@ -43,13 +43,15 @@ This is a conventional namespace conflict fallback, not a global collision detec
 
 Build properties do not change the running application's endpoint configuration. Each route setting exists twice: as an MSBuild property that the generator uses to write the client's URLs, and as an `ArcOptions.GeneratedApis` property that the host uses to map endpoints. **The two must match.** If they differ, the generated client calls a URL the host did not map and gets a 404.
 
-A project that sets `CratisProxiesOutputPath` records the generator's settings in its assembly. When the host maps commands and queries, Arc compares them with its own and logs a warning for each setting that differs, for example:
+A project that sets `CratisProxiesOutputPath` records the generator's settings in its assembly. When the host maps commands and queries, Arc compares them with its own and logs a warning for each setting that differs. The prefix and the segment count apply to both, so a difference there is reported once for commands and once for queries. For example:
 
 ```text
 Command proxies generated from Orders can call URLs this host does not map: CratisProxiesApiPrefix is 'v1' in the build, but GeneratedApis:RoutePrefix is 'api' in this host. Change one to match the other
 ```
 
-The host still starts. When `CratisProxiesEndpointGroup` is set, Arc compares with that group's prefix. It cannot compare proxies you generate by running the generator directly, or those of a project that sets `GenerateAssemblyInfo` to `false`. Commands and queries with a custom route are left out, because these settings do not change their URLs.
+The host still starts. If the difference is intended, for example because a gateway rewrites the path, silence the log category `Cratis.Arc.Http.GeneratedProxyRoutes`.
+
+When `CratisProxiesEndpointGroup` is set, Arc compares with that group's prefix. It cannot compare proxies you generate by running the generator directly, or those of a project that sets `GenerateAssemblyInfo` to `false`. Commands and queries with a custom route are left out, because these settings do not change their URLs.
 
 | MSBuild property (generator)          | `ArcOptions.GeneratedApis` property (host), config key `Cratis:Arc:GeneratedApis:...` | Build default | Host default |
 | ------------------------------------- | ------------------------------------------------------------------------------------- | ------------- | ------------ |
