@@ -72,7 +72,9 @@ public class when_a_scenario_states_uuid_identities
         var graph = new GenerationResolver().Resolve([contribution]);
         graph.Diagnostics.ShouldBeEmpty();
         var lowering = new ScreenplayLowerer().Lower(graph, "Projects");
-        lowering.Diagnostics.ShouldBeEmpty();
+
+        // The handler builds the event from 'default!', so no property of the production is proven.
+        lowering.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldEqual(["GEN0109"]);
         var scenario = lowering.Application.Modules.Single().Features.Single().Slices.Single().Specifications.Single();
         ((LiteralExpressionSyntax)scenario.ThenEvents.Single().Values.Single(value => value.Property == "Id").Source).Value.ShouldEqual(CommandId);
     }

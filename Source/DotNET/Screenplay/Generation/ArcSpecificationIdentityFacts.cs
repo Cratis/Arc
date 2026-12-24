@@ -195,7 +195,7 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
     bool ProvesSource(INamedTypeSymbol command, INamedTypeSymbol eventType) =>
         IdentifierOf(command) is { } identifier &&
         AuthoredLocation(identifier) is not null &&
-        !models.ProtectedConcepts.Protects(identifier) &&
+        (models.MarkedScenarioValues == MarkedScenarioValues.Keep || !models.ProtectedConcepts.Protects(identifier)) &&
         TypeReference(identifier.Type, context) is var type &&
         (type.Subject is not null || _identifierPrimitives.Contains(type.Name)) &&
         ProductionSource(command, eventType) is not null;

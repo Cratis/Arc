@@ -217,6 +217,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     [InlineData("[Command] public record ImportProject([Key] Guid Id, string Label) { public ProjectRegistered Handle() => new(Id.ToString(), Label); }")]
     [InlineData("[Command] public record ImportProject([Key] string Id, string Label) { public (ProjectRegistered, EventSourceId) Handle() => (new(Id, Label), Id); }")]
     [InlineData("[Command] public record ImportProject(string Label) { public ProjectRegistered Handle() => new(Label, Label); }")]
+    [InlineData("[Command] public record ImportProject([Key] string Id, string Label) { public object Handle() => new ProjectRegistered(Id, Label); }")]
     public void should_leave_out_a_scenario_with_several_producers(string otherProducer) =>
         ShouldBeLeftOut(Analyze(new() { Declarations = otherProducer }));
 
@@ -269,6 +270,73 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
 
         ShouldBeLeftOut(contribution);
         Lower(contribution).Diagnostics.Any(_ => _.ToString()!.Contains(EventSource, StringComparison.Ordinal)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("public ProjectRegistered Handle() => new(id, label);", "label = label")]
+    [InlineData("public ProjectRegistered Handle() => new(label: title, id: id);", "label = title")]
+    [InlineData("public ProjectRegistered Handle() => new(id, id) { label = title };", "label = title")]
+    [InlineData("public ProjectRegistered Handle() => id == \"a\" ? new(id, title) : new(id, title);", "label = title")]
+    public void should_map_each_event_property_from_the_command_property_it_is_constructed_from(string handler, string expected)
+    {
+        var source = Print(BindableFixture(false) with { Inputs = "[Key] string id, string label, string title", Handler = handler, ExtraArgument = ", \"Title\"" });
+
+        source.ShouldContain("id = id");
+        source.ShouldContain(expected);
+        var verification = new ScreenplayVerifier().Verify(source);
+        verification.Errors.ShouldBeEmpty();
+        verification.BindingDiagnostics.Where(_ => _.Severity == Cratis.Screenplay.Diagnostics.DiagnosticSeverity.Error).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Label.ToUpperInvariant());", "string Label")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, \"fixed\");", "string Label")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Guid.NewGuid().ToString());", "string Label")]
+    [InlineData("static string Copy(string value) => value; public ProjectRegistered Handle() => new(Id, Copy(Label));", "string Label")]
+    [InlineData("public ProjectRegistered Handle() => Id == \"a\" ? new(Id, Label) : new(Id, Id);", "string Label")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Label) { Label = \"fixed\" };", "string Label")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Label.Value);", "ProjectLabel Label")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Label);", "ProjectLabel Label")]
+    public void should_leave_out_a_scenario_when_a_required_event_property_has_no_proven_mapping(string handler, string label) =>
+        ShouldBeLeftOut(Analyze(new()
+        {
+            Inputs = $"[Key] string Id, {label}",
+            Handler = handler,
+            Declarations = IdentityScenarios.Concepts,
+            ExtraArgument = string.Empty
+        }));
+
+    [Theory]
+    [InlineData("PII")]
+    [InlineData("Encrypted")]
+    [InlineData("NotAudited")]
+    public void should_state_nothing_about_marked_values_that_are_left_out(string marking)
+    {
+        var contribution = Analyze(new()
+        {
+            Inputs = $"[Key] string Id, [{marking}] string Label",
+            EventInputs = $"string Id, [{marking}] string Label",
+            MarkedValues = MarkedScenarioValues.LeaveOut
+        });
+
+        var (_, diagnostics, application) = Lower(contribution);
+        var written = new ScreenplayPrinter().Print(application) + string.Join('\n', diagnostics);
+        written.ShouldNotContain(EventSource);
+        written.ShouldNotContain("Screenplay\"");
+        ViewScenarios(application).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(MarkedScenarioValues.LeaveOut, false)]
+    [InlineData(MarkedScenarioValues.Keep, true)]
+    public void should_recover_a_marked_identifier_only_when_marked_values_are_kept(MarkedScenarioValues? setting, bool recovered)
+    {
+        var contribution = Analyze(new() { Inputs = "[Key, PII] string Id, string Label", MarkedValues = setting });
+
+        var (_, diagnostics, application) = Lower(contribution);
+        ViewScenarios(application).Count().ShouldEqual(recovered ? 1 : 0);
+        string.Join('\n', diagnostics).ShouldNotContain(EventSource);
     }
 
     [Fact]
@@ -383,7 +451,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             .ToArray();
         projects.SelectMany(_ => _.Compilation.GetDiagnostics()).Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
-        return new ArcSpecificationFactAdapter().Analyze(
+        return new ArcSpecificationFactAdapter { MarkedScenarioValues = fixture.MarkedValues }.Analyze(
             new DotNetAnalysisContext(fixture.ReverseProjects ? projects.Reverse() : projects),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
 
@@ -400,6 +468,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
         public string Declarations { get; init; } = string.Empty;
         public string Seeds { get; init; } = Seed;
         public string ExtraArgument { get; init; } = string.Empty;
+        public MarkedScenarioValues? MarkedValues { get; init; }
         public bool WithQueryScenario { get; init; }
         public bool WithCommandScenario { get; init; } = true;
         public bool SeparateProducer { get; init; }

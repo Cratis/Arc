@@ -31,8 +31,6 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
     /// <returns>The proven mappings in the order the event declares its properties, empty when none is proven.</returns>
     public IReadOnlyList<EventPropertyMapping> Read(INamedTypeSymbol command, IEnumerable<IMethodSymbol> handlers, INamedTypeSymbol eventType)
     {
-        // A scenario project may see the command through its own reference, whose symbols differ from those the handler body resolves to.
-        command = models.SourceOf(command);
         var constructions = new List<Dictionary<string, string>>();
         foreach (var handler in handlers)
         {
@@ -182,7 +180,7 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
             // The initializer runs after the constructor, so it replaces whatever the argument gave.
             mappings.Remove(assigned.Name);
             if (properties.FirstOrDefault(property => property.Name == assigned.Name) is { } property &&
-                ReactionMappings.IsAutomatic(property) &&
+                (ReactionMappings.IsPositional(property) || ReactionMappings.IsAutomatic(property)) &&
                 CommandProperty(assignment.Right, model, command, body) is { } source)
             {
                 mappings[property.Name] = source;
@@ -192,6 +190,18 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
         return mappings;
     }
 
+    /// <summary>
+    /// Reads the command property an expression passes on unchanged.
+    /// </summary>
+    /// <remarks>
+    /// A scenario project may see the command through its own reference, whose symbols differ from those the handler body
+    /// resolves to, so the property is matched by declaring type and name rather than by symbol.
+    /// </remarks>
+    /// <param name="expression">The value given to the event property.</param>
+    /// <param name="model">The semantic model of the body.</param>
+    /// <param name="command">The command declaration.</param>
+    /// <param name="body">The handler body.</param>
+    /// <returns>The property name, or <see langword="null"/> when the value is anything else.</returns>
     string? CommandProperty(ExpressionSyntax expression, SemanticModel model, INamedTypeSymbol command, SyntaxNode body) =>
         model.GetConversion(expression).IsIdentity &&
         model.GetOperation(expression) is IPropertyReferenceOperation
@@ -199,7 +209,8 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
             Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance },
             Property: var property
         } &&
-        command.DeclaredProperties().Any(declared => SymbolEqualityComparer.Default.Equals(declared, property)) &&
+        DeclaredTypeIdentity.IsSame(property.ContainingType, command) &&
+        command.DeclaredProperties().Any(declared => declared.Name == property.Name) &&
         (ReactionMappings.IsPositional(property) || (property.SetMethod is { IsInitOnly: true } && IsStored(property))) &&
         CommandAuthoringReader.IsUnchanged(property, body, model)
             ? property.Name
