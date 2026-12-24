@@ -98,13 +98,13 @@ public class when_analyzing_an_inherited_partial_read_model_scenario : Specifica
     }
 
     [Fact] void should_report_no_diagnostics() => _forward.Diagnostics.ShouldBeEmpty();
-    [Fact] void should_recover_inherited_and_partial_properties_in_deterministic_declaration_order() => ReadModelValuePaths(_forward).ShouldEqual(["Name", "Number", "Status"]);
-    [Fact] void should_preserve_the_same_declaration_order_when_syntax_trees_are_reversed() => ReadModelValuePaths(_reversed).ShouldEqual(["Name", "Number", "Status"]);
+    [Fact] void should_recover_inherited_and_partial_properties_in_deterministic_declaration_order() => ReadModelValuePaths(_forward).ShouldEqual(["name", "number", "status"]);
+    [Fact] void should_preserve_the_same_declaration_order_when_syntax_trees_are_reversed() => ReadModelValuePaths(_reversed).ShouldEqual(["name", "number", "status"]);
     [Fact] void should_preserve_identical_values_when_syntax_trees_are_reversed() => ReadModelValues(_reversed).ShouldEqual(ReadModelValues(_forward));
     [Fact] void should_preserve_identical_source_evidence_when_syntax_trees_are_reversed() => ReadModelEvidence(_reversed).ShouldEqual(ReadModelEvidence(_forward));
-    [Fact] void should_preserve_inherited_and_partial_artifact_properties() => ReadModelArtifact().Definition.Properties.Select(_ => _.Name).ShouldEqual(["Name", "Number", "Status"]);
+    [Fact] void should_preserve_inherited_and_partial_artifact_properties() => ReadModelArtifact().Definition.Properties.Select(_ => _.Name).ShouldEqual(["name", "number", "status"]);
     [Fact] void should_preserve_exact_read_model_value_types() => ReadModelValueFacts(_forward).Select(_ => _.Definition.Type.Name).ShouldEqual(["String", "Int", "ProjectStatus"]);
-    [Fact] void should_preserve_the_enumeration_member_instead_of_its_number() => ReadModelValueFacts(_forward).Single(_ => _.Definition.Key.Path.Single() == "Status").Definition.Scalar.ShouldEqual("Active");
+    [Fact] void should_preserve_the_enumeration_member_instead_of_its_number() => ReadModelValueFacts(_forward).Single(_ => _.Definition.Key.Path.Single() == "status").Definition.Scalar.ShouldEqual("Active");
 
     static AdapterContribution Analyze(bool reverseSyntaxTrees)
     {

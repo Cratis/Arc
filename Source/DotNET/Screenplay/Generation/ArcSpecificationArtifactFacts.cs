@@ -48,27 +48,36 @@ internal sealed class ArcSpecificationArtifactFacts(
     };
 
     /// <summary>
+    /// Resolves the identity every scenario gives one exact source type.
+    /// </summary>
+    /// <param name="context">The analyzed application projects.</param>
+    /// <param name="type">The exact source type.</param>
+    /// <returns>The subject, or <see langword="null"/> when source identity is ambiguous.</returns>
+    public static SubjectId? SubjectOf(DotNetAnalysisContext context, INamedTypeSymbol type)
+    {
+        var sourceProjects = context.Projects
+            .Where(project => type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree)))
+            .ToArray();
+        return sourceProjects.Length == 1
+            ? sourceProjects[0].SubjectForType(type)
+            : context.SubjectForType(type);
+    }
+
+    /// <summary>
     /// Adds or resolves one exact source artifact.
     /// </summary>
     /// <param name="type">The exact source type.</param>
     /// <param name="kind">The neutral artifact kind.</param>
     /// <param name="source">The referencing step source.</param>
-    /// <param name="propertyName">The optional semantic property naming conversion.</param>
     /// <param name="typeReference">The optional slice-specific type conversion.</param>
     /// <returns>The artifact key, or <see langword="null"/> when source identity is ambiguous.</returns>
     public ArtifactKey? Artifact(
         INamedTypeSymbol type,
         ArtifactKind kind,
         Location source,
-        Func<string, string>? propertyName = null,
         Func<ITypeSymbol, TypeReferenceDefinition>? typeReference = null)
     {
-        var sourceProjects = context.Projects
-            .Where(project => type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree)))
-            .ToArray();
-        var subject = sourceProjects.Length == 1
-            ? sourceProjects[0].SubjectForType(type)
-            : context.SubjectForType(type);
+        var subject = SubjectOf(context, type);
         if (subject is null)
         {
             return null;
@@ -91,7 +100,7 @@ internal sealed class ArcSpecificationArtifactFacts(
                     Properties = [.. type.DeclaredProperties()
                         .Select(property => new PropertyDefinition
                         {
-                            Name = propertyName?.Invoke(property.Name) ?? property.Name,
+                            Name = PropertyName(property.Name),
                             Type = typeReference?.Invoke(property.Type) ?? TypeReference(property.Type, context)
                         })]
                 }
@@ -105,9 +114,8 @@ internal sealed class ArcSpecificationArtifactFacts(
     /// Adds or resolves one exact method-backed query artifact.
     /// </summary>
     /// <param name="method">The exact application-declared query method.</param>
-    /// <param name="propertyName">The optional semantic parameter naming conversion.</param>
     /// <returns>The query artifact key, or <see langword="null"/> when source identity is ambiguous.</returns>
-    public ArtifactKey? Query(IMethodSymbol method, Func<string, string>? propertyName = null)
+    public ArtifactKey? Query(IMethodSymbol method)
     {
         var sourceProjects = context.Projects
             .Where(project => project.Role == DotNetProjectRole.Application &&
@@ -141,7 +149,7 @@ internal sealed class ArcSpecificationArtifactFacts(
                     Name = method.Name,
                     Properties = [.. inputs.Select(parameter => new PropertyDefinition
                     {
-                        Name = propertyName?.Invoke(parameter.Name) ?? parameter.Name,
+                        Name = PropertyName(parameter.Name),
                         Type = QueryTypeReference(parameter.Type, context),
                         IsIdentifier = SymbolEqualityComparer.Default.Equals(parameter, identifier)
                     })]

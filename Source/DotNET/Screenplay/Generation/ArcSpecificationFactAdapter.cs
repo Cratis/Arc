@@ -117,6 +117,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
             }
         }
 
+        var merged = new List<ArcSpecificationFactCandidate>();
         var placements = DotNetSourcePlacementDerivation.Derive(candidates.SelectMany(_ => _.PlacementRequests));
         diagnostics.AddRange(placements.Diagnostics);
         foreach (var candidate in candidates)
@@ -129,6 +130,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                 continue;
             }
 
+            merged.Add(candidate);
             foreach (var fact in candidate.Facts)
             {
                 if (!facts.Exists(_ => _.Id == fact.Id))
@@ -143,6 +145,18 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                 if (!facts.Exists(_ => _.Id == placementFact.Id))
                 {
                     facts.Add(placementFact);
+                }
+            }
+        }
+
+        // A producing command may be placed by a scenario read after the one needing it, so its proof waits for every placement.
+        foreach (var candidate in merged)
+        {
+            foreach (var fact in identityFacts.ReadProducers(candidate, facts))
+            {
+                if (!facts.Exists(_ => _.Id == fact.Id))
+                {
+                    facts.Add(fact);
                 }
             }
         }
