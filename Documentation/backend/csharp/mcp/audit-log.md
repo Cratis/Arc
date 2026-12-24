@@ -35,11 +35,11 @@ An entry never contains a token value, the call arguments or the result. Credent
 | Outcome | Meaning |
 |---|---|
 | `succeeded` | The operation ran and succeeded. |
-| `failed` | The operation ran and failed, including validation failures. |
+| `failed` | The command, query or curated tool reported a failure. This includes validation failures and refusals by the operation's own authorization. |
 | `insufficient_scope` | The caller lacked a required scope. |
-| `not_allowed` | An authorizer or the operation's authorization refused. |
+| `not_allowed` | An `IMcpToolAuthorizer` refused the call. |
 | `invalid_arguments` | The arguments did not match the tool's input schema. |
-| `malformed` | The request was not a valid tool call. |
+| `malformed` | The tool returned a result Arc cannot send: structured content that is not a JSON object, no structured content from a tool that declares an output schema, or a resource link without a name or an absolute URI. |
 | `error` | The operation threw. |
 
 Scope and authorizer refusals are audited, including those made at HTTP admission. A request with no accepted caller has no identity to record and is not audited; it is refused with 401.
@@ -48,7 +48,7 @@ Scope and authorizer refusals are audited, including those made at HTTP admissio
 
 - Person and tenant are personal data. You control retention and access for wherever your log provider stores these entries.
 - To keep the entries, make sure the `Cratis.Arc.Mcp.McpCallAudit` category is not filtered below Information in `Logging:LogLevel`.
-- Refused origins are a separate Debug entry from `McpAdmission` (event 5101), because those requests are refused before any caller is known. See [Troubleshooting](troubleshooting.md).
+- Refused origins are a separate Debug entry from `McpAdmission` (event 5101). They are not in the audit log, because Arc refuses them before it looks at which tool is called. See [Troubleshooting](troubleshooting.md).
 
 ## Related
 

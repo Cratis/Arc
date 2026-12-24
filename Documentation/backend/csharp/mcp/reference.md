@@ -44,7 +44,7 @@ Assembly: `Cratis.Arc.Mcp` (depends on `ModelContextProtocol.AspNetCore`).
 | `MaxRequestBodySize` | `1048576` | Bytes. Must be greater than 0. |
 | `ExclusiveTools` | `true` | `false` serves server-registered tools without the Arc tool catalog and logs a startup warning. |
 
-A valid origin uses `https`, or `http` for loopback only, with no path, query, fragment or user info. Each `AuthorizationServers` entry follows the same rule and also allows no query or fragment.
+A valid origin uses `https`, or `http` for loopback only, with no path, query, fragment or user info. Each `AuthorizationServers` entry follows the same rule, except that it may have a path.
 
 ### McpProfile
 
@@ -87,8 +87,9 @@ Any other credential kind is treated like no caller (401).
 
 | Step | Refusal |
 |---|---|
-| Origin check | 403 `origin_not_allowed` (no `Origin` header is allowed) |
-| Caller and profile | 401 `unauthorized`, `WWW-Authenticate`: `Bearer realm="<ApplicationName>"` (`PatOnly`) or `Bearer resource_metadata="<PublicOrigin>/.well-known/oauth-protected-resource<Path>"` |
+| Capability gate | 401 `unauthorized` with the challenge below when no caller is verified; 403 `forbidden` when the caller's principal kind or tenant membership is refused, or another authenticated principal conflicts with the caller; 400 `invalid_request` for a malformed `Authorization` header, several credentials or a credential in the URI, unless a PAT installation is present, which answers these with 401 |
+| Origin check | 403 `origin_not_allowed` (a request without an `Origin` header passes) |
+| Profile | 401 `unauthorized`, `WWW-Authenticate`: `Bearer realm="<ApplicationName>"` (`PatOnly`) or `Bearer resource_metadata="<PublicOrigin>/.well-known/oauth-protected-resource<Path>"` |
 | Method | 405 `method_not_allowed` |
 | Body size | 413 `request_too_large` |
 | Body shape | 400 `invalid_request` (invalid JSON, duplicate members, batch array) |

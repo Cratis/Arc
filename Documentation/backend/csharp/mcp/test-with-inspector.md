@@ -18,7 +18,7 @@ Try a token with only the read scope and confirm the command tool is missing fro
 
 ## If the Inspector is refused with 403
 
-Arc checks the `Origin` header on every request. A request with no `Origin` header is allowed, which is the case for command-line clients. A browser sends one, and Arc refuses any origin that is not in the allowlist with HTTP 403 `{"error":"origin_not_allowed"}`.
+Arc checks the `Origin` header on every request with an accepted caller; without one the response is 401. A request with no `Origin` header is allowed, which is the case for command-line clients. A browser sends one, and Arc refuses any origin that is not in the allowlist with HTTP 403 `{"error":"origin_not_allowed"}`.
 
 When the Inspector page or its proxy sends a browser origin, add it to `AllowedOrigins` for the test run:
 

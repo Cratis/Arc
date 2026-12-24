@@ -8,7 +8,7 @@
       51490204259,
       51492151772
     ],
-    "statistic": "Spec-project seconds are the mean of the four runs' per-project durations inside the Test step on both frameworks, measured from the ::group:: to the next ::group:: timestamp, rounded up to whole seconds with a minimum of 1.",
+    "statistic": "Spec-project seconds are the mean of the four runs' per-project durations inside the Test step on both frameworks, measured from the ::group:: to the next ::group:: timestamp, rounded up to whole seconds with a minimum of 1. Screenplay.Specs is instead the single measurement from the pull request run of #4382, which was longer than that mean (121).",
     "collected": "2026-12-24",
     "setupSeconds": {
       "proxyShard": 48,
@@ -85,7 +85,7 @@
       "Source/DotNET/PersonalAccessTokens.Chronicle.Specs": 3,
       "Source/DotNET/PersonalAccessTokens.Specs": 1,
       "Source/DotNET/Screenplay.Embedded.Specs": 26,
-      "Source/DotNET/Screenplay.Specs": 121,
+      "Source/DotNET/Screenplay.Specs": 175,
       "Source/DotNET/Swagger.Specs": 1,
       "Source/DotNET/Testing.Specs": 2
     }
@@ -152,11 +152,6 @@
     {
       "name": "specs-1",
       "projects": [
-        "Source/DotNET/Arc.Core.TypeDiscovery.Specs",
-        "Source/DotNET/Arc.Specs",
-        "Source/DotNET/Cratis.Specs",
-        "Source/DotNET/Neo4j.Chronicle.Specs",
-        "Source/DotNET/PersonalAccessTokens.Chronicle.Specs",
         "Source/DotNET/Screenplay.Specs"
       ]
     },
@@ -164,11 +159,16 @@
       "name": "specs-2",
       "projects": [
         "Source/DotNET/Arc.Core.CodeAnalysis.Specs",
+        "Source/DotNET/Arc.Core.TypeDiscovery.Specs",
+        "Source/DotNET/Arc.Specs",
         "Source/DotNET/Chronicle.Kernel.Specs",
         "Source/DotNET/Connections.Azure.Specs",
+        "Source/DotNET/Cratis.Specs",
         "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs",
         "Source/DotNET/EntityFrameworkCore.Specs",
         "Source/DotNET/EntityFrameworkCore.SqlServer.Specs",
+        "Source/DotNET/Neo4j.Chronicle.Specs",
+        "Source/DotNET/PersonalAccessTokens.Chronicle.Specs",
         "Source/DotNET/PersonalAccessTokens.Specs"
       ]
     },
