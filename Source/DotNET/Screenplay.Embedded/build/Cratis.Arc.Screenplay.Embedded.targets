@@ -101,6 +101,7 @@
             RootNamespace="$(RootNamespace)"
             AuthoringOnlyConstructs="$(CratisEmbeddedScreenplayAuthoringOnlyConstructs)"
             MaximumExecutableModelVersion="$(CratisEmbeddedScreenplayMaximumExecutableModelVersion)"
+            MarkedScenarioValues="$(CratisEmbeddedScreenplayMarkedScenarioValues)"
             OutputPath="$(CratisEmbeddedScreenplayOutputPath)">
             <Output TaskParameter="Documents" ItemName="CratisEmbeddedScreenplayDocument" />
         </GenerateEmbeddedScreenplayDocuments>

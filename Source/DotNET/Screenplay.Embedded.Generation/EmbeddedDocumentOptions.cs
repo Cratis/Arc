@@ -28,6 +28,12 @@ public record EmbeddedDocumentOptions(string? AssemblyName, string? RootNamespac
     public SemanticVersion? MaximumExecutableModelVersion { get; init; }
 
     /// <summary>
+    /// Gets the choice for scenarios that state personal or secret data.
+    /// </summary>
+    /// <remarks>When null, generation keeps its default behavior. Generated documents can contain marked values.</remarks>
+    public MarkedScenarioValues? MarkedScenarioValues { get; init; }
+
+    /// <summary>
     /// Gets the options with every value filled in.
     /// </summary>
     /// <returns>The resolved options.</returns>

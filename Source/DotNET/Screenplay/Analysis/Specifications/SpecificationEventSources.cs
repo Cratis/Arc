@@ -21,6 +21,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     readonly Dictionary<Compilation, HeldValues> _held = [];
     bool _commandScenario;
     Source? _commandSource;
+    IPropertySymbol? _commandIdentifierProperty;
     Source? _commandMemberSource;
 
     /// <summary>
@@ -55,6 +56,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         var stated = SpecificationValues.Stated(creation, constructor)
             .Where(value => string.Equals(value.Name, CommandIdentifier, StringComparison.OrdinalIgnoreCase)).ToList();
         var identifier = command.GetMembers().OfType<IPropertySymbol>().SingleOrDefault(property => property.Name == CommandIdentifier);
+        _commandIdentifierProperty = identifier;
         _commandSource = stated is [var value] ? SourceOf(value.Expression, model, identifier?.Type) : null;
         if (_commandSource?.ForwardingFailure is { } reason)
         {
@@ -94,7 +96,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         if (_commandScenario)
         {
-            return ReadCommandSource(source, requireLiteral);
+            return UnmarkedSource(ReadCommandSource(source, requireLiteral), expression, semanticModel, draft);
         }
 
         if (source.Unreadable is { } reason)
@@ -109,7 +111,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         _sources.Add(source);
 
-        return source.Literal;
+        return UnmarkedSource(source.Literal, expression, semanticModel, draft);
     }
 
     /// <summary>
@@ -158,9 +160,13 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return Unfaithful(reason);
         }
 
-        if (source.Literal is not null && new ProtectedExpressions(ModelsFor(semanticModel)).States(expression, semanticModel))
+        var models = ModelsFor(semanticModel);
+        if (source.Literal is not null && models.MarkedScenarioValues != MarkedScenarioValues.Keep &&
+            new ProtectedExpressions(models).States(expression, semanticModel))
         {
-            return Unfaithful("its event source is marked as personal or secret data");
+            return new SpecificationMarkedValues(models).LeavesOut
+                ? (null, SpecificationMarkedValues.Reason(semanticModel.GetTypeInfo(expression).Type?.Name ?? "event source"))
+                : Unfaithful("its event source is marked as personal or secret data");
         }
 
         if (source.Literal is not null && !IsWrittenOnce(expression, semanticModel))
@@ -462,6 +468,24 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         HasUnresolvedCommandSources |= source.Literal is null;
 
         return source.Literal;
+    }
+
+    LiteralSource? UnmarkedSource(LiteralSource? literal, ExpressionSyntax expression, SemanticModel model, SpecificationDraft draft)
+    {
+        if (literal is null)
+        {
+            return null;
+        }
+
+        var type = model.GetTypeInfo(expression).Type;
+        var name = _commandIdentifierProperty is { } identifier ? $"{identifier.ContainingType.Name}.{identifier.Name}" : type?.Name ?? "event source";
+        if (new SpecificationMarkedValues(ModelsFor(model)).Refusal(name, expression, model, type, _commandIdentifierProperty) is { } refusal)
+        {
+            draft.CannotRead(refusal);
+            return null;
+        }
+
+        return literal;
     }
 
     Source SourceOf(ExpressionSyntax expression, SemanticModel semanticModel, ITypeSymbol? expectedType = null)
