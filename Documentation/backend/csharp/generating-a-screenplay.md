@@ -1030,6 +1030,8 @@ Arc looks for unread state in scenario constructors, field and property initiali
 
 An explicit lifecycle call keeps a scenario readable only when it is an unconditional, awaited `Establish()` then `Because()` (each at most once) or a lone `base.InitializeAsync()` in `InitializeAsync`, or a single `base.Establish()` or `base.Because()` in the matching override before its own state or action; Arc reads any other step call like a helper call, so state or actions reached that way leave the scenario out.
 
+Some lifecycle code is not detected, so check these scenarios yourself: repeated or reordered calls to a step that is abstract or overridden in a derived context, a step called through a delegate, and an override that never calls the base step whose state Arc still reads.
+
 Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers and base contexts.
 
 The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts.
