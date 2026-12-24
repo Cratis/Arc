@@ -11,6 +11,9 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 /// </summary>
 internal static class SpecificationCallerInitialization
 {
+    /// <summary>The reason caller recovery fails when the scenario could initialize before registration.</summary>
+    internal const string FailureReason = "the command scenario may already be initialized before the caller is registered";
+
     /// <summary>
     /// Checks all scenario-chain calls, including constructors, initializers, and helpers.
     /// </summary>
@@ -20,7 +23,7 @@ internal static class SpecificationCallerInitialization
     /// <returns>The failure reason, or null when initialization cannot precede registration.</returns>
     internal static string? Check(IReadOnlyList<SpecificationCallerCall> calls, SpecificationCallerCall action, SpecificationCallerCall registration) =>
         calls.Any(call => CanInitializeBeforeRegistration(call, action, registration))
-            ? "the command scenario may already be initialized before the caller is registered" : null;
+            ? FailureReason : null;
 
     /// <summary>
     /// Determines whether another call can initialize the action's scenario too early. Any command-scenario initialization
