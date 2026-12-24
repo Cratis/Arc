@@ -8,9 +8,9 @@ namespace Cratis.Arc.Screenplay.for_ArcSpecificationFactAdapter;
 public class when_only_some_produced_event_properties_are_proven
 {
     [Theory]
-    [InlineData("new(Id, Label)", "Id=Id,Label=Label")]
-    [InlineData("new(Label, Id)", "Id=Label,Label=Id")]
-    [InlineData("new(Id, Label.ToUpperInvariant())", "Id=Id")]
+    [InlineData("new(Id, Label)", "id=id,label=label")]
+    [InlineData("new(Label, Id)", "id=label,label=id")]
+    [InlineData("new(Id, Label.ToUpperInvariant())", "id=id")]
     [InlineData("new(\"fixed\", \"fixed\")", "")]
     public void should_state_only_the_proven_mappings(string construction, string expected)
     {

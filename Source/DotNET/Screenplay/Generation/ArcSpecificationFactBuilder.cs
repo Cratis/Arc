@@ -78,6 +78,11 @@ internal sealed class ArcSpecificationFactBuilder(
         var targetKind = targetsStateView ? ArtifactKind.ReadModel : ArtifactKind.Command;
         var sliceKind = targetsStateView ? GenerationSliceKind.StateView : GenerationSliceKind.StateChange;
         var scenarioSubject = scenarioProject.SubjectForType(evidence.SourceType);
+        if (!HasDistinctPropertyNames(specification, evidence, target))
+        {
+            return null;
+        }
+
         var targetKey = ArtifactFacts.Artifact(target, targetKind, evidence.Source);
         if (targetKey is null)
         {
@@ -227,6 +232,11 @@ internal sealed class ArcSpecificationFactBuilder(
             return false;
         }
 
+        if (!HasDistinctPropertyNames(specification, evidence, artifact))
+        {
+            return false;
+        }
+
         var kind = Kind(state.Kind);
         var artifactKey = ArtifactFacts.Artifact(artifact, ArtifactKindFor(kind), stateEvidence.Source);
         if (kind == SpecificationStepKind.Unknown || artifactKey is null)
@@ -292,6 +302,17 @@ internal sealed class ArcSpecificationFactBuilder(
             }
         });
         return true;
+    }
+
+    bool HasDistinctPropertyNames(SpecificationModel specification, SpecificationScenarioEvidence evidence, INamedTypeSymbol artifact)
+    {
+        if (NamesAreUnique(artifact.DeclaredProperties().Select(property => property.Name)))
+        {
+            return true;
+        }
+
+        _sourceEvidence.Block(specification, evidence, $"two properties of '{artifact.Name}' normalize to the same semantic property name");
+        return false;
     }
 
     bool TryReadIdentity(

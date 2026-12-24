@@ -53,9 +53,9 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
                     constructions.TrueForAll(other => other.GetValueOrDefault(name) == source))
                 .Select(name => new EventPropertyMapping
                 {
-                    EventProperty = name,
+                    EventProperty = ArcSpecificationFacts.PropertyName(name),
                     SourceKind = EventPropertySourceKind.CommandProperty,
-                    SourceProperty = constructions[0][name]
+                    SourceProperty = ArcSpecificationFacts.PropertyName(constructions[0][name])
                 })
         ];
     }

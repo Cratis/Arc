@@ -90,14 +90,15 @@ internal sealed class ArcSpecificationIdentityFacts(DotNetAnalysisContext contex
             yield break;
         }
 
+        var identifier = PropertyName(property.Name);
         yield return new ArtifactMemberRoleFact
         {
-            Id = FactId("identifier", commandKey.Subject, property.Name),
+            Id = FactId("identifier", commandKey.Subject, identifier),
             Subject = commandKey.Subject,
             Evidence = evidence.For(source, "The command declares this exact event source identifier"),
             Definition = new()
             {
-                Member = new() { Artifact = commandKey, Name = property.Name },
+                Member = new() { Artifact = commandKey, Name = identifier },
                 Role = ArtifactMemberRoleKind.EventSourceIdentifier
             }
         };

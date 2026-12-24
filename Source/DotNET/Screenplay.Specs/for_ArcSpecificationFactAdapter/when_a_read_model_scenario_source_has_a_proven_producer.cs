@@ -50,7 +50,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
 
         [ReadModel]
         [FromEvent<ProjectRegistered>]
-        public record ProjectOverview(string projectId, string label)
+        public record ProjectOverview(string ProjectId, string Label)
         {
             public static async Task<ProjectOverview?> ProjectById(IReadModels readModels, string projectId) =>
                 await readModels.GetInstanceById<ProjectOverview>((EventSourceId)projectId);
@@ -77,8 +77,8 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
                 SEEDS
             }
 
-            [Fact] void should_project_identifier() => _scenario.Instance!.projectId.ShouldEqual("project-1");
-            [Fact] void should_project_label() => _scenario.Instance!.label.ShouldEqual("Screenplay");
+            [Fact] void should_project_identifier() => _scenario.Instance!.ProjectId.ShouldEqual("project-1");
+            [Fact] void should_project_label() => _scenario.Instance!.Label.ShouldEqual("Screenplay");
         }
         """;
 
@@ -142,11 +142,12 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void should_recover_a_document_that_binds(bool concepts)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void should_recover_a_document_that_binds(bool concepts, bool lowercase)
     {
-        var source = Print(BindableFixture(concepts));
+        var source = Print(BindableFixture(concepts, lowercase));
 
         var verification = new ScreenplayVerifier().Verify(source);
 
@@ -273,13 +274,13 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     }
 
     [Theory]
-    [InlineData("public ProjectRegistered Handle() => new(id, label);", "label = label")]
-    [InlineData("public ProjectRegistered Handle() => new(label: title, id: id);", "label = title")]
-    [InlineData("public ProjectRegistered Handle() => new(id, id) { label = title };", "label = title")]
-    [InlineData("public ProjectRegistered Handle() => id == \"a\" ? new(id, title) : new(id, title);", "label = title")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Label);", "label = label")]
+    [InlineData("public ProjectRegistered Handle() => new(Label: Title, Id: Id);", "label = title")]
+    [InlineData("public ProjectRegistered Handle() => new(Id, Id) { Label = Title };", "label = title")]
+    [InlineData("public ProjectRegistered Handle() => Id == \"a\" ? new(Id, Title) : new(Id, Title);", "label = title")]
     public void should_map_each_event_property_from_the_command_property_it_is_constructed_from(string handler, string expected)
     {
-        var source = Print(BindableFixture(false) with { Inputs = "[Key] string id, string label, string title", Handler = handler, ExtraArgument = ", \"Title\"" });
+        var source = Print(BindableFixture(false) with { Inputs = "[Key] string Id, string Label, string Title", Handler = handler, ExtraArgument = ", \"Title\"" });
 
         source.ShouldContain("id = id");
         source.ShouldContain(expected);
@@ -365,14 +366,20 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     /// Describes an application whose whole document binds, so that a binding error can only come from the recovered source.
     /// </summary>
     /// <param name="concepts">Whether the identifier is a concept.</param>
-    /// <returns>The application, with property names the language reads and the query its read model needs to be identified.</returns>
-    static Fixture BindableFixture(bool concepts) => (concepts ? ConceptFixture : new()) with
+    /// <param name="lowercase">Whether the command and event declare their properties in lowercase.</param>
+    /// <returns>The application, with the query its read model needs to be identified.</returns>
+    static Fixture BindableFixture(bool concepts, bool lowercase = false)
     {
-        Inputs = concepts ? "[Key] ProjectId id, string label" : "[Key] string id, string label",
-        EventInputs = concepts ? "ProjectId id, string label" : "string id, string label",
-        Handler = "public ProjectRegistered Handle() => new(id, label);",
-        WithQueryScenario = true
-    };
+        var fixture = (concepts ? ConceptFixture : new()) with { WithQueryScenario = true };
+        return lowercase
+            ? fixture with
+            {
+                Inputs = "[Key] string id, string label",
+                EventInputs = "string id, string label",
+                Handler = "public ProjectRegistered Handle() => new(id, label);"
+            }
+            : fixture;
+    }
 
     static string Print(Fixture fixture) => new ScreenplayPrinter().Print(Lower(Analyze(fixture)).Application);
 
