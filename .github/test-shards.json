@@ -3,15 +3,18 @@
   "measurement": {
     "workflow": "dotnet-build.yml",
     "runs": [
-      43358933523
+      51349860590,
+      51488902739,
+      51490204259,
+      51492151772
     ],
-    "statistic": "Spec-project seconds are the mean of the two runs' per-project durations inside the Test step, measured from the ::group:: to ::endgroup:: timestamps, rounded up to whole seconds with a minimum of 1.",
-    "collected": "2026-11-13",
+    "statistic": "Spec-project seconds are the mean of the four runs' per-project durations inside the Test step on both frameworks, measured from the ::group:: to the next ::group:: timestamp, rounded up to whole seconds with a minimum of 1.",
+    "collected": "2026-12-24",
     "setupSeconds": {
       "proxyShard": 48,
       "specShard": 29
     },
-    "setupNote": "Per-job setup is job total minus Test step duration, averaged across all shards of each kind in the two runs and rounded to whole seconds.",
+    "setupNote": "Per-job setup is job total minus Test step duration, averaged across all shards of each kind in two runs collected 2026-11-13 and rounded to whole seconds.",
     "proxyProcessSeconds": 0,
     "proxyProcessNote": "Scaled namespace seconds are contributions to the measured single-process proxy Test step total, including host start-up. Use 0 process seconds so estimates() adds these contributions without subtracting or adding start-up again.",
     "proxyNamespaceNote": "Proxy namespace seconds use the Oct 18 per-namespace proportions scaled by 0.12 to the Oct 25 measured proxy Test step total of 88 seconds (mean of the two runs' sums across three shards), rounded to the nearest whole second with a minimum of 1. Each shard runs one process and its log has no per-namespace times. The previously unmeasured for_MetadataQueryAttributes namespace remains unmeasured."
@@ -59,29 +62,30 @@
       "Cratis.Arc.ProxyGenerator.for_XmlDocumentation": 1
     },
     "specProjects": {
-      "Samples/VerifiedCallerAcceptance.Specs": 5,
-      "Source/DotNET/Arc.Availability.Specs": 5,
+      "Samples/VerifiedCallerAcceptance.Specs": 6,
+      "Source/DotNET/Arc.Availability.Specs": 3,
       "Source/DotNET/Arc.Core.CodeAnalysis.Specs": 19,
       "Source/DotNET/Arc.Core.Generators.Specs": 9,
-      "Source/DotNET/Arc.Core.Specs": 16,
-      "Source/DotNET/Arc.Core.TypeDiscovery.Specs": 1,
-      "Source/DotNET/Arc.Mcp.Specs": 7,
+      "Source/DotNET/Arc.Core.Specs": 19,
+      "Source/DotNET/Arc.Core.TypeDiscovery.Specs": 3,
+      "Source/DotNET/Arc.Mcp.Specs": 9,
       "Source/DotNET/Arc.Specs": 11,
-      "Source/DotNET/Chronicle.CodeAnalysis.Specs": 29,
-      "Source/DotNET/Chronicle.Kernel.Specs": 11,
-      "Source/DotNET/Chronicle.Specs": 21,
+      "Source/DotNET/Chronicle.CodeAnalysis.Specs": 30,
+      "Source/DotNET/Chronicle.Kernel.Specs": 34,
+      "Source/DotNET/Chronicle.Specs": 27,
       "Source/DotNET/Connections.Azure.Specs": 1,
       "Source/DotNET/Cratis.Specs": 2,
-      "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs": 16,
-      "Source/DotNET/EntityFrameworkCore.Specs": 8,
-      "Source/DotNET/EntityFrameworkCore.SqlServer.Specs": 53,
+      "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs": 22,
+      "Source/DotNET/EntityFrameworkCore.Specs": 10,
+      "Source/DotNET/EntityFrameworkCore.SqlServer.Specs": 52,
       "Source/DotNET/MongoDB.Specs": 14,
+      "Source/DotNET/Neo4j.Chronicle.Specs": 1,
       "Source/DotNET/Neo4j.Specs": 1,
-      "Source/DotNET/OpenApi.Specs": 2,
+      "Source/DotNET/OpenApi.Specs": 4,
       "Source/DotNET/PersonalAccessTokens.Chronicle.Specs": 3,
       "Source/DotNET/PersonalAccessTokens.Specs": 1,
-      "Source/DotNET/Screenplay.Embedded.Specs": 21,
-      "Source/DotNET/Screenplay.Specs": 95,
+      "Source/DotNET/Screenplay.Embedded.Specs": 26,
+      "Source/DotNET/Screenplay.Specs": 121,
       "Source/DotNET/Swagger.Specs": 1,
       "Source/DotNET/Testing.Specs": 2
     }
@@ -150,7 +154,6 @@
       "projects": [
         "Source/DotNET/Arc.Core.TypeDiscovery.Specs",
         "Source/DotNET/Arc.Specs",
-        "Source/DotNET/Chronicle.Kernel.Specs",
         "Source/DotNET/Cratis.Specs",
         "Source/DotNET/Neo4j.Chronicle.Specs",
         "Source/DotNET/PersonalAccessTokens.Chronicle.Specs",
@@ -161,7 +164,7 @@
       "name": "specs-2",
       "projects": [
         "Source/DotNET/Arc.Core.CodeAnalysis.Specs",
-        "Source/DotNET/Arc.Core.Specs",
+        "Source/DotNET/Chronicle.Kernel.Specs",
         "Source/DotNET/Connections.Azure.Specs",
         "Source/DotNET/EntityFrameworkCore.PostgreSql.Specs",
         "Source/DotNET/EntityFrameworkCore.Specs",
@@ -175,6 +178,7 @@
         "Samples/VerifiedCallerAcceptance.Specs",
         "Source/DotNET/Arc.Availability.Specs",
         "Source/DotNET/Arc.Core.Generators.Specs",
+        "Source/DotNET/Arc.Core.Specs",
         "Source/DotNET/Arc.Mcp.Specs",
         "Source/DotNET/Chronicle.CodeAnalysis.Specs",
         "Source/DotNET/Chronicle.Specs",
