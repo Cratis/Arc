@@ -1028,6 +1028,8 @@ Arc leaves out the whole scenario if it finds starting state it cannot read:
 
 Arc looks for unread state in scenario constructors, field and property initializers, and `InitializeAsync`. It also checks `Given()` and `When()` lifecycle methods, including methods on source-available base contexts. These aliases run in Cratis.Specifications, but Arc does not use them to read starting state or the action. In `Because`, an event append or command execution only counts if Arc reads that call as the scenario's action. A call hidden in a helper is not the action.
 
+An explicit lifecycle call keeps a scenario readable only when it is an unconditional, awaited `Establish()` then `Because()` (each at most once) or a lone `base.InitializeAsync()` in `InitializeAsync`, or a single `base.Establish()` or `base.Because()` in the matching override before its own state or action; Arc reads any other step call like a helper call, so state or actions reached that way leave the scenario out.
+
 Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers and base contexts.
 
 The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts.

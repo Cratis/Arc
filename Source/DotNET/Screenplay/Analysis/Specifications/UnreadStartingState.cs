@@ -146,8 +146,10 @@ internal sealed class UnreadStartingState(SemanticModels models)
         : $"it runs a command with '{call}' before the one it is about, and Arc does not read what that command changed";
 
     static string MisplacedSeed(Body body, ReadableSteps reads, string call) =>
-        $"{body.Place} gives starting state with '{call}', and Arc reads starting state only directly in " +
-        (reads.Kind is ScenarioKind.ReadModel or ScenarioKind.Reactor ? "Establish or Because" : "Establish");
+        $"{body.Place} gives starting state with '{call}', and Arc " + (body.CalledStep
+            ? "does not read starting state from a step that is called this way"
+            : "reads starting state only directly in " +
+                (reads.Kind is ScenarioKind.ReadModel or ScenarioKind.Reactor ? "Establish or Because" : "Establish"));
 
     static bool ReadsAction(ReadableSteps reads, Body body, Call call) =>
         body.Step == SpecificationMembers.BecauseMethod && reads.Action is { } action &&
@@ -161,12 +163,7 @@ internal sealed class UnreadStartingState(SemanticModels models)
 
     static bool IsExplicitStep(string? step) => step == SpecificationMembers.EstablishMethod || step == SpecificationMembers.BecauseMethod;
 
-    /// <summary>Checks whether the target is already scanned in the step where its work belongs.</summary>
-    /// <param name="body">The calling body.</param>
-    /// <param name="method">The method declared on the scenario chain.</param>
-    /// <returns>False for cross-step calls, which can change when the target's work happens.</returns>
-    static bool IsScannedStep(Body body, IMethodSymbol method) =>
-        method.MethodKind == MethodKind.Ordinary && IsExplicitStep(method.Name) && (!IsExplicitStep(body.Step) || body.Step == method.Name);
+    static bool IsLifecycle(string name) => IsExplicitStep(name) || name == InitializeMethod;
 
     static bool AllowsStep(ReadableSteps reads, Body body, Call call) =>
         !call.Method.ContainingType.Is(WellKnownTypeNames.ReactorSourceGivenBuilder) && ReadsSeedAtStep(reads, body, call);
@@ -242,9 +239,9 @@ internal sealed class UnreadStartingState(SemanticModels models)
         var original = (call.Method.ReducedFrom ?? call.Method).OriginalDefinition;
         var owner = models.SourceOf(original.ContainingType.OriginalDefinition);
         var onChain = traversal.Reads.Chain.Contains(owner, SymbolEqualityComparer.Default);
-        if (onChain && IsScannedStep(body, original))
+        if (onChain && IsLifecycle(original.Name))
         {
-            return null;
+            return FollowStepCall(body, traversal, call, original);
         }
 
         return onChain || SymbolEqualityComparer.Default.Equals(body.HelperOwner, owner) || PassesSetup(call)
@@ -252,7 +249,18 @@ internal sealed class UnreadStartingState(SemanticModels models)
             : null;
     }
 
-    string? Follow(Traversal traversal, IMethodSymbol method, string place)
+    string? FollowStepCall(Body body, Traversal traversal, Call call, IMethodSymbol step)
+    {
+        if (LifecycleCalls.RunsAsWritten(body.Node, body.Step, call.Invocation, call.Model))
+        {
+            return null;
+        }
+
+        var receiver = call.Invocation.Expression is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } ? "base." : string.Empty;
+        return Follow(traversal, step, $"{body.Place} calls '{receiver}{step.Name}', which", calledStep: true);
+    }
+
+    string? Follow(Traversal traversal, IMethodSymbol method, string place, bool calledStep = false)
     {
         var original = method.OriginalDefinition;
         var source = original.DeclaringSyntaxReferences.Length > 0 ? original : models.SourceOf(original);
@@ -263,11 +271,11 @@ internal sealed class UnreadStartingState(SemanticModels models)
 
         var owner = models.SourceOf(source.ContainingType.OriginalDefinition);
         return BodiesOf(source, place)
-            .Select(body => FirstUnread(body with { HelperOwner = owner }, traversal))
+            .Select(body => FirstUnread(body with { HelperOwner = owner, CalledStep = calledStep }, traversal))
             .FirstOrDefault(_ => _ is not null);
     }
 
-    readonly record struct Body(SyntaxNode Node, string Place, string? Step = null, INamedTypeSymbol? HelperOwner = null);
+    readonly record struct Body(SyntaxNode Node, string Place, string? Step = null, INamedTypeSymbol? HelperOwner = null, bool CalledStep = false);
 
     readonly record struct Call(InvocationExpressionSyntax Invocation, IMethodSymbol Method, SemanticModel Model);
 
