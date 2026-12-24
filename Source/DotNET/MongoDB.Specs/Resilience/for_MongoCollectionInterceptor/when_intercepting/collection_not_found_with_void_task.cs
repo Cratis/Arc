@@ -7,8 +7,8 @@ public class collection_not_found_with_void_task : Specification
 {
     const int PoolSize = 10;
     MongoCollectionInterceptor _interceptor;
-    Castle.DynamicProxy.IInvocation _invocation;
-    Task _returnValue;
+    FakeInvocation _invocation;
+    Task _returnValue => (Task)_invocation.ReturnValue!;
     InvocationTargetWithCollectionNotFound _target;
     SemaphoreSlim _semaphore;
 
@@ -18,11 +18,8 @@ public class collection_not_found_with_void_task : Specification
         _semaphore = new SemaphoreSlim(PoolSize, PoolSize);
         _interceptor = new(resiliencePipeline, _semaphore);
 
-        _invocation = Substitute.For<Castle.DynamicProxy.IInvocation>();
-        _invocation.Method.Returns(typeof(InvocationTargetWithCollectionNotFound).GetMethod(nameof(InvocationTargetWithCollectionNotFound.DeleteAsyncCollectionNotFound)));
         _target = new InvocationTargetWithCollectionNotFound();
-        _invocation.InvocationTarget.Returns(_target);
-        _invocation.When(_ => _.ReturnValue = Arg.Any<Task>()).Do((_) => _returnValue = _.Arg<Task>());
+        _invocation = new(_target, nameof(InvocationTargetWithCollectionNotFound.DeleteAsyncCollectionNotFound));
     }
 
     async Task Because()

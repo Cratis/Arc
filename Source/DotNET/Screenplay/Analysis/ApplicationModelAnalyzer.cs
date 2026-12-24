@@ -57,6 +57,7 @@ public class ApplicationModelAnalyzer(IUserInterfaceFiles userInterfaceFiles) : 
             MaximumExecutableModelVersion = options.MaximumExecutableModelVersion,
             ExecutableRoutes = options.MaximumExecutableModelVersion is not { } cap || cap.IsAtLeast(SemanticVersion.V8)
         };
+        whole.Models.MarkedScenarioValues = options.MarkedScenarioValues;
         var diagnostics = whole.Diagnostics;
 
         var catalogs = ordered.Select(ArtifactCatalog.From).ToList();

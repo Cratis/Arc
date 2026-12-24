@@ -31,6 +31,9 @@ public class SemanticModels(IReadOnlyList<Compilation> compilations)
     /// </summary>
     internal IReadOnlyList<Compilation> Compilations => compilations;
 
+    /// <summary>Gets the policy for marked scenario values.</summary>
+    internal MarkedScenarioValues? MarkedScenarioValues { get; set; }
+
     /// <summary>
     /// Gets the concepts marked as personal or secret data across the analyzed projects.
     /// </summary>

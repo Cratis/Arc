@@ -18,6 +18,12 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
     const string AdapterId = "cratis.arc.specifications";
     const string AdapterVersion = "1.0.0";
 
+    /// <summary>
+    /// Gets the choice for scenarios that state personal or secret data.
+    /// </summary>
+    /// <remarks>When null, analysis keeps its default behavior. Facts can contain marked values.</remarks>
+    public MarkedScenarioValues? MarkedScenarioValues { get; init; }
+
     /// <inheritdoc/>
     public AdapterIdentity Identity { get; } = new() { Id = AdapterId, Version = AdapterVersion };
 
@@ -41,7 +47,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
         var candidates = new List<ArcSpecificationFactCandidate>();
         var sourceStructures = DotNetSourceStructures.Create(context);
         diagnostics.AddRange(sourceStructures.Diagnostics);
-        var models = new SemanticModels([.. context.Projects.Select(project => project.Compilation)]);
+        var models = new SemanticModels([.. context.Projects.Select(project => project.Compilation)]) { MarkedScenarioValues = MarkedScenarioValues };
         var identityFacts = new ArcSpecificationIdentityFacts(context, models);
         var readerDiagnostics = new ScreenplayDiagnostics();
         var reader = new SpecificationReader(models, readerDiagnostics);

@@ -9,8 +9,8 @@ public class collection_not_found_with_change_stream_cursor_return_type : Specif
 {
     const int PoolSize = 10;
     MongoCollectionInterceptorForReturnValues _interceptor;
-    Castle.DynamicProxy.IInvocation _invocation;
-    Task<IChangeStreamCursor<string>> _returnValue;
+    FakeInvocation _invocation;
+    Task<IChangeStreamCursor<string>> _returnValue => (Task<IChangeStreamCursor<string>>)_invocation.ReturnValue!;
     InvocationTargetWithChangeStreamCursor _target;
     SemaphoreSlim _semaphore;
 
@@ -21,11 +21,7 @@ public class collection_not_found_with_change_stream_cursor_return_type : Specif
         _interceptor = new(resiliencePipeline, _semaphore);
 
         _target = new InvocationTargetWithChangeStreamCursor(failCount: 1);
-        _invocation = Substitute.For<Castle.DynamicProxy.IInvocation>();
-        _invocation.Method.Returns(typeof(InvocationTargetWithChangeStreamCursor).GetMethod(nameof(InvocationTargetWithChangeStreamCursor.WatchAsyncCollectionNotFound)));
-        _invocation.InvocationTarget.Returns(_target);
-        _invocation.Arguments.Returns([]);
-        _invocation.When(_ => _.ReturnValue = Arg.Any<Task<IChangeStreamCursor<string>>>()).Do((_) => _returnValue = _.Arg<Task<IChangeStreamCursor<string>>>());
+        _invocation = new(_target, nameof(InvocationTargetWithChangeStreamCursor.WatchAsyncCollectionNotFound));
     }
 
     async Task Because()

@@ -53,6 +53,12 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
             return null;
         }
 
+        if (MarkedArgument(action, query) is { } refusal)
+        {
+            reason = refusal;
+            return null;
+        }
+
         reason = "its QueryScenario assertions do not state an exact validation error or empty result";
         if (Outcome(query.Method, assertions, action.Model) is not { } outcome || !CanState(outcome))
         {
@@ -153,6 +159,34 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
             Left: ImplicitElementAccessSyntax { ArgumentList.Arguments: [{ Expression: LiteralExpressionSyntax key }] },
             Right: var value
         } && key.IsKind(SyntaxKind.StringLiteralExpression) && values.TryAdd(key.Token.ValueText, value);
+
+    string? MarkedArgument(QueryCall action, QueryMatch query)
+    {
+        var marked = new SpecificationMarkedValues(models);
+        if (!marked.LeavesOut || Initializers(action.Call, action.Model) is not { } initializers)
+        {
+            return null;
+        }
+
+        var properties = query.Application.ReadModel.DeclaredProperties();
+        foreach (var parameter in query.Application.Method.Parameters.Where(QueryReader.IsInput))
+        {
+            if (!initializers.TryGetValue(parameter.Name, out var expression))
+            {
+                continue;
+            }
+
+            var key = properties.FirstOrDefault(property =>
+                string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(parameter.Name), StringComparison.Ordinal) &&
+                SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type));
+            if (marked.Refusal(parameter.Name, expression, action.Model, parameter.Type, key) is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        return null;
+    }
 
     QueryCall? ReadCall(INamedTypeSymbol type) =>
         type.DeclaringSyntaxReferences is [var reference] && reference.GetSyntax() is ClassDeclarationSyntax declaration &&
