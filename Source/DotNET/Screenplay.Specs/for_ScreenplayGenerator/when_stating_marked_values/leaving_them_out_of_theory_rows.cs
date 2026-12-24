@@ -21,5 +21,6 @@ public class leaving_them_out_of_theory_rows : a_generated_document
     [Fact] void should_leave_out_the_shared_scenario() => Result.Source.ShouldNotContain("specification ");
     [Fact] void should_not_state_the_first_row() => Result.Source.ShouldNotContain(MarkedScenarioSources.Text);
     [Fact] void should_not_state_the_second_row() => Result.Source.ShouldNotContain("second-fixture");
+    [Fact] void should_not_report_either_row() => Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(MarkedScenarioSources.Text, StringComparison.Ordinal) || diagnostic.Message.Contains("second-fixture", StringComparison.Ordinal)).ShouldBeFalse();
     [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
 }

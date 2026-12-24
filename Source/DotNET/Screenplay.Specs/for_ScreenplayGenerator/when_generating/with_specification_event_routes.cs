@@ -170,6 +170,7 @@ public class with_specification_event_routes : a_generated_document
     {
         [Fact] void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain($"specification {ScenarioName}");
         [Fact] void should_not_state_the_stream_id() => Result.Source.ShouldNotContain(StreamId);
+        [Fact] void should_not_report_the_stream_id() => Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(StreamId, StringComparison.Ordinal)).ShouldBeFalse();
         [Fact] void should_report_the_refusal() => Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
     }
 
@@ -223,6 +224,7 @@ public class with_specification_event_routes : a_generated_document
 
         [Fact] public void should_leave_out_the_whole_scenario() => Result.Source.ShouldNotContain("specification WhenAppendingAndItSucceeds");
         [Fact] public void should_not_state_the_route_value() => Result.Source.ShouldNotContain(value);
+        [Fact] public void should_not_report_the_route_value() => Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(value, StringComparison.Ordinal)).ShouldBeFalse();
         [Fact] public void should_report_the_marked_route_parameter() => Result.Diagnostics.ShouldContain(diagnostic =>
             diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification && diagnostic.Message.Contains($"'{route}'", StringComparison.Ordinal));
     }
