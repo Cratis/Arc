@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Reactive.Subjects;
+using Cratis.Arc.Authorization;
 using Cratis.Arc.Queries.ModelBound;
 
 namespace Cratis.Arc.Availability;
@@ -16,6 +17,7 @@ namespace Cratis.Arc.Availability;
 /// </remarks>
 /// <param name="Unavailable">The commands and read models that are not available, with the slice each belongs to.</param>
 [ReadModel]
+[ExemptFromAuthenticationByDefault]
 [Path("/.cratis/availability")]
 public sealed record AvailableParts(IEnumerable<UnavailablePart> Unavailable)
 {

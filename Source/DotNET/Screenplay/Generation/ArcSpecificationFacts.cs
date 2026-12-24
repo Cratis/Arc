@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Cratis.Arc.Screenplay.Analysis;
+using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Emission.Types;
 using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Generation;
@@ -17,6 +18,26 @@ namespace Cratis.Arc.Screenplay.Generation;
 /// </summary>
 internal static class ArcSpecificationFacts
 {
+    static readonly ScreenplayNaming _naming = new();
+
+    /// <summary>
+    /// Names a property, parameter or value path segment the way the document states it.
+    /// </summary>
+    /// <param name="name">The C# member name.</param>
+    /// <returns>The semantic property name.</returns>
+    public static string PropertyName(string name) => _naming.ToPropertyName(name);
+
+    /// <summary>
+    /// Determines whether members keep separate names in the document.
+    /// </summary>
+    /// <param name="names">The C# member names.</param>
+    /// <returns><see langword="true"/> when no two of them normalize to the same semantic property name.</returns>
+    public static bool NamesAreUnique(IEnumerable<string> names)
+    {
+        var normalized = names.Select(PropertyName).ToArray();
+        return normalized.Distinct(StringComparer.Ordinal).Count() == normalized.Length;
+    }
+
     /// <summary>
     /// Creates an ordered step key.
     /// </summary>

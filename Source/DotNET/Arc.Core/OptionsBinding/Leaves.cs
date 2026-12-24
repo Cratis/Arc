@@ -25,6 +25,11 @@ internal static class Leaves
     internal static readonly LeafType Bool = new(typeof(bool), new BooleanConverter(), static () => false);
 
     /// <summary>
+    /// Gets the leaf type for a nullable <see cref="bool"/>. The binder converts it as its underlying type, except that empty is null.
+    /// </summary>
+    internal static readonly LeafType NullableBool = new(typeof(bool), new BooleanConverter(), static () => false, emptyIsNull: true);
+
+    /// <summary>
     /// Gets the leaf type for <see cref="int"/>.
     /// </summary>
     internal static readonly LeafType Int = new(typeof(int), new Int32Converter(), static () => 0);

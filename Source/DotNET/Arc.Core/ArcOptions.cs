@@ -160,6 +160,27 @@ public class ArcOptions
     public ArtifactsOptions Artifacts { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets whether commands and queries without an authorization declaration require an authenticated caller.
+    /// Defaults to <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see langword="null"/>: undeclared commands and queries stay open, and Arc logs a warning at startup and the first time
+    /// each one runs without an authenticated caller. <see langword="false"/>: they stay open without warnings.
+    /// <see langword="true"/>: <see cref="Authorization.RequireAuthenticationByDefaultEvaluator"/> refuses them unless the caller is authenticated.
+    /// </para>
+    /// <para>
+    /// The requirement adds to those of the application's own <see cref="Authorization.IFallbackAuthorizationEvaluator"/> implementations.
+    /// Explicit declarations, including anonymous access, replace it. Background code has no caller, so it must use
+    /// <see cref="Authorization.ISystemExecution"/>. Requests that MVC controller actions serve directly are not covered.
+    /// </para>
+    /// <para>
+    /// Bound from <c>Cratis:Arc:RequireAuthenticationByDefault</c>.
+    /// </para>
+    /// </remarks>
+    public bool? RequireAuthenticationByDefault { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether exception detail (messages and stack traces) is exposed
     /// to clients in serialized <see cref="Commands.CommandResult"/> and <see cref="Queries.QueryResult"/> responses.
     /// </summary>

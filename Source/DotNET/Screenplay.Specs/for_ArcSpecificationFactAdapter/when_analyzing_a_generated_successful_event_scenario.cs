@@ -95,7 +95,7 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
     [Fact] void should_have_no_adapter_diagnostics() => _contribution.Diagnostics.ShouldBeEmpty();
     [Fact] void should_contribute_one_scenario() => _contribution.Facts.OfType<SpecificationScenarioFact>().Count().ShouldEqual(1);
     [Fact] void should_contribute_the_ordered_command_and_event_steps() => _contribution.Facts.OfType<SpecificationStepFact>().OrderBy(_ => _.Definition.Key.Index).Select(_ => (_.Definition.Phase, _.Definition.Kind)).ShouldEqual([(SpecificationStepPhase.When, SpecificationStepKind.Command), (SpecificationStepPhase.Then, SpecificationStepKind.Event)]);
-    [Fact] void should_contribute_the_exact_command_and_event_values() => _contribution.Facts.OfType<SpecificationValueFact>().OrderBy(_ => _.Definition.Key.Step.Index).ThenBy(_ => _.Definition.Key.Path.Single(), StringComparer.Ordinal).Select(_ => (_.Definition.Key.Path.Single(), _.Definition.Scalar)).ShouldEqual([("Name", "Screenplay"), ("Number", "42"), ("Name", "Screenplay"), ("Number", "42")]);
+    [Fact] void should_contribute_the_exact_command_and_event_values() => _contribution.Facts.OfType<SpecificationValueFact>().OrderBy(_ => _.Definition.Key.Step.Index).ThenBy(_ => _.Definition.Key.Path.Single(), StringComparer.Ordinal).Select(_ => (_.Definition.Key.Path.Single(), _.Definition.Scalar)).ShouldEqual([("name", "Screenplay"), ("number", "42"), ("name", "Screenplay"), ("number", "42")]);
     [Fact] void should_contribute_the_command_and_event_artifacts() => _contribution.Facts.OfType<ArtifactFact>().Select(_ => _.Definition.Key.Kind).ShouldContainOnly([ArtifactKind.Command, ArtifactKind.Event]);
     [Fact] void should_contribute_exact_command_and_event_placements() => _contribution.Facts.OfType<ArtifactPlacementFact>().Count().ShouldEqual(2);
     [Fact] void should_place_both_artifacts_in_the_exact_slice() => _contribution.Facts.OfType<ArtifactPlacementFact>().All(_ => _.Placement.Slice == "RegisterProject").ShouldBeTrue();
@@ -175,7 +175,7 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
                     Evidence = evidence,
                     Definition = new()
                     {
-                        Member = new() { Artifact = command, Name = "Name" },
+                        Member = new() { Artifact = command, Name = "name" },
                         Role = ArtifactMemberRoleKind.EventSourceIdentifier
                     }
                 },
