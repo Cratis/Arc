@@ -92,10 +92,23 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
     static bool CouldCarry(ITypeSymbol type, INamedTypeSymbol eventType) =>
         type.TypeKind is TypeKind.Interface or TypeKind.Dynamic or TypeKind.TypeParameter ||
         type.SpecialType == SpecialType.System_Object ||
-        (type is INamedTypeSymbol named && DeclaredTypeIdentity.IsSame(named, eventType)) ||
+        IsOrDerivesFrom(type, eventType) ||
         HandlerBodies.EventTypesIn(type).Any(carried => DeclaredTypeIdentity.IsSame(carried, eventType));
 
-    static bool IsStored(IPropertySymbol property) => !property.IsPartialDefinition && property.DeclaringSyntaxReferences.All(reference =>
+    static bool IsOrDerivesFrom(ITypeSymbol type, INamedTypeSymbol eventType)
+    {
+        for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
+        {
+            if (DeclaredTypeIdentity.IsSame(current, eventType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    static bool IsStored(IPropertySymbol property) => !ReactionMappings.IsPartial(property) && property.DeclaringSyntaxReferences.All(reference =>
         reference.GetSyntax() is PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors } &&
         accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }));
 

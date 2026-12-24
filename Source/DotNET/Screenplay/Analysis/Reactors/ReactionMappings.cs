@@ -161,11 +161,13 @@ public static class ReactionMappings
     /// </summary>
     /// <remarks>
     /// A partial property is not automatic: its defining declaration has no accessor bodies, but the implementing one can change the value.
+    /// The modifier is read from source, as a symbol seen through another project's references does not tell that it is partial.
     /// </remarks>
     /// <param name="property">The property.</param>
     /// <returns>True when assigning it stores exactly the value assigned.</returns>
     internal static bool IsAutomatic(IPropertySymbol property) =>
-        property is { SetMethod: not null, IsPartialDefinition: false } &&
+        property.SetMethod is not null &&
+        !IsPartial(property) &&
         property.DeclaringSyntaxReferences.Length > 0 &&
         property.DeclaringSyntaxReferences.All(_ => _.GetSyntax() is PropertyDeclarationSyntax
         {
@@ -173,6 +175,14 @@ public static class ReactionMappings
             ExpressionBody: null,
             AccessorList: { } accessors
         } && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }));
+
+    /// <summary>
+    /// Determines whether a property is declared as partial.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <returns>True when another declaration implements it.</returns>
+    internal static bool IsPartial(IPropertySymbol property) =>
+        property.DeclaringSyntaxReferences.Any(_ => _.GetSyntax() is PropertyDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword));
 
     static bool RequiredScalar(ITypeSymbol type) => type.NullableAnnotation != NullableAnnotation.Annotated && Types.CollectionElements.ElementOf(type) is null;
 

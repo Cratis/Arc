@@ -312,33 +312,42 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
         }));
 
     [Theory]
-    [InlineData("public string Title { get; init; } = string.Empty;", "", true)]
+    [InlineData("public string Title { get; init; } = string.Empty;", "", 1)]
     [InlineData(
         "public partial string Title { get; init; }",
         "public partial record RegisterProject { string _title = string.Empty; public partial string Title { get => _title.Trim(); init => _title = value; } }",
-        false)]
-    public void should_map_a_command_property_only_when_no_other_part_implements_it(string property, string implementation, bool recovered) =>
+        0)]
+    public void should_map_a_command_property_only_when_no_other_part_implements_it(string property, string implementation, int expected) =>
         ViewScenarios(Lower(Analyze(new()
         {
             Handler = $"{property} public ProjectRegistered Handle() => new(Id, Title);",
             Declarations = implementation,
             Initializer = " { Title = \"Title\" }"
-        })).Application).Count().ShouldEqual(recovered ? 1 : 0);
+        })).Application).Count().ShouldEqual(expected);
 
     [Theory]
-    [InlineData("public string Label { get; init; }", "", true)]
+    [InlineData("public string Label { get; init; }", "", false, 1)]
+    [InlineData("public string Label { get; init; }", "", true, 1)]
     [InlineData(
         "public partial string Label { get; init; }",
         "public partial record ProjectRegistered { public partial string Label { get; init => field = value.Trim(); } }",
-        false)]
-    public void should_map_an_event_property_only_when_no_other_part_implements_it(string property, string implementation, bool recovered) =>
+        false,
+        0)]
+    [InlineData(
+        "public partial string Label { get; init; }",
+        "public partial record ProjectRegistered { public partial string Label { get; init => field = value.Trim(); } }",
+        true,
+        0)]
+    public void should_map_an_event_property_only_when_no_other_part_implements_it(string property, string implementation, bool separateReferences, int expected) =>
         ViewScenarios(Lower(Analyze(new()
         {
+            SeparateProducer = separateReferences,
+            SeparateReferences = separateReferences,
             EventInputs = "string Id",
             Events = $"public partial record ProjectRegistered {{ {property} }}\n{implementation}",
             Handler = "public ProjectRegistered Handle() => new(Id) { Label = Label };",
             Seeds = Seed.Replace("\"project-1\", \"Screenplay\")", "\"project-1\") { Label = \"Screenplay\" }", StringComparison.Ordinal)
-        })).Application).Count().ShouldEqual(recovered ? 1 : 0);
+        })).Application).Count().ShouldEqual(expected);
 
     [Fact]
     public void should_refuse_a_scenario_whose_read_model_property_names_collide()
@@ -476,7 +485,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
 
         var contracts = Analyzed.Project("Projects", [], fixture.SeparateProducer ? [events, view] : [events, command, view]);
         var applications = fixture.SeparateProducer
-            ? new[] { contracts, Analyzed.Project("Projects.Commands", [contracts.ToMetadataReference()], command) }
+            ? new[] { contracts, Commands(Analyzed.Project("Projects.Commands", [contracts.ToMetadataReference()], command)) }
             : [contracts];
         MetadataReference[] references = [.. applications.Select(_ => _.ToMetadataReference())];
 
@@ -515,6 +524,9 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             new DotNetAnalysisContext(fixture.ReverseProjects ? projects.Reverse() : projects),
             new DotNetAdapterOptions { Module = "Projects", NamespaceSegmentsToSkip = 1 });
 
+        Compilation Commands(Compilation compilation) =>
+            fixture.SeparateReferences ? IdentityScenarios.WithSeparateReferences(compilation) : compilation;
+
         Compilation Scenario(string name, string path, string source) =>
             Analyzed.Project(name, references, (path, source), (IntegrationTesting.Path, IntegrationTesting.Source));
     }
@@ -535,6 +547,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
         public bool WithQueryScenario { get; init; }
         public bool WithCommandScenario { get; init; } = true;
         public bool SeparateProducer { get; init; }
+        public bool SeparateReferences { get; init; }
         public bool ReverseProjects { get; init; }
         public bool ReverseScenarios { get; init; }
     }

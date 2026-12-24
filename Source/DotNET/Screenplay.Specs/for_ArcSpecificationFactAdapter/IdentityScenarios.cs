@@ -194,20 +194,20 @@ internal static class IdentityScenarios
     }
 
     /// <summary>
+    /// Loads every package again, so the application's symbols are retargeted when the scenario project reads them.
+    /// </summary>
+    /// <param name="compilation">The scenario project.</param>
+    /// <returns>The same project over its own copies of the packages.</returns>
+    public static Compilation WithSeparateReferences(Compilation compilation) => compilation.WithReferences(
+        compilation.References.Select(reference => reference is PortableExecutableReference { FilePath: { } path }
+            ? MetadataReference.CreateFromFile(path)
+            : reference));
+
+    /// <summary>
     /// Determines whether the fact establishes new identity evidence for a sourced step.
     /// </summary>
     /// <param name="fact">The contributed fact.</param>
     /// <returns>Whether the fact can establish identity or one of its types.</returns>
     public static bool IsIdentityFact(GenerationFact fact) => fact is ArtifactMemberRoleFact or ConceptRepresentationFact or
         ArtifactFact { Definition.Key.Kind: ArtifactKind.Concept } or RelationshipFact { Definition.Key.Kind: RelationshipKind.Produces };
-
-    /// <summary>
-    /// Loads every package again, so the application's symbols are retargeted when the scenario project reads them.
-    /// </summary>
-    /// <param name="compilation">The scenario project.</param>
-    /// <returns>The same project over its own copies of the packages.</returns>
-    static Compilation WithSeparateReferences(Compilation compilation) => compilation.WithReferences(
-        compilation.References.Select(reference => reference is PortableExecutableReference { FilePath: { } path }
-            ? MetadataReference.CreateFromFile(path)
-            : reference));
 }
