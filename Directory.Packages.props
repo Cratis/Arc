@@ -29,9 +29,9 @@
     <!-- Cratis.Screenplay.Generation.DotNet 0.40.0 and later require Microsoft.CodeAnalysis.CSharp 5.13.0. The global 5.9.0 floor
          below (#3952) is for Roslyn components loaded by the consumer's compiler, so only the Screenplay projects, which are
          runtime libraries and MSBuild tools bringing their own Roslyn, are raised to 5.13.0 (see the end of this file's Roslyn pins). -->
-    <PackageVersion Include="Cratis.Screenplay.Generation.Contracts" Version="0.42.2" />
-    <PackageVersion Include="Cratis.Screenplay.Generation" Version="0.42.2" />
-    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet" Version="0.42.2" />
+    <PackageVersion Include="Cratis.Screenplay.Generation.Contracts" Version="0.48.0" />
+    <PackageVersion Include="Cratis.Screenplay.Generation" Version="0.48.0" />
+    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet" Version="0.48.0" />
     <!-- MAUI -->
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.130" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.15" />

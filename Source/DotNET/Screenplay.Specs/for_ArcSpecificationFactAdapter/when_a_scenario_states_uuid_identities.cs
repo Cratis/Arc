@@ -23,8 +23,8 @@ public class when_a_scenario_states_uuid_identities
             identity: (commandId, $"System.Guid.Parse(\"{EventSource}\")"));
 
     [Theory]
-    [InlineData("System.Guid", "", $"System.Guid.Parse(\"{CommandId}\")", "Id Uuid identifier")]
-    [InlineData("ProjectId", Concept, $"new ProjectId(System.Guid.Parse(\"{CommandId}\"))", "Id ProjectId identifier")]
+    [InlineData("System.Guid", "", $"System.Guid.Parse(\"{CommandId}\")", "id Uuid identifier")]
+    [InlineData("ProjectId", Concept, $"new ProjectId(System.Guid.Parse(\"{CommandId}\"))", "id ProjectId identifier")]
     public void should_bind_the_literal_event_source(string identifierType, string declarations, string commandId, string identifier)
     {
         var contribution = Analyze(identifierType, declarations, commandId);
@@ -36,7 +36,7 @@ public class when_a_scenario_states_uuid_identities
 
         var scenario = lowering.Application.Modules.Single().Features.Single().Slices.Single().Specifications.Single();
         ((LiteralExpressionSyntax)scenario.ThenEvents.Single().For!).Value.ShouldEqual(EventSource);
-        ((LiteralExpressionSyntax)scenario.When!.Values.Single(value => value.Property == "Id").Source).Value.ShouldEqual(CommandId);
+        ((LiteralExpressionSyntax)scenario.When!.Values.Single(value => value.Property == "id").Source).Value.ShouldEqual(CommandId);
 
         var source = new ScreenplayPrinter().Print(lowering.Application);
         source.ShouldContain($"for \"{EventSource}\"");
@@ -72,9 +72,11 @@ public class when_a_scenario_states_uuid_identities
         var graph = new GenerationResolver().Resolve([contribution]);
         graph.Diagnostics.ShouldBeEmpty();
         var lowering = new ScreenplayLowerer().Lower(graph, "Projects");
-        lowering.Diagnostics.ShouldBeEmpty();
+
+        // The handler builds the event from 'default!', so no property of the production is proven.
+        lowering.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldEqual(["GEN0109"]);
         var scenario = lowering.Application.Modules.Single().Features.Single().Slices.Single().Specifications.Single();
-        ((LiteralExpressionSyntax)scenario.ThenEvents.Single().Values.Single(value => value.Property == "Id").Source).Value.ShouldEqual(CommandId);
+        ((LiteralExpressionSyntax)scenario.ThenEvents.Single().Values.Single(value => value.Property == "id").Source).Value.ShouldEqual(CommandId);
     }
 
     [Theory]

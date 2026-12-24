@@ -33,7 +33,7 @@ public class when_identity_evidence_is_shared
         var forward = Lower([contribution, corroboration], expectedScenarios: 1);
         var reverse = Lower([corroboration, contribution], expectedScenarios: 1);
         reverse.ShouldEqual(forward);
-        forward.ShouldContain("Id ProjectId identifier");
+        forward.ShouldContain("id ProjectId identifier");
         forward.ShouldContain("produces ProjectRegistered");
     }
 
