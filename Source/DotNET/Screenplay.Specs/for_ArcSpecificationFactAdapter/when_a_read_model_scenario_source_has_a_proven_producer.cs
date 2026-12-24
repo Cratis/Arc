@@ -22,6 +22,8 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     const string Seed = """await _scenario.Given.ForEventSource("project-1").Events(new ProjectRegistered("project-1", "Screenplay"));""";
     const string ArchivedSeed = """await _scenario.Given.ForEventSource("project-1").Events(new ProjectArchived("Screenplay"));""";
 
+    const string ViewInputs = "string ProjectId, string Label";
+
     const string Usings = """
         #nullable enable
         using System;
@@ -79,6 +81,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
 
             [Fact] void should_project_identifier() => _scenario.Instance!.ProjectId.ShouldEqual("project-1");
             [Fact] void should_project_label() => _scenario.Instance!.Label.ShouldEqual("Screenplay");
+            ASSERTION
         }
         """;
 
@@ -123,7 +126,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             readonly CommandScenario<RegisterProject> _scenario = new();
             Result _result = null!;
 
-            async Task Because() => _result = await _scenario.Execute(new RegisterProject("rejected", "Screenplay"EXTRA));
+            async Task Because() => _result = await _scenario.Execute(new RegisterProject("rejected", "Screenplay"EXTRA)INITIALIZER);
 
             [Fact] void should_not_succeed() => _result.ShouldHaveValidationErrors();
         }
@@ -278,6 +281,7 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     [InlineData("public ProjectRegistered Handle() => new(Label: Title, Id: Id);", "label = title")]
     [InlineData("public ProjectRegistered Handle() => new(Id, Id) { Label = Title };", "label = title")]
     [InlineData("public ProjectRegistered Handle() => Id == \"a\" ? new(Id, Title) : new(Id, Title);", "label = title")]
+    [InlineData("public Cratis.Monads.Result<ProjectRegistered, string> Handle() { if (Id == \"a\") { return \"refused\"; } return new ProjectRegistered(Id, Title); }", "label = title")]
     public void should_map_each_event_property_from_the_command_property_it_is_constructed_from(string handler, string expected)
     {
         var source = Print(BindableFixture(false) with { Inputs = "[Key] string Id, string Label, string Title", Handler = handler, ExtraArgument = ", \"Title\"" });
@@ -306,6 +310,48 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             Declarations = IdentityScenarios.Concepts,
             ExtraArgument = string.Empty
         }));
+
+    [Theory]
+    [InlineData("public string Title { get; init; } = string.Empty;", "", true)]
+    [InlineData(
+        "public partial string Title { get; init; }",
+        "public partial record RegisterProject { string _title = string.Empty; public partial string Title { get => _title.Trim(); init => _title = value; } }",
+        false)]
+    public void should_map_a_command_property_only_when_no_other_part_implements_it(string property, string implementation, bool recovered) =>
+        ViewScenarios(Lower(Analyze(new()
+        {
+            Handler = $"{property} public ProjectRegistered Handle() => new(Id, Title);",
+            Declarations = implementation,
+            Initializer = " { Title = \"Title\" }"
+        })).Application).Count().ShouldEqual(recovered ? 1 : 0);
+
+    [Theory]
+    [InlineData("public string Label { get; init; }", "", true)]
+    [InlineData(
+        "public partial string Label { get; init; }",
+        "public partial record ProjectRegistered { public partial string Label { get; init => field = value.Trim(); } }",
+        false)]
+    public void should_map_an_event_property_only_when_no_other_part_implements_it(string property, string implementation, bool recovered) =>
+        ViewScenarios(Lower(Analyze(new()
+        {
+            EventInputs = "string Id",
+            Events = $"public partial record ProjectRegistered {{ {property} }}\n{implementation}",
+            Handler = "public ProjectRegistered Handle() => new(Id) { Label = Label };",
+            Seeds = Seed.Replace("\"project-1\", \"Screenplay\")", "\"project-1\") { Label = \"Screenplay\" }", StringComparison.Ordinal)
+        })).Application).Count().ShouldEqual(recovered ? 1 : 0);
+
+    [Fact]
+    public void should_refuse_a_scenario_whose_read_model_property_names_collide()
+    {
+        var contribution = Analyze(new()
+        {
+            ViewInputs = "string ProjectId, string Label, string label",
+            ExtraAssertion = "[Fact] void should_project_other_label() => _scenario.Instance!.label.ShouldEqual(\"Other\");"
+        });
+
+        contribution.Diagnostics.Single().Message.ShouldContain("two properties of 'ProjectOverview' normalize to the same semantic property name");
+        ViewScenarios(Lower(contribution).Application).ShouldBeEmpty();
+    }
 
     [Theory]
     [InlineData("PII")]
@@ -381,7 +427,12 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             : fixture;
     }
 
-    static string Print(Fixture fixture) => new ScreenplayPrinter().Print(Lower(Analyze(fixture)).Application);
+    static string Print(Fixture fixture)
+    {
+        var (_, diagnostics, application) = Lower(Analyze(fixture));
+        diagnostics.ShouldBeEmpty();
+        return new ScreenplayPrinter().Print(application);
+    }
 
     static void ShouldBeLeftOut(AdapterContribution contribution)
     {
@@ -417,11 +468,11 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
     {
         (string Path, string Text) events = (
             "Projects/Registration/RegisterProject/ProjectRegistered.cs",
-            $"{Usings}\n[EventType] public record ProjectRegistered({fixture.EventInputs});\n{fixture.Events}");
+            $"{Usings}\n[EventType] public partial record ProjectRegistered({fixture.EventInputs});\n{fixture.Events}");
         (string Path, string Text) command = (
             "Projects/Registration/RegisterProject/RegisterProject.cs",
-            $"{Usings}\n[Command] public record RegisterProject({fixture.Inputs}) {{ {fixture.Handler} }}\n{fixture.Declarations}");
-        (string Path, string Text) view = ("Projects/Overview/ListProjects/ProjectOverview.cs", View);
+            $"{Usings}\n[Command] public partial record RegisterProject({fixture.Inputs}) {{ {fixture.Handler} }}\n{fixture.Declarations}");
+        (string Path, string Text) view = ("Projects/Overview/ListProjects/ProjectOverview.cs", View.Replace(ViewInputs, fixture.ViewInputs, StringComparison.Ordinal));
 
         var contracts = Analyzed.Project("Projects", [], fixture.SeparateProducer ? [events, view] : [events, command, view]);
         var applications = fixture.SeparateProducer
@@ -434,7 +485,8 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
             Scenario(
                 "Projects.ViewSpecs",
                 "Projects/Overview/ListProjects/when_a_project_was_registered.cs",
-                ViewScenario.Replace("SEEDS", fixture.Seeds, StringComparison.Ordinal))
+                ViewScenario.Replace("SEEDS", fixture.Seeds, StringComparison.Ordinal)
+                    .Replace("ASSERTION", fixture.ExtraAssertion, StringComparison.Ordinal))
         };
         if (fixture.WithQueryScenario)
         {
@@ -450,7 +502,8 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
                 Scenario(
                     name,
                     "Projects/Registration/RegisterProject/when_rejecting_registration.cs",
-                    CommandScenario.Replace("EXTRA", fixture.ExtraArgument, StringComparison.Ordinal)));
+                    CommandScenario.Replace("EXTRA", fixture.ExtraArgument, StringComparison.Ordinal)
+                        .Replace("INITIALIZER", fixture.Initializer, StringComparison.Ordinal)));
         }
 
         var projects = applications.Select(_ => SourceProjects.Create(_.AssemblyName!, DotNetProjectRole.Application, _))
@@ -471,10 +524,13 @@ public class when_a_read_model_scenario_source_has_a_proven_producer
         public string Inputs { get; init; } = PlainInputs;
         public string Handler { get; init; } = ReturnsEvent;
         public string EventInputs { get; init; } = "string Id, string Label";
+        public string ViewInputs { get; init; } = when_a_read_model_scenario_source_has_a_proven_producer.ViewInputs;
         public string Events { get; init; } = string.Empty;
         public string Declarations { get; init; } = string.Empty;
         public string Seeds { get; init; } = Seed;
         public string ExtraArgument { get; init; } = string.Empty;
+        public string Initializer { get; init; } = string.Empty;
+        public string ExtraAssertion { get; init; } = string.Empty;
         public MarkedScenarioValues? MarkedValues { get; init; }
         public bool WithQueryScenario { get; init; }
         public bool WithCommandScenario { get; init; } = true;

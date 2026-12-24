@@ -95,9 +95,28 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
         (type is INamedTypeSymbol named && DeclaredTypeIdentity.IsSame(named, eventType)) ||
         HandlerBodies.EventTypesIn(type).Any(carried => DeclaredTypeIdentity.IsSame(carried, eventType));
 
-    static bool IsStored(IPropertySymbol property) => property.DeclaringSyntaxReferences.All(reference =>
+    static bool IsStored(IPropertySymbol property) => !property.IsPartialDefinition && property.DeclaringSyntaxReferences.All(reference =>
         reference.GetSyntax() is PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors } &&
         accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }));
+
+    /// <summary>
+    /// Determines whether a handler cannot change the value a property holds without assigning the property.
+    /// </summary>
+    /// <param name="type">The property type.</param>
+    /// <returns><see langword="true"/> for text, a value without references, and a concept over either.</returns>
+    static bool IsImmutable(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.System_String ||
+        type.IsUnmanagedType ||
+        (type.FindBase(WellKnownTypeNames.ConceptAs) is { TypeArguments: [var backing] } && IsImmutable(backing));
+
+    /// <summary>
+    /// Determines whether a conversion could turn a value that carries no event into one.
+    /// </summary>
+    /// <param name="converts">The conversion operator.</param>
+    /// <param name="eventType">The event type.</param>
+    /// <returns><see langword="true"/> unless the operator cannot give the event, or only wraps its operand in a result.</returns>
+    static bool CouldConstruct(IMethodSymbol converts, INamedTypeSymbol eventType) =>
+        CouldCarry(converts.ReturnType, eventType) && !converts.ContainingType.Is("Cratis.Monads.Result`2");
 
     bool CollectFrom(IMethodSymbol handler, INamedTypeSymbol command, INamedTypeSymbol eventType, List<Dictionary<string, string>> constructions)
     {
@@ -145,7 +164,7 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
 
         var conversion = handling.Model.GetConversion(expression);
         return (type is null || !CouldCarry(type, handling.Event)) &&
-            !(conversion.MethodSymbol is { } converts && CouldCarry(converts.ReturnType, handling.Event));
+            !(conversion.MethodSymbol is { } converts && CouldConstruct(converts, handling.Event));
     }
 
     Dictionary<string, string> Mappings(BaseObjectCreationExpressionSyntax creation, Handling handling)
@@ -228,6 +247,7 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
             Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance },
             Property: var property
         } &&
+        IsImmutable(property.Type) &&
         DeclaredTypeIdentity.IsSame(property.ContainingType, handling.Command) &&
         handling.Command.DeclaredProperties().Any(declared => declared.Name == property.Name) &&
         (ReactionMappings.IsPositional(property) || (property.SetMethod is { IsInitOnly: true } && IsStored(property))) &&

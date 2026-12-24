@@ -159,10 +159,13 @@ public static class ReactionMappings
     /// <summary>
     /// Determines whether a property is an automatic property that can be set and has no initializer.
     /// </summary>
+    /// <remarks>
+    /// A partial property is not automatic: its defining declaration has no accessor bodies, but the implementing one can change the value.
+    /// </remarks>
     /// <param name="property">The property.</param>
     /// <returns>True when assigning it stores exactly the value assigned.</returns>
     internal static bool IsAutomatic(IPropertySymbol property) =>
-        property.SetMethod is not null &&
+        property is { SetMethod: not null, IsPartialDefinition: false } &&
         property.DeclaringSyntaxReferences.Length > 0 &&
         property.DeclaringSyntaxReferences.All(_ => _.GetSyntax() is PropertyDeclarationSyntax
         {
