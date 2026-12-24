@@ -20,6 +20,7 @@ public class a_server_backed_observation : an_observed_collection
     protected const string Excluded = "Excluded";
     protected static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     protected Func<ObservedDocument, bool> _matches = document => document.Name != Excluded;
+    protected Action _beforeReadingRows = () => { };
     protected ISubject<IEnumerable<ObservedDocument>> _subject;
 
     readonly Channel<Emission> _emissions = Channel.CreateUnbounded<Emission>();
@@ -44,6 +45,7 @@ public class a_server_backed_observation : an_observed_collection
                 var options = call.Arg<FindOptions<ObservedDocument, ObservedDocument>>();
                 _primaryFindOptions = options;
                 await _initialQueryGate.Task;
+                _beforeReadingRows();
                 return CreateCursor(Read(options));
             });
     }
@@ -81,6 +83,17 @@ public class a_server_backed_observation : an_observed_collection
     /// </summary>
     /// <returns>The next <see cref="Emission"/>.</returns>
     protected async Task<Emission> NextEmission() => await _emissions.Reader.ReadAsync().AsTask().WaitAsync(Deadline);
+
+    /// <summary>
+    /// Gets the emission a new subscriber receives.
+    /// </summary>
+    /// <returns>The replayed emission.</returns>
+    protected IEnumerable<ObservedDocument> Replayed()
+    {
+        IEnumerable<ObservedDocument> replayed = [];
+        using var subscription = _subject.Subscribe(documents => replayed = documents);
+        return replayed;
+    }
 
     /// <summary>
     /// Renders the sort the observation's query used.
