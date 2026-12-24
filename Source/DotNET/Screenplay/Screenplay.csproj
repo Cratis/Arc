@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="Cratis.Arc.Screenplay.Specs" />
+        <InternalsVisibleTo Include="Cratis.Arc.Screenplay.Embedded.Generation" />
     </ItemGroup>
 
     <ItemGroup>

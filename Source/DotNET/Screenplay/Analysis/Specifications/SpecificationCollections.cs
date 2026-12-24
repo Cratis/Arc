@@ -83,7 +83,7 @@ static class SpecificationCollections
             }
 
             var (uuid, isProtected) = SpecificationUuidValues.Read(element, property, elementType, model, models ??= new SemanticModels([model.Compilation]));
-            if (isProtected)
+            if (SpecificationMarkedValues.RefusesUuid(isProtected, models))
             {
                 refusal = "a collection element with a UUID that is marked as personal or secret data";
                 return null;

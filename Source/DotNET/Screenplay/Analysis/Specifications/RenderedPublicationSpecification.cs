@@ -36,12 +36,13 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
                 continue;
             }
 
-            var scenario = reader.Read(type, claimed, placement.SliceOf(type));
+            var scenario = reader.Read(type, claimed, placement.SliceOf(type), out var refusal);
             if (scenario is null)
             {
+                var reason = refusal ?? $"it does not match the rendered single-event specification of '{claimed.Reactor.Name}'";
                 diagnostics.Warning(
                     ScreenplayDiagnosticCodes.UnreadableSpecification,
-                    $"The scenario '{type.Name}' was left out because it does not match the rendered single-event specification of '{claimed.Reactor.Name}'",
+                    $"The scenario '{type.Name}' was left out because {reason}",
                     type.ToDisplayString());
             }
 
@@ -95,6 +96,19 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
     static PropertyMappingModel[] Mappings(IEnumerable<RenderedPublicationValue> values) =>
         values.Select(value => new PropertyMappingModel(value.Property!, value.Literal)).ToArray();
 
+    static string? MarkedProperty(SpecificationMarkedValues marked, INamedTypeSymbol type, IEnumerable<RenderedPublicationValue> values)
+    {
+        var property = type.DeclaredProperties().FirstOrDefault(candidate => marked.Protects(candidate) && values.Any(value => value.Property == candidate.Name));
+        if (property is not null)
+        {
+            return SpecificationMarkedValues.Reason($"{type.Name}.{property.Name}");
+        }
+
+        var fixture = values.FirstOrDefault(value => marked.Protects(value.Type) ||
+            value.Field?.DeclaringSyntaxReferences.Any(reference => marked.States(reference.GetSyntax().GetLocation())) == true);
+        return fixture is null ? null : SpecificationMarkedValues.Reason($"{type.Name}.{fixture.Property}");
+    }
+
     (INamedTypeSymbol Reactor, PublicationShape Shape)? Claim(INamedTypeSymbol type)
     {
         if (type is not { TypeKind: TypeKind.Class, IsAbstract: false, ContainingType: null, DeclaringSyntaxReferences.Length: 1 } ||
@@ -109,19 +123,21 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
         return (reactor, shape);
     }
 
-    SpecificationModel? Read(INamedTypeSymbol type, (INamedTypeSymbol Reactor, PublicationShape Shape) claimed, string? slice)
+    SpecificationModel? Read(INamedTypeSymbol type, (INamedTypeSymbol Reactor, PublicationShape Shape) claimed, string? slice, out string? refusal)
     {
+        refusal = null;
         if (!InPublicationSlice(type, claimed.Reactor, slice) || claimed.Shape.Tags.Count != 0 || NameOf(type) is not { } name ||
             ContextOf(type) is not { } context || DeliveryOf(context, claimed.Reactor, claimed.Shape) is not { } delivery)
         {
             return null;
         }
 
-        return Recover(name, context, claimed.Shape, delivery);
+        return Recover(name, context, claimed.Shape, delivery, out refusal);
     }
 
-    SpecificationModel? Recover(string name, ScenarioContext context, PublicationShape shape, Delivery delivery)
+    SpecificationModel? Recover(string name, ScenarioContext context, PublicationShape shape, Delivery delivery, out string? refusal)
     {
+        refusal = null;
         if (context.Model.Compilation.GetTypeByMetadataName(shape.TargetType["global::".Length..]) is not { } target ||
             ReadBody(context, target, delivery) is not { } body ||
             !RenderedPublicationSpecificationSymbols.Match(context.Declaration, context.Model, delivery.Handler))
@@ -145,9 +161,29 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
             return null;
         }
 
+        refusal = MarkedValue(context, delivery, target, body);
+        if (refusal is not null)
+        {
+            return null;
+        }
+
         var action = new SpecificationStateModel(delivery.Source.Name, SpecificationStateKind.Event, Mappings(body.Inputs)) { For = body.EventSource.Literal };
         var expectedEvent = new SpecificationStateModel(target.Name, SpecificationStateKind.Event, Mappings(body.Outputs));
         return new(name, [], action, [expectedEvent], []) { Publication = shape.TypeName };
+    }
+
+    string? MarkedValue(ScenarioContext context, Delivery delivery, INamedTypeSymbol target, ScenarioBody body)
+    {
+        var marked = new SpecificationMarkedValues(models);
+        if (!marked.LeavesOut)
+        {
+            return null;
+        }
+
+        var sourceType = body.EventSource.Type;
+        return marked.Refusal(sourceType.Name, delivery.EventSource, context.Model, sourceType) ??
+            MarkedProperty(marked, delivery.Source, body.Inputs) ??
+            MarkedProperty(marked, target, body.Outputs);
     }
 
     ScenarioContext? ContextOf(INamedTypeSymbol type) =>

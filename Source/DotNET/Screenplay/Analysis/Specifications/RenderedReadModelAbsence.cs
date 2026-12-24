@@ -42,8 +42,9 @@ internal static class RenderedReadModelAbsence
         {
             var present = group.Where(type => !IsCompanion(type)).ToArray();
             var absent = group.Where(IsCompanion).ToArray();
+            string? refusal = null;
             var specification = present is [var positive] && absent is [var negative] && group.All(type => placement.SliceOf(type) == group.Key.Slice)
-                ? ReadPair(group.Key, positive, negative, models)
+                ? ReadPair(group.Key, positive, negative, models, out refusal)
                 : null;
             foreach (var type in group)
             {
@@ -52,9 +53,10 @@ internal static class RenderedReadModelAbsence
 
             if (specification is null)
             {
+                var reason = refusal ?? "its rendered read-model removal companions do not prove one exact setup, append and keyed outcome";
                 diagnostics.Warning(
                     ScreenplayDiagnosticCodes.UnreadableSpecification,
-                    $"The scenario '{group.Key.Name}' was left out because its rendered read-model removal companions do not prove one exact setup, append and keyed outcome",
+                    $"The scenario '{group.Key.Name}' was left out because {reason}",
                     absent[0].ToDisplayString());
             }
         }
@@ -82,8 +84,9 @@ internal static class RenderedReadModelAbsence
         return end > "when_".Length ? (space.ContainingNamespace.ToDisplayString(), name["when_".Length..end]) : null;
     }
 
-    static SpecificationModel? ReadPair((string Slice, string Name) identity, INamedTypeSymbol positive, INamedTypeSymbol negative, SemanticModels models)
+    static SpecificationModel? ReadPair((string Slice, string Name) identity, INamedTypeSymbol positive, INamedTypeSymbol negative, SemanticModels models, out string? refusal)
     {
+        refusal = null;
         var (readModel, key) = SharedReadModel(identity.Slice, positive, negative);
         if (readModel is null || key is null ||
             ReadFixture(positive, readModel, key, models) is not { } present || ReadFixture(negative, readModel, key, models) is not { } absent)
@@ -94,6 +97,19 @@ internal static class RenderedReadModelAbsence
         if (!SameSetup(present, absent) || Present(present, key) is not { } remaining || Absent(absent) is not { } removed ||
             !ExpectedKeys(present.Seeds, remaining, removed))
         {
+            return null;
+        }
+
+        var marked = new SpecificationMarkedValues(models);
+        if (marked.LeavesOut && marked.Protects(key))
+        {
+            refusal = SpecificationMarkedValues.Reason($"{readModel.Name}.{key.Name}");
+            return null;
+        }
+
+        if (marked.LeavesOut && present.Event.DeclaredProperties().FirstOrDefault() is { } property && marked.Protects(property))
+        {
+            refusal = SpecificationMarkedValues.Reason($"{present.Event.Name}.{property.Name}");
             return null;
         }
 

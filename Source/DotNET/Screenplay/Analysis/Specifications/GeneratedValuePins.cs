@@ -20,8 +20,9 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
     /// </summary>
     /// <param name="steps">The specification setup chain.</param>
     /// <param name="specification">The recovered scenario.</param>
+    /// <param name="draft">The draft to refuse when one of the pins states a marked value.</param>
     /// <returns>The scenario with its generation pins or a refusal reason.</returns>
-    public SpecificationModel Read(INamedTypeSymbol steps, SpecificationModel specification)
+    public SpecificationModel Read(INamedTypeSymbol steps, SpecificationModel specification, SpecificationDraft draft)
     {
         var command = SpecificationMembers.CommandOf(steps);
         var values = new List<PropertyMappingModel>();
@@ -30,7 +31,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
             .Concat(SpecificationMembers.MethodsIn(steps, SpecificationMembers.BecauseMethod));
         foreach (var configuration in methods.SelectMany(HandlerBodies.Of).SelectMany(ConfigurationsIn))
         {
-            var pin = ReadPin(configuration, command, specification.When?.Name, values);
+            var pin = ReadPin(configuration, command, specification.When?.Name, values, draft);
             if (pin.Value is { } value)
             {
                 values.Add(value);
@@ -162,7 +163,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
             .Select(_ => new ConfigurationCall(body, _.Call, _.Method!, model));
     }
 
-    PinResult ReadPin(ConfigurationCall configuration, ITypeSymbol? command, string? issued, IReadOnlyList<PropertyMappingModel> values)
+    PinResult ReadPin(ConfigurationCall configuration, ITypeSymbol? command, string? issued, IReadOnlyList<PropertyMappingModel> values, SpecificationDraft draft)
     {
         if (configuration.Method.Name == "AllowGeneration")
         {
@@ -178,7 +179,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
         {
             return new(null, failure);
         }
-        var value = ReadValue(configuration, command!, name);
+        var value = ReadValue(configuration, command!, name, draft);
         if (value is null)
         {
             return InvalidPin(name);
@@ -203,7 +204,7 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
             : null;
     }
 
-    PropertyMappingModel? ReadValue(ConfigurationCall configuration, ITypeSymbol command, string? name)
+    PropertyMappingModel? ReadValue(ConfigurationCall configuration, ITypeSymbol command, string? name, SpecificationDraft draft)
     {
         if (name is null || ParameterOf(command, name) is not { } parameter)
         {
@@ -215,6 +216,10 @@ internal class GeneratedValuePins(SemanticModels models, HeldValues held)
             return null;
         }
         var source = ReadConceptValue(configuration.Model, expression, concept);
+        if (source is not null && new SpecificationMarkedValues(models).Refusal(parameter.Name, expression, configuration.Model, concept) is { } refusal)
+        {
+            draft.CannotRead(refusal);
+        }
 
         return source is null ? null : new(name, source);
     }

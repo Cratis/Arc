@@ -76,6 +76,7 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
             return null;
         }
 
+        string? refusal = null;
         string? responseType = null;
         LiteralSource? scalar = null;
         var fields = new List<PropertyMappingModel>();
@@ -115,6 +116,7 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
 
                 if (field is not null)
                 {
+                    refusal ??= Refusal(expected, semanticModel, field.Type, field);
                     if (scalar is not null || !TryAdd(fields, field.Name, Literal(expected, field.Type, semanticModel)))
                     {
                         return null;
@@ -125,7 +127,7 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
 
                 if (type is INamedTypeSymbol { IsRecord: true } whole && whole.FindBase(WellKnownTypeNames.ConceptAs) is null)
                 {
-                    if (scalar is not null || !TryReadRecord(expected, whole, semanticModel, fields))
+                    if (scalar is not null || !TryReadRecord(expected, whole, semanticModel, fields, ref refusal))
                     {
                         return null;
                     }
@@ -133,6 +135,7 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
                     continue;
                 }
 
+                refusal ??= Refusal(expected, semanticModel, type, null);
                 var value = Literal(expected, type, semanticModel);
                 if (value is null || fields.Count > 0 || (scalar is not null && !Equals(scalar.Value, value.Value)))
                 {
@@ -143,9 +146,18 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
             }
         }
 
-        return any && responseType is not null && (scalar is not null || fields.Count > 0)
-            ? new(responseType, scalar, fields)
-            : null;
+        if (!any || responseType is null || (scalar is null && fields.Count == 0))
+        {
+            return null;
+        }
+
+        var response = new SpecificationReturnModel(responseType, scalar, fields);
+        if (refusal is not null)
+        {
+            SpecificationMarkedValues.RecordRefusal(response, refusal);
+        }
+
+        return response;
     }
 
     /// <summary>
@@ -373,7 +385,7 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
             (WritesResult(node, result, action, semanticModel) || AliasesResult(node, result, semanticModel)));
     }
 
-    bool TryReadRecord(ExpressionSyntax expected, INamedTypeSymbol record, SemanticModel semanticModel, List<PropertyMappingModel> fields)
+    bool TryReadRecord(ExpressionSyntax expected, INamedTypeSymbol record, SemanticModel semanticModel, List<PropertyMappingModel> fields, ref string? refusal)
     {
         if (MappingSourceReader.Unwrap(expected) is not BaseObjectCreationExpressionSyntax { Initializer: null } creation ||
             !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(creation).Type?.WithNullableAnnotation(NullableAnnotation.None), record.WithNullableAnnotation(NullableAnnotation.None)))
@@ -395,9 +407,17 @@ public class SpecificationReturnValues(MappingSourceReader sources, SemanticMode
             {
                 return false;
             }
+
+            refusal ??= Refusal(expression, semanticModel, property.Type, property);
         }
 
         return fields.Count >= declared.Count;
+    }
+
+    string? Refusal(ExpressionSyntax expression, SemanticModel model, ITypeSymbol type, IPropertySymbol? property)
+    {
+        var name = property is null ? type.Name : $"{property.ContainingType.Name}.{property.Name}";
+        return new SpecificationMarkedValues(models).Refusal(name, expression, model, type, property);
     }
 
     LiteralSource? GeneratedInteger(ExpressionSyntax expression, ITypeSymbol expected, SemanticModel model)
