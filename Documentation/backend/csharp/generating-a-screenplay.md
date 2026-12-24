@@ -1028,9 +1028,11 @@ Arc leaves out the whole scenario if it finds starting state it cannot read:
 
 Arc looks for unread state in scenario constructors, field and property initializers, and `InitializeAsync`. It also checks `Given()` and `When()` lifecycle methods, including methods on source-available base contexts. These aliases run in Cratis.Specifications, but Arc does not use them to read starting state or the action. In `Because`, an event append or command execution only counts if Arc reads that call as the scenario's action. A call hidden in a helper is not the action.
 
-Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers and base contexts.
+Arc follows source-declared helpers on the scenario context and calls that pass a scenario, builder, or sequence directly. This includes a constructor passed the scenario and a call on the object being constructed, such as `new Seeder(scenario).Seed()`. Arc does not track that object through assignments, fields, callbacks, or factory return values. It does not follow seeding property getters or inspect compiled-only helpers.
 
-The warning names the unread call without repeating its arguments: `SP0039` in document generation and `ARCSP0001` for specification facts.
+A base context can also set up starting state, and Arc can only read it from source. If a scenario inherits from a base context whose source is not part of the analysis, such as one from a shared testing package, Arc leaves the scenario out and the warning names the base type. This applies even if the base context sets up nothing, because Arc cannot tell. To include the scenario, analyze the project that declares the base context together with the application, or move the base context into source that is analyzed. Arc accepts the base classes of Cratis.Specifications and `Cratis.Chronicle.XUnit.Integration` without their source.
+
+The warning names the unread call, without repeating its arguments, or the base type: `SP0039` in document generation and `ARCSP0001` for specification facts.
 
 ### Neutral specification facts are stricter
 

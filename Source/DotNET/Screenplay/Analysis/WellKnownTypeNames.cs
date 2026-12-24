@@ -288,6 +288,24 @@ public static class WellKnownTypeNames
     /// <summary>The interface a query reads a read model through, and the collaborator a generated query specification substitutes.</summary>
     public const string ReadModels = "Cratis.Chronicle.ReadModels.IReadModels";
 
+    /// <summary>The base class of a specification against a running Chronicle host.</summary>
+    internal const string IntegrationSpecification = "Cratis.Chronicle.XUnit.Integration.Specification`1";
+
+    /// <summary>The base class of a specification against a running host with its own factory and startup.</summary>
+    internal const string IntegrationSpecificationWithStartup = "Cratis.Chronicle.XUnit.Integration.Specification`3";
+
+    /// <summary>The base class handing a shared context to the assertions of an integration specification.</summary>
+    internal const string IntegrationGiven = "Cratis.Chronicle.XUnit.Integration.Given`1";
+
+    /// <summary>The in-process host an integration specification can derive from.</summary>
+    internal const string ChronicleOrleansFixture = "Cratis.Chronicle.XUnit.Integration.ChronicleOrleansFixture`1";
+
+    /// <summary>The client host an integration specification can derive from.</summary>
+    internal const string ChronicleClientFixture = "Cratis.Chronicle.XUnit.Integration.ChronicleClientFixture`1";
+
+    /// <summary>The client host with its own factory and startup.</summary>
+    internal const string ChronicleClientFixtureWithStartup = "Cratis.Chronicle.XUnit.Integration.ChronicleClientFixture`3";
+
     /// <summary>The event log that scenarios may write to.</summary>
     internal const string EventLog = "Cratis.Chronicle.EventSequences.IEventLog";
 
