@@ -14,5 +14,5 @@ public class when_mapping_queries_without_their_names : given.a_host_for_an_asse
 
     void Because() => MapQueries();
 
-    [Fact] void should_warn_only_about_the_query_name() => Warnings.Single().ShouldContain("CratisProxiesSkipQueryNameInRoute is 'False' in the build, but GeneratedApis:IncludeQueryNameInRoute is 'False'");
+    [Fact] void should_warn_only_about_the_query_name() => Warnings.Single().ShouldContain("CratisProxiesSkipQueryNameInRoute is 'false' in the build, but GeneratedApis:IncludeQueryNameInRoute is 'false'");
 }

@@ -21,7 +21,7 @@ public class a_host_for_an_assembly_with_proxies : Specification
     protected IQueryPerformer _performer;
     a_recording_logger _logger;
 
-    protected string[] Warnings => [.. _logger.Entries.Where(_ => _.Level == LogLevel.Warning).Select(_ => _.Message)];
+    protected IReadOnlyList<string> Warnings => [.. _logger.Entries.Where(_ => _.Level == LogLevel.Warning).Select(_ => _.Message)];
 
     void Establish()
     {

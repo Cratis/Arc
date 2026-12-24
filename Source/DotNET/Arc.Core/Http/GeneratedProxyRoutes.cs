@@ -78,9 +78,9 @@ internal sealed record GeneratedProxyRoutes(
         Warn(services, options, mapped, "Command", static (routes, apis) => new(
             routes.SkipCommandName != apis.IncludeCommandNameInRoute,
             "CratisProxiesSkipCommandNameInRoute",
-            routes.SkipCommandName,
+            TextOf(routes.SkipCommandName),
             nameof(ApiEndpointOptions.IncludeCommandNameInRoute),
-            apis.IncludeCommandNameInRoute));
+            TextOf(apis.IncludeCommandNameInRoute)));
 
     /// <summary>
     /// Logs a warning for every route setting that makes generated query proxies call another URL than the host maps.
@@ -92,9 +92,9 @@ internal sealed record GeneratedProxyRoutes(
         Warn(services, options, mapped, "Query", static (routes, apis) => new(
             routes.SkipQueryName != apis.IncludeQueryNameInRoute,
             "CratisProxiesSkipQueryNameInRoute",
-            routes.SkipQueryName,
+            TextOf(routes.SkipQueryName),
             nameof(ApiEndpointOptions.IncludeQueryNameInRoute),
-            apis.IncludeQueryNameInRoute));
+            TextOf(apis.IncludeQueryNameInRoute)));
 
     static void Warn(
         IServiceProvider services,
@@ -118,6 +118,8 @@ internal sealed record GeneratedProxyRoutes(
         }
     }
 
+    static string TextOf(bool value) => value ? "true" : "false";
+
     static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
     IEnumerable<SettingPair> Compare(ArcOptions options, Func<GeneratedProxyRoutes, ApiEndpointOptions, SettingPair> compareName)
@@ -137,9 +139,9 @@ internal sealed record GeneratedProxyRoutes(
         yield return new(
             SegmentsToSkip == apis.SegmentsToSkipForRoute,
             "CratisProxiesSegmentsToSkip",
-            SegmentsToSkip,
+            SegmentsToSkip.ToString(CultureInfo.InvariantCulture),
             $"{nameof(ArcOptions.GeneratedApis)}:{nameof(ApiEndpointOptions.SegmentsToSkipForRoute)}",
-            apis.SegmentsToSkipForRoute);
+            apis.SegmentsToSkipForRoute.ToString(CultureInfo.InvariantCulture));
 
         var name = compareName(this, apis);
         yield return name with { Option = $"{nameof(ArcOptions.GeneratedApis)}:{name.Option}" };
@@ -152,5 +154,5 @@ internal sealed record GeneratedProxyRoutes(
     /// <param name="EndpointGroup">The endpoint group, or <see langword="null"/> for the default group.</param>
     internal readonly record struct MappedEndpoint(Assembly? Assembly, string? EndpointGroup);
 
-    sealed record SettingPair(bool Matches, string Property, object Generated, string Option, object Hosted);
+    sealed record SettingPair(bool Matches, string Property, string Generated, string Option, string Hosted);
 }
