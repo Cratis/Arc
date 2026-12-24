@@ -9,8 +9,8 @@ public class collection_not_found_with_async_cursor_return_type : Specification
 {
     const int PoolSize = 10;
     MongoCollectionInterceptorForReturnValues _interceptor;
-    Castle.DynamicProxy.IInvocation _invocation;
-    Task<IAsyncCursor<string>> _returnValue;
+    FakeInvocation _invocation;
+    Task<IAsyncCursor<string>> _returnValue => (Task<IAsyncCursor<string>>)_invocation.ReturnValue!;
     InvocationTargetWithCollectionNotFound _target;
     SemaphoreSlim _semaphore;
 
@@ -20,11 +20,8 @@ public class collection_not_found_with_async_cursor_return_type : Specification
         _semaphore = new SemaphoreSlim(PoolSize, PoolSize);
         _interceptor = new(resiliencePipeline, _semaphore);
 
-        _invocation = Substitute.For<Castle.DynamicProxy.IInvocation>();
-        _invocation.Method.Returns(typeof(InvocationTargetWithCollectionNotFound).GetMethod(nameof(InvocationTargetWithCollectionNotFound.FindAsyncCollectionNotFound)));
         _target = new InvocationTargetWithCollectionNotFound();
-        _invocation.InvocationTarget.Returns(_target);
-        _invocation.When(_ => _.ReturnValue = Arg.Any<Task<IAsyncCursor<string>>>()).Do((_) => _returnValue = _.Arg<Task<IAsyncCursor<string>>>());
+        _invocation = new(_target, nameof(InvocationTargetWithCollectionNotFound.FindAsyncCollectionNotFound));
     }
 
     async Task Because()

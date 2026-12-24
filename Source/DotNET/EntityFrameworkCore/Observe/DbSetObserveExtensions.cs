@@ -56,7 +56,7 @@ public static class DbSetObserveExtensions
         return dbSet.ObserveCore(
             new ObservationRequest<TEntity>(filter, configure, ignoreQueryContext),
             entities => new BehaviorSubject<IEnumerable<TEntity>>(entities),
-            (entities, observable) => observable.OnNext([.. entities]));
+            (entities, totalItems, observable) => observable.OnNext(new ObservedEntities<TEntity>([.. entities], totalItems)));
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ public static class DbSetObserveExtensions
         return dbSet.ObserveCore(
             new ObservationRequest<TEntity>(filter, configure, ignoreQueryContext, createDbContext),
             entities => new BehaviorSubject<IEnumerable<TEntity>>(entities),
-            (entities, observable) => observable.OnNext([.. entities]));
+            (entities, totalItems, observable) => observable.OnNext(new ObservedEntities<TEntity>([.. entities], totalItems)));
     }
 
     /// <summary>Observe all entities with the query-context option before the optional configuration.</summary>
@@ -247,14 +247,14 @@ public static class DbSetObserveExtensions
         return dbSet.ObserveCore(
             new ObservationRequest<TEntity>(filter, configure, ignoreQueryContext),
             entities => new BehaviorSubject<TEntity>(entities.FirstOrDefault()!),
-            (entities, observable) => observable.OnNext(entities.FirstOrDefault()!));
+            (entities, _, observable) => observable.OnNext(entities.FirstOrDefault()!));
     }
 
     static ISubject<TResult> ObserveCore<[DynamicallyAccessedMembers(EntityTypeMembers.Required)] TEntity, TResult>(
         this DbSet<TEntity> dbSet,
         ObservationRequest<TEntity> request,
         Func<IEnumerable<TEntity>, ISubject<TResult>> createSubject,
-        Action<IEnumerable<TEntity>, ISubject<TResult>> onNext)
+        Action<IEnumerable<TEntity>, int?, ISubject<TResult>> onNext)
         where TEntity : class
     {
         var ignoreQueryContext = request.IgnoreQueryContext;
@@ -371,9 +371,10 @@ public static class DbSetObserveExtensions
         ISubject<TResult> subject;
         try
         {
-            entities.InitializeWithEntities(freshQuery.Execute());
+            var (page, totalItems) = freshQuery.Execute();
+            entities.InitializeWithEntities(page);
             subject = createSubject(entities);
-            onNext(entities, subject);
+            onNext(entities, totalItems, subject);
         }
         catch
         {
@@ -493,15 +494,17 @@ public static class DbSetObserveExtensions
             try
             {
                 logger.ChangeDetectedRequerying(typeof(TEntity).Name);
+                int? totalItems;
 
                 // The callback runs on the writer's or notifier's flow, so restore the subscriber's context
                 // before resolving the fresh DbContext.
                 using (observer.Begin())
                 {
-                    entities.ReinitializeWithEntities(freshQuery.Execute());
+                    (var page, totalItems) = freshQuery.Execute();
+                    entities.ReinitializeWithEntities(page);
                 }
 
-                onNext(entities, subject);
+                onNext(entities, totalItems, subject);
                 return null;
             }
             catch (Exception ex)
@@ -793,8 +796,8 @@ public static class DbSetObserveExtensions
         public required QueryContext ObservationContext { get; init; }
 
         /// <summary>Executes the query in a fresh scope.</summary>
-        /// <returns>The matching entities.</returns>
-        public List<TEntity> Execute()
+        /// <returns>The matching entities, and the total counted for them unless the query context is ignored.</returns>
+        public (List<TEntity> Entities, int? TotalItems) Execute()
         {
             using var scope = Request.ContextFactory is null ? ScopeFactory.CreateScope() : null;
             var freshDbContext = Request.ContextFactory is { } factory
@@ -813,16 +816,18 @@ public static class DbSetObserveExtensions
             }
         }
 
-        List<TEntity> Execute(DbContext freshDbContext)
+        (List<TEntity> Entities, int? TotalItems) Execute(DbContext freshDbContext)
         {
             var freshDbSet = EntityType.HasSharedClrType ? freshDbContext.Set<TEntity>(EntityType.Name) : freshDbContext.Set<TEntity>();
             var baseQuery = ApplyConfigure(freshDbSet, Request.Configure).Where(Request.Filter);
+            int? totalItems = null;
             if (!Request.IgnoreQueryContext)
             {
-                QueryContext.TotalItems = baseQuery.Count();
+                totalItems = baseQuery.Count();
+                QueryContext.PublishObservedTotal(totalItems.Value);
             }
 
-            return BuildQuery(baseQuery, ObservationContext, EntityType).ToList();
+            return (BuildQuery(baseQuery, ObservationContext, EntityType).ToList(), totalItems);
         }
     }
 

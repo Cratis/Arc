@@ -49,6 +49,28 @@ internal static class StartingStateScenarios
         }
         """;
 
+    const string OwnEstablish = $"async Task Establish() {{ {CommandSeed} }}";
+    const string OwnBecause = "async Task Because() => await _scenario.Execute(new RegisterProject(\"project\", \"Registered\"));";
+    const string OwnSteps = $"{OwnEstablish} {OwnBecause}";
+    const string SeedingBase = $$"""
+        public abstract class given_a_seeded_project : Specification
+        {
+            protected readonly CommandScenario<RegisterProject> _scenario = new();
+
+            protected virtual async Task Establish() { {{CommandSeed}} }
+        }
+        """;
+
+    const string LifecycleBase = """
+        public abstract class given_a_lifecycle : IAsyncLifetime
+        {
+            protected abstract Task Establish();
+            protected abstract Task Because();
+            public virtual async ValueTask InitializeAsync() { await Establish(); await Because(); }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+        """;
+
     /// <summary>Gets the payload sentinel that diagnostic messages must not disclose.</summary>
     public const string FixtureValue = "fixture-value-not-for-diagnostics";
 
@@ -97,7 +119,23 @@ internal static class StartingStateScenarios
         ("command", "helper object constructor", "Events"),
         ("command", "Because calls Establish", "Events"),
         ("command", "extra Execute in InitializeAsync", "Execute"),
-        ("command", "base Because executes a command", null)
+        ("command", "base Because executes a command", null),
+        ("command", "Establish calls a helper calling Because", "Execute"),
+        ("command", "Because calls an override calling base Establish", "Events"),
+        ("command", "constructor calls Establish", "Events"),
+        ("command", "alias calls Establish", "Events"),
+        ("command", "InitializeAsync calls Because twice", "Events"),
+        ("command", "InitializeAsync calls Because before Establish", "Execute"),
+        ("command", "InitializeAsync calls Establish in a branch", "Events"),
+        ("command", "InitializeAsync calls Establish in a loop", "Events"),
+        ("command", "InitializeAsync calls Establish in a lambda", "Events"),
+        ("command", "InitializeAsync calls Establish in a conditional expression", "Events"),
+        ("command", "InitializeAsync calls Establish after an early return", "Events"),
+        ("command", "InitializeAsync does not await Establish", "Events"),
+        ("command", "InitializeAsync calls Establish and base InitializeAsync", "Events"),
+        ("command", "override seeds before base Establish", "Events"),
+        ("command", "override calls base Establish twice", "Events"),
+        ("command", "Establish on another instance", "Events")
     ];
 
     /// <summary>Gets the harmless modifications that must leave the complete scenario unchanged.</summary>
@@ -120,7 +158,10 @@ internal static class StartingStateScenarios
         ("command", "harmless helper object"),
         ("command", "InitializeAsync calls both steps"),
         ("command", "override calls base Establish"),
-        ("command", "read append generation at rest")
+        ("command", "read append generation at rest"),
+        ("command", "InitializeAsync calls both steps on this"),
+        ("command", "InitializeAsync calls base InitializeAsync"),
+        ("command", "override prepares before calling base Establish")
     ];
 
     /// <summary>Builds the app and the scenario differing from the baseline only by the given modification.</summary>
@@ -129,6 +170,13 @@ internal static class StartingStateScenarios
     /// <returns>Sources including the test infrastructure.</returns>
     public static (string Path, string Text)[] With(string scenario, string addition = "") => scenario switch
     {
+        _ when LifecycleForm(addition) is { } form =>
+        [
+            ("Projects/Registration/RegisterProject/RegisterProject.cs", Registration),
+            ("Projects/Overview/ListProjects/ProjectOverview.cs", Overview),
+            ("Projects/Registration/RegisterProject/when_registering/and_issuing_a_command.cs", LifecycleCommand(form)),
+            (IntegrationTesting.Path, IntegrationTesting.Source)
+        ],
         "read model" =>
         [
             ("Projects/Registration/RegisterProject/RegisterProject.cs", Registration),
@@ -150,6 +198,82 @@ internal static class StartingStateScenarios
             (IntegrationTesting.Path, CommandTesting(addition))
         ]
     };
+
+    static Lifecycle? LifecycleForm(string addition) => addition switch
+    {
+        "Establish calls a helper calling Because" => new(
+            $"async Task Establish() {{ {CommandSeed} await Act(); }} async Task Act() => await Because(); {OwnBecause}"),
+        "Because calls an override calling base Establish" => new(
+            $"protected override async Task Establish() => await base.Establish(); async Task Because() {{ await Establish(); {Execute} }}",
+            SeedingBase),
+        "constructor calls Establish" => new($"public and_issuing_a_command() => _ = Establish(); {OwnSteps}"),
+        "alias calls Establish" => new($"async Task When() => await Establish(); {OwnSteps}"),
+        "InitializeAsync calls Because twice" => Xunit("await Establish(); await Because(); await Because();"),
+        "InitializeAsync calls Because before Establish" => Xunit("await Because(); await Establish();"),
+        "InitializeAsync calls Establish in a branch" => Xunit("if (FixtureValue.Length > 0) await Establish(); await Because();"),
+        "InitializeAsync calls Establish in a loop" => Xunit("for (var i = 0; i < 2; i++) await Establish(); await Because();"),
+        "InitializeAsync calls Establish in a lambda" => Xunit("Func<Task> twice = async () => await Establish(); await twice(); await twice();"),
+        "InitializeAsync calls Establish in a conditional expression" => Xunit("await (FixtureValue.Length > 0 ? Establish() : Task.CompletedTask); await Because();"),
+        "InitializeAsync calls Establish after an early return" => Xunit("if (FixtureValue.Length > 0) return; await Establish(); await Because();"),
+        "InitializeAsync does not await Establish" => Xunit("var establishing = Establish(); await Because(); await establishing;"),
+        "InitializeAsync calls Establish and base InitializeAsync" => new(
+            $"public new async ValueTask InitializeAsync() {{ await Establish(); await base.InitializeAsync(); }} {OwnSteps}",
+            Bases: "Specification, IAsyncLifetime"),
+        "override seeds before base Establish" => new(
+            $"protected override async Task Establish() {{ {CommandSeed} await base.Establish(); }} {OwnBecause}",
+            SeedingBase),
+        "override calls base Establish twice" => new(
+            $"protected override async Task Establish() {{ await base.Establish(); await base.Establish(); }} {OwnBecause}",
+            SeedingBase),
+        "Establish on another instance" => new(
+            $"async Task Establish() {{ {CommandSeed} await new given_a_seeded_project().Establish(); }} {OwnBecause}",
+            SeedingBase.Replace("abstract class", "class", StringComparison.Ordinal).Replace("protected virtual", "public virtual", StringComparison.Ordinal),
+            "given_a_seeded_project"),
+        "InitializeAsync calls both steps on this" => Xunit("await this.Establish(); await this.Because().ConfigureAwait(false);"),
+        "InitializeAsync calls base InitializeAsync" => new(
+            $"public override async ValueTask InitializeAsync() => await base.InitializeAsync(); protected override {OwnEstablish} protected override {OwnBecause}",
+            LifecycleBase,
+            "given_a_lifecycle"),
+        "override prepares before calling base Establish" => new(
+            $"protected override async Task Establish() {{ _scenario.Describe(); await base.Establish(); }} {OwnBecause}",
+            SeedingBase),
+        _ => null
+    };
+
+    static Lifecycle Xunit(string initialization) => new(
+        $"public async ValueTask InitializeAsync() {{ {initialization} }} public ValueTask DisposeAsync() => ValueTask.CompletedTask; {OwnSteps}",
+        Bases: "IAsyncLifetime");
+
+    static string LifecycleCommand(Lifecycle form) => $$"""
+        using System;
+        using System.Threading.Tasks;
+        using Cratis.Arc.Chronicle.Testing.Commands;
+        using Cratis.Arc.Testing.Commands;
+        using Cratis.Chronicle.Events;
+        using Cratis.Chronicle.Testing.EventSequences;
+        using Cratis.Specifications;
+        using Projects.Projects.Registration.RegisterProject;
+        using Xunit;
+
+        namespace Projects.Projects.Registration.RegisterProject.when_registering;
+
+        {{form.Context}}
+
+        public class and_issuing_a_command : {{form.Bases}}
+        {
+            const string FixtureValue = "{{FixtureValue}}";
+            {{(form.Context.Contains("_scenario", StringComparison.Ordinal) ? string.Empty : "readonly CommandScenario<RegisterProject> _scenario = new();")}}
+
+            {{form.Members}}
+
+            [Fact] public Task should_append() => _scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>("project", e => e.Name == "Registered");
+        }
+
+        public static class ProjectSetup
+        {
+            public static void Describe(this CommandScenario<RegisterProject> scenario) { }
+        }
+        """;
 
     static string CommandTesting(string addition) => addition switch
     {
@@ -416,4 +540,9 @@ internal static class StartingStateScenarios
         "arrange through When" => $"await _scenario.When.ForEventSource(_id).Events({Event});",
         _ => string.Empty
     };
+
+    sealed record Lifecycle(string Members, string Context = "", string Bases = "Specification")
+    {
+        public string Bases { get; } = Context.Length > 0 && Bases == "Specification" ? "given_a_seeded_project" : Bases;
+    }
 }
