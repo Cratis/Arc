@@ -244,6 +244,15 @@ jobs:
           echo "Timed out waiting for Cratis.Chronicle $version to be available on NuGet." >&2
           exit 1
 
+      # Screenplay.Embedded embeds wwwroot at compile time and its specs serve the built viewer, so it must
+      # exist before .NET compilation, as in dotnet-build.yml.
+      - name: Build embedded event-model viewer
+        if: steps.debounce.outputs.proceed == 'true' && steps.bump.outputs.changed == 'true'
+        working-directory: Source/DotNET/Screenplay.Embedded
+        run: |
+          npm ci --workspaces=false
+          npm run build
+
       - name: Build
         if: steps.debounce.outputs.proceed == 'true' && steps.bump.outputs.changed == 'true'
         id: build
