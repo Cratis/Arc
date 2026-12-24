@@ -72,6 +72,7 @@ public class with_unread_calls : Specification
         "constructor" or "helper object constructor" => "a constructor",
         "base Given" => "Given",
         "base When" => "When",
+        "Because calls Establish" => "Because calls 'Establish'",
         _ => null
     };
 
