@@ -42,6 +42,46 @@
         </ItemGroup>
     </Target>
 
+    <!-- Records the route settings the TypeScript proxies are generated with, so the host can compare them with
+         ArcOptions.GeneratedApis when it maps endpoints and warn when a proxy would call a URL it does not map.
+         Unset properties are recorded with the generator's own defaults. -->
+    <Target Name="_CratisArcProxyRouteMetadata"
+            BeforeTargets="GetAssemblyAttributes"
+            Condition="'$(GenerateAssemblyInfo)' != 'false' And '$(CratisProxiesOutputPath)' != ''">
+        <PropertyGroup>
+            <_CratisArcProxyApiPrefix>$(CratisProxiesApiPrefix.Trim())</_CratisArcProxyApiPrefix>
+            <_CratisArcProxyApiPrefix Condition="'$(_CratisArcProxyApiPrefix)' == ''">api</_CratisArcProxyApiPrefix>
+            <_CratisArcProxySegmentsToSkip>$(CratisProxiesSegmentsToSkip.Trim())</_CratisArcProxySegmentsToSkip>
+            <_CratisArcProxySegmentsToSkip Condition="'$(_CratisArcProxySegmentsToSkip)' == ''">0</_CratisArcProxySegmentsToSkip>
+            <_CratisArcProxySkipCommandName>false</_CratisArcProxySkipCommandName>
+            <_CratisArcProxySkipCommandName Condition="'$(CratisProxiesSkipCommandNameInRoute)' == 'true'">true</_CratisArcProxySkipCommandName>
+            <_CratisArcProxySkipQueryName>false</_CratisArcProxySkipQueryName>
+            <_CratisArcProxySkipQueryName Condition="'$(CratisProxiesSkipQueryNameInRoute)' == 'true'">true</_CratisArcProxySkipQueryName>
+        </PropertyGroup>
+        <ItemGroup>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>Cratis.Arc.Proxies.ApiPrefix</_Parameter1>
+                <_Parameter2>$(_CratisArcProxyApiPrefix)</_Parameter2>
+            </AssemblyAttribute>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>Cratis.Arc.Proxies.SegmentsToSkip</_Parameter1>
+                <_Parameter2>$(_CratisArcProxySegmentsToSkip)</_Parameter2>
+            </AssemblyAttribute>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>Cratis.Arc.Proxies.SkipCommandNameInRoute</_Parameter1>
+                <_Parameter2>$(_CratisArcProxySkipCommandName)</_Parameter2>
+            </AssemblyAttribute>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>Cratis.Arc.Proxies.SkipQueryNameInRoute</_Parameter1>
+                <_Parameter2>$(_CratisArcProxySkipQueryName)</_Parameter2>
+            </AssemblyAttribute>
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(CratisProxiesEndpointGroup.Trim())' != ''">
+                <_Parameter1>Cratis.Arc.Proxies.EndpointGroup</_Parameter1>
+                <_Parameter2>$(CratisProxiesEndpointGroup.Trim())</_Parameter2>
+            </AssemblyAttribute>
+        </ItemGroup>
+    </Target>
+
     <!-- Reports the project references of the compilation to the ProjectReferenceModulesGenerator in
          Cratis.Arc.Core, which emits code into an executable that runs the module initializers of each of them. Those
          register the metadata generated for them, and without this the runtime can only find them through the
