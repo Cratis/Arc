@@ -34,18 +34,9 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
         var constructions = new List<Dictionary<string, string>>();
         foreach (var handler in handlers)
         {
-            var bodies = HandlerBodies.Of(handler).ToArray();
-            if (bodies is not [var body] || models.For(body.SyntaxTree) is not { } model)
+            if (!CollectFrom(handler, command, eventType, constructions))
             {
                 return [];
-            }
-
-            foreach (var returned in ReturnedBy(body))
-            {
-                if (!Collect(returned, model, command, body, eventType, constructions))
-                {
-                    return [];
-                }
             }
         }
 
@@ -86,6 +77,18 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
             .OfType<ExpressionSyntax>();
     }
 
+    /// <summary>
+    /// Finds the positional property a parameter fills; only its own parameter does, whatever another constructor calls its parameters.
+    /// </summary>
+    /// <param name="parameter">The constructor parameter.</param>
+    /// <param name="properties">The properties of the constructed type.</param>
+    /// <returns>The filled property, or <see langword="null"/>.</returns>
+    static IPropertySymbol? FilledBy(IParameterSymbol parameter, IPropertySymbol[] properties) =>
+        parameter.DeclaringSyntaxReferences is [var declaration]
+            ? properties.FirstOrDefault(property => ReactionMappings.IsPositional(property) &&
+                property.DeclaringSyntaxReferences.Any(_ => _.SyntaxTree == declaration.SyntaxTree && _.Span == declaration.Span))
+            : null;
+
     static bool CouldCarry(ITypeSymbol type, INamedTypeSymbol eventType) =>
         type.TypeKind is TypeKind.Interface or TypeKind.Dynamic or TypeKind.TypeParameter ||
         type.SpecialType == SpecialType.System_Object ||
@@ -96,16 +99,21 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
         reference.GetSyntax() is PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors } &&
         accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }));
 
-    bool Collect(
-        ExpressionSyntax expression,
-        SemanticModel model,
-        INamedTypeSymbol command,
-        SyntaxNode body,
-        INamedTypeSymbol eventType,
-        List<Dictionary<string, string>> constructions)
+    bool CollectFrom(IMethodSymbol handler, INamedTypeSymbol command, INamedTypeSymbol eventType, List<Dictionary<string, string>> constructions)
+    {
+        if (HandlerBodies.Of(handler).ToArray() is not [var body] || models.For(body.SyntaxTree) is not { } model)
+        {
+            return false;
+        }
+
+        var handling = new Handling(model, command, body, eventType);
+        return ReturnedBy(body).All(returned => Collect(returned, handling, constructions));
+    }
+
+    bool Collect(ExpressionSyntax expression, Handling handling, List<Dictionary<string, string>> constructions)
     {
         bool All(IEnumerable<ExpressionSyntax> expressions) =>
-            expressions.All(item => Collect(item, model, command, body, eventType, constructions));
+            expressions.All(item => Collect(item, handling, constructions));
 
         switch (expression)
         {
@@ -127,23 +135,23 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
                 return true;
         }
 
-        var type = model.GetTypeInfo(expression).Type;
+        var type = handling.Model.GetTypeInfo(expression).Type;
         if (expression is BaseObjectCreationExpressionSyntax creation && type is INamedTypeSymbol created &&
-            DeclaredTypeIdentity.IsSame(created, eventType))
+            DeclaredTypeIdentity.IsSame(created, handling.Event))
         {
-            constructions.Add(Mappings(creation, model, command, body));
+            constructions.Add(Mappings(creation, handling));
             return true;
         }
 
-        var conversion = model.GetConversion(expression);
-        return (type is null || !CouldCarry(type, eventType)) &&
-            !(conversion.MethodSymbol is { } converts && CouldCarry(converts.ReturnType, eventType));
+        var conversion = handling.Model.GetConversion(expression);
+        return (type is null || !CouldCarry(type, handling.Event)) &&
+            !(conversion.MethodSymbol is { } converts && CouldCarry(converts.ReturnType, handling.Event));
     }
 
-    Dictionary<string, string> Mappings(BaseObjectCreationExpressionSyntax creation, SemanticModel model, INamedTypeSymbol command, SyntaxNode body)
+    Dictionary<string, string> Mappings(BaseObjectCreationExpressionSyntax creation, Handling handling)
     {
         var mappings = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (model.GetOperation(creation) is not IObjectCreationOperation { Constructor: { } constructor } operation)
+        if (handling.Model.GetOperation(creation) is not IObjectCreationOperation { Constructor: { } constructor } operation)
         {
             return mappings;
         }
@@ -157,37 +165,50 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
         var properties = constructed.DeclaredProperties().ToArray();
         foreach (var argument in operation.Arguments)
         {
-            // A positional property is filled by its own parameter only, whatever another constructor calls its parameters.
-            if (argument.ArgumentKind == ArgumentKind.Explicit &&
-                argument.Syntax is ArgumentSyntax { Expression: var value } &&
-                argument.Parameter?.DeclaringSyntaxReferences is [var parameter] &&
-                properties.FirstOrDefault(property => ReactionMappings.IsPositional(property) &&
-                    property.DeclaringSyntaxReferences.Any(_ => _.SyntaxTree == parameter.SyntaxTree && _.Span == parameter.Span)) is { } filled &&
-                CommandProperty(value, model, command, body) is { } source)
-            {
-                mappings[filled.Name] = source;
-            }
+            AddArgument(argument, properties, handling, mappings);
         }
 
         foreach (var initialized in creation.Initializer?.Expressions ?? [])
         {
             if (initialized is not AssignmentExpressionSyntax assignment ||
-                model.GetSymbolInfo(assignment.Left).Symbol is not IPropertySymbol assigned)
+                handling.Model.GetSymbolInfo(assignment.Left).Symbol is not IPropertySymbol assigned)
             {
                 return [];
             }
 
-            // The initializer runs after the constructor, so it replaces whatever the argument gave.
-            mappings.Remove(assigned.Name);
-            if (properties.FirstOrDefault(property => property.Name == assigned.Name) is { } property &&
-                (ReactionMappings.IsPositional(property) || ReactionMappings.IsAutomatic(property)) &&
-                CommandProperty(assignment.Right, model, command, body) is { } source)
-            {
-                mappings[property.Name] = source;
-            }
+            AddAssignment(assigned.Name, assignment.Right, properties, handling, mappings);
         }
 
         return mappings;
+    }
+
+    void AddArgument(IArgumentOperation argument, IPropertySymbol[] properties, Handling handling, Dictionary<string, string> mappings)
+    {
+        if (argument is { ArgumentKind: ArgumentKind.Explicit, Syntax: ArgumentSyntax { Expression: var value }, Parameter: { } parameter } &&
+            FilledBy(parameter, properties) is { } filled &&
+            CommandProperty(value, handling) is { } source)
+        {
+            mappings[filled.Name] = source;
+        }
+    }
+
+    /// <summary>
+    /// Applies an initializer assignment, which runs after the constructor and so replaces whatever the argument gave.
+    /// </summary>
+    /// <param name="name">The assigned property name.</param>
+    /// <param name="value">The assigned expression.</param>
+    /// <param name="properties">The properties of the constructed type.</param>
+    /// <param name="handling">The handler body being read.</param>
+    /// <param name="mappings">The mappings read so far.</param>
+    void AddAssignment(string name, ExpressionSyntax value, IPropertySymbol[] properties, Handling handling, Dictionary<string, string> mappings)
+    {
+        mappings.Remove(name);
+        if (properties.FirstOrDefault(property => property.Name == name) is { } property &&
+            (ReactionMappings.IsPositional(property) || ReactionMappings.IsAutomatic(property)) &&
+            CommandProperty(value, handling) is { } source)
+        {
+            mappings[name] = source;
+        }
     }
 
     /// <summary>
@@ -198,21 +219,21 @@ internal sealed class ArcSpecificationProductionMappings(SemanticModels models)
     /// resolves to, so the property is matched by declaring type and name rather than by symbol.
     /// </remarks>
     /// <param name="expression">The value given to the event property.</param>
-    /// <param name="model">The semantic model of the body.</param>
-    /// <param name="command">The command declaration.</param>
-    /// <param name="body">The handler body.</param>
+    /// <param name="handling">The handler body being read.</param>
     /// <returns>The property name, or <see langword="null"/> when the value is anything else.</returns>
-    string? CommandProperty(ExpressionSyntax expression, SemanticModel model, INamedTypeSymbol command, SyntaxNode body) =>
-        model.GetConversion(expression).IsIdentity &&
-        model.GetOperation(expression) is IPropertyReferenceOperation
+    string? CommandProperty(ExpressionSyntax expression, Handling handling) =>
+        handling.Model.GetConversion(expression).IsIdentity &&
+        handling.Model.GetOperation(expression) is IPropertyReferenceOperation
         {
             Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance },
             Property: var property
         } &&
-        DeclaredTypeIdentity.IsSame(property.ContainingType, command) &&
-        command.DeclaredProperties().Any(declared => declared.Name == property.Name) &&
+        DeclaredTypeIdentity.IsSame(property.ContainingType, handling.Command) &&
+        handling.Command.DeclaredProperties().Any(declared => declared.Name == property.Name) &&
         (ReactionMappings.IsPositional(property) || (property.SetMethod is { IsInitOnly: true } && IsStored(property))) &&
-        CommandAuthoringReader.IsUnchanged(property, body, model)
+        CommandAuthoringReader.IsUnchanged(property, handling.Body, handling.Model)
             ? property.Name
             : null;
+
+    sealed record Handling(SemanticModel Model, INamedTypeSymbol Command, SyntaxNode Body, INamedTypeSymbol Event);
 }
