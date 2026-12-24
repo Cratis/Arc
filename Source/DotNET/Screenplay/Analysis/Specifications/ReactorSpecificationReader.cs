@@ -90,6 +90,7 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         var reactions = ReactorReader.ReactionsOf(reactor, models).ToList();
         var observed = ReactorReader.ObservedBy(reactor).ToHashSet(StringComparer.Ordinal);
 
+        new UnreadStartingState(models).Reject(steps, draft, reactor: true);
         var delivered = ReadDeliveries(steps, draft);
         ReactionModel? reaction = null;
         if (draft.Unreadable is null)

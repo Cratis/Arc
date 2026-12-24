@@ -99,11 +99,14 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
 
         CheckOutcome(type, steps, readModel, draft);
 
-        if (draft.Unreadable is not null)
+        if (draft.Unreadable is { } unreadable)
         {
+            var reason = draft.HasUnreadStartingState && ReadCaller(draft, steps).Reason == SpecificationCallerInitialization.FailureReason
+                ? $"{unreadable}; {SpecificationCallerInitialization.FailureReason}"
+                : unreadable;
             diagnostics.Warning(
                 ScreenplayDiagnosticCodes.UnreadableSpecification,
-                $"The scenario '{name}' was left out because {draft.Unreadable}",
+                $"The scenario '{name}' was left out because {reason}",
                 location);
 
             return null;
@@ -262,6 +265,7 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         var reader = new SpecificationStepReader(models, values, _held);
         reader.ReadWhen(steps, draft, name, location);
         reader.ReadGiven(steps, draft, name, location, alsoWhereTheActionIs: SpecificationMembers.ReadModelOf(steps) is not null);
+        new UnreadStartingState(models).Reject(steps, draft);
         if (draft.RenderedCommand?.Failure is { } failure && draft.When is not null)
         {
             if (failure.Denied && new SpecificationCommandDenialReader(models).Failure(draft) is { } reason)
