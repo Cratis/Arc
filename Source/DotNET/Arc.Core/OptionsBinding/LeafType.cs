@@ -15,6 +15,7 @@ internal sealed class LeafType : BoundType
     readonly TypeConverter _converter;
     readonly Func<object>? _createDefault;
     readonly Func<Member[]>? _members;
+    readonly bool _emptyIsNull;
     Member[]? _resolvedMembers;
 
     /// <summary>
@@ -24,12 +25,14 @@ internal sealed class LeafType : BoundType
     /// <param name="converter">The converter <c>TypeDescriptor.GetConverter</c> yields for the type.</param>
     /// <param name="createDefault">Creates the default value of a value type, or <see langword="null"/> for a reference type.</param>
     /// <param name="members">The public instance properties the binder walks when a value has children.</param>
-    internal LeafType(Type clrType, TypeConverter converter, Func<object>? createDefault, Func<Member[]>? members = null)
+    /// <param name="emptyIsNull">Whether an empty value converts to <see langword="null"/>, as it does for a nullable value type.</param>
+    internal LeafType(Type clrType, TypeConverter converter, Func<object>? createDefault, Func<Member[]>? members = null, bool emptyIsNull = false)
         : base(clrType)
     {
         _converter = converter;
         _createDefault = createDefault;
         _members = members;
+        _emptyIsNull = emptyIsNull;
     }
 
     /// <inheritdoc/>
@@ -39,7 +42,7 @@ internal sealed class LeafType : BoundType
         result = null;
         try
         {
-            if (value is not null)
+            if (value is not null && !(_emptyIsNull && value.Length == 0))
             {
                 result = _converter.ConvertFromInvariantString(value);
             }

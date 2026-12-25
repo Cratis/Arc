@@ -24,7 +24,7 @@ builder.AddCratisArc(
     options => options.EndpointGroups.Assign("capabilities", capabilityPort),
     configureBuilder: arc => arc
         .WithCapabilities()
-        .WithVerifiedCallers(callers => /* your installation */)
+        .WithVerifiedCallers(callers => { /* your installation */ })
         .WithMcp(mcp => mcp
             .Configure(options =>
             {
@@ -98,7 +98,7 @@ An exception thrown by a tool is reported to the caller as a generic tool error.
 
 ### Rich results
 
-Command and query tools already return structured content with an output schema; see the [reference](reference.md#tool-call-result). A curated tool can return more than text. Set `Title` and `OutputSchema` on the descriptor, and `StructuredContent` and `ResourceLinks` on the result:
+Command and query tools already return structured content with an output schema; see the [reference](reference.md#tool-call-result). A curated tool can return more than text. Set `Title` and `OutputSchema` on the descriptor, and `StructuredContent` and `ResourceLinks` on the result. These two expressions need `using System.Text.Json;`:
 
 ```csharp
 McpToolDescriptor.Custom("count_notes", "Counts notes.", ["notes:read"], McpToolAccess.Read) with
@@ -227,7 +227,7 @@ The OAuth and combined profiles serve [protected resource metadata](https://www.
 
 ## Origin check
 
-Browsers attach an `Origin` header to cross-site requests, which lets a web page call a local MCP endpoint. The endpoint therefore refuses a request whose `Origin` is not allowed, with `403`. A request without an `Origin` header, such as one from a command-line or desktop client, is allowed. The allowed set is `PublicOrigin` plus `AllowedOrigins`:
+Browsers attach an `Origin` header to cross-site requests, which lets a web page call a local MCP endpoint. The endpoint therefore refuses a request whose `Origin` is not allowed, with `403`. A request without an `Origin` header, such as one from a command-line or desktop client, is allowed. The capability gate runs first, so a request without an accepted caller gets `401` whatever its origin is. The allowed set is `PublicOrigin` plus `AllowedOrigins`:
 
 ```csharp
 mcp.Configure(options =>
@@ -237,7 +237,7 @@ mcp.Configure(options =>
 });
 ```
 
-A refused origin is logged at Debug level by `McpAdmission` with the reason, which helps when a browser-based client is refused. This applies under every profile, including `PatOnly`. If browser-based clients call your endpoint, list their origins, otherwise every call from them is refused with `403 origin_not_allowed`. Each entry must be an `https` origin (loopback may use `http`). Comparison ignores case. More than one `Origin` value, or an `Origin` that is not an origin (such as `null` or a URL with a path), is refused.
+A refused origin is logged at Debug level by `McpAdmission` with the reason, which helps when a browser-based client is refused. This applies under every profile, including `PatOnly`. If browser-based clients call your endpoint, list their origins, otherwise every authenticated call from them is refused with `403 origin_not_allowed`. Each entry must be an `https` origin (loopback may use `http`). Comparison ignores case. More than one `Origin` value, or an `Origin` that is not an origin (such as `null` or a URL with a path), is refused.
 
 ## Related
 

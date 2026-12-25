@@ -8,4 +8,4 @@ namespace Cratis.Arc.Capabilities;
 /// </summary>
 /// <param name="missing">What the installation lacks.</param>
 public class CapabilityHostingHasNoCredentialInstallation(string missing)
-    : Exception($"Capability hosting cannot admit callers: {missing}. Capability hosting requires a verified-caller credential installation, which is not yet available as a public API.");
+    : Exception($"Capability hosting cannot admit callers: {missing}. Install verified callers with WithPersonalAccessTokens() or WithVerifiedCallers().");

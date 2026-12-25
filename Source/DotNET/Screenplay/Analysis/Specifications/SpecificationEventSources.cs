@@ -21,6 +21,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     readonly Dictionary<Compilation, HeldValues> _held = [];
     bool _commandScenario;
     Source? _commandSource;
+    IPropertySymbol? _commandIdentifierProperty;
     Source? _commandMemberSource;
 
     /// <summary>
@@ -55,6 +56,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         var stated = SpecificationValues.Stated(creation, constructor)
             .Where(value => string.Equals(value.Name, CommandIdentifier, StringComparison.OrdinalIgnoreCase)).ToList();
         var identifier = command.GetMembers().OfType<IPropertySymbol>().SingleOrDefault(property => property.Name == CommandIdentifier);
+        _commandIdentifierProperty = identifier;
         _commandSource = stated is [var value] ? SourceOf(value.Expression, model, identifier?.Type) : null;
         if (_commandSource?.ForwardingFailure is { } reason)
         {
@@ -94,7 +96,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         if (_commandScenario)
         {
-            return ReadCommandSource(source, requireLiteral);
+            return UnmarkedSource(ReadCommandSource(source, requireLiteral), expression, semanticModel, draft);
         }
 
         if (source.Unreadable is { } reason)
@@ -109,7 +111,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
         _sources.Add(source);
 
-        return source.Literal;
+        return UnmarkedSource(source.Literal, expression, semanticModel, draft);
     }
 
     /// <summary>
@@ -120,6 +122,19 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
     /// <param name="models">The models resolving concept declarations.</param>
     /// <returns>The literal, or null when the value is computed or forwarding is unproven.</returns>
     internal static LiteralSource? ReadLiteral(ExpressionSyntax expression, SemanticModel model, SemanticModels models) => LiteralOf(expression, model, models).Literal;
+
+    /// <summary>
+    /// Gets the value a member or local is declared with.
+    /// </summary>
+    /// <param name="symbol">The member or local.</param>
+    /// <param name="reference">Its declaration.</param>
+    /// <returns>The value, or null when the declaration states none.</returns>
+    internal static ExpressionSyntax? DeclaredValueOf(ISymbol symbol, SyntaxReference reference) => reference.GetSyntax() switch
+    {
+        VariableDeclaratorSyntax variable => variable.Initializer?.Value,
+        PropertyDeclarationSyntax property when symbol is IPropertySymbol => property.Initializer?.Value ?? property.ExpressionBody?.Expression,
+        _ => null
+    };
 
     /// <summary>
     /// Reads the source of a step for the neutral facts only, leaving everything the document is generated from untouched.
@@ -145,9 +160,13 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             return Unfaithful(reason);
         }
 
-        if (source.Literal is not null && StatesProtected(expression, semanticModel, new(SymbolEqualityComparer.Default)))
+        var models = ModelsFor(semanticModel);
+        if (source.Literal is not null && models.MarkedScenarioValues != MarkedScenarioValues.Keep &&
+            new ProtectedExpressions(models).States(expression, semanticModel))
         {
-            return Unfaithful("its event source is marked as personal or secret data");
+            return new SpecificationMarkedValues(models).LeavesOut
+                ? (null, SpecificationMarkedValues.Reason(semanticModel.GetTypeInfo(expression).Type?.Name ?? "event source"))
+                : Unfaithful("its event source is marked as personal or secret data");
         }
 
         if (source.Literal is not null && !IsWrittenOnce(expression, semanticModel))
@@ -205,13 +224,6 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         return expression;
     }
 
-    static ExpressionSyntax? DeclaredValueOf(ISymbol symbol, SyntaxReference reference) => reference.GetSyntax() switch
-    {
-        VariableDeclaratorSyntax variable => variable.Initializer?.Value,
-        PropertyDeclarationSyntax property when symbol is IPropertySymbol => property.Initializer?.Value ?? property.ExpressionBody?.Expression,
-        _ => null
-    };
-
     static ExpressionSyntax? ReturnedBy(SyntaxNode declaration) => declaration switch
     {
         MethodDeclarationSyntax { ExpressionBody.Expression: var expression } => expression,
@@ -230,14 +242,42 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     static (LiteralSource? Literal, string? Failure) LiteralOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
     {
-        if (ValuePreservingConversions.UnprovenEventSourceConversion(expression, semanticModel, models) is { } conversion)
+        var (literal, failure) = LiteralOf(expression, semanticModel, models, out var projectsText);
+        return projectsText && failure is null ? ProvenLiteral(literal, projectsText) : (literal, failure);
+    }
+
+    static (LiteralSource? Literal, string? Failure) LiteralOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models, out bool projectsText)
+    {
+        var (unproven, projects) = ValuePreservingConversions.EventSourceConversions(expression, semanticModel, models);
+        projectsText = projects;
+        if (unproven is { } conversion)
         {
             return (null, $"it cannot prove that the conversion declared by '{conversion.ContainingType.Name}' forwards its value unchanged");
+        }
+
+        var operand = EventSourceConversionOperands.Find(expression, semanticModel);
+        if (StatesProtectedConversion(expression, semanticModel, models, projectsText || operand is not null))
+        {
+            return (null, "its event source is marked as personal or secret data");
+        }
+
+        if (operand is not null)
+        {
+            var converted = ScalarLiteral(EventSourceConversionOperands.ExactValue(operand));
+            return ProvenLiteral(converted, projectsText);
         }
 
         var (literal, failure) = LiteralValueOf(expression, semanticModel, models);
         return (CanonicalUuid(literal, IsUuidExpression(expression, semanticModel)), failure);
     }
+
+    static bool StatesProtectedConversion(ExpressionSyntax expression, SemanticModel model, SemanticModels models, bool newConversion) =>
+        newConversion && new ProtectedExpressions(models).States(expression, model);
+
+    static (LiteralSource? Literal, string? Failure) ProvenLiteral(LiteralSource? literal, bool projectsText) =>
+        literal is not null && (!projectsText || literal.Value is string)
+            ? (literal, null)
+            : (null, "it cannot prove the value passed to its event source conversion");
 
     static (LiteralSource? Literal, string? Failure) LiteralValueOf(ExpressionSyntax expression, SemanticModel semanticModel, SemanticModels models)
     {
@@ -331,94 +371,25 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         target is { ForwardingFailure: null, Unreadable: null } &&
         Same(source, target);
 
-    static bool IsMarked(IParameterSymbol parameter) =>
-        parameter.HasAttribute(WellKnownTypeNames.PiiAttribute) ||
-        parameter.HasAttribute(WellKnownTypeNames.EncryptedAttribute) ||
-        parameter.HasAttribute(WellKnownTypeNames.NotAuditedAttribute);
-
-    static IEnumerable<IPropertySymbol> PropertiesBoundTo(IParameterSymbol parameter)
-    {
-        for (var type = parameter.ContainingType; type is not null; type = type.BaseType)
-        {
-            foreach (var property in type.GetMembers().OfType<IPropertySymbol>()
-                .Where(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                yield return property;
-            }
-        }
-    }
-
-    static bool ReceivesProtected(IMethodSymbol constructor, SemanticModels models)
-    {
-        // The value is received by every constructor it is forwarded through, and any of them can mark it.
-        var chain = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        new UuidConstructorForwarding(models).ReadEventSource(constructor, chain);
-
-        return chain.Append(constructor).Any(receiving => ReceivesMarked(receiving, models.ProtectedConcepts.Protects));
-    }
-
-    static IEnumerable<IMethodSymbol> ConversionsOf(ExpressionSyntax expression, SemanticModel model) =>
-        new[] { model.GetConversion(expression).MethodSymbol, expression is CastExpressionSyntax ? model.GetSymbolInfo(expression).Symbol as IMethodSymbol : null }
-            .OfType<IMethodSymbol>();
-
-    static bool ReceivesMarked(IMethodSymbol constructor, Func<IPropertySymbol, bool> protects) =>
-        constructor.Parameters.Any(parameter => IsMarked(parameter) || PropertiesBoundTo(parameter).Any(protects));
-
     static (LiteralSource? Literal, string? Failure) HeldLiteralOf(ISymbol symbol, HeldValues held, Compilation compilation, SemanticModels models) =>
         held.InitializerOf(symbol, compilation) is { } initializer && models.For(initializer.SyntaxTree) is { } model
             ? LiteralOf(initializer, model, models)
             : (null, null);
 
+    static Source RequireProjectedText(Source source, bool projectsText)
+    {
+        if (!projectsText || source.ForwardingFailure is not null)
+        {
+            return source;
+        }
+
+        var (literal, failure) = ProvenLiteral(source.Literal, projectsText);
+        return source with { Literal = literal, ForwardingFailure = failure };
+    }
+
     bool IsWrittenOnce(ExpressionSyntax expression, SemanticModel model) =>
         model.GetSymbolInfo(MappingSourceReader.Unwrap(expression)).Symbol is not { } symbol || symbol is not (IFieldSymbol or ILocalSymbol or IPropertySymbol) ||
         HeldFor(model).IsOnlyDeclared(symbol);
-
-    bool StatesProtected(ExpressionSyntax expression, SemanticModel model, HashSet<ISymbol> followed)
-    {
-        var protectedConcepts = ModelsFor(model).ProtectedConcepts;
-        foreach (var node in expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
-        {
-            if (model.GetTypeInfo(node).Type is INamedTypeSymbol type && protectedConcepts.Contains(type))
-            {
-                return true;
-            }
-
-            var symbol = model.GetSymbolInfo(node).Symbol;
-            if (symbol is IPropertySymbol property && protectedConcepts.Protects(property))
-            {
-                return true;
-            }
-
-            if (node is BaseObjectCreationExpressionSyntax && symbol is IMethodSymbol constructor && ReceivesProtected(constructor, ModelsFor(model)))
-            {
-                return true;
-            }
-
-            if (ConversionsOf(node, model).Any(conversion => ConvertsProtected(conversion, ModelsFor(model), followed)))
-            {
-                return true;
-            }
-
-            if (symbol is IFieldSymbol or ILocalSymbol or IPropertySymbol && followed.Add(symbol) &&
-                symbol.DeclaringSyntaxReferences.Select(reference => DeclaredValueOf(symbol, reference)).OfType<ExpressionSyntax>()
-                    .Any(value => ModelsFor(model).For(value.SyntaxTree) is { } declaring && StatesProtected(value, declaring, followed)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    bool ConvertsProtected(IMethodSymbol conversion, SemanticModels models, HashSet<ISymbol> followed)
-    {
-        var declared = models.SourceOf(conversion) ?? conversion;
-
-        return (declared.ReturnType is INamedTypeSymbol type && models.ProtectedConcepts.Contains(type)) || declared.Parameters.Any(IsMarked) ||
-            (followed.Add(declared) &&
-                declared.DeclaringSyntaxReferences.Select(reference => ValuePreservingConversions.ReturnedExpression(reference.GetSyntax())).OfType<ExpressionSyntax>()
-                    .Any(returned => models.For(returned.SyntaxTree) is { } declaring && StatesProtected(returned, declaring, followed)));
-    }
 
     /// <summary>
     /// Stricter than <see cref="GeneratedIdentities.Yields(ExpressionSyntax, SemanticModel)"/>, which the document generator relies on: a stable local
@@ -464,7 +435,7 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
 
     bool IsNewlyMade(ExpressionSyntax expression, SemanticModel model, GeneratedIdentities identities, HashSet<ISymbol> followed)
     {
-        if (ValuePreservingConversions.UnprovenEventSourceConversion(expression, model, ModelsFor(model)) is not null)
+        if (ValuePreservingConversions.EventSourceConversions(expression, model, ModelsFor(model)).Unproven is not null)
         {
             return false;
         }
@@ -499,11 +470,29 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
         return source.Literal;
     }
 
+    LiteralSource? UnmarkedSource(LiteralSource? literal, ExpressionSyntax expression, SemanticModel model, SpecificationDraft draft)
+    {
+        if (literal is null)
+        {
+            return null;
+        }
+
+        var type = model.GetTypeInfo(expression).Type;
+        var name = _commandIdentifierProperty is { } identifier ? $"{identifier.ContainingType.Name}.{identifier.Name}" : type?.Name ?? "event source";
+        if (new SpecificationMarkedValues(ModelsFor(model)).Refusal(name, expression, model, type, _commandIdentifierProperty) is { } refusal)
+        {
+            draft.CannotRead(refusal);
+            return null;
+        }
+
+        return literal;
+    }
+
     Source SourceOf(ExpressionSyntax expression, SemanticModel semanticModel, ITypeSymbol? expectedType = null)
     {
         var type = expectedType ?? semanticModel.GetTypeInfo(expression).Type ?? semanticModel.GetTypeInfo(expression).ConvertedType;
         var models = ModelsFor(semanticModel);
-        var (literal, forwardingFailure) = LiteralOf(expression, semanticModel, models);
+        var (literal, forwardingFailure) = LiteralOf(expression, semanticModel, models, out var projectsText);
         if (forwardingFailure is not null)
         {
             return new(null, null, null, null, forwardingFailure);
@@ -544,7 +533,8 @@ internal class SpecificationEventSources(SemanticModels? sourceModels = null, He
             (literal, forwardingFailure) = HeldLiteralOf(symbol, held, semanticModel.Compilation, models);
         }
 
-        return NormalizeUuid(new(symbol, receiver, literal, unreadable, forwardingFailure), type, expression, semanticModel);
+        var source = RequireProjectedText(new(symbol, receiver, literal, unreadable, forwardingFailure), projectsText);
+        return NormalizeUuid(source, type, expression, semanticModel);
     }
 
     SemanticModels ModelsFor(SemanticModel model) => sourceModels ?? new([model.Compilation]);

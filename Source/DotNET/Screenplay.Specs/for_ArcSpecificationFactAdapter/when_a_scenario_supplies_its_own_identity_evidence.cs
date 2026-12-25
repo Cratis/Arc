@@ -30,7 +30,7 @@ public class when_a_scenario_supplies_its_own_identity_evidence
             .Select(value => ((LiteralExpressionSyntax)value.Source).Value).ShouldEqual(["project", "Screenplay"]);
 
         var source = new ScreenplayPrinter().Print(lowering.Application);
-        source.ShouldContain($"Id {identifierType} identifier");
+        source.ShouldContain($"id {identifierType} identifier");
         source.ShouldContain("produces ProjectRegistered");
         if (concepts)
         {

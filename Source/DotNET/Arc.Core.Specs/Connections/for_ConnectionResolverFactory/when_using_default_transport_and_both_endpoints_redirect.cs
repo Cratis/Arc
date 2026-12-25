@@ -56,6 +56,9 @@ public class when_using_default_transport_and_both_endpoints_redirect : Specific
         {
             var request = await _listener.GetContextAsync().WaitAsync(cancellationToken);
             using var response = request.Response;
+
+            // Disposing the response closes the connection, so the client must not be told that it can reuse it.
+            response.KeepAlive = false;
             var path = request.Request.Url!.AbsolutePath;
             if (path.Equals("/token", StringComparison.Ordinal) || path.Equals("/resolve", StringComparison.Ordinal))
             {

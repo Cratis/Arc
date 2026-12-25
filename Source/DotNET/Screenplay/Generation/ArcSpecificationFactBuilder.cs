@@ -78,6 +78,11 @@ internal sealed class ArcSpecificationFactBuilder(
         var targetKind = targetsStateView ? ArtifactKind.ReadModel : ArtifactKind.Command;
         var sliceKind = targetsStateView ? GenerationSliceKind.StateView : GenerationSliceKind.StateChange;
         var scenarioSubject = scenarioProject.SubjectForType(evidence.SourceType);
+        if (!HasDistinctPropertyNames(specification, evidence, target))
+        {
+            return null;
+        }
+
         var targetKey = ArtifactFacts.Artifact(target, targetKind, evidence.Source);
         if (targetKey is null)
         {
@@ -185,25 +190,31 @@ internal sealed class ArcSpecificationFactBuilder(
             placementRequests.Add(placement);
         }
 
+        if (targetsStateView)
+        {
+            return new(placementRequests, _facts) { SourcedGivenEvents = SourcedEvents(stepFacts), SourceEvidence = _sourceEvidence };
+        }
+
         AddIdentityFacts(target, targetKey, stepFacts);
         return new(placementRequests, _facts);
     }
 
     void AddIdentityFacts(INamedTypeSymbol target, ArtifactKey targetKey, List<SpecificationStepFact> steps)
     {
-        if (targetKey.Kind != ArtifactKind.Command || !steps.Exists(step => step.Definition.EventSource is not null))
+        if (steps.Exists(step => step.Definition.EventSource is not null))
         {
-            return;
+            _facts.AddRange(identityFacts.Read(target, targetKey, SourcedEvents(steps), _sourceEvidence));
         }
+    }
 
-        var sourcedEvents = steps
+    IReadOnlyList<(ArtifactKey Key, INamedTypeSymbol Type)> SourcedEvents(IEnumerable<SpecificationStepFact> steps) =>
+    [
+        .. steps
             .Where(step => step.Definition is { Kind: SpecificationStepKind.Event, EventSource: not null })
             .Select(step => step.Definition.Artifact!)
             .Distinct()
             .Select(key => (key, _artifactTypes[key]))
-            .ToArray();
-        _facts.AddRange(identityFacts.Read(target, targetKey, sourcedEvents, _sourceEvidence));
-    }
+    ];
 
     bool TryAddState(
         SpecificationModel specification,
@@ -218,6 +229,11 @@ internal sealed class ArcSpecificationFactBuilder(
         if (!evidence.States.TryGetValue(state, out var stateEvidence) || stateEvidence.Artifact is not INamedTypeSymbol artifact)
         {
             _sourceEvidence.Block(specification, evidence, $"step {index} has no exact source artifact evidence");
+            return false;
+        }
+
+        if (!HasDistinctPropertyNames(specification, evidence, artifact))
+        {
             return false;
         }
 
@@ -286,6 +302,17 @@ internal sealed class ArcSpecificationFactBuilder(
             }
         });
         return true;
+    }
+
+    bool HasDistinctPropertyNames(SpecificationModel specification, SpecificationScenarioEvidence evidence, INamedTypeSymbol artifact)
+    {
+        if (NamesAreUnique(artifact.DeclaredProperties().Select(property => property.Name)))
+        {
+            return true;
+        }
+
+        _sourceEvidence.Block(specification, evidence, $"two properties of '{artifact.Name}' normalize to the same semantic property name");
+        return false;
     }
 
     bool TryReadIdentity(

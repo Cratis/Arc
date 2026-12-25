@@ -91,11 +91,7 @@ public class EmbeddedDocumentGenerator(
         {
             diagnostics.AddRange(document.EmissionDiagnostics);
 
-            if (document.Verification is not null)
-            {
-                ReportDocumentThatDoesNotCompile(document.Verification, document.Scope, diagnostics, resolved.AuthoringOnlyConstructs);
-            }
-
+            ReportDocumentThatDoesNotCompile(document, diagnostics, resolved.AuthoringOnlyConstructs);
             documents.Add(new(document.Scope.Document, document.Source));
         }
 
@@ -120,7 +116,8 @@ public class EmbeddedDocumentGenerator(
             Module = scope.ModuleName,
             SegmentsToSkip = scope.SegmentsToSkip,
             AuthoringOnlyConstructs = options.AuthoringOnlyConstructs,
-            MaximumExecutableModelVersion = options.MaximumExecutableModelVersion
+            MaximumExecutableModelVersion = options.MaximumExecutableModelVersion,
+            MarkedScenarioValues = options.MarkedScenarioValues
         }.WithDefaults(options.AssemblyName);
 
     /// <summary>
@@ -141,8 +138,7 @@ public class EmbeddedDocumentGenerator(
     /// <summary>
     /// Reports what reading back the document of one scope found.
     /// </summary>
-    /// <param name="verification">What the Screenplay compiler made of the document.</param>
-    /// <param name="scope">The scope the document describes.</param>
+    /// <param name="document">The printed document and its scope.</param>
     /// <param name="diagnostics">The diagnostics to report to.</param>
     /// <param name="authoringOnlyConstructs">Whether additional authoring-only constructs were requested.</param>
     /// <remarks>
@@ -151,15 +147,22 @@ public class EmbeddedDocumentGenerator(
     /// scoping narrows. Binding defects in the whole-application document are Information here so a generator
     /// limitation cannot break a consumer's build; the end-to-end gate rejects SP0056 regardless of severity.
     /// </remarks>
-    static void ReportDocumentThatDoesNotCompile(ScreenplayVerification verification, DocumentScope scope, ScreenplayDiagnostics diagnostics, bool authoringOnlyConstructs)
+    static void ReportDocumentThatDoesNotCompile(ProducedDocument document, ScreenplayDiagnostics diagnostics, bool authoringOnlyConstructs)
     {
+        if (document.Verification is not { } verification)
+        {
+            return;
+        }
+
+        var scope = document.Scope;
         if (verification.Compiles)
         {
             foreach (var error in verification.UnexpectedBindingErrors(authoringOnlyConstructs))
             {
+                var detail = GeneratedDocumentDiagnostic.WithheldText(document.Source, error) ?? $"{error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}";
                 diagnostics.Information(
                     ScreenplayDiagnosticCodes.DocumentDidNotBind,
-                    $"The generated document for '{scope.Id}' did not bind - {error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
+                    $"The generated document for '{scope.Id}' did not bind - {detail}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
                     scope.Namespace);
             }
 
@@ -168,9 +171,10 @@ public class EmbeddedDocumentGenerator(
 
         var first = verification.Errors[0];
 
+        var firstDetail = GeneratedDocumentDiagnostic.WithheldText(document.Source, first) ?? $"'{first.Message}' on line {first.Location.Line}";
         diagnostics.Error(
             ScreenplayDiagnosticCodes.DocumentDidNotCompile,
-            $"The generated document for '{scope.Id}' did not compile - {verification.Errors.Count} error(s), the first being '{first.Message}' on line {first.Location.Line}. That is the generator being wrong rather than anything the source declared, and nothing is embedded that the Screenplay compiler has not accepted",
+            $"The generated document for '{scope.Id}' did not compile - {verification.Errors.Count} error(s), the first being {firstDetail}. That is the generator being wrong rather than anything the source declared, and nothing is embedded that the Screenplay compiler has not accepted",
             scope.Namespace);
     }
 

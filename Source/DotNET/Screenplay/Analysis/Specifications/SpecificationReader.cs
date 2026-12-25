@@ -99,17 +99,20 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
 
         CheckOutcome(type, steps, readModel, draft);
 
-        if (draft.Unreadable is not null)
+        new SpecificationMarkedValues(models).Check(draft);
+
+        if (draft.Unreadable is { } unreadable)
         {
+            var reason = draft.HasUnreadStartingState && ReadCaller(draft, steps).Reason == SpecificationCallerInitialization.FailureReason
+                ? $"{unreadable}; {SpecificationCallerInitialization.FailureReason}"
+                : unreadable;
             diagnostics.Warning(
                 ScreenplayDiagnosticCodes.UnreadableSpecification,
-                $"The scenario '{name}' was left out because {draft.Unreadable}",
+                $"The scenario '{name}' was left out because {reason}",
                 location);
 
             return null;
         }
-
-        diagnostics.AddRange(stated.All);
 
         var caller = ReadCaller(draft, steps);
         var pins = new GeneratedValuePins(models, _held);
@@ -122,7 +125,15 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
                 Returns = draft.Returns,
                 Caller = caller.Caller,
                 CallerFailure = caller.Reason
-            });
+            },
+            draft);
+        if (draft.Unreadable is { } pinFailure)
+        {
+            diagnostics.Warning(ScreenplayDiagnosticCodes.UnreadableSpecification, $"The scenario '{name}' was left out because {pinFailure}", location);
+            return null;
+        }
+
+        diagnostics.AddRange(stated.All);
         var issued = draft.When is { Kind: SpecificationStateKind.Command } when && draft.GetStateEvidence().TryGetValue(when, out var state)
             ? state.Artifact
             : null;
@@ -256,12 +267,15 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         if (SliceSpecificationReader.CommandOf(steps) is not null)
         {
             new SliceSpecificationReader(models, _held, values).Read(type, draft, name, location);
+            new UnreadBaseContext(models).Reject(steps, draft);
             return;
         }
 
         var reader = new SpecificationStepReader(models, values, _held);
         reader.ReadWhen(steps, draft, name, location);
         reader.ReadGiven(steps, draft, name, location, alsoWhereTheActionIs: SpecificationMembers.ReadModelOf(steps) is not null);
+        new UnreadStartingState(models).Reject(steps, draft);
+        new UnreadBaseContext(models).Reject(steps, draft);
         if (draft.RenderedCommand?.Failure is { } failure && draft.When is not null)
         {
             if (failure.Denied && new SpecificationCommandDenialReader(models).Failure(draft) is { } reason)

@@ -4,6 +4,7 @@
 import type { DataReceived } from './ObservableQueryConnection.js';
 import { QueryResult } from './QueryResult.js';
 import type { UnavailableRetry } from './UnavailableRetry.js';
+import { listenTo } from './listenTo.js';
 import { observableQueryConnectionAbandoned } from './observableQueryConnectionAbandoned.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -69,14 +70,10 @@ export class AbandonedConnection {
         return wasAbandoned;
     }
 
-    /** Some environments define a partial window or document, so listen only where listening can also be stopped. */
     private listen(target: Partial<EventTarget> | null, type: string, isReasonToTryAgain: () => boolean): void {
-        if (!target?.addEventListener || !target.removeEventListener) return;
-        const listener = () => {
+        this._stopListening.push(listenTo(target, type, () => {
             if (this._isAbandoned && isReasonToTryAgain()) this._tryAgain();
-        };
-        target.addEventListener(type, listener);
-        this._stopListening.push(() => target.removeEventListener!(type, listener));
+        }));
     }
 }
 

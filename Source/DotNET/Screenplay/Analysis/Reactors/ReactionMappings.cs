@@ -128,15 +128,6 @@ public static class ReactionMappings
         SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, handler.Parameters[1]) &&
         model.GetSymbolInfo(member).Symbol is IPropertySymbol { IsStatic: false, IsIndexer: false };
 
-    static bool RequiredScalar(ITypeSymbol type) => type.NullableAnnotation != NullableAnnotation.Annotated && Types.CollectionElements.ElementOf(type) is null;
-
-    static MappingSourceModel? SupportedDestination(MappingSourceModel? source) => source switch
-    {
-        PropertyPathSource => source,
-        LiteralSource { Value: string text } when !string.IsNullOrWhiteSpace(text) => source,
-        _ => null
-    };
-
     /// <summary>
     /// Determines whether constructing a type does nothing but put the values it is given into its properties.
     /// </summary>
@@ -146,7 +137,7 @@ public static class ReactionMappings
     /// A base type receives its values through an initializer that may change them, and a field may be initialized by
     /// code that runs on construction, so either keeps the construction code.
     /// </remarks>
-    static bool IsPlain(INamedTypeSymbol type) =>
+    internal static bool IsPlain(INamedTypeSymbol type) =>
         type.TypeKind == TypeKind.Class &&
         type.BaseType?.SpecialType == SpecialType.System_Object &&
         !type.GetMembers().OfType<IFieldSymbol>().Any(_ => !_.IsStatic && !_.IsImplicitlyDeclared);
@@ -161,17 +152,22 @@ public static class ReactionMappings
     /// code - <c>public string Name { get; init; } = Name.Trim();</c> - in which case the value it carries is not the
     /// argument. Only the synthesized property is a pass-through.
     /// </remarks>
-    static bool IsPositional(IPropertySymbol property) =>
+    internal static bool IsPositional(IPropertySymbol property) =>
         property.DeclaringSyntaxReferences.Length > 0 &&
         property.DeclaringSyntaxReferences.All(_ => _.GetSyntax() is ParameterSyntax);
 
     /// <summary>
     /// Determines whether a property is an automatic property that can be set and has no initializer.
     /// </summary>
+    /// <remarks>
+    /// A partial property is not automatic: its defining declaration has no accessor bodies, but the implementing one can change the value.
+    /// The modifier is read from source, as a symbol seen through another project's references does not tell that it is partial.
+    /// </remarks>
     /// <param name="property">The property.</param>
     /// <returns>True when assigning it stores exactly the value assigned.</returns>
-    static bool IsAutomatic(IPropertySymbol property) =>
+    internal static bool IsAutomatic(IPropertySymbol property) =>
         property.SetMethod is not null &&
+        !IsPartial(property) &&
         property.DeclaringSyntaxReferences.Length > 0 &&
         property.DeclaringSyntaxReferences.All(_ => _.GetSyntax() is PropertyDeclarationSyntax
         {
@@ -179,6 +175,23 @@ public static class ReactionMappings
             ExpressionBody: null,
             AccessorList: { } accessors
         } && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }));
+
+    /// <summary>
+    /// Determines whether a property is declared as partial.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <returns>True when another declaration implements it.</returns>
+    internal static bool IsPartial(IPropertySymbol property) =>
+        property.DeclaringSyntaxReferences.Any(_ => _.GetSyntax() is PropertyDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword));
+
+    static bool RequiredScalar(ITypeSymbol type) => type.NullableAnnotation != NullableAnnotation.Annotated && Types.CollectionElements.ElementOf(type) is null;
+
+    static MappingSourceModel? SupportedDestination(MappingSourceModel? source) => source switch
+    {
+        PropertyPathSource => source,
+        LiteralSource { Value: string text } when !string.IsNullOrWhiteSpace(text) => source,
+        _ => null
+    };
 
     /// <summary>
     /// Adds the mapping of one property.

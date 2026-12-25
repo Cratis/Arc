@@ -46,9 +46,11 @@ internal sealed class UnboundProductionAdmission(IScreenplayEmitter emitter, ISc
 
             foreach (var refusal in refused)
             {
+                var error = refusal.Diagnostic;
+                var detail = GeneratedDocumentDiagnostic.WithheldText(emission.Source, error) ?? $"{error.Code}: {error.Message} (on line {error.Location.Line}, column {error.Location.Column})";
                 diagnostics.Warning(
                     ScreenplayDiagnosticCodes.DocumentDidNotBind,
-                    $"Command '{refusal.Owner!.Value.Command.Name}' productions were withheld and left in its C# handler because {refusal.Diagnostic.Code}: {refusal.Diagnostic.Message} (on line {refusal.Diagnostic.Location.Line}, column {refusal.Diagnostic.Location.Column})",
+                    $"Command '{refusal.Owner!.Value.Command.Name}' productions were withheld and left in its C# handler because {detail}",
                     refusal.Owner.Value.Command.SourceFilePath);
             }
 

@@ -72,7 +72,6 @@ public static class ServiceCollectionExtensions
         // group port is the only listener.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<MatcherPolicy, EndpointGroupMatcherPolicy>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EndpointGroupListenerValidation>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, WebSocketOriginsStartupWarning>());
 
         // Arc's authorization policy runtime and introspection guard depend on IAuthorizationPolicyProvider and
         // IAuthorizationService, and UseAuthentication on IAuthenticationService, which AddControllers used to
@@ -109,6 +108,7 @@ public static class ServiceCollectionExtensions
 
         // Controller-based commands are not command handlers, so the authorization manifest reads them from MVC.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Cratis.Arc.Authorization.IOperationAuthorizationSource, ControllerCommandAuthorizationSource>());
+        services.AddHostedService<Cratis.Arc.Authorization.UnprotectedControllerActionsStartupWarning>();
 
         var controllerBuilder = services
             .AddControllers(options =>

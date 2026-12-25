@@ -79,7 +79,13 @@ public class AuthorizationEvaluation(
             _ => await Prepare(target, services, cancellationToken)
         };
         var request = new PreparedAuthorizationRequest(target, resource, services, legacyVerdict ?? (() => LegacyVerdict(target, legacyEvaluator)), prepared);
-        return await IsAuthorizedPrepared(request, cancellationToken);
+        var authorized = await IsAuthorizedPrepared(request, cancellationToken);
+        if (authorized && UndeclaredAuthorizationWarnings.IsUndeclared(prepared.Declaration))
+        {
+            UndeclaredAuthorizationWarnings.WarnWhenUnauthenticated(services, target, prepared.SelectedPrincipal);
+        }
+
+        return authorized;
     }
 
     /// <summary>

@@ -264,7 +264,7 @@ public static class ObservableQueryHttp
 
         var emissions = Channel.CreateUnbounded<(T Value, PagingInfo Paging)>(new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
         using var subscription = streamingData.Subscribe(System.Reactive.Observer.Create<T>(
-            value => emissions.Writer.TryWrite((value, ObservableQueryPaging.Capture(queryContext))),
+            value => emissions.Writer.TryWrite((value, ObservableQueryPaging.CaptureFor(value, queryContext))),
             error => emissions.Writer.TryComplete(error),
             () => emissions.Writer.TryComplete()));
 
@@ -387,7 +387,7 @@ public static class ObservableQueryHttp
         try
         {
             using var subscription = observable.Subscribe(System.Reactive.Observer.Create<T>(
-                value => taskCompletionSource.TrySetResult(new(false, false, value, ObservableQueryPaging.Capture(context.Query))),
+                value => taskCompletionSource.TrySetResult(new(false, false, value, ObservableQueryPaging.CaptureFor(value, context.Query))),
                 exception => taskCompletionSource.TrySetException(exception),
                 () => taskCompletionSource.TrySetResult(new(false, true, default!, PagingInfo.NotPaged))));
 
@@ -416,7 +416,8 @@ public static class ObservableQueryHttp
         var valueProperty = streamingData.GetType().GetProperty("Value");
         if (valueProperty is not null)
         {
-            current = (valueProperty.GetValue(streamingData), ObservableQueryPaging.Capture(queryContext));
+            var value = valueProperty.GetValue(streamingData);
+            current = (value, ObservableQueryPaging.CaptureFor(value, queryContext));
             return true;
         }
 

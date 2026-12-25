@@ -50,6 +50,6 @@ public class from_a_reactor_scenario_asserting_a_collaborator : a_reacting_appli
     [Fact] void should_still_state_the_reaction() => Result.Source.ShouldContain("produces AuthorWelcomed");
     [Fact] void should_leave_the_scenario_out() => Result.Source.ShouldNotContain("specification WhenAnAuthorIsRegistered");
     [Fact] void should_report_it_without_a_counterpart() => ScenarioReports.Single().Code.ShouldEqual(ScreenplayDiagnosticCodes.ScenarioWithoutCounterpart);
-    [Fact] void should_say_what_it_asserts() => ScenarioReports.Single().Message.ShouldContain("what a collaborator was asked to do");
+    [Fact] void should_say_what_it_asserts() => ScenarioReports.Single().Message.ShouldContain("what a collaborator was asked to do ('Notified')");
     [Fact] void should_compile_round_trip_and_bind() => AssertDocument();
 }

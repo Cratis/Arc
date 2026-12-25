@@ -200,7 +200,8 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
         {
             var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
 
-            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, semanticModels.ProtectedConcepts)}";
+            var marked = new SpecificationMarkedValues(semanticModels);
+            return $"it states {StatableValues.WhyNot(context.Type, localProperty, constant.Value, marked.Protects(localProperty) || marked.States(expression, context.SemanticModel))}";
         }
 
         return constant.Value is null && !CanStateNull(context.Type, localProperty) ? NullNotAccepted(context.Type, property) : null;
@@ -308,7 +309,7 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     {
         string? reason = null;
         var literal = localProperty is not null
-            ? SpecificationCollections.Read(expression, context.SemanticModel, localProperty.Type, _sources, out reason, models)
+            ? SpecificationCollections.Read(expression, context.SemanticModel, localProperty, _sources, out reason, models)
             : null;
         if (reason is not null)
         {
@@ -333,19 +334,13 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
     (LiteralSource? Literal, bool Refused) ReadUuidLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
     {
         var semanticModels = models ?? new SemanticModels([context.SemanticModel.Compilation]);
-        if (!UuidComparisonOperands.IsUuid(localProperty.Type) ||
-            UuidComparisonOperands.Literal(MappingSourceReader.Unwrap(expression), context.SemanticModel, semanticModels) is not { } uuid)
+        var (uuid, isProtected) = SpecificationUuidValues.Read(expression, localProperty, context.SemanticModel, semanticModels);
+        if (uuid is null)
         {
             return (null, false);
         }
 
-        // The value can be constructed through a protected concept even when the property receiving it is not one.
-        var protectedConcepts = semanticModels.ProtectedConcepts;
-        if (protectedConcepts.Protects(localProperty) ||
-            expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
-                .Select(node => context.SemanticModel.GetTypeInfo(node).Type)
-                .OfType<INamedTypeSymbol>()
-                .Any(protectedConcepts.Contains))
+        if (SpecificationMarkedValues.RefusesUuid(isProtected, semanticModels))
         {
             context.Draft.CannotRead($"it states '{context.Type.Name}.{localProperty.Name}' with a UUID that is marked as personal or secret data");
             return (null, true);

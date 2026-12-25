@@ -308,7 +308,7 @@ public partial class ObservableQueryDemultiplexer(
             var previousContext = httpRequestContextAccessor.Current;
             try
             {
-                var emissionPaging = pagingQueryContext is null ? fallbackPaging : ObservableQueryPaging.Capture(pagingQueryContext);
+                var emissionPaging = pagingQueryContext is null ? fallbackPaging : ObservableQueryPaging.CaptureFor(data, pagingQueryContext);
                 await emissionGate.WaitAsync(subscriptionToken);
                 gateAcquired = true;
                 await DeliverEmission(data, emissionPaging);

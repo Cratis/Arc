@@ -5,7 +5,6 @@ using Cratis.Arc.Screenplay.Analysis;
 using Cratis.Arc.Screenplay.Analysis.Queries;
 using Cratis.Arc.Screenplay.Analysis.Specifications;
 using Cratis.Arc.Screenplay.Analysis.Types;
-using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
@@ -34,7 +33,6 @@ internal sealed class ArcSpecificationQueryFactBuilder(
 {
     readonly List<GenerationFact> _facts = [];
     readonly ArcSpecificationEvidence _sourceEvidence = new(context, scenarioProject, adapter, diagnostics);
-    readonly ScreenplayNaming _naming = new();
 
     ArcSpecificationArtifactFacts ArtifactFacts => new(context, scenarioProject, adapter, sourceStructures, _facts);
 
@@ -68,7 +66,7 @@ internal sealed class ArcSpecificationQueryFactBuilder(
         if (inputParameters is not [var input] ||
             !IsNonNullableScalar(input.Type) ||
             resultProperties.Count(property =>
-                string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(input.Name), StringComparison.Ordinal) &&
+                string.Equals(PropertyName(property.Name), PropertyName(input.Name), StringComparison.Ordinal) &&
                 SymbolEqualityComparer.IncludeNullability.Equals(property.Type, input.Type) &&
                 IsNonNullableScalar(property.Type)) != 1)
         {
@@ -76,12 +74,11 @@ internal sealed class ArcSpecificationQueryFactBuilder(
             return null;
         }
 
-        var queryKey = ArtifactFacts.Query(evidence.Query, _naming.ToPropertyName);
+        var queryKey = ArtifactFacts.Query(evidence.Query);
         var readModelKey = ArtifactFacts.Artifact(
             evidence.ReadModel,
             ArtifactKind.ReadModel,
             evidence.ExpectedSource,
-            _naming.ToPropertyName,
             type => QueryTypeReference(type, context));
         if (queryKey is null || readModelKey is null)
         {
@@ -94,7 +91,7 @@ internal sealed class ArcSpecificationQueryFactBuilder(
         var valueKeys = new List<SpecificationValueKey>();
         foreach (var (parameter, value) in inputParameters.Zip(evidence.Arguments))
         {
-            if (!TryAddValue(name, evidence, stepKey, ["arguments", _naming.ToPropertyName(parameter.Name)], parameter.Type, value, valueFacts, valueKeys))
+            if (!TryAddValue(name, evidence, stepKey, ["arguments", PropertyName(parameter.Name)], parameter.Type, value, valueFacts, valueKeys))
             {
                 return null;
             }
@@ -102,7 +99,7 @@ internal sealed class ArcSpecificationQueryFactBuilder(
 
         foreach (var (property, value) in resultProperties.Zip(evidence.Result))
         {
-            if (!TryAddValue(name, evidence, stepKey, ["result", "0", _naming.ToPropertyName(property.Name)], property.Type, value, valueFacts, valueKeys))
+            if (!TryAddValue(name, evidence, stepKey, ["result", "0", PropertyName(property.Name)], property.Type, value, valueFacts, valueKeys))
             {
                 return null;
             }
@@ -206,12 +203,6 @@ internal sealed class ArcSpecificationQueryFactBuilder(
 
         keys.Add(key!);
         return true;
-    }
-
-    bool NamesAreUnique(IEnumerable<string> names)
-    {
-        var normalized = names.Select(_naming.ToPropertyName).ToArray();
-        return normalized.Distinct(StringComparer.Ordinal).Count() == normalized.Length;
     }
 
     bool IsNonNullableScalar(ITypeSymbol type) =>

@@ -160,6 +160,50 @@ A method's authorization declaration replaces the type declaration; it does not 
 
 Do not combine `[Authorize]` and `[AllowAnonymous]` on the same target. Arc rejects that conflict with `AmbiguousAuthorizationLevel`.
 
+## Require a signed-in caller by default
+
+A command or query without an authorization declaration is open to everyone who can reach it. Set `RequireAuthenticationByDefault` to require an authenticated caller for each of them:
+
+```json
+{ "Cratis": { "Arc": { "RequireAuthenticationByDefault": true } } }
+```
+
+| Value | Undeclared commands and queries |
+| --- | --- |
+| Not set | Open. Arc logs one warning at startup that names up to 20 of them, and one warning the first time each of them is authorized without an authenticated caller. |
+| `false` | Open, without warnings. |
+| `true` | Refused unless the caller is authenticated. |
+
+An empty value counts as not set, so check that an environment variable for this setting has a value. Any other value that is not a Boolean stops the host from starting.
+
+An explicit declaration replaces this requirement. Add `[AllowAnonymous]` to commands and queries that must stay public; `[Authorize]` and `[Roles]` work as before. The requirement adds to your own [baseline requirements](#set-baseline-requirements-without-overriding-anonymous-access): the caller must meet both.
+
+Before you turn the setting on, check the following:
+
+- **Background code has no caller.** Run its commands and queries inside `ISystemExecution.AsSystem()`. Add `[ExecuteCommandsAsSystem]` to a reactor that returns commands. The warning logged when an undeclared command runs without a caller helps you find these places. See [executing commands from server-side code](../commands/model-bound/authorization.md#executing-commands-from-server-side-code) and [reactor authorization](../chronicle/reactors/command-side-effects.md#authorization-and-the-actor).
+- **Configure authentication first.** Without an authentication handler or scheme that signs callers in, every undeclared command and query is refused. Arc does not detect this at startup.
+- **MVC controller actions are not covered.** Controller-based commands, and direct HTTP requests to controller-based queries, follow ASP.NET Core authorization. Protect them with its [`FallbackPolicy`](../asp-net-core/authorization.md#protecting-all-endpoints-by-default). Controller-based queries that run through Arc's query pipeline, such as subscriptions on the observable query hub, are covered.
+
+  When the setting is `true` and there is no `FallbackPolicy`, Arc logs one warning at startup that names up to 10 controller-based commands and queries without ASP.NET Core authorization. To protect them, add `[Authorize]` from `Microsoft.AspNetCore.Authorization` to the controller, call `RequireAuthorization()` on `MapControllers()`, or configure a `FallbackPolicy`. Arc's own `[Authorize]` and `[Roles]` do not protect direct HTTP requests to a controller. Arc does not warn about actions that allow anonymous access, or that have an authorization filter or filter factory it cannot evaluate. The warning lists only actions that Arc recognizes as commands and queries, so other controller actions can also be open. If your own middleware or a gateway protects the host, set the log level of `Cratis.Arc.Authorization.UnprotectedControllerActionsStartupWarning` to `None`. Do not use `[ExemptFromAuthenticationByDefault]` for this, because it also removes the sign-in requirement from the controller's queries on the observable query hub.
+- **The availability query stays open.** `AvailableParts` from `Cratis.Arc.Availability` is exempt because you cannot annotate it. Your own `IFallbackAuthorizationEvaluator` still applies to it. [Query health](../queries/query-health.md) keeps its own access settings.
+- **Do not turn it on in a host with an embedded Chronicle kernel** until you use a Chronicle release that supports it. The kernel runs its own commands without a caller in the same host, and they would be refused. A separate Chronicle server is a separate application, so your setting does not affect it.
+
+`RequireAuthenticationByDefaultEvaluator` supplies the requirement. It is an `IFallbackAuthorizationEvaluator` that Arc discovers by convention.
+
+### Exempt a library's commands and queries
+
+A library cannot decide this setting for the application that hosts it. If your library controls access to its commands and queries in another way, exempt them from the setting and its warnings:
+
+```csharp
+using Cratis.Arc.Authorization;
+
+[assembly: ExemptFromAuthenticationByDefault]
+```
+
+On an assembly, the attribute covers only the commands and queries that assembly declares. An application type that inherits from one of them is not exempt. To exempt one command or one read model, put it on that type instead.
+
+The attribute is not `[AllowAnonymous]`. Explicit declarations and your other `IFallbackAuthorizationEvaluator` implementations still apply. If nothing else protects an exempt command or query, everyone who can reach it can use it, and Arc does not warn about it. In an application, use `[AllowAnonymous]` for what must stay public.
+
 ## Set baseline requirements without overriding anonymous access
 
 To protect commands and queries that have no explicit authorization declaration, implement `IFallbackAuthorizationEvaluator`. Arc discovers implementations by convention, so no manual registration is needed. Add this type to an existing Arc host to require the `Member` role by default:

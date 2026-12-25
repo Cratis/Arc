@@ -15,7 +15,7 @@ public class cancelled_before_the_call_through_the_default_pipeline : given.an_i
         // MongoDBClientFactory hands the interceptors an empty pipeline, which invokes the callback even for a token that
         // is already cancelled.
         _interceptor = new(ResiliencePipeline.Empty, _semaphore);
-        _invocation.Arguments.Returns([new CancellationToken(canceled: true)]);
+        _invocation.Arguments = [new CancellationToken(canceled: true)];
     }
 
     async Task Because()

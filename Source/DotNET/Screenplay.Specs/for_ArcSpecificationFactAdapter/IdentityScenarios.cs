@@ -117,6 +117,7 @@ internal static class IdentityScenarios
     /// <param name="elsewhere">An unrelated source file and whether it belongs to another project.</param>
     /// <param name="identity">The command identifier and event source expressions, when the event carries only its label.</param>
     /// <param name="separateReferences">Whether each scenario project loads its own copies of the packages, as projects restored separately do.</param>
+    /// <param name="predicate">The event predicate, or null to use the identity fixture's default.</param>
     /// <returns>The neutral facts and diagnostics from Arc.</returns>
     public static AdapterContribution Analyze(
         string commandInputs,
@@ -126,11 +127,12 @@ internal static class IdentityScenarios
         IReadOnlyList<bool> statedSources,
         (string Text, bool SeparateProject)? elsewhere = null,
         (string CommandId, string EventSource)? identity = null,
-        bool separateReferences = false)
+        bool separateReferences = false,
+        string? predicate = null)
     {
         var commandId = identity?.CommandId ?? "\"project\"";
         var eventSource = identity?.EventSource ?? "\"other-project\"";
-        var predicate = identity is null
+        predicate ??= identity is null
             ? "@event.Id == \"project\" && @event.Label == \"Screenplay\""
             : "@event.Label == \"Screenplay\"";
         var slice = $$"""
@@ -192,20 +194,20 @@ internal static class IdentityScenarios
     }
 
     /// <summary>
+    /// Loads every package again, so the application's symbols are retargeted when the scenario project reads them.
+    /// </summary>
+    /// <param name="compilation">The scenario project.</param>
+    /// <returns>The same project over its own copies of the packages.</returns>
+    public static Compilation WithSeparateReferences(Compilation compilation) => compilation.WithReferences(
+        compilation.References.Select(reference => reference is PortableExecutableReference { FilePath: { } path }
+            ? MetadataReference.CreateFromFile(path)
+            : reference));
+
+    /// <summary>
     /// Determines whether the fact establishes new identity evidence for a sourced step.
     /// </summary>
     /// <param name="fact">The contributed fact.</param>
     /// <returns>Whether the fact can establish identity or one of its types.</returns>
     public static bool IsIdentityFact(GenerationFact fact) => fact is ArtifactMemberRoleFact or ConceptRepresentationFact or
         ArtifactFact { Definition.Key.Kind: ArtifactKind.Concept } or RelationshipFact { Definition.Key.Kind: RelationshipKind.Produces };
-
-    /// <summary>
-    /// Loads every package again, so the application's symbols are retargeted when the scenario project reads them.
-    /// </summary>
-    /// <param name="compilation">The scenario project.</param>
-    /// <returns>The same project over its own copies of the packages.</returns>
-    static Compilation WithSeparateReferences(Compilation compilation) => compilation.WithReferences(
-        compilation.References.Select(reference => reference is PortableExecutableReference { FilePath: { } path }
-            ? MetadataReference.CreateFromFile(path)
-            : reference));
 }

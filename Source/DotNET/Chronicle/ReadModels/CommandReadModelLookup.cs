@@ -11,6 +11,7 @@ using Cratis.Chronicle.ReadModels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cratis.Arc.Chronicle.ReadModels;
 
@@ -60,7 +61,8 @@ internal static class CommandReadModelLookup
         var provider = CommandAttributePolicy.ResolveKeyProvider(parameter, context.Type);
         if (provider is not null)
         {
-            var value = ReadModelKeyProviders.Resolve(provider, new(parameter.ParameterType, context.Type, context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current, logger));
+            var refuseUnidentifiedCallers = context.ServiceProvider?.GetService<IOptions<ArcOptions>>()?.Value.Command.RefuseUnidentifiedKeyProviderCallers;
+            var value = ReadModelKeyProviders.Resolve(provider, new(parameter.ParameterType, context.Type, context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current, logger, refuseUnidentifiedCallers));
             keyText = string.Empty;
             return CallerReadModelKeyLookup.Resolve((value, parameter.ParameterType), traversal, protect, key => KeyFor(key, keyLookup with { Protect = false }, out _));
         }

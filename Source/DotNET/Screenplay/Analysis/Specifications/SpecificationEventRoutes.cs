@@ -22,7 +22,24 @@ public static class SpecificationEventRoutes
     /// <param name="model">The semantic model resolving arguments.</param>
     /// <param name="draft">The scenario collecting evidence.</param>
     /// <returns>The proven route, or null when the call states no route this reader can prove.</returns>
-    public static SpecificationEventRouteModel? Read(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model, SpecificationDraft draft)
+    public static SpecificationEventRouteModel? Read(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model, SpecificationDraft draft) =>
+        Read(invocation, method, model, draft, null);
+
+    /// <summary>
+    /// Reads a route without flattening any route value that the scenario policy refuses.
+    /// </summary>
+    /// <param name="invocation">The call appending an occurrence.</param>
+    /// <param name="method">The resolved append method.</param>
+    /// <param name="model">The semantic model resolving arguments.</param>
+    /// <param name="draft">The scenario collecting evidence.</param>
+    /// <param name="marked">The scenario policy, or null to read the route without filtering marked values.</param>
+    /// <returns>The proven route, or null if the route cannot be read or the policy refuses it.</returns>
+    internal static SpecificationEventRouteModel? Read(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        SemanticModel model,
+        SpecificationDraft draft,
+        SpecificationMarkedValues? marked)
     {
         if (method.ContainingType.Is(WellKnownTypeNames.EventSourceGivenBuilder) || method.ContainingType.Is(WellKnownTypeNames.EventSourceWhenBuilder))
         {
@@ -40,6 +57,13 @@ public static class SpecificationEventRoutes
         if (source is null && stream is null && id is null)
         {
             return SpecificationEventRouteModel.NoStream;
+        }
+
+        var refusal = Refusal("eventSourceType", source) ?? Refusal("eventStreamType", stream) ?? Refusal("eventStreamId", id);
+        if (refusal is not null)
+        {
+            draft.CannotRead(refusal);
+            return null;
         }
 
         var sourceName = Text(source);
@@ -60,6 +84,11 @@ public static class SpecificationEventRoutes
         };
 
         ExpressionSyntax? Argument(string parameter) => CallArguments.For(invocation, method, parameter).SingleOrDefault();
+
+        string? Refusal(string name, ExpressionSyntax? expression) =>
+            expression is not null && marked is { LeavesOut: true }
+                ? marked.Refusal(name, expression, model, model.GetTypeInfo(expression).ConvertedType)
+                : null;
 
         string? Text(ExpressionSyntax? expression)
         {

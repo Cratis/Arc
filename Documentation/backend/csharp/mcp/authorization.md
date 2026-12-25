@@ -7,8 +7,9 @@ An MCP call is authorized in layers. Each layer can only narrow what the previou
 
 | Layer | Question | Refusal |
 |---|---|---|
+| Capability gate | Does the request carry one credential that verifies as a caller this host admits? | Usually 401 `unauthorized` |
 | Origin check | Is the browser origin allowed? | 403 `origin_not_allowed` |
-| Verified caller | Did the capability gate admit a verified caller, and does the profile accept its credential kind? | 401 `unauthorized` |
+| Profile | Does the profile accept the caller's credential kind? | 401 `unauthorized` |
 | Scopes | Does the caller hold every scope the tool requires? | 403 `insufficient_scope` |
 | `IMcpToolAuthorizer` | Does every registered authorizer allow this tool for this caller? | 403 `forbidden` |
 | The operation | Does the command or query pass its own authorization and validation? | Tool error, `isAuthorized: false` or `isValid: false` |

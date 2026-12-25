@@ -17,7 +17,7 @@ public class cancelled_while_waiting_for_a_connection_slot : given.an_intercepto
         }
 
         _cancellation = new CancellationTokenSource();
-        _invocation.Arguments.Returns([_cancellation.Token]);
+        _invocation.Arguments = [_cancellation.Token];
     }
 
     async Task Because()

@@ -90,6 +90,8 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         var reactions = ReactorReader.ReactionsOf(reactor, models).ToList();
         var observed = ReactorReader.ObservedBy(reactor).ToHashSet(StringComparer.Ordinal);
 
+        new UnreadStartingState(models).Reject(steps, draft, reactor: true);
+        new UnreadBaseContext(models).Reject(steps, draft);
         var delivered = ReadDeliveries(steps, draft);
         ReactionModel? reaction = null;
         if (draft.Unreadable is null)
@@ -101,6 +103,8 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         {
             ReadOutcome(type, reaction, draft);
         }
+
+        new SpecificationMarkedValues(models).Check(draft);
 
         if (draft.Unreadable is not null)
         {
@@ -129,6 +133,14 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
 
         return specification;
     }
+
+    static string CalledName(ExpressionSyntax expression) => expression switch
+    {
+        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax member => member.Name.Identifier.ValueText,
+        SimpleNameSyntax name => name.Identifier.ValueText,
+        _ => "unknown method"
+    };
 
     /// <summary>
     /// Determines whether a method is an assertion on what a reactor scenario recorded.
@@ -169,7 +181,8 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
         {
             if (method is null || !IsReactorAssertion(method))
             {
-                return $"that asserts something other than what '{reactor.Name}' returned, such as what a collaborator was asked to do ('{invocation.Expression}')";
+                var called = method?.Name ?? CalledName(invocation.Expression);
+                return $"that asserts something other than what '{reactor.Name}' returned, such as what a collaborator was asked to do ('{called}')";
             }
 
             if (method.TypeArguments is [var asserted] && CommandReader.IsCommand(asserted) && method.Name == ProducedAssertion)

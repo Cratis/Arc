@@ -183,9 +183,9 @@ By default the hub, and every other Arc observable query WebSocket route, accept
 
 Once the setting is present (even as an empty list set in code), a connection is accepted when it has no `Origin` header, when its `Origin` is the origin the request was made to (same scheme, host and effective port), or when its `Origin` is listed. Anything else, including an empty, `null` or duplicated `Origin`, gets `403` before the connection is accepted and before any query runs. A `*` entry accepts every origin. Loopback origins get no special treatment, so a development proxy on another port must be listed.
 
-The request's own origin is taken from the `Host` header and the connection scheme as ASP.NET Core sees them. Behind a reverse proxy that rewrites `Host` or terminates TLS, apply the forwarded headers with ASP.NET Core's `UseForwardedHeaders`, or list the public origin.
+The request's own origin is taken from the `Host` header and the connection scheme as ASP.NET Core sees them. Behind a reverse proxy that rewrites `Host` or terminates TLS, apply the forwarded headers with ASP.NET Core's `UseForwardedHeaders`, or list the public origin. Without either, browsers that connect from the application's public address get `403` once the setting is present.
 
-Browsers cannot send an `Authorization` header on a WebSocket, so applications that authenticate browsers with cookies should configure this setting. Arc logs a startup warning when cookie authentication is configured and the list is empty.
+Browsers cannot send an `Authorization` header on a WebSocket, so applications that authenticate browsers with cookies should configure this setting. Arc logs a startup warning in every application that has not set it. Set it to `*` to accept any origin without the warning.
 
 ## Authorization and exposure
 

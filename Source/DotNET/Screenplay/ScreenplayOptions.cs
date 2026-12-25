@@ -17,6 +17,12 @@ public record ScreenplayOptions
     public const string DefaultName = "Application";
 
     /// <summary>
+    /// Gets the choice for scenarios that state personal or secret data.
+    /// </summary>
+    /// <remarks>When null, generation keeps its default behavior. Generated documents can contain marked values.</remarks>
+    public MarkedScenarioValues? MarkedScenarioValues { get; init; }
+
+    /// <summary>
     /// Gets the name of the domain the generated document belongs to.
     /// </summary>
     /// <remarks>

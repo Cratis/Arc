@@ -94,6 +94,8 @@ Arc starts over when the browser reports that it is online, when the page become
 
 This applies to hub connections and to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode), where each query has its own connection. With direct SSE the browser retries network errors by itself, without a limit. Arc's attempts count only when the browser has closed the stream for good, for example after an HTTP error from a proxy.
 
+When the user leaves the page and the browser keeps it in its back/forward cache, Arc closes its SSE connections, so they do not use up the connections the browser allows per origin. When the user goes back, Arc connects again and every query that is still mounted receives fresh results.
+
 [Observable Suspense queries](./suspense-queries.md) that have already received data do not report the failure.
 
 ## Related Pages

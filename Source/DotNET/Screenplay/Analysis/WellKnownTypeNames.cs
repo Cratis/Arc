@@ -288,6 +288,60 @@ public static class WellKnownTypeNames
     /// <summary>The interface a query reads a read model through, and the collaborator a generated query specification substitutes.</summary>
     public const string ReadModels = "Cratis.Chronicle.ReadModels.IReadModels";
 
+    /// <summary>The base class of a specification against a running Chronicle host.</summary>
+    internal const string IntegrationSpecification = "Cratis.Chronicle.XUnit.Integration.Specification`1";
+
+    /// <summary>The base class of a specification against a running host with its own factory and startup.</summary>
+    internal const string IntegrationSpecificationWithStartup = "Cratis.Chronicle.XUnit.Integration.Specification`3";
+
+    /// <summary>The base class handing a shared context to the assertions of an integration specification.</summary>
+    internal const string IntegrationGiven = "Cratis.Chronicle.XUnit.Integration.Given`1";
+
+    /// <summary>The in-process host an integration specification can derive from.</summary>
+    internal const string ChronicleOrleansFixture = "Cratis.Chronicle.XUnit.Integration.ChronicleOrleansFixture`1";
+
+    /// <summary>The client host an integration specification can derive from.</summary>
+    internal const string ChronicleClientFixture = "Cratis.Chronicle.XUnit.Integration.ChronicleClientFixture`1";
+
+    /// <summary>The client host with its own factory and startup.</summary>
+    internal const string ChronicleClientFixtureWithStartup = "Cratis.Chronicle.XUnit.Integration.ChronicleClientFixture`3";
+
+    /// <summary>The event log that scenarios may write to.</summary>
+    internal const string EventLog = "Cratis.Chronicle.EventSequences.IEventLog";
+
+    /// <summary>The sequence used to queue writes in a transaction.</summary>
+    internal const string TransactionalEventSequence = "Cratis.Chronicle.EventSequences.ITransactionalEventSequence";
+
+    /// <summary>The extensions that write through a typed event source.</summary>
+    internal const string EventSequenceEventSourceExtensions = "Cratis.Chronicle.EventSequences.EventSequenceEventSourceExtensions";
+
+    /// <summary>The extensions for appending with a decision read.</summary>
+    internal const string DecisionReadExtensions = "Cratis.Chronicle.ReadModels.DecisionReadExtensions";
+
+    /// <summary>The extensions that perform event sequence operations.</summary>
+    internal const string EventSequenceOperations = "Cratis.Chronicle.EventSequences.Operations.EventSequenceOperations";
+
+    /// <summary>The extensions that configure a command scenario backed by Chronicle.</summary>
+    internal const string CommandScenarioChronicleExtensions = "Cratis.Arc.Chronicle.Testing.Commands.CommandScenarioChronicleExtensions";
+
+    /// <summary>The entry point to a command scenario's starting state.</summary>
+    internal const string CommandScenarioChronicleGivenBuilder = "Cratis.Arc.Chronicle.Testing.Commands.CommandScenarioChronicleGivenBuilder`1";
+
+    /// <summary>The entry point to a read-model scenario's starting state.</summary>
+    internal const string ReadModelScenarioGivenBuilder = "Cratis.Chronicle.Testing.ReadModels.ReadModelScenarioGivenBuilder`1";
+
+    /// <summary>The builder with which a read model is seeded for a composite key.</summary>
+    internal const string ReadModelKeyGivenBuilder = "Cratis.Chronicle.Testing.ReadModels.ReadModelKeyGivenBuilder`1";
+
+    /// <summary>The entry point to an event scenario's starting state.</summary>
+    internal const string EventScenarioGivenBuilder = "Cratis.Chronicle.Testing.EventSequences.EventScenarioGivenBuilder";
+
+    /// <summary>The entry point to an event scenario's action.</summary>
+    internal const string EventScenarioWhenBuilder = "Cratis.Chronicle.Testing.EventSequences.EventScenarioWhenBuilder";
+
+    /// <summary>The entry point to a reactor scenario's event and read-model fixtures.</summary>
+    internal const string ReactorScenarioGivenBuilder = "Cratis.Chronicle.Testing.Reactors.ReactorScenarioGivenBuilder`1";
+
     /// <summary>
     /// The attribute marking an event that closes its stream.
     /// </summary>

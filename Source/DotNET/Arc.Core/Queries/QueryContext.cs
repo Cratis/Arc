@@ -73,7 +73,11 @@ public record QueryContext(FullyQualifiedQueryName Name, CorrelationId Correlati
     /// <summary>
     /// Gets or sets the total number of items in the query.
     /// </summary>
-    public int TotalItems { get; set; }
+    public int TotalItems
+    {
+        get => Total.Value;
+        set => Total = new(value, false);
+    }
 
     /// <summary>
     /// Gets the principal selected during authorization, for a long-lived subscription's identity snapshot.
@@ -93,6 +97,11 @@ public record QueryContext(FullyQualifiedQueryName Name, CorrelationId Correlati
     /// An absent scope is <see langword="null"/>.
     /// </summary>
     public object? SubscriptionScope { get; set; }
+
+    /// <summary>
+    /// Gets <see cref="TotalItems"/> together with who published it.
+    /// </summary>
+    internal QueryTotal Total { get; private set; } = new(0, false);
 
     /// <summary>
     /// Gets the identity of <see cref="AuthorizedPrincipal"/> as it was when authorization selected it.
@@ -125,6 +134,16 @@ public record QueryContext(FullyQualifiedQueryName Name, CorrelationId Correlati
     /// <returns>The provided values as <typeparamref name="T"/>.</returns>
     /// <exception cref="ContextValuesTypeMismatch">The provided values do not fit <typeparamref name="T"/>.</exception>
     public T ValuesAs<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] T>() => ProvidedValues.ValuesAs<T>();
+
+    /// <summary>
+    /// Publishes the total of an observation that also states the total on each emission.
+    /// </summary>
+    /// <param name="totalItems">The total number of items.</param>
+    /// <remarks>
+    /// Assigning <see cref="TotalItems"/> instead replaces the total for every emission, which is how an application
+    /// states its own count for a composed result.
+    /// </remarks>
+    internal void PublishObservedTotal(int totalItems) => Total = new(totalItems, true);
 
     /// <summary>Gets the bound query's invocation identity for the pipeline-selected operation type.</summary>
     /// <param name="part">The operation type already selected by the query performer.</param>

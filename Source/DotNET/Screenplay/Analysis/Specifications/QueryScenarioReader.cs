@@ -5,7 +5,6 @@ using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Analysis.Queries;
 using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
-using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -50,6 +49,12 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
         if (!RenderedQueryScenario.IsExactShell(action.Source, query.Method.ContainingType, action.Model, assertions.Length) ||
             Arguments(action, query) is not { } arguments)
         {
+            return null;
+        }
+
+        if (MarkedArgument(action, query) is { } refusal)
+        {
+            reason = refusal;
             return null;
         }
 
@@ -154,6 +159,34 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
             Right: var value
         } && key.IsKind(SyntaxKind.StringLiteralExpression) && values.TryAdd(key.Token.ValueText, value);
 
+    string? MarkedArgument(QueryCall action, QueryMatch query)
+    {
+        var marked = new SpecificationMarkedValues(models);
+        if (!marked.LeavesOut || Initializers(action.Call, action.Model) is not { } initializers)
+        {
+            return null;
+        }
+
+        var properties = query.Application.ReadModel.DeclaredProperties();
+        foreach (var parameter in query.Application.Method.Parameters.Where(QueryReader.IsInput))
+        {
+            if (!initializers.TryGetValue(parameter.Name, out var expression))
+            {
+                continue;
+            }
+
+            var key = properties.FirstOrDefault(property =>
+                string.Equals(_naming.ToPropertyName(property.Name), _naming.ToPropertyName(parameter.Name), StringComparison.Ordinal) &&
+                SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type));
+            if (marked.Refusal(parameter.Name, expression, action.Model, parameter.Type, key) is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        return null;
+    }
+
     QueryCall? ReadCall(INamedTypeSymbol type) =>
         type.DeclaringSyntaxReferences is [var reference] && reference.GetSyntax() is ClassDeclarationSyntax declaration &&
         models.For(declaration.SyntaxTree) is { } model && RenderedQueryScenario.Find(declaration, "Because") is { } because &&
@@ -169,7 +202,7 @@ internal sealed class QueryScenarioReader(SemanticModels models, IReadOnlyList<S
         var name = _naming.ToDeclarationName(method.Name);
         return catalog.Where(entry => string.Equals(entry.ReadModel.Namespace(), slice, StringComparison.Ordinal) &&
             string.Equals(_naming.ToDeclarationName(entry.Method.Name), name, StringComparison.Ordinal)).ToArray() is [var entry] &&
-            DotNetMethodSignatures.Matches(method, entry.Signature)
+            entry.IsDeclarationOf(method)
             ? new(method, entry)
             : null;
     }

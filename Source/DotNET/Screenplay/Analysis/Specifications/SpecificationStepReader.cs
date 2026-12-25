@@ -22,6 +22,7 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 public class SpecificationStepReader(SemanticModels models, SpecificationValues values, HeldValues? heldValues = null)
 {
     readonly HeldValues _held = heldValues ?? new(models);
+    readonly SpecificationMarkedValues _marked = new(models);
 
     /// <summary>
     /// Reads what a specification had already seen when it issued its command.
@@ -189,7 +190,7 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
     {
         var (step, append, scope) = action;
         var draft = scope.Draft;
-        var route = append ? SpecificationEventRoutes.Read(step.Invocation, step.Method, scope.SemanticModel, draft) : null;
+        var route = append ? SpecificationEventRoutes.Read(step.Invocation, step.Method, scope.SemanticModel, draft, _marked) : null;
         var state = new SpecificationStateModel(
             issued.Command.Name,
             append ? SpecificationStateKind.Event : SpecificationStateKind.Command,
@@ -206,7 +207,7 @@ public class SpecificationStepReader(SemanticModels models, SpecificationValues 
     {
         var draft = scope.Draft;
         var kind = SpecificationCalls.IsGivenReadModel(step.Method) ? SpecificationStateKind.ReadModel : SpecificationStateKind.Event;
-        var route = kind == SpecificationStateKind.Event ? SpecificationEventRoutes.Read(step.Invocation, step.Method, scope.SemanticModel, draft) : null;
+        var route = kind == SpecificationStateKind.Event ? SpecificationEventRoutes.Read(step.Invocation, step.Method, scope.SemanticModel, draft, _marked) : null;
         var source = kind == SpecificationStateKind.Event && (draft.When is not null || HoldsAnyScenario(steps))
             ? draft.EventSources.Read(step.Invocation, step.Method, scope.SemanticModel, draft, requireLiteral: route is { Source: not null })
             : null;

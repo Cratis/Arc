@@ -97,8 +97,7 @@ public partial class from_a_command_scenario_with_another_sources_given
             .Replace("ForEventSource(\"other\")", $"ForEventSource(new OtherSourceId({argument}))", StringComparison.Ordinal);
         GenerateScenario(slice, scenario);
 
-        Result.Source.ShouldContain("for 42");
-        AssertDocument();
+        AssertStatedSource(backing == "int" ? (object)42 : 42L);
     }
 
     static string Concept(string constructorValue, string conversionValue) => $$"""

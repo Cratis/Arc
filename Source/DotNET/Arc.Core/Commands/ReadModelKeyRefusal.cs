@@ -25,5 +25,11 @@ public enum ReadModelKeyRefusal
     RefusedKeyText = 5,
 
     /// <summary>The command key resolver failed.</summary>
-    ResolverFailed = 6
+    ResolverFailed = 6,
+
+    /// <summary>The provider was not invoked because the caller is unauthenticated.</summary>
+    UnauthenticatedCaller = 7,
+
+    /// <summary>The provider was not invoked because the caller is a System caller.</summary>
+    SystemCaller = 8
 }

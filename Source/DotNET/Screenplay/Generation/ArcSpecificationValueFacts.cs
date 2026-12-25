@@ -55,51 +55,15 @@ internal static class ArcSpecificationValueFacts
             evidenceFor,
             valueEvidence,
             step,
-            [value.Property],
+            [PropertyName(value.Property)],
+            value.Property,
             property.Type,
-            value,
-            values,
-            out key,
-            out reason);
-    }
-
-    /// <summary>
-    /// Adds one exact value at its semantic path using the legacy Arc specification type conversion.
-    /// </summary>
-    /// <param name="context">The analyzed application projects.</param>
-    /// <param name="evidenceFor">The exact evidence factory.</param>
-    /// <param name="valueEvidence">Value-expression evidence by legacy model reference.</param>
-    /// <param name="step">The owning neutral step.</param>
-    /// <param name="path">The exact semantic value path.</param>
-    /// <param name="type">The exact formal type.</param>
-    /// <param name="value">The recovered exact value.</param>
-    /// <param name="values">The atomic value fact buffer.</param>
-    /// <param name="key">The value key when successful.</param>
-    /// <param name="reason">The blocking reason when unsuccessful.</param>
-    /// <returns><see langword="true"/> when the value fact was added.</returns>
-    public static bool TryAddAt(
-        DotNetAnalysisContext context,
-        Func<Location, string?, Evidence> evidenceFor,
-        IReadOnlyDictionary<PropertyMappingModel, Location> valueEvidence,
-        SpecificationStepKey step,
-        IReadOnlyList<string> path,
-        ITypeSymbol type,
-        PropertyMappingModel value,
-        List<SpecificationValueFact> values,
-        out SpecificationValueKey? key,
-        out string? reason) =>
-        TryAddAt(
-            context,
-            evidenceFor,
-            valueEvidence,
-            step,
-            path,
-            type,
             value,
             values,
             TypeReference,
             out key,
             out reason);
+    }
 
     /// <summary>
     /// Adds one exact Stage query argument or result value at its semantic query path.
@@ -140,6 +104,7 @@ internal static class ArcSpecificationValueFacts
             valueEvidence,
             step,
             path,
+            string.Join('/', path),
             type,
             value,
             values,
@@ -154,6 +119,7 @@ internal static class ArcSpecificationValueFacts
         IReadOnlyDictionary<PropertyMappingModel, Location> valueEvidence,
         SpecificationStepKey step,
         IReadOnlyList<string> path,
+        string named,
         ITypeSymbol type,
         PropertyMappingModel value,
         List<SpecificationValueFact> values,
@@ -165,13 +131,13 @@ internal static class ArcSpecificationValueFacts
         reason = null;
         if (value.Source is not LiteralSource literal || !valueEvidence.TryGetValue(value, out var source))
         {
-            reason = $"value '{string.Join('/', path)}' is not an exact authored literal";
+            reason = $"value '{named}' is not an exact authored literal";
             return false;
         }
 
         if (!TryValue(literal.Value, out var kind, out var scalar))
         {
-            reason = $"value '{string.Join('/', path)}' has an unsupported type or shape";
+            reason = $"value '{named}' has an unsupported type or shape";
             return false;
         }
 

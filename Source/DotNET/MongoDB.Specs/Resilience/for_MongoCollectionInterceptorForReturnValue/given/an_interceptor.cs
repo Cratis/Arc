@@ -12,8 +12,8 @@ public abstract class an_interceptor : Specification
     protected ResiliencePipeline _resiliencePipeline;
     protected MongoClientSettings _settings;
     protected MongoCollectionInterceptorForReturnValues _interceptor;
-    protected Castle.DynamicProxy.IInvocation _invocation;
-    protected Task<string> _returnValue;
+    protected FakeInvocation _invocation;
+    protected Task<string> _returnValue => (Task<string>)_invocation.ReturnValue!;
     protected InvocationTarget _target;
     protected SemaphoreSlim _semaphore;
 
@@ -26,10 +26,7 @@ public abstract class an_interceptor : Specification
 
         _interceptor = new(_resiliencePipeline, _semaphore);
 
-        _invocation = Substitute.For<Castle.DynamicProxy.IInvocation>();
-        _invocation.Method.Returns(typeof(InvocationTarget).GetMethod(GetInvocationTargetMethod()));
         _target = new();
-        _invocation.InvocationTarget.Returns(_target);
-        _invocation.When(_ => _.ReturnValue = Arg.Any<Task<string>>()).Do((_) => _returnValue = _.Arg<Task<string>>());
+        _invocation = new(_target, GetInvocationTargetMethod());
     }
 }

@@ -38,6 +38,7 @@ public static class CommandEndpointMapper
             handlers,
             h => h.Location,
             options.SegmentsToSkipForRoute);
+        var conventional = new List<GeneratedProxyRoutes.MappedEndpoint>();
 
         foreach (var handler in handlers)
         {
@@ -47,7 +48,13 @@ public static class CommandEndpointMapper
                 options.IncludeCommandNameInRoute,
                 location,
                 handlersByNamespace);
-            var url = CommandRoute.CustomRoute(handler) ??
+            var customRoute = CommandRoute.CustomRoute(handler);
+            if (customRoute is null)
+            {
+                conventional.Add(new(handler.CommandType.Assembly, endpointGroup));
+            }
+
+            var url = customRoute ??
                 EndpointRouteHelper.BuildRouteUrl(arcOptions.EndpointGroups.RoutePrefixFor(endpointGroup, options.RoutePrefix), handler.Location, options.SegmentsToSkipForRoute, handler.CommandType.Name, includeCommandName);
 
             var excludeFromApiDescription = endpointGroup is not null || handler.CommandType.IsDefined(typeof(ExcludeFromDiscoveryAttribute), true);
@@ -79,6 +86,8 @@ public static class CommandEndpointMapper
                     $"Validate {handler.CommandType.Name} command without executing it",
                     ValidateOnly: true));
         }
+
+        GeneratedProxyRoutes.WarnAboutCommands(serviceProvider, arcOptions, conventional);
     }
 
     /// <summary>

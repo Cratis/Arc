@@ -18,6 +18,12 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
     const string AdapterId = "cratis.arc.specifications";
     const string AdapterVersion = "1.0.0";
 
+    /// <summary>
+    /// Gets the choice for scenarios that state personal or secret data.
+    /// </summary>
+    /// <remarks>When null, analysis keeps its default behavior. Facts can contain marked values.</remarks>
+    public MarkedScenarioValues? MarkedScenarioValues { get; init; }
+
     /// <inheritdoc/>
     public AdapterIdentity Identity { get; } = new() { Id = AdapterId, Version = AdapterVersion };
 
@@ -41,7 +47,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
         var candidates = new List<ArcSpecificationFactCandidate>();
         var sourceStructures = DotNetSourceStructures.Create(context);
         diagnostics.AddRange(sourceStructures.Diagnostics);
-        var models = new SemanticModels([.. context.Projects.Select(project => project.Compilation)]);
+        var models = new SemanticModels([.. context.Projects.Select(project => project.Compilation)]) { MarkedScenarioValues = MarkedScenarioValues };
         var identityFacts = new ArcSpecificationIdentityFacts(context, models);
         var readerDiagnostics = new ScreenplayDiagnostics();
         var reader = new SpecificationReader(models, readerDiagnostics);
@@ -111,6 +117,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
             }
         }
 
+        var merged = new List<ArcSpecificationFactCandidate>();
         var placements = DotNetSourcePlacementDerivation.Derive(candidates.SelectMany(_ => _.PlacementRequests));
         diagnostics.AddRange(placements.Diagnostics);
         foreach (var candidate in candidates)
@@ -123,6 +130,7 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                 continue;
             }
 
+            merged.Add(candidate);
             foreach (var fact in candidate.Facts)
             {
                 if (!facts.Exists(_ => _.Id == fact.Id))
@@ -137,6 +145,18 @@ public sealed class ArcSpecificationFactAdapter : IDotNetScreenplayAdapter
                 if (!facts.Exists(_ => _.Id == placementFact.Id))
                 {
                     facts.Add(placementFact);
+                }
+            }
+        }
+
+        // A producing command may be placed by a scenario read after the one needing it, so its proof waits for every placement.
+        foreach (var candidate in merged)
+        {
+            foreach (var fact in identityFacts.ReadProducers(candidate, facts))
+            {
+                if (!facts.Exists(_ => _.Id == fact.Id))
+                {
+                    facts.Add(fact);
                 }
             }
         }

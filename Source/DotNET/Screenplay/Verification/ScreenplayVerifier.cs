@@ -17,6 +17,9 @@ namespace Cratis.Arc.Screenplay.Verification;
 /// </remarks>
 public class ScreenplayVerifier(IScreenplayCompiler compiler) : IScreenplayVerifier
 {
+    /// <summary>The synthetic filename used to bind a generated document.</summary>
+    internal const string DocumentPath = "application.play";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ScreenplayVerifier"/> class using the compiler the language ships.
     /// </summary>
@@ -38,7 +41,7 @@ public class ScreenplayVerifier(IScreenplayCompiler compiler) : IScreenplayVerif
         const string ApplicationName = "Generated";
         const string Key = "application";
         var catalog = SemanticIdentityCatalog.Empty(ApplicationIdentity.Create(ApplicationName));
-        var document = SemanticSourceDocument.Create(catalog.ResolveDocument(Key), Key, "application.play", source);
+        var document = SemanticSourceDocument.Create(catalog.ResolveDocument(Key), Key, DocumentPath, source);
         var bound = new SemanticModelCompiler().Compile(ApplicationName, SemanticDocumentSet.Create([document], catalog));
 
         return verification with { BindingDiagnostics = [.. bound.Diagnostics] };

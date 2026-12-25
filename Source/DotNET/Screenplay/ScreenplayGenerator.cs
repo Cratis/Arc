@@ -131,13 +131,15 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
         {
             foreach (var warning in verification.BindingDiagnostics.Where(diagnostic => diagnostic.Code == "PLAY0689"))
             {
-                diagnostics.Information(ScreenplayDiagnosticCodes.UnprovenGeneratedConceptRule, $"{warning.Code}: {warning.Message}", $"{options.Domain}:{warning.Location.Line}");
+                var detail = GeneratedDocumentDiagnostic.WithheldText(emission.Source, warning) ?? $"{warning.Code}: {warning.Message}";
+                diagnostics.Information(ScreenplayDiagnosticCodes.UnprovenGeneratedConceptRule, detail, $"{options.Domain}:{warning.Location?.Line}");
             }
             foreach (var error in verification.UnexpectedBindingErrors(options.AuthoringOnlyConstructs))
             {
+                var detail = GeneratedDocumentDiagnostic.WithheldText(emission.Source, error) ?? $"{error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}";
                 diagnostics.Error(
                     ScreenplayDiagnosticCodes.DocumentDidNotBind,
-                    $"The generated document did not bind - {error.Code}: '{error.Message}' on line {error.Location.Line}, column {error.Location.Column}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
+                    $"The generated document did not bind - {detail}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
                     options.Domain);
             }
 
@@ -146,9 +148,10 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
 
         var first = verification.Errors[0];
 
+        var firstDetail = GeneratedDocumentDiagnostic.WithheldText(emission.Source, first) ?? $"'{first.Message}' on line {first.Location.Line}";
         diagnostics.Error(
             ScreenplayDiagnosticCodes.DocumentDidNotCompile,
-            $"The generated document did not compile - {verification.Errors.Count} error(s), the first being '{first.Message}' on line {first.Location.Line}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
+            $"The generated document did not compile - {verification.Errors.Count} error(s), the first being {firstDetail}. That is the generator being wrong rather than anything the source declared, and the document is returned as it stands so the line can be read",
             options.Domain);
         return verification;
     }

@@ -49,6 +49,7 @@ public class when_binding_every_scalar_option : given_a_parity_run
         ["Cratis:Arc:Query:KeepAliveInterval"] = "00:00:05",
         ["Cratis:Arc:QueryHealth:RequireAuthentication"] = "true",
         ["Cratis:Arc:Hosting:ApplicationUrl"] = "http://127.0.0.1:1/",
+        ["Cratis:Arc:RequireAuthenticationByDefault"] = "true",
         ["Cratis:Arc:ExposeExceptionDetails"] = "true"
     };
 }

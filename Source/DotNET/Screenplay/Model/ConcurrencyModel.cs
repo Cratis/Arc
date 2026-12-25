@@ -20,4 +20,10 @@ public record ConcurrencyModel(
     string? SourceType,
     string? StreamType,
     string? StreamId,
-    IEnumerable<string> EventTypes);
+    IEnumerable<string> EventTypes)
+{
+    /// <summary>
+    /// Gets whether the dimensions come from an event source definition, which unlike the attributes may leave the event source id out.
+    /// </summary>
+    internal bool FromDefinition { get; init; }
+}

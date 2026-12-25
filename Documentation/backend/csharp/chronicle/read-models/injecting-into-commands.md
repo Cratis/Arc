@@ -135,6 +135,27 @@ Then use `[LookUpBy<CallerLogin>]` on the read-model parameter. For a computed k
 
 A provider receives only the immutable `Caller` and target `ReadModelType`. It must be a stateless, thread-safe class with a public parameterless constructor because Arc shares one instance. It cannot use services, dependency injection, IO, or an ambient principal. If acquiring the key needs any of those, this provider shape does not fit.
 
+Arc also invokes a custom provider for System and unauthenticated callers. To refuse them before the provider runs, set `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers`:
+
+| Value | A System or unauthenticated caller |
+| --- | --- |
+| not set | The provider is invoked. Arc logs a warning once per provider type that supplies a key, because a future major version may refuse these callers. |
+| `true` | The lookup is refused and the provider is not invoked. |
+| `false` | The provider is invoked, without the warning. |
+
+With `true`, commands executed under `AsSystem()` or `[ExecuteCommandsAsSystem]` outside an HTTP request are refused when they rely on a custom provider. Inside a request, the request's own caller decides. If a provider is meant to serve such callers, implement `IAcceptsAnyCaller`. Arc then always invokes it and never logs the warning:
+
+```csharp
+using Cratis.Arc.Commands;
+
+public sealed class SharedLedgerKey : IAcceptsAnyCaller
+{
+    public ReadModelKeyLookup Resolve(ReadModelKeyContext context) => ReadModelKeyLookup.Found("shared");
+}
+```
+
+The marker does not change `CallerSubject` or `CallerClaim`: a provider derived from `CallerClaim` still requires an authenticated, non-system caller. With `true`, their refusal for other callers reports `SystemCaller` or `UnauthenticatedCaller` instead of `Missing`.
+
 Arc captures the selected caller before command context providers run. A scheme-selected principal or an on-behalf-of represented identity is the caller, not the actor. Later observable principal replacement or in-place claim mutation refuses resolution. This also applies to validation preflight and validation nested in execution.
 
 The key selects the instance in `Off`, `Measure` and `On`; it does not enable protection. `Off` and `Measure` remain unguarded. Under `On`, the existing admission, freshness and concurrency checks still apply. `[Unprotected]` exempts guarding, not caller/key checks. A provider key must have safe, non-empty exact wire text in every mode: wildcard, unspecified, surrounding whitespace and ambiguous `#` text are refused.

@@ -13,6 +13,7 @@ import type { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 import { QueryResult } from './QueryResult.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
+import { PageCacheSuspension } from './PageCacheSuspension.js';
 import {
     type HubMessage,
     HubMessageType,
@@ -86,6 +87,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _initialSubscriptionPermanentlyRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
     private readonly _abandoned = new AbandonedConnection(() => this.ensureConnected());
+    private readonly _pageCache = new PageCacheSuspension(() => this.suspend(), () => this.resume());
 
     /**
      * Initializes a new instance of {@link ServerSentEventHubConnection}.
@@ -214,6 +216,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         for (const subscription of this._subscriptions.values()) subscription.unavailableRetry.cancel();
         this._subscriptions.clear();
         this._pendingSubscriptions.clear();
+        this._pageCache.stop();
         this._policy.cancel();
         if (this._abandoned.clear()) this._policy.reset();
         this._keepAlive.stop();
@@ -242,6 +245,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             this._disconnected = false;
         }
 
+        this._pageCache.start();
+        if (this._pageCache.isSuspended) return;
+
         if (this._eventSource && this._eventSource.readyState !== EventSource.CLOSED) {
             return;
         }
@@ -255,6 +261,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
     private close(): void {
         this._disconnected = true;
+        this._pageCache.stop();
         this._policy.cancel();
         if (this._abandoned.clear()) this._policy.reset();
         this._keepAlive.stop();
@@ -262,6 +269,19 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this.detachAndCloseEventSource();
         this._connectionId = undefined;
         this._supportsUnavailable = false;
+    }
+
+    /** Closes the stream while the page is in the back/forward cache. The subscriptions stay, to be restored later. */
+    private suspend(): void {
+        this._policy.cancel();
+        this.retireEventSource();
+    }
+
+    private resume(): void {
+        this._policy.reset();
+        if (this._subscriptions.size === 0) return;
+        this.queueSubscriptions();
+        this.ensureConnected();
     }
 
     private openEventSource(): void {
@@ -369,6 +389,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private reconnect(): void {
+        // The connection opens again with every subscription when the page is shown.
+        if (this._pageCache.isSuspended) return;
+
         // A stream that carried the subscription and failed before Connected may have been refused by the server.
         // Use the control POST flow for the next connection rather than retrying the GET in a loop. A failure on the
         // single retry granted after a recovered fallback is treated as a refusal for the rest of this hub's life.
@@ -376,19 +399,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             this._initialSubscriptionRefused = true;
             if (this._initialSubscriptionRetriedAfterFailure) this._initialSubscriptionPermanentlyRefused = true;
         }
-        this._keepAlive.stop();
-        this.clearConnectTimeout();
-
-        // Detach before closing so callbacks already queued by the retired source are inert.
-        this.detachAndCloseEventSource();
-        this._connectionId = undefined;
-        this._supportsUnavailable = false;
-
-        // Move all active subscriptions to pending so they re-subscribe when
-        // the next Connected message arrives after the managed reconnect.
-        for (const [queryId, sub] of this._subscriptions) {
-            this._pendingSubscriptions.set(queryId, sub);
-        }
+        this.retireEventSource();
+        this.queueSubscriptions();
 
         if (this._subscriptions.size === 0) return;
 
@@ -398,6 +410,23 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             }
         }, this._sseUrl);
         if (!scheduled) this._abandoned.abandon(this._subscriptions);
+    }
+
+    private retireEventSource(): void {
+        this._keepAlive.stop();
+        this.clearConnectTimeout();
+
+        // Detach before closing so callbacks already queued by the retired source are inert.
+        this.detachAndCloseEventSource();
+        this._connectionId = undefined;
+        this._supportsUnavailable = false;
+    }
+
+    /** Moves all active subscriptions to pending so they re-subscribe when the next Connected message arrives. */
+    private queueSubscriptions(): void {
+        for (const [queryId, sub] of this._subscriptions) {
+            this._pendingSubscriptions.set(queryId, sub);
+        }
     }
 
     private clearConnectTimeout(): void {

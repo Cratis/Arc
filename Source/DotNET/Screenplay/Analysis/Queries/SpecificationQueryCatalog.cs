@@ -49,5 +49,21 @@ public static class SpecificationQueryCatalog
     /// <param name="ReadModel">The read model exposing it.</param>
     /// <param name="Method">The exact application method.</param>
     /// <param name="Signature">The exact cross-compilation signature.</param>
-    public sealed record Entry(INamedTypeSymbol ReadModel, IMethodSymbol Method, DotNetMethodSignature Signature);
+    public sealed record Entry(INamedTypeSymbol ReadModel, IMethodSymbol Method, DotNetMethodSignature Signature)
+    {
+        /// <summary>
+        /// Determines whether a method a specification calls is this query.
+        /// </summary>
+        /// <param name="candidate">The called method, as the specification's own compilation sees it.</param>
+        /// <returns><see langword="true"/> when both are the same declaration.</returns>
+        /// <remarks>
+        /// Projects that load their packages separately see the same declaration through different symbols, so the
+        /// declaring assembly and the declaration identify the query rather than the symbols themselves.
+        /// </remarks>
+        internal bool IsDeclarationOf(IMethodSymbol candidate) =>
+            candidate.OriginalDefinition is var declaration &&
+            declaration.GetDocumentationCommentId() is { } identity &&
+            string.Equals(identity, Method.OriginalDefinition.GetDocumentationCommentId(), StringComparison.Ordinal) &&
+            declaration.ContainingAssembly.Identity.Equals(Method.ContainingAssembly.Identity);
+    }
 }

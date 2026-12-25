@@ -42,6 +42,10 @@ The command must have a handler. You can declare the same tools in code instead:
 ## 2. Turn MCP on
 
 ```csharp
+using Cratis.Arc;
+using Cratis.Arc.Mcp;
+using Cratis.Arc.PersonalAccessTokens;
+
 builder.AddCratisArc(
     options => options.EndpointGroups.Assign("capabilities", capabilityPort),
     configureBuilder: arc => arc
@@ -67,7 +71,7 @@ app.MapArcMcp();
 What this sets:
 
 - `ApplicationName = "notes"` makes the read scope `notes:read` and the write scope `notes:write`.
-- The `PatOptions` resource key must be `direct`, `studio` or `stage-<app>` (lowercase letters, digits and `-`); any other key fails at startup.
+- The `PatOptions` resource key must be `direct`, `studio` or `stage-<app>`, where `<app>` is 1 to 48 lowercase letters, digits or `-` and does not start or end with `-`. Any other key fails at startup.
 - `PatOptions.AllowedScopes` must list both scopes. A PAT can only hold scopes on that list, so without them no token can call the tools.
 - The endpoint is `/mcp` on the capabilities port. Bind both the default listener and a listener on that port; see [Turn it on](advanced.md#turn-it-on).
 
@@ -91,7 +95,7 @@ These adapters are for local development only:
 
 ## 3. Issue a PAT
 
-From your own issuance endpoint, call `IPersonalAccessTokens.Issue(lifetime, scopes, cancellationToken)` for a signed-in person, with the scopes `notes:read` and `notes:write`. The result's `Token.Reveal()` returns the token once; store it only in the client. The maximum lifetime is 90 days.
+From your own issuance endpoint, call `IPersonalAccessTokens.Issue(lifetime, scopes, cancellationToken)` for a signed-in person, with the scopes `notes:read` and `notes:write`. When the result's `Token` is `null`, issuance was refused and `RefusalCode` says why. Otherwise `Token.Reveal()` returns the token once; store it only in the client. The maximum lifetime is 90 days.
 
 A signed-in browser caller reaches Arc as a [signed forwarded identity v2](../asp-net-core/signed-forwarded-identity-v2.md) request from AuthProxy, and AuthProxy does not sign v2 yet. Until it does, the only way to produce such a caller locally is the **test pattern** in the [verified caller acceptance specs](https://github.com/Cratis/Arc/tree/main/Samples/VerifiedCallerAcceptance.Specs): a spec fixture signs a browser-session caller with a synthetic test key. Use it in specs only. Never deploy the test signer or its key, and do not add a development-only signer or issuance bypass to your host.
 
@@ -109,6 +113,6 @@ curl -s https://notes.example.test:<capabilityPort>/mcp \
 
 The response lists `add_note` and `list_notes`. A token that holds only `notes:read` sees only `list_notes`.
 
-To call a tool, send `tools/call` with `{"name":"add_note","arguments":{"text":"hello"}}`. A command's arguments are its properties, named as Arc's JSON options name them; the `inputSchema` in the `tools/list` response shows the exact names and rejects anything else. The result carries the same JSON twice: as text content, and as `structuredContent` that matches the tool's `outputSchema`. It holds an `outcome` (`isSuccess`, `isAuthorized`, `reason`, `isRetryable`, `isValid`, `validationResults`; `reason` is `null` unless a refusal supplies one, such as `NotAvailable`) and, for a successful call, `response` (commands) or `data` and `paging` (queries). Validation failures and refusals come back as a tool error, not as an HTTP error.
+To call a tool, send `tools/call` with `{"name":"add_note","arguments":{"text":"hello"}}`. A command's arguments are its properties, named as Arc's JSON options name them; the `inputSchema` in the `tools/list` response shows the exact names, and Arc refuses a call with any other argument. The result carries the same JSON twice: as text content, and as `structuredContent` that matches the tool's `outputSchema`. It holds an `outcome` (`isSuccess`, `isAuthorized`, `reason`, `isRetryable`, `isValid`, `validationResults`; `reason` is `null` unless a refusal supplies one, such as `NotAvailable`, and `errorCode` is present when a mapped exception set one) and, for a successful call, `response` (commands) or `data` and `paging` (queries). Validation failures and refusals come back as a tool error, not as an HTTP error.
 
 Next: [connect a real client](connect-clients.md) or [test with MCP Inspector](test-with-inspector.md).

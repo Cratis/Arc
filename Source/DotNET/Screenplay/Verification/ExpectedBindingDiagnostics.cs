@@ -89,7 +89,8 @@ public static class ExpectedBindingDiagnostics
     {
         var command = Reason(message, "Command");
 
-        return command == " concurrency metadata keeps its legacy meaning and cannot bind to ESM v1." ||
+        // The wording after the word is the compiler's to change; the legacy reads report shares this code.
+        return command?.StartsWith(" concurrency ", StringComparison.Ordinal) == true ||
             (authoringOnlyConstructs && command is not null && Reason(command, " reads") == " with legacy semantics that cannot imply decision consistency.");
     }
 

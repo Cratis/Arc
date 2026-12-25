@@ -7,8 +7,8 @@ public class collection_not_found_with_nullable_reference_return_type : Specific
 {
     const int PoolSize = 10;
     MongoCollectionInterceptorForReturnValues _interceptor;
-    Castle.DynamicProxy.IInvocation _invocation;
-    Task<string?> _returnValue;
+    FakeInvocation _invocation;
+    Task<string?> _returnValue => (Task<string?>)_invocation.ReturnValue!;
     InvocationTargetWithCollectionNotFound _target;
     SemaphoreSlim _semaphore;
 
@@ -18,11 +18,8 @@ public class collection_not_found_with_nullable_reference_return_type : Specific
         _semaphore = new SemaphoreSlim(PoolSize, PoolSize);
         _interceptor = new(resiliencePipeline, _semaphore);
 
-        _invocation = Substitute.For<Castle.DynamicProxy.IInvocation>();
-        _invocation.Method.Returns(typeof(InvocationTargetWithCollectionNotFound).GetMethod(nameof(InvocationTargetWithCollectionNotFound.FindOneCollectionNotFound)));
         _target = new InvocationTargetWithCollectionNotFound();
-        _invocation.InvocationTarget.Returns(_target);
-        _invocation.When(_ => _.ReturnValue = Arg.Any<Task<string?>>()).Do((_) => _returnValue = _.Arg<Task<string?>>());
+        _invocation = new(_target, nameof(InvocationTargetWithCollectionNotFound.FindOneCollectionNotFound));
     }
 
     async Task Because()
