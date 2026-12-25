@@ -108,6 +108,7 @@ public static class ServiceCollectionExtensions
 
         // Controller-based commands are not command handlers, so the authorization manifest reads them from MVC.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Cratis.Arc.Authorization.IOperationAuthorizationSource, ControllerCommandAuthorizationSource>());
+        services.AddHostedService<Cratis.Arc.Authorization.UnprotectedControllerActionsStartupWarning>();
 
         var controllerBuilder = services
             .AddControllers(options =>
