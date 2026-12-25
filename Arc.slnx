@@ -34,6 +34,9 @@
         <Project Path="Source\DotNET\Chronicle.CodeAnalysis.Package\Chronicle.CodeAnalysis.Package.csproj" />
         <Project Path="Source\DotNET\Chronicle.CodeAnalysis.Specs\Chronicle.CodeAnalysis.Specs.csproj" />
         <Project Path="Source\DotNET\EntityFrameworkCore\EntityFrameworkCore.csproj" />
+        <Project Path="Source\DotNET\EntityFrameworkCore.Sqlite\EntityFrameworkCore.Sqlite.csproj" />
+        <Project Path="Source\DotNET\EntityFrameworkCore.SqlServer\EntityFrameworkCore.SqlServer.csproj" />
+        <Project Path="Source\DotNET\EntityFrameworkCore.PostgreSql\EntityFrameworkCore.PostgreSql.csproj" />
         <Project Path="Source\DotNET\EntityFrameworkCore.Specs\EntityFrameworkCore.Specs.csproj" />
         <Project Path="Source\DotNET\EntityFrameworkCore.SqlServer.Specs\EntityFrameworkCore.SqlServer.Specs.csproj" />
         <Project Path="Source\DotNET\EntityFrameworkCore.PostgreSql.Specs\EntityFrameworkCore.PostgreSql.Specs.csproj" />

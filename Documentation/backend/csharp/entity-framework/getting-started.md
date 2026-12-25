@@ -119,6 +119,31 @@ Import `Cratis.Arc.EntityFrameworkCore.Observe` and `Microsoft.Extensions.Depend
 
 Keep the normal Arc host bootstrap when using these helpers. In particular, `Observe()` needs Arc's initialized query context and service provider; registering EF services alone does not initialize them.
 
+## Prepare for the provider packages in Arc 26
+
+Today `Cratis.Arc.EntityFrameworkCore` brings the drivers for SQLite, SQL Server and PostgreSQL into every application. In Arc 26 each database gets its own package, and an application adds only the ones it uses. You can make that change now:
+
+1. Add the package for each database you use.
+2. Call its registration method on your host's `IServiceCollection`, next to your other service registrations.
+
+| Database | Package | Registration |
+| --- | --- | --- |
+| SQLite | `Cratis.Arc.EntityFrameworkCore.Sqlite` | `services.AddSqliteDatabaseProvider()` |
+| SQL Server | `Cratis.Arc.EntityFrameworkCore.SqlServer` | `services.AddSqlServerDatabaseProvider()` |
+| PostgreSQL | `Cratis.Arc.EntityFrameworkCore.PostgreSql` | `services.AddPostgreSqlDatabaseProvider()` |
+
+```bash
+dotnet add package Cratis.Arc.EntityFrameworkCore.Sqlite
+```
+
+```csharp
+using Cratis.Arc.EntityFrameworkCore;
+
+builder.Services.AddSqliteDatabaseProvider();
+```
+
+In Arc 25 the call changes nothing, and all three drivers stay installed. If you use a driver's own types in your code, such as `SqliteConnection`, reference that driver's package yourself.
+
 ## Scope and provider limits
 
 The built-in connection detection supports SQLite, PostgreSQL, and SQL Server. See [automatic database hookup](./automatic-database-hookup.md) for connection patterns and assembly scanning.
