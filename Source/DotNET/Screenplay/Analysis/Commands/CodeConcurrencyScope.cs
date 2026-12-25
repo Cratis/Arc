@@ -47,7 +47,7 @@ internal static class CodeConcurrencyScope
 
         // A type name binds to the type too, and reading the sentinel for "no scope" states none.
         var symbol = model.GetSymbolInfo(expression).Symbol;
-        if (symbol is ITypeSymbol || symbol is IFieldSymbol { Name: "NotSet" })
+        if (symbol is ITypeSymbol || (symbol is IFieldSymbol field && string.Equals(field.Name, "NotSet", StringComparison.Ordinal)))
         {
             return false;
         }
