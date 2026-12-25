@@ -3,6 +3,8 @@
 
 using System.Collections.Concurrent;
 using System.Reflection;
+using Cratis.Arc.Capabilities;
+using Cratis.Arc.Identity.Callers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -30,16 +32,20 @@ public class when_starting_a_host
         FailingPolicyProvider = 2,
         AuthorizedEndpoints = 3,
         GlobalAuthorizeFilter = 4,
-        GlobalCustomAuthorizationFilter = 5
+        GlobalCustomAuthorizationFilter = 5,
+        GatedCapabilities = 6,
+        SelectivelyGatedCapabilities = 7
     }
 
     [Theory]
-    [InlineData(typeof(OpenController), nameof(OpenController.Change), nameof(OpenController.Read))]
-    [InlineData(typeof(PartlyProtectedController), nameof(PartlyProtectedController.Open))]
-    [InlineData(typeof(ArcAuthorizedController), nameof(ArcAuthorizedController.Change))]
-    public async Task should_warn_once_naming_only_the_open_commands_and_queries(Type controller, params string[] expected)
+    [InlineData(typeof(OpenController), Setup.Nothing, nameof(OpenController.Change), nameof(OpenController.Read))]
+    [InlineData(typeof(PartlyProtectedController), Setup.Nothing, nameof(PartlyProtectedController.Open))]
+    [InlineData(typeof(ArcAuthorizedController), Setup.Nothing, nameof(ArcAuthorizedController.Change))]
+    [InlineData(typeof(FilteredController), Setup.Nothing, nameof(FilteredController.OverHttps), nameof(FilteredController.WithHarmlessFilter))]
+    [InlineData(typeof(CapabilityController), Setup.SelectivelyGatedCapabilities, nameof(CapabilityController.Outside))]
+    public async Task should_warn_once_naming_only_the_open_commands_and_queries(Type controller, Setup setup, params string[] expected)
     {
-        var warnings = await WarningsFor(controller, true, Setup.Nothing);
+        var warnings = await WarningsFor(controller, true, setup);
         warnings.Length.ShouldEqual(1);
         controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(method => method.Name)
@@ -60,16 +66,34 @@ public class when_starting_a_host
     [InlineData(typeof(AnonymousController), true, Setup.Nothing)]
     [InlineData(typeof(ArcAnonymousController), true, Setup.Nothing)]
     [InlineData(typeof(PlainController), true, Setup.Nothing)]
+    [InlineData(typeof(ExemptController), true, Setup.Nothing)]
+    [InlineData(typeof(CapabilityController), true, Setup.GatedCapabilities)]
     [InlineData(null, true, Setup.Nothing)]
     public async Task should_start_without_warning(Type? controller, bool? requireAuthentication, Setup setup) =>
         (await WarningsFor(controller, requireAuthentication, setup)).ShouldBeEmpty();
 
-    static async Task<string[]> WarningsFor(Type? controller, bool? requireAuthentication, Setup setup)
+    [Fact]
+    public async Task should_log_a_failing_check_at_debug()
+    {
+        var entries = await LogsFor(typeof(OpenController), true, Setup.FailingPolicyProvider);
+        entries.Select(entry => (entry.Level, entry.Exception?.GetType())).ShouldContainOnly((LogLevel.Debug, typeof(PolicyStoreUnavailable)));
+    }
+
+    static async Task<string[]> WarningsFor(Type? controller, bool? requireAuthentication, Setup setup) =>
+        [.. (await LogsFor(controller, requireAuthentication, setup)).Where(entry => entry.Level >= LogLevel.Warning).Select(entry => entry.Message)];
+
+    static async Task<LogEntry[]> LogsFor(Type? controller, bool? requireAuthentication, Setup setup)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = requireAuthentication);
-        var logs = new CapturedWarnings();
-        builder.Logging.AddProvider(logs);
+        builder.AddCratisArc(
+            options =>
+            {
+                options.RequireAuthenticationByDefault = requireAuthentication;
+                options.EndpointGroups.Assign("capabilities", 5999);
+            },
+            configureBuilder: arc => AddCapabilities(arc, setup));
+        var logs = new CapturedLogs();
+        builder.Logging.AddProvider(logs).AddFilter<CapturedLogs>(typeof(UnprotectedControllerActionsStartupWarning).FullName, LogLevel.Debug);
 
         // The endpoints are what matters here, so no port is opened.
         var server = Substitute.For<IServer>();
@@ -100,7 +124,23 @@ public class when_starting_a_host
 
         await app.StartAsync(global::Xunit.TestContext.Current.CancellationToken);
         await app.StopAsync(global::Xunit.TestContext.Current.CancellationToken);
-        return [.. logs.Messages];
+        return [.. logs.Entries];
+    }
+
+    static void AddCapabilities(IArcBuilder arc, Setup setup)
+    {
+        if (setup is not (Setup.GatedCapabilities or Setup.SelectivelyGatedCapabilities))
+        {
+            return;
+        }
+
+        // Arc also maps a validation route for every controller command, and the selector matches exact routes.
+        arc.WithCapabilities(options => options.GatedEndpoints = setup == Setup.SelectivelyGatedCapabilities
+            ? new CapabilityEndpointSelector().ForRoutePattern("capability/gated").ForRoutePattern("capability/gated/validate")
+            : null);
+        arc.Services.AddSingleton(new VerifiedCallerInstallation("https://resource.example", "test"));
+        arc.Services.AddSingleton(new CallerResourceCatalog(new Dictionary<string, string> { ["https://resource.example"] = "audience" }));
+        arc.Services.AddScoped<IVerifiedCredentialSource>(_ => Substitute.For<VerifiedCredentialSourceForSpecs>());
     }
 
     [Route("open")]
@@ -171,6 +211,52 @@ public class when_starting_a_host
         public Task Change() => Task.CompletedTask;
     }
 
+    [Route("exempt")]
+    [ExemptFromAuthenticationByDefault]
+    public class ExemptController : ControllerBase
+    {
+        [HttpPost]
+        public Task Change() => Task.CompletedTask;
+    }
+
+    [Route("filtered")]
+    public class FilteredController : ControllerBase
+    {
+        [HttpPost("https")]
+        [RequireHttps]
+        public Task OverHttps() => Task.CompletedTask;
+
+        [HttpPost("harmless")]
+        [TypeFilter<HarmlessFilter>]
+        public Task WithHarmlessFilter() => Task.CompletedTask;
+
+        [HttpPost("authorizing")]
+        [TypeFilter<CustomAuthorizationFilter>]
+        public Task WithAuthorizingFilter() => Task.CompletedTask;
+    }
+
+    [Route("capability")]
+    [EndpointGroup("capabilities")]
+    public class CapabilityController : ControllerBase
+    {
+        [HttpPost("gated")]
+        public Task Gated() => Task.CompletedTask;
+
+        [HttpPost("outside")]
+        public Task Outside() => Task.CompletedTask;
+    }
+
+    public class HarmlessFilter : IActionFilter
+    {
+        public void OnActionExecuting(ActionExecutingContext context)
+        {
+        }
+
+        public void OnActionExecuted(ActionExecutedContext context)
+        {
+        }
+    }
+
     public class CustomAuthorizationFilter : IAsyncAuthorizationFilter
     {
         public Task OnAuthorizationAsync(AuthorizationFilterContext context) => Task.CompletedTask;
@@ -195,9 +281,11 @@ public class when_starting_a_host
         }
     }
 
-    sealed class CapturedWarnings : ILoggerProvider, ILogger
+    sealed record LogEntry(LogLevel Level, string Message, Exception? Exception);
+
+    sealed class CapturedLogs : ILoggerProvider, ILogger
     {
-        public ConcurrentQueue<string> Messages { get; } = new();
+        public ConcurrentQueue<LogEntry> Entries { get; } = new();
 
         public ILogger CreateLogger(string categoryName) =>
             categoryName == typeof(UnprotectedControllerActionsStartupWarning).FullName ? this : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
@@ -208,7 +296,7 @@ public class when_starting_a_host
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Messages.Enqueue(formatter(state, exception));
+            Entries.Enqueue(new(logLevel, formatter(state, exception), exception));
 
         public void Dispose()
         {

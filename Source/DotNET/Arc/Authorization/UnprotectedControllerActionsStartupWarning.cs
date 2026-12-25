@@ -7,8 +7,10 @@ using Cratis.Arc.Commands;
 using Cratis.Arc.Queries;
 using Cratis.Arc.Queries.ControllerBased;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,9 +53,13 @@ internal sealed class UnprotectedControllerActionsStartupWarning(
             // Every hosted service has started, including the web server, so the endpoints and their conventions are final.
             await WarnAboutUnprotectedActions(cancellationToken);
         }
-        catch
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // A diagnostic must not prevent the host from starting.
+            // The host is giving up on starting, so there is nothing to report.
+        }
+        catch (Exception exception)
+        {
+            ReportFailure(exception);
         }
     }
 
@@ -66,15 +72,14 @@ internal sealed class UnprotectedControllerActionsStartupWarning(
     /// <inheritdoc/>
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    static bool IsUnprotectedOperation(Endpoint endpoint, string? capabilityGroup) =>
+    static bool IsUnprotectedOperation(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is { } action &&
         (action.MethodInfo.IsCommand() || action.MethodInfo.IsQuery()) &&
         !HasAuthorizationMetadata(endpoint.Metadata) &&
         !IsDeclaredOpen(endpoint.Metadata, action) &&
         !action.FilterDescriptors.Any(descriptor =>
             descriptor.Filter is IAllowAnonymousFilter ||
-            ControllerQueryAuthorizationFilters.RequiresMvcAuthorization(descriptor)) &&
-        !IsBehindCapabilityGate(endpoint.Metadata, capabilityGroup);
+            MayAuthorize(descriptor));
 
     static bool HasAuthorizationMetadata(EndpointMetadataCollection metadata) =>
         metadata.Any(item => item is IAuthorizeData or IAllowAnonymous or AuthorizationPolicy or IAuthorizationRequirementData);
@@ -89,8 +94,30 @@ internal sealed class UnprotectedControllerActionsStartupWarning(
         metadata.LastOrDefault(item => item is AllowAnonymousAttribute or AuthorizeAttribute) is AllowAnonymousAttribute ||
         ExemptFromAuthenticationByDefaultAttribute.AppliesTo(action.ControllerTypeInfo);
 
-    static bool IsBehindCapabilityGate(EndpointMetadataCollection metadata, string? capabilityGroup) =>
-        capabilityGroup is not null && metadata.GetMetadata<EndpointGroupMetadata>()?.Name == capabilityGroup;
+    /// <summary>
+    /// Checks whether a filter could refuse a caller. A filter that cannot be judged counts, so the warning never claims too much.
+    /// </summary>
+    /// <param name="descriptor">The MVC filter descriptor.</param>
+    /// <returns>True unless the filter is known not to authorize. [RequireHttps] is an authorization filter, but never looks at the caller.</returns>
+    static bool MayAuthorize(FilterDescriptor descriptor)
+    {
+        var type = descriptor.Filter.GetType();
+        if (type == typeof(RequireHttpsAttribute))
+        {
+            return false;
+        }
+
+        if (descriptor.Filter is TypeFilterAttribute typeFilter && IsPlainTypeFilter(type))
+        {
+            return typeFilter.ImplementationType != typeof(RequireHttpsAttribute) &&
+                ControllerQueryAuthorizationFilters.RequiresMvcAuthorization(new FilterDescriptor(new TypeFilterAttribute(typeFilter.ImplementationType), descriptor.Scope));
+        }
+
+        return ControllerQueryAuthorizationFilters.RequiresMvcAuthorization(descriptor);
+    }
+
+    static bool IsPlainTypeFilter(Type type) =>
+        type == typeof(TypeFilterAttribute) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(TypeFilterAttribute<>));
 
     async Task WarnAboutUnprotectedActions(CancellationToken cancellationToken)
     {
@@ -109,19 +136,30 @@ internal sealed class UnprotectedControllerActionsStartupWarning(
         logger.UnprotectedControllerActions(names.Length, names.Length > MaximumNames ? $"{listed} and {names.Length - MaximumNames} more" : listed);
     }
 
-    string[] GetUnprotectedActions()
-    {
-        var capabilityGroup = services.HasCapabilities()
-            ? services.GetRequiredService<IOptions<CapabilitiesOptions>>().Value.EndpointGroup
-            : null;
-
-        return (services.GetService<EndpointDataSource>()?.Endpoints ?? [])
-            .Where(endpoint => IsUnprotectedOperation(endpoint, capabilityGroup))
+    string[] GetUnprotectedActions() =>
+        (services.GetService<EndpointDataSource>()?.Endpoints ?? [])
+            .Where(endpoint => IsUnprotectedOperation(endpoint) && !IsBehindCapabilityGate(endpoint))
             .Select(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()!)
             .Select(action => $"{action.ControllerTypeInfo.FullName}.{action.MethodInfo.Name}")
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
+
+    bool IsBehindCapabilityGate(Endpoint endpoint) =>
+        services.HasCapabilities() &&
+        endpoint.Metadata.GetMetadata<EndpointGroupMetadata>()?.Name == services.GetRequiredService<IOptions<CapabilitiesOptions>>().Value.EndpointGroup &&
+        !services.GetRequiredService<CapabilityEndpointSelection>().IsOutside(endpoint);
+
+    void ReportFailure(Exception exception)
+    {
+        try
+        {
+            logger.CheckFailed(exception);
+        }
+        catch
+        {
+            // Logging can be what failed, and a diagnostic must not prevent the host from starting.
+        }
     }
 
     async Task<bool> HasFallbackPolicy(CancellationToken cancellationToken)
