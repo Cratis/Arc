@@ -125,7 +125,7 @@ public class IntrospectionService : IIntrospectionService
         return schemaGenerationOptions;
     }
 
-    static JsonNode GetTypeSchema(Type type, JsonSerializerOptions schemaGenerationOptions) => schemaGenerationOptions.GetJsonSchemaAsNode(type);
+    static JsonNode GetTypeSchema(Type type, JsonSerializerOptions schemaGenerationOptions) => schemaGenerationOptions.GetTypeInfo(type).GetJsonSchemaAsNode();
 
     static JsonObject GetArgumentsSchema(QueryParameters parameters, JsonSerializerOptions schemaGenerationOptions)
     {
