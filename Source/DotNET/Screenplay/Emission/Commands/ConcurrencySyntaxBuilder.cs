@@ -35,7 +35,30 @@ public class ConcurrencySyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
     /// </summary>
     /// <param name="concurrency">The omitted scope.</param>
     /// <param name="location">The command's diagnostic location.</param>
-    public void ReportOmittedScope(ConcurrencyModel concurrency, string location)
+    /// <remarks>
+    /// A warning when leaving the scope out narrows what is checked, information otherwise.
+    /// </remarks>
+    public void ReportOmittedScope(ConcurrencyModel concurrency, string location) => ReportOmittedScope(concurrency, null, [], false, location);
+
+    /// <summary>
+    /// Reports the concurrency dimensions omitted when a command states an executable route.
+    /// </summary>
+    /// <param name="concurrency">The omitted scope.</param>
+    /// <param name="route">The route the command states.</param>
+    /// <param name="productionRoutes">The routes productions state instead of the command's route.</param>
+    /// <param name="includesStreamId">Whether the event source definition makes the stream id part of the scope.</param>
+    /// <param name="location">The command's diagnostic location.</param>
+    /// <remarks>
+    /// Without the scope Chronicle's default check narrows on the event source id and everything the append is routed
+    /// with. A scope narrowing on less than that covers more events, which is a warning; a filter by event type only
+    /// narrows and never is on its own.
+    /// </remarks>
+    internal void ReportOmittedScope(
+        ConcurrencyModel concurrency,
+        CommandRouteModel? route,
+        IReadOnlyList<CommandRouteModel> productionRoutes,
+        bool includesStreamId,
+        string location)
     {
         var dimensions = new List<string>();
         if (concurrency.EventSource)
@@ -55,9 +78,21 @@ public class ConcurrencySyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
             dimensions.Add($"stream id '{streamId}'");
         }
         dimensions.AddRange(concurrency.EventTypes.Select(eventType => $"event type '{eventType}'"));
-        diagnostics.Information(
+        var omitted = $"The command's route is stated, but concurrency dimensions [{string.Join(", ", dimensions)}] were left out; the executable model has no concurrency syntax (PLAY0271)";
+        var widened = WidenedDimensions(concurrency, route, productionRoutes, includesStreamId || concurrency.StreamId is not null);
+        if (widened.Count == 0)
+        {
+            diagnostics.Information(
+                ScreenplayDiagnosticCodes.EventSourceNotRepresentable,
+                $"{omitted}, so the default check applies and covers every event the left out scope covered",
+                location);
+
+            return;
+        }
+
+        diagnostics.Warning(
             ScreenplayDiagnosticCodes.EventSourceNotRepresentable,
-            $"The command's route is stated, but concurrency dimensions [{string.Join(", ", dimensions)}] were left out; ESM v8 has no executable concurrency syntax (PLAY0271)",
+            $"{omitted}, so the default check applies. It also narrows by [{string.Join(", ", widened)}] and covers fewer events than the source. Protect the decision with protected command reads or a constraint, or keep the scope in code",
             location);
     }
 
@@ -94,6 +129,47 @@ public class ConcurrencySyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
         }
 
         return new(concurrency.EventSource, sourceType, streamType, streamId, eventTypes, SourceLocation.Start);
+    }
+
+    /// <summary>
+    /// Gets the dimensions the default check narrows on, for any route, that the scope does not narrow on the same way.
+    /// </summary>
+    /// <param name="concurrency">The scope.</param>
+    /// <param name="route">The route the command states.</param>
+    /// <param name="productionRoutes">The routes productions state instead.</param>
+    /// <param name="includesStreamId">Whether the scope narrows on the stream id.</param>
+    /// <returns>The dimensions.</returns>
+    static List<string> WidenedDimensions(
+        ConcurrencyModel concurrency,
+        CommandRouteModel? route,
+        IReadOnlyList<CommandRouteModel> productionRoutes,
+        bool includesStreamId)
+    {
+        var routes = route is null ? productionRoutes : [route, .. productionRoutes];
+
+        // A scope from attributes is built from the command's routing values, also for a production routed elsewhere.
+        var elsewhere = concurrency.FromDefinition || route is null ? [] : productionRoutes;
+        var widened = new List<string>();
+        if (concurrency.FromDefinition && !concurrency.EventSource)
+        {
+            widened.Add("event source id");
+        }
+        if (concurrency.SourceType is null ? routes.Count > 0 : elsewhere.Any(_ => _.Source != route!.Source))
+        {
+            widened.Add("source type");
+        }
+        if (concurrency.StreamType is null ? routes.Any(_ => _.Stream is not null) : elsewhere.Any(_ => _.Stream != route!.Stream))
+        {
+            widened.Add("stream type");
+        }
+        if (includesStreamId
+            ? elsewhere.Any(_ => _.StreamId != route!.StreamId || _.StreamIdLiteral != route.StreamIdLiteral || !_.StreamIdParts.SequenceEqual(route.StreamIdParts))
+            : routes.Any(_ => _.StreamId is not null || _.StreamIdLiteral is not null || _.StreamIdParts.Count > 0))
+        {
+            widened.Add("stream id");
+        }
+
+        return widened;
     }
 
     /// <summary>

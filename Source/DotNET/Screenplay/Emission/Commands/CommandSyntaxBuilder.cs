@@ -152,9 +152,14 @@ public class CommandSyntaxBuilder(
 
     void ReportScope(CommandModel command, string commandLocation)
     {
-        if (command.Authoring?.Route is { Stream: not null } && command.Concurrency is { } omittedScope)
+        if (command.Authoring?.Route is { Stream: not null } route && command.Concurrency is { } omittedScope)
         {
-            concurrency.ReportOmittedScope(omittedScope, commandLocation);
+            concurrency.ReportOmittedScope(
+                omittedScope,
+                route,
+                [.. command.Produces.Select(_ => _.Route).OfType<CommandRouteModel>()],
+                command.EventSource is { ConcurrentByStreamId: true },
+                commandLocation);
         }
 
         if (concurrency.ExecutableRoutes && IsUnroutedScope(command))

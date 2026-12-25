@@ -107,7 +107,7 @@ public static class EventSourceReader
         var sourceType = dimensions.HasFlag(SourceTypeDimension) ? SourceNameOf(definition, models) : null;
         var streamType = dimensions.HasFlag(StreamTypeDimension) ? EventSourceNames.Stream(declaration, definition, models) : null;
 
-        return sourceId || sourceType is not null || streamType is not null ? new(sourceId, sourceType, streamType, null, []) : null;
+        return sourceId || sourceType is not null || streamType is not null ? new(sourceId, sourceType, streamType, null, []) { FromDefinition = true } : null;
     }
 
     /// <summary>
