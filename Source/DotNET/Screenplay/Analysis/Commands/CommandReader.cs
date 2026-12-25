@@ -92,6 +92,12 @@ public class CommandReader(
             authoring = authoring with { Route = recovered };
         }
 
+        // A handler left as attached code keeps its scope; stated productions replace the code and drop it.
+        if (Diagnostics is not null && Models is not null && productions.Productions.Any() && CodeConcurrencyScope.IsStated(handlers, Models))
+        {
+            CodeConcurrencyScope.Report(Diagnostics, $"{location}.{type.Name}");
+        }
+
         return new(
             type.Name,
             Documentation.SummaryOf(type),

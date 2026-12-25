@@ -47,6 +47,7 @@ public class known_admission_limits : Specification
 
     [Theory]
     [InlineData("Command 'Register' concurrency metadata keeps its legacy meaning and cannot bind to ESM v1.")]
+    [InlineData("Command 'Register' concurrency is not admitted into the executable model.")]
     void should_preserve_documented_legacy_consistency_diagnostics(string message)
     {
         var verified = WithError("PLAY0271", message);
@@ -91,6 +92,12 @@ public class known_admission_limits : Specification
         verified.UnexpectedBindingErrors().Count.ShouldEqual(1);
         verified.UnexpectedBindingErrors(true).ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData("Command 'Register' reads 'Concurrency' with an unknown defect.")]
+    [InlineData("Command 'concurrency' has an unknown defect.")]
+    [InlineData("Read model 'Author' concurrency is unknown.")]
+    void should_not_exempt_other_reports_mentioning_concurrency(string message) => WithError("PLAY0271", message).UnexpectedBindingErrors(true).Count.ShouldEqual(1);
 
     [Fact]
     void should_not_exempt_an_unknown_legacy_message() => WithError("PLAY0271", "An unknown legacy binding defect.").UnexpectedBindingErrors(true).Count.ShouldEqual(1);

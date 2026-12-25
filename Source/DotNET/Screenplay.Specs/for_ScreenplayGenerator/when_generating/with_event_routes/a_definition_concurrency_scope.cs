@@ -21,7 +21,8 @@ public class a_definition_concurrency_scope : a_generated_document
     [Fact] void should_state_the_route() => Result.Source.ShouldContain("stream Author.Registration");
     [Fact] void should_not_emit_legacy_concurrency() => Result.Source.ShouldNotContain("concurrency");
     [Fact] void should_report_the_dropped_source_id_dimension() => Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Message.ShouldContain("concurrency dimensions [event source id]");
-    [Fact] void should_report_the_loss_as_information() => Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Severity.ShouldEqual(ScreenplayDiagnosticSeverity.Information);
+    [Fact] void should_warn_that_the_route_narrows_the_default_check() => Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Severity.ShouldEqual(ScreenplayDiagnosticSeverity.Warning);
+    [Fact] void should_name_the_routed_dimensions_the_scope_left_open() => Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Message.ShouldContain("[source type, stream type]");
     [Fact] void should_name_the_concurrency_limit() => Result.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Message.ShouldContain("PLAY0271");
     [Fact] void should_round_trip_and_bind() => AssertDocument();
 }

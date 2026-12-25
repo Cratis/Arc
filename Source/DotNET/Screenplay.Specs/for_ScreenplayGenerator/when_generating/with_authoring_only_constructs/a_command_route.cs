@@ -28,7 +28,7 @@ public class a_command_route : an_authoring_document
     [Fact] void should_preserve_only_authoring_legacy_concurrency() => Bound.Diagnostics.Where(diagnostic => diagnostic.Severity == Cratis.Screenplay.Diagnostics.DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code).ShouldContainOnly("PLAY0271");
     [Fact] void should_state_routing_by_default() => Off.Source.ShouldContain("eventsource Account");
     [Fact] void should_state_the_default_route_instead_of_legacy_concurrency() => Off.Source.ShouldNotContain("concurrency");
-    [Fact] void should_not_add_build_warnings_in_default_mode() => Off.Diagnostics.Where(diagnostic => diagnostic.Severity == ScreenplayDiagnosticSeverity.Warning).ShouldBeEmpty();
+    [Fact] void should_only_warn_about_the_widened_scope_in_default_mode() => Off.Diagnostics.Where(diagnostic => diagnostic.Severity == ScreenplayDiagnosticSeverity.Warning).Select(diagnostic => diagnostic.Code).ShouldContainOnly(ScreenplayDiagnosticCodes.EventSourceNotRepresentable);
     [Fact] void should_report_the_omitted_concurrency_dimensions() => Off.Diagnostics.Single(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.EventSourceNotRepresentable).Message.ShouldContain("concurrency dimensions [source type 'Account', stream type 'Transactions']");
     [Fact] void should_bind_the_default_document() => Off.Diagnostics.Any(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.DocumentDidNotBind).ShouldBeFalse();
 }
