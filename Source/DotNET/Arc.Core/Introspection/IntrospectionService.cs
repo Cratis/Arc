@@ -125,7 +125,7 @@ public class IntrospectionService : IIntrospectionService
         return schemaGenerationOptions;
     }
 
-    static JsonNode GetTypeSchema(Type type, JsonSerializerOptions schemaGenerationOptions) => schemaGenerationOptions.GetTypeInfo(type).GetJsonSchemaAsNode();
+    static JsonNode GetTypeSchema(Type type, JsonSerializerOptions schemaGenerationOptions) => schemaGenerationOptions.GetJsonSchemaAsNode(type);
 
     static JsonObject GetArgumentsSchema(QueryParameters parameters, JsonSerializerOptions schemaGenerationOptions)
     {
@@ -137,7 +137,8 @@ public class IntrospectionService : IIntrospectionService
             properties[parameter.Name] = GetTypeSchema(parameter.Type, schemaGenerationOptions);
             if (parameter.IsRequired)
             {
-                required.Add(parameter.Name);
+                // Passing the string itself selects Add<T>, which requires reflection-based serialization.
+                required.Add((JsonNode)parameter.Name);
             }
         }
 
