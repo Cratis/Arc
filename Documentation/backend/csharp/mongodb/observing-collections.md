@@ -84,7 +84,7 @@ var selected = categories.ObserveById(categoryId);
 
 This fragment assumes injected collections named `authors` and `categories`, a category with `IsFeatured`, and a matching `categoryId`. Both expression and MongoDB filter overloads of `Observe` support the option.
 
-Here, `authors` keeps the usual paging, sorting and `TotalItems` behavior. Its count describes matching authors. If combining sources changes the number of results, compute the composed result's count explicitly; the primary collection's count no longer describes that result.
+Here, `authors` keeps the usual paging, sorting and `TotalItems` behavior. Its count describes matching authors. If combining sources changes the number of results, compute the composed result's count explicitly; the primary collection's count no longer describes that result. To page, sort and count a composed result, or one searched by an encrypted field, read the sources with `ignoreQueryContext: true` and finish with `ApplyQueryContext`; see [page a composed or protected list](../queries/paging-composed-lists.md).
 
 A single-result query reports `PagingInfo.NotPaged`, even if an inner collection observation writes a count to the ambient context. If you compose a collection observation inside such a query, pass `ignoreQueryContext: true` to that inner observation too; suppressing paging metadata does not stop the inner source from applying client paging.
 
