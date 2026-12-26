@@ -7,7 +7,7 @@ import type { ValidationMessageArguments, ValidationResult } from '../validation
 import type { CatalogTranslator } from './createCatalogRegistry.js';
 import { englishFeedback } from './englishFeedback.js';
 import type { LocaleSnapshot } from './createLocale.js';
-import { legacyFeedbackTranslator } from './formatValidationResult.js';
+import { legacyFeedbackTranslator } from './legacyFeedbackTranslator.js';
 import { canonicalLocale, localeBase } from './localeBase.js';
 
 /** The field displaying a validation failure, if the failure is attributed to a field. */

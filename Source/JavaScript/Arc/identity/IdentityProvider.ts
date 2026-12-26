@@ -4,7 +4,7 @@
 import { Constructor } from '@cratis/fundamentals';
 import { IIdentityProvider } from './IIdentityProvider.js';
 import { IIdentity } from './IIdentity.js';
-import { IdentitySession, legacyIdentityCookieName } from './IdentitySession.js';
+import { IdentitySession } from './IdentitySession.js';
 import { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { Globals } from '../Globals.js';
 
@@ -28,12 +28,6 @@ export interface IdentityRequestOptions {
 */
 export class IdentityProvider extends IIdentityProvider {
 
-    /**
-     * The name of the identity cookie earlier versions of Arc wrote and read.
-     * @deprecated The identity comes from the `/.cratis/me` endpoint. The cookie is only read when that endpoint does
-     * not exist, and that fallback will be removed.
-     */
-    static readonly CookieName = legacyIdentityCookieName;
     static httpHeadersCallback: GetHttpHeaders | undefined;
     static apiBasePath: string = '';
     static origin: string = '';
@@ -109,14 +103,6 @@ export class IdentityProvider extends IIdentityProvider {
      */
     static clearCache(): void {
         IdentityProvider.shared.clearCache();
-    }
-
-    /**
-     * Forgets the identity kept in memory.
-     * @deprecated Arc no longer keeps the identity in a cookie. Use {@link IdentityProvider.clearCache} instead.
-     */
-    static clearIdentityCookie(): void {
-        IdentityProvider.clearCache();
     }
 }
 

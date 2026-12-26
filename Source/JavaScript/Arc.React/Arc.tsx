@@ -34,12 +34,6 @@ export interface ArcProps {
     microservice?: string;
     development?: boolean;
     origin?: string;
-    /**
-     * @deprecated This prop does not configure routing or API requests. Use apiBasePath for
-     * Arc requests and your application's router basename for client-side routes.
-     * The value remains available in ArcContext for compatibility.
-     */
-    basePath?: string;
     apiBasePath?: string;
     httpHeadersCallback?: GetHttpHeaders;
     /**
@@ -152,7 +146,6 @@ export const Arc = (props: ArcProps) => {
         messenger: messenger.current,
         development: props.development ?? false,
         origin: props.origin ?? '',
-        basePath: props.basePath ?? '',
         apiBasePath: props.apiBasePath ?? '',
         httpHeadersCallback: props.httpHeadersCallback,
         eventSourceFactory: props.eventSourceFactory,

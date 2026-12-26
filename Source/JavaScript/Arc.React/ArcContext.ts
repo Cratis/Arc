@@ -39,7 +39,6 @@ export interface ArcConfiguration {
     messenger?: IMessenger;
     development?: boolean
     origin?: string;
-    basePath?: string;
     apiBasePath?: string;
     httpHeadersCallback?: GetHttpHeaders;
     /**
@@ -113,7 +112,6 @@ export const ArcContext = React.createContext<ArcConfiguration>({
     messenger: new Messenger(),
     development: false,
     origin: '',
-    basePath: '',
     apiBasePath: '',
     httpHeadersCallback: () => ({}),
     queryTransportMethod: QueryTransportMethod.ServerSentEvents,
