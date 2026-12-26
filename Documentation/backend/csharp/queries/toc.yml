@@ -16,6 +16,8 @@
   href: using-observable-queries-with-curl.md
 - name: Observable query hub protocol
   href: observable-query-demultiplexer.md
+- name: Page a composed or protected list
+  href: paging-composed-lists.md
 - name: Change streams
   href: change-stream.md
 - name: Read-model interception
