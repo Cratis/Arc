@@ -307,6 +307,7 @@ public class through_the_http_hosts
         RegisterArtifacts(builder.Services, probe, aspNetSchemesAndPolicies: true, updates: updates);
         if (policyLookupFailure is not null)
         {
+            builder.Services.Configure<ArcOptions>(options => options.ExposeExceptionDetails = true);
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddSingleton<IAuthorizationPolicyProvider>(provider => new FirstPolicyLookupFails(
                 provider.GetRequiredService<IOptions<AuthorizationOptions>>(),

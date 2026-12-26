@@ -150,6 +150,8 @@ public static class QueryEndpointMapper
 
     static async Task HandleRequest(IHttpRequestContext context, IQueryRequestReader reader, IQueryPerformer performer)
     {
+        // Read the failure before resolving any service: code that runs later can replace the request items it is kept in.
+        var checkFailure = RejectedCredential.CheckFailure(context);
         using var receipt = OperationContextScope.Begin(context.RequestServices);
         var correlationIdAccessor = context.RequestServices.GetRequiredService<ICorrelationIdAccessor>();
         var arcOptions = context.RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value;
@@ -161,10 +163,10 @@ public static class QueryEndpointMapper
             context.SetResponseHeader("Cache-Control", cacheControl);
         }
 
-        if (RejectedCredential.CheckFailure(context) is { } checkFailure)
+        if (checkFailure is not null)
         {
             var logger = GetLogger(context);
-            var refusal = QueryPipeline.AuthorizationPreparationFailure(checkFailure, correlationIdAccessor.Current, logger);
+            var refusal = QueryPipeline.AuthorizationPreparationFailure(checkFailure, correlationIdAccessor.Current, () => logger);
             await WriteQueryResponse(context, refusal, arcOptions, logger);
             return;
         }

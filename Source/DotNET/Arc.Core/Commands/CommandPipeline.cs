@@ -297,9 +297,9 @@ public class CommandPipeline(
     /// </summary>
     /// <param name="exception">The failure.</param>
     /// <param name="correlationId">The <see cref="CorrelationId"/> associated with the command.</param>
-    /// <param name="logger">The logger that receives the failure, if any.</param>
+    /// <param name="logger">Resolves the logger that receives the failure, if any. A caller without access is refused without it.</param>
     /// <returns>The refusal.</returns>
-    internal static CommandResult AuthorizationPreparationFailure(Exception exception, CorrelationId correlationId, ILogger? logger)
+    internal static CommandResult AuthorizationPreparationFailure(Exception exception, CorrelationId correlationId, Func<ILogger?> logger)
     {
         if (UnauthorizedCause.IsCauseOf(exception))
         {
@@ -308,11 +308,11 @@ public class CommandPipeline(
 
         if (exception is InvalidAuthorizationConfiguration)
         {
-            logger?.AuthorizationConfigurationFailed(exception);
+            logger()?.AuthorizationConfigurationFailed(exception);
             return CommandResult.AuthorizationConfigurationFailure(correlationId);
         }
 
-        logger?.AuthorizationPreparationFailed(exception);
+        logger()?.AuthorizationPreparationFailed(exception);
         return CommandResult.Error(correlationId, "An error occurred while preparing authorization.");
     }
 
@@ -581,7 +581,7 @@ public class CommandPipeline(
         catch (Exception exception)
         {
             OperationActivity.RecordException(activity, exception);
-            return (null, AuthorizationPreparationFailure(exception, GetCorrelationId(), services.GetService<ILogger<CommandPipeline>>()));
+            return (null, AuthorizationPreparationFailure(exception, GetCorrelationId(), services.GetService<ILogger<CommandPipeline>>));
         }
     }
 

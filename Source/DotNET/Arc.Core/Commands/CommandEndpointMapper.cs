@@ -170,6 +170,8 @@ public static class CommandEndpointMapper
 
     static async Task HandleCommandRequest(IHttpRequestContext context, Type commandType, bool validateOnly)
     {
+        // Read the failure before resolving any service: code that runs later can replace the request items it is kept in.
+        var checkFailure = RejectedCredential.CheckFailure(context);
         using var receipt = OperationContextScope.Begin(context.RequestServices);
         var correlationIdAccessor = context.RequestServices.GetRequiredService<ICorrelationIdAccessor>();
         var commandPipeline = context.RequestServices.GetRequiredService<ICommandPipeline>();
@@ -185,7 +187,8 @@ public static class CommandEndpointMapper
             commandPipeline,
             correlationIdAccessor,
             CallerValidationSeverity.Cap(commandType, CallerValidationSeverity.FromHeaders(context.Headers), arcOptions.Command),
-            logger);
+            logger,
+            checkFailure);
 
         var commandResult = await ProcessRequest(request);
 
@@ -207,9 +210,9 @@ public static class CommandEndpointMapper
 
     static async Task<CommandResult> ProcessRequest(CommandRequest request)
     {
-        if (RejectedCredential.CheckFailure(request.Context) is { } checkFailure)
+        if (request.CredentialCheckFailure is { } checkFailure)
         {
-            return CommandPipeline.AuthorizationPreparationFailure(checkFailure, request.CorrelationIds.Current, request.Logger);
+            return CommandPipeline.AuthorizationPreparationFailure(checkFailure, request.CorrelationIds.Current, () => request.Logger);
         }
 
         try
@@ -310,5 +313,6 @@ public static class CommandEndpointMapper
         ICommandPipeline Pipeline,
         ICorrelationIdAccessor CorrelationIds,
         ValidationResultSeverity? AllowedSeverity,
-        ILogger Logger);
+        ILogger Logger,
+        Exception? CredentialCheckFailure);
 }
