@@ -29,6 +29,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ArcAuthentication = Cratis.Arc.Authentication;
+using IHttpContextAccessor = Microsoft.AspNetCore.Http.IHttpContextAccessor;
 using MvcAllowAnonymous = Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute;
 using MvcAuthorize = Microsoft.AspNetCore.Authorization.AuthorizeAttribute;
 
