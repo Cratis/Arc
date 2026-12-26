@@ -1,5 +1,7 @@
 - name: Overview
   href: index.md
+- name: Upgrade to Arc 26
+  href: arc-26.md
 - name: Secure defaults
   href: secure-defaults.mdx
 - name: Migrate generated identifiers

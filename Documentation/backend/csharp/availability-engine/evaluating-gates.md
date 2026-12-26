@@ -3,33 +3,16 @@ title: Evaluating availability gates
 description: Build and evaluate availability expressions with for, when and with parts, and read the three-valued result with its reason.
 ---
 
-A gate is an `AvailabilityExpression`. It has three kinds of part, a negation of one audience and two combinators. You do not write the tree yourself: [declare availability with types](typed-declarations.md) and the engine builds it. The factories below are obsolete for authoring, and are what the engine evaluates.
+A gate is an `AvailabilityExpression`. [Declare availability with types](typed-declarations.md) and the engine builds and evaluates the tree.
 
-`AvailableNotAudience` is `not` over one audience. It is three-valued like the rest: when the audiences cannot be decided it is unknown, and unknown never opens a gate.
-
-| Part | Factory | Holds when |
-| --- | --- | --- |
-| `for` | `AvailabilityExpression.For("Plus", "Preview")` | The request holds any of the audiences. |
-| `when` | `AvailabilityExpression.When(condition)` | The `IAvailabilityCondition` holds. |
-| `with` | `AvailabilityExpression.With("DataQuality")` | The named `AvailabilityDefinition` holds. |
-| `and` | `AvailabilityExpression.AllOf(...)` | Every part holds. |
-| `or` | `AvailabilityExpression.AnyOf(...)` | Any part holds. |
-
-Parentheses are the shape of the tree: nest `AllOf` and `AnyOf`.
-
-```csharp
-var gate = AvailabilityExpression.AllOf(
-    AvailabilityExpression.For("Plus", "Preview"),
-    AvailabilityExpression.When(new ContextComparison("vessel.commercialPackage", ComparisonOperator.NotEqual, "Basic")));
-
-var result = await evaluator.Evaluate(gate, request);
-
-if (!result.IsAvailable)
-{
-    // result.Reason is AvailabilityReasons.NotAvailable
-    // result.Causes names the parts, for example "for Plus"
-}
-```
+| Part | Holds when |
+| --- | --- |
+| `for` | The request holds any of the audiences. |
+| `not` | The request does not hold the audience. Unknown membership never opens a gate. |
+| `when` | The `IAvailabilityCondition` holds. |
+| `with` | The named `AvailabilityDefinition` holds. |
+| `and` | Every part holds. |
+| `or` | Any part holds. |
 
 ## Three values
 
@@ -54,21 +37,9 @@ value. Implement `IAvailabilityCondition` for anything else.
 
 ## Reusable blocks
 
-An `AvailabilityDefinition` names a block. The lines of a block are combined with `and`, and a block can build on another
-with `With`.
+An `AvailabilityBlock` names a block. The engine combines its lines with `and`. A block can build on another with `With<TBlock>()`.
 
-```csharp
-var catalog = new AvailabilityCatalog()
-    .Add(AvailabilityDefinition.FromLines(
-        "DataQuality",
-        AvailabilityExpression.For("Plus"),
-        AvailabilityExpression.When(new ContextComparison("vessel.hasReported", ComparisonOperator.IsTrue))));
-
-catalog.Validate();
-```
-
-`Validate` throws `UndefinedAvailabilityException` for a block that is not defined and `CircularAvailabilityException`
-for a cycle. Call it at startup. The evaluator throws the same exceptions if it meets them at run time.
+The catalog throws `UndefinedAvailabilityException` for a block that is not defined and `CircularAvailabilityException` for a cycle. The evaluator throws the same exceptions if it meets them at run time.
 
 ## Gates down a path
 

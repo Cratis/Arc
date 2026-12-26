@@ -56,9 +56,7 @@ Or in configuration, for example as the environment variable
 }
 ```
 
-`Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` is now obsolete. Setting it still
-turns on the host-wide `TrustForwardedIdentityHeaders`, so a host that already set it keeps
-working. Move the setting to `Cratis:Arc:TrustForwardedIdentityHeaders`. Startup no longer
+Startup no longer
 refuses protected catalogs behind the header scheme, because the scheme authenticates
 nobody until the host opts in.
 

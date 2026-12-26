@@ -63,7 +63,6 @@ Controls how the active tenant is resolved on each request.
 - **QueryParameter** (string, default: `"tenantId"`): The query-string parameter used when `ResolverType` is `Query`.
 - **ClaimType** (string, default: `"tenant_id"`): The claim used when `ResolverType` is `Claim`.
 - **FixedTenantId** (string, default: `"development"`): The tenant every request resolves to when `ResolverType` is `Fixed` or `Development`. Prefer `Fixed` for a single-tenant production deployment — `Development` resolves identically but is named for an environment it does not check.
-- **DevelopmentTenantId** (string, default: `"development"`): The same value under its original name — reading or writing either key sets both. Supply only one; if both are present the binder's property order decides.
 
 #### GeneratedApis
 

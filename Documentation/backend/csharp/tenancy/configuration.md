@@ -113,10 +113,7 @@ The following JSON fragments belong inside `Cratis:Arc`, not at the root of `app
 {
   "Tenancy": {
     "ResolverType": "Development",
-    "DevelopmentTenantId": "local-tenant"
+    "FixedTenantId": "local-tenant"
   }
 }
 ```
-
-`FixedTenantId` and `DevelopmentTenantId` are two names for the same value, so either key configures either resolver
-type. Set only one of them - when a configuration source supplies both, whichever key the binder visits last wins.

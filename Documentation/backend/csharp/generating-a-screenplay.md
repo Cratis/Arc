@@ -1280,7 +1280,6 @@ Duplicate literal paths, wildcard or optional paths, computed paths or elements,
 | A type that derives from `AvailabilityScope` in a namespace, carrying the attributes above | the same `available` lines on the module, feature or slice the namespace names |
 | `[ProvideContext<Vessel>(nameof(Vessel.VesselByKey), "arguments.vesselId")]` | `provide vessel Vessel from query VesselByKey by $context.arguments.vesselId` at the module, feature or slice the namespace of the type names |
 | Several gate attributes on one type | One `available` line for each, so every one of them has to hold |
-| `[AvailableFor("Plus", "Preview")]` and `[AvailableWith("DataQuality")]`, which are obsolete | The same lines, and for `AvailableWith` an `availability DataQuality` declaration without rules (`SP0081`) |
 | `catalog.Declare(new ContextValueDeclaration(...))` | `provide vessel Vessel optional from query VesselByKey by $context.arguments.vesselId` in the module, feature or slice the scope names, or at the application for `ContextScope.Application` |
 | `catalog.Declare(new ContextValueDeclaration("vessel", new ReadModelContextValueProvider(query, "VesselByKey", "arguments.vesselId"), ContextScope.Of("Fleet")))` | `provide vessel Vessel optional from query VesselByKey by $context.arguments.vesselId` in the module, feature or slice the scope names, or at the application for `ContextScope.Application` |
 
@@ -1294,7 +1293,7 @@ The generator reports `SP0080` and states nothing for what it cannot say faithfu
 
 - an audience or availability name that is not an identifier;
 - a block whose `Lines` is not one expression of `For<T>()`, `Not<T>()`, `With<T>()` and `When` terms, and a line that mixes forms beneath a `|`;
-- a gate registered in code with `Gate` or `GateNamespace`, which is composed with an expression at run time;
+- a gate registered in code with `Gate`, which is composed with an expression at run time;
 - a value that the host, an expression or code provides, because the language needs a type for it and the code does not state one;
 - a value resolved by a query that is not exactly one keyed snapshot query of the application, or that returns a collection;
 - a value keyed by something other than a command or query input, or declared at a scope the generator cannot read.

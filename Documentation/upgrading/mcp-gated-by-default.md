@@ -1,16 +1,14 @@
 ---
 title: Migrate Arc MCP to the Arc 23 names and gating
-description: Update C# Cratis Arc MCP hosts for the Arc 23 renames, the typed ExposeQuery overload and capability gating that no longer needs GatedEndpoints.
+description: Update C# Cratis Arc MCP hosts for the Arc 23 catalog rename and capability gating that no longer needs GatedEndpoints.
 ---
 
-Arc 23 renames three MCP APIs and gates the MCP endpoint without requiring `CapabilitiesOptions.GatedEndpoints`. Review each change below if your host calls `WithMcp`.
+Arc 23 renames the MCP tool catalog API and gates the MCP endpoint without requiring `CapabilitiesOptions.GatedEndpoints`. Review each change below if your host calls `WithMcp`.
 
 ## Renamed APIs
 
 | Before | Now |
 | --- | --- |
-| `MapCratisArcMcp()` | `MapArcMcp()`. The old name is an obsolete forwarder and will be removed in a future major version. |
-| `ExposeQuery("Namespace.ReadModel.Method", name, description)` | `ExposeQuery<ReadModel>(nameof(ReadModel.Method), name, description)`. The string overload is obsolete and will be removed in a future major version. |
 | `McpToolCeiling` and its factory | `McpToolCatalog` and `McpToolCatalogFactory`. There is no forwarder; update any code that resolves or reads the type. |
 
 "Ceiling" now only describes a caller's scope limit, such as `PatOptions.AllowedScopes`.

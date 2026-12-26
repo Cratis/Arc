@@ -16,7 +16,6 @@ Earlier versions wrote unsigned base64 JSON to `.cratis-identity` with `HttpOnly
 | `IProvideIdentityDetails` | Skipped while the browser held the cookie | Runs on every authenticated `/.cratis/me` call |
 | `ModifyDetails` | Wrote the modified identity to the cookie | Changes the current response only |
 | `IdentityProvider.getCurrent()` in `@cratis/arc` | Read the cookie, and called `/.cratis/me` only without one | Calls `/.cratis/me` and keeps a resolved identity in memory until refresh or cache clearing. An unresolved identity is not cached. Reads the cookie only when `/.cratis/me` answers 404, and warns when it does. |
-| `IdentityProvider.clearIdentityCookie()` | Expired the cookie | Deprecated; same as the new `clearCache()` |
 
 ## What keeps working during the transition
 
@@ -34,10 +33,9 @@ A 401 or 403 from `/.cratis/me` is never overruled by a cookie. The frontend rep
 
 1. Make `/.cratis/me` reachable from the frontend. A console warning about reading `.cratis-identity` means the request returned 404. Arc maps the endpoint by default and uses `DefaultIdentityDetailsProvider` when you have no custom provider. Check proxy routing, `apiBasePath`, and the frontend origin so the request reaches your Arc application with its authenticated principal. Add a custom `IProvideIdentityDetails` only when you need application-specific details or an entry decision.
 2. Replace direct cookie reads. In the browser, use `IdentityProvider.getCurrent()` or `useIdentity()`. On the server, use `IIdentityProvider.Get()` for presentation data, or `ICurrentPrincipalAccessor` when you need the trusted principal for authorization.
-3. Replace `IdentityProvider.clearIdentityCookie()` with `IdentityProvider.clearCache()` when clearing frontend identity, including at logout.
-4. Remove references to `IdentityProvider.IdentityCookieName` (.NET) and `IdentityProvider.CookieName` (TypeScript). Both are obsolete. A build that treats warnings as errors fails on the .NET constant until the reference is removed; code should no longer need the cookie name to read identity.
-5. Keep the details provider suitable for every authenticated `/.cratis/me` call. Cache expensive lookups inside it if needed, accounting for how long cached membership decisions may remain valid.
-6. Stop proxies from writing `.cratis-identity` once every frontend sharing the session reads identity from `/.cratis/me`. The Arc backend ignores the cookie, but an earlier frontend or a new frontend receiving 404 may still read it during the transition.
+3. Call `IdentityProvider.clearCache()` when clearing frontend identity, including at logout.
+4. Keep the details provider suitable for every authenticated `/.cratis/me` call. Cache expensive lookups inside it if needed, accounting for how long cached membership decisions may remain valid.
+5. Stop proxies from writing `.cratis-identity` once every frontend sharing the session reads identity from `/.cratis/me`. The Arc backend ignores the cookie, but an earlier frontend or a new frontend receiving 404 may still read it during the transition.
 
 Check the browser's network response after migration. An authenticated, authorized identity request should return JSON from `/.cratis/me` without a cookie-fallback warning. A 401 means the request has no authenticated principal; a 403 means the details provider rejected application entry. Neither should fall back to a cookie.
 

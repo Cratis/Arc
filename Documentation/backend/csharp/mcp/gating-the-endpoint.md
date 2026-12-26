@@ -42,8 +42,6 @@ app.UseCratisArc();
 app.MapArcMcp();
 ```
 
-`MapCratisArcMcp` still works as an obsolete forwarder to `MapArcMcp` and will be removed in a future major version.
-
 ## Related
 
 - [Capability hosting](../capability-hosting.md)

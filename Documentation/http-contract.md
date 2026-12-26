@@ -649,8 +649,7 @@ are validated - and therefore which configuration governs them - is not.
   Unsigned forwarded identity headers (`x-ms-client-principal*`) authenticate nothing,
   on the catalog or anywhere else, until the host sets `Cratis:Arc:TrustForwardedIdentityHeaders`
   (default `false`); a request carrying only those headers is anonymous and gets 401 from
-  a protected catalog. The older `Introspection:TrustForwardedIdentityHeaders` is an
-  obsolete alias that turns on the host-wide setting.
+  a protected catalog.
   - A custom handler that relies on forwarded headers must check the same opt-in itself
     and return an anonymous result without it, so the request returns 401.
   - With no authentication handler at all, a request to an endpoint marked as requiring

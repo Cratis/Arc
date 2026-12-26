@@ -23,11 +23,8 @@ Some settings exist under two names or in two forms. Both work today. Use the na
 
 | Setting | Prefer | Also accepted | Notes |
 | --- | --- | --- | --- |
-| Tenant used by `Fixed` and `Development` resolvers | `Tenancy:FixedTenantId` | `Tenancy:DevelopmentTenantId` | Reading or writing either sets both. Supply one. |
-| Trust for unsigned identity headers | `TrustForwardedIdentityHeaders` | `Introspection:TrustForwardedIdentityHeaders` | The `Introspection` property is marked `[Obsolete]`. Setting it turns on the host-wide key. |
 | Add Chronicle to Arc | `WithChronicle()` from `Cratis.Arc` (ASP.NET Core host, `ChronicleAspNetCoreOptions`) | `WithChronicle()` from `Cratis.Arc.Chronicle` (generic host, `ChronicleClientOptions`) | Same method name, different options type. Which one you get depends on the package you reference and the namespaces in scope. See [Cratis package](../chronicle/cratis-package.md). |
 | Register MongoDB | `WithMongoDB()` | `UseCratisMongoDB()`, `AddCratisMongoDB()` | Register once; do not combine them. |
-| React `<Arc>` base path | Leave `apiBasePath` and `origin` as needed | `basePath` | `basePath` does nothing. Generated proxy routes already include the API prefix. |
 
 ## `Cratis:Arc`
 
@@ -109,14 +106,12 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 | `Introspection:IdentityDiscovery` | `true` | Set `false` on deployed hosts that need no user and tenant lists. |
 | `Introspection:RequireAuthentication` | unset: anonymous in Development, authenticated elsewhere | Leave unset unless you must change it. See [Introspection production access](../introspection/index.md#production-access). |
 | `Introspection:Roles` | not set | Restrict discovery to these comma-separated roles. |
-| `Introspection:TrustForwardedIdentityHeaders` | `false` | Obsolete alias; prefer the host-wide `TrustForwardedIdentityHeaders`. |
 | `Tenancy:ResolverType` | `Header` | How the tenant is resolved. |
 | `Tenancy:HttpHeader` | `x-cratis-tenant-id` | Tenant header name. |
 | `Tenancy:BaseDomain` | empty | Required when `ResolverType` is `Subdomain`. |
 | `Tenancy:QueryParameter` | `tenantId` | Query parameter for the `Query` resolver. |
 | `Tenancy:ClaimType` | `tenant_id` | Claim for the `Claim` resolver. |
 | `Tenancy:FixedTenantId` | `development` | Tenant for `Fixed` and `Development`. Prefer this name. |
-| `Tenancy:DevelopmentTenantId` | `development` | Alias of `FixedTenantId`; both properties read and write the same value. |
 | `Tenancy:IngressValidatesTenant` | `false` | Assert that a trusted ingress validates caller-to-tenant membership. It only silences a startup diagnostic. See [Tenancy configuration](../tenancy/configuration.md). |
 | `Tenancy:StrictValidatorMembership` | `false` | Recommended `true` for new applications. |
 | `Tenancy:RequireDuplicateHeaderPreservation` | `false` | Refuse HttpListener startup with a resolver that reads the tenant header. See [Tenant resolvers](../tenancy/resolvers.md). |

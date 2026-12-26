@@ -114,16 +114,4 @@ Only what the language cannot say is reported: a `|` that mixes forms, a block w
 
 ## Migrating from the string forms
 
-The string forms still work and are obsolete. Each names something the compiler cannot check and the model cannot read back.
-
-| Before | After |
-| --- | --- |
-| `[AvailableFor("Plus", "Preview")]` | `[AvailableFor<Plus, Preview>]`, with `public class Plus : Audience;` |
-| `[AvailableWith("DataQuality")]` | `[Available<DataQuality>]`, with `public class DataQuality : AvailabilityBlock` |
-| `AvailabilityExpression.For`, `With`, `When`, `AllOf`, `AnyOf` | `For<T>()`, `With<T>()`, `When`, `&` and `\|` in an `AvailabilityBlock` |
-| `AvailabilityCatalog` and `AvailabilityDefinition` | an `AvailabilityBlock` type, which the catalog is built from |
-| `options.GateNamespace("Fleet.DataQuality", expression)` | `[AvailableFor<Plus>] public class Feature : AvailabilityScope;` in that namespace |
-| `ContextValueCatalog.Declare(...)` with a `ReadModelContextValueProvider` | `[ProvideContext<Vessel>(...)]` |
-| `DeclaredAudiences` | audience types, found with `ITypes` |
-
-`AvailabilityExpression` keeps its tree as the engine's own representation. The factory methods that author an expression with strings are obsolete.
+Arc 26 removes the string forms. Use typed audiences, blocks, and scope markers instead. See [Removed members](../../../upgrading/arc-26.md#removed-members) for replacements and how to migrate names.

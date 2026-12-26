@@ -35,8 +35,6 @@ Complete sign-out through your authentication system, then call `IdentityProvide
 
 Clearing the cache does not revoke sessions, remove authentication tokens or cookies, or update identity objects your code already holds. Stop displaying those objects when the user signs out.
 
-`IdentityProvider.clearIdentityCookie()` is deprecated and now does the same as `clearCache()`.
-
 ## Details
 
 Use identity details for application-specific display data such as a department. The backend supplies that data through [identity enrichment](../../backend/csharp/identity/index.md); declaring a frontend type does not create the data or guarantee it is present.
@@ -139,7 +137,6 @@ Refresh returns a new identity object rather than changing the old one. Assign t
 Earlier versions of Arc wrote the identity to a JavaScript-readable `.cratis-identity` cookie, and `IdentityProvider` read it before asking `/.cratis/me`. Now `IdentityProvider` asks `/.cratis/me` first. It reads the cookie only when that endpoint answers 404, for example behind a proxy that does not route it to the application yet. When it does, it logs a warning in the browser console. That fallback will be removed in a future major version.
 
 - Code that read `.cratis-identity` from `document.cookie` must call `IdentityProvider.getCurrent()`, or `useIdentity()` in React, instead.
-- Replace `IdentityProvider.clearIdentityCookie()` with `IdentityProvider.clearCache()`.
 - Identity is no longer available before the first request completes: render a loading state until `getCurrent()` resolves. In React, `useIdentity()` reports `isLoading` for this.
 
 See [migrating from the identity cookie](../../backend/csharp/identity/migrating-from-the-identity-cookie.md) for the full picture, including mixed frontend and backend versions.

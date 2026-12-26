@@ -55,7 +55,7 @@ const registry = createCatalogRegistry({
 const formatter = createValidationFormatter(await registry.load('nb-NO'));
 ```
 
-`nb-NO` falls back to its parent `nb`. Without the pack, Arc-owned messages use the built-in English catalog. The deprecated `formatValidationResult(result, locale, context)` from `@cratis/arc/localization` retains its original English and Bokmål copy and warns once on use of its built-in Bokmål. Use `createValidationFormatter` and register non-English catalogs explicitly for new applications.
+`nb-NO` falls back to its parent `nb`. Without the pack, Arc-owned messages use the built-in English catalog.
 
 `Cratis.Arc.Locale.Nb` is the reserved NuGet name, not a published or planned server catalog for this release. Servers continue to send English feedback and descriptors; the client supplies the localized text.
 

@@ -18,7 +18,7 @@ Normal `UseCratisArc()` activation maps these endpoints, subject to the [product
 
 Together with [user and tenant discovery](../identity/development-and-topologies.md) (`/.cratis/users` and `/.cratis/tenants`), these make up Arc's six discovery endpoints. A host that adds [availability](../availability.md#explore-availability-while-developing) maps two more, only in a local or test environment.
 
-Both Arc.Core and ASP.NET Core hosts map the command, query and structure endpoints through `MapIntrospectionEndpoints()`, which normal Arc activation calls automatically. The identity endpoint mapper handles the identity-details schema, users and tenants. `Enabled` controls only the catalogs; `IdentityDiscovery` controls the other three discovery routes. Both default to `true`, and the access settings below apply to all mapped discovery endpoints.
+Both Arc.Core and ASP.NET Core hosts map the command, query and structure endpoints through `MapIntrospectionEndpoints`, which normal Arc activation calls automatically. The identity endpoint mapper handles the identity-details schema, users and tenants. `Enabled` controls only the catalogs; `IdentityDiscovery` controls the other three discovery routes. Both default to `true`, and the access settings below apply to all mapped discovery endpoints.
 
 ## Production access
 
@@ -75,7 +75,7 @@ This trust setting applies to every request, not just discovery. Only enable it 
 }
 ```
 
-Once enabled, the built-in handlers can use these headers to authenticate callers to catalogs as well as commands and queries. The older `Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` setting turns on the same host-wide trust; it does not limit trust to discovery. See [Microsoft Identity](../asp-net-core/microsoft-identity.md#trusting-the-forwarded-headers) for registration and signed-forwarding requirements.
+Once enabled, the built-in handlers can use these headers to authenticate callers to catalogs as well as commands and queries. See [Microsoft Identity](../asp-net-core/microsoft-identity.md#trusting-the-forwarded-headers) for registration and signed-forwarding requirements.
 
 ### ASP.NET Core host
 
