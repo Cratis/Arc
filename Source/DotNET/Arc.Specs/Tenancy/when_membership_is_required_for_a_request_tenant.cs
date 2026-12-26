@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
@@ -17,6 +18,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -37,35 +39,15 @@ public class when_membership_is_required_for_a_request_tenant
     [InlineData(QueryRoute)]
     [InlineData(ControllerRoute)]
     [InlineData(ObservableQueryDemultiplexerEndpointMapper.SseRoute)]
+    [InlineData(ObservableQueryDemultiplexerEndpointMapper.SseRoute + "?subscribe")]
     [InlineData(ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute)]
     public async Task should_refuse_without_using_tenant_data(string route)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.AddCratisArc(options =>
-        {
-            options.UseHeaderTenancy();
-            options.Tenancy.RequireTenantMembership = true;
-            options.Query.SingleRequestSubscribe = true;
-        }, configureBuilder: arc => arc.WithoutControllers());
-        builder.Services.AddControllers(options => options.AddCQRS()).ConfigureApplicationPartManager(parts =>
-        {
-            parts.ApplicationParts.Clear();
-            parts.FeatureProviders.Add(new TenantControllerFeature());
-        });
+        using var deadline = CreateDeadline();
         var storage = new TenantStorageProbe();
-        builder.Services.AddSingleton(storage);
-        RegisterOperations(builder.Services);
-        await using var app = builder.Build();
-        app.UseWebSockets();
-        app.UseCratisArc();
-        app.MapControllers();
+        await using var app = CreateHost(storage, TenantResolverType.Header);
         await app.StartAsync(deadline.Token);
-
-        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        using var client = new HttpClient { BaseAddress = new Uri(address) };
+        using var client = CreateClient(app);
         using var request = RequestFor(route);
         request.Headers.Add("x-cratis-tenant-id", "north");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
@@ -80,21 +62,130 @@ public class when_membership_is_required_for_a_request_tenant
         else
         {
             response.Headers.Upgrade.ShouldBeEmpty();
+            response.Content.Headers.ContentType.ShouldBeNull();
             (await response.Content.ReadAsStringAsync(deadline.Token)).ShouldBeEmpty();
         }
+    }
+
+    [Theory]
+    [InlineData(TenantResolverType.Header, ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpStatusCode.OK)]
+    [InlineData(TenantResolverType.Claim, ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpStatusCode.OK)]
+    [InlineData(TenantResolverType.Fixed, ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpStatusCode.OK)]
+    [InlineData(TenantResolverType.Development, ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpStatusCode.OK)]
+    [InlineData(TenantResolverType.Header, ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute, HttpStatusCode.SwitchingProtocols)]
+    [InlineData(TenantResolverType.Claim, ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute, HttpStatusCode.SwitchingProtocols)]
+    [InlineData(TenantResolverType.Fixed, ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute, HttpStatusCode.SwitchingProtocols)]
+    [InlineData(TenantResolverType.Development, ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute, HttpStatusCode.SwitchingProtocols)]
+    public async Task should_admit_connections_when_membership_is_not_required(TenantResolverType resolver, string route, HttpStatusCode expected)
+    {
+        using var deadline = CreateDeadline();
+        await using var app = CreateHost(new TenantStorageProbe(), resolver);
+        await app.StartAsync(deadline.Token);
+        using var client = CreateClient(app);
+        using var request = RequestFor(route);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+
+        response.StatusCode.ShouldEqual(expected);
+    }
+
+    [Fact]
+    public async Task should_refuse_a_separate_sse_subscription_that_selects_a_tenant()
+    {
+        using var deadline = CreateDeadline();
+        var storage = new TenantStorageProbe();
+        await using var app = CreateHost(storage, TenantResolverType.Header);
+        await app.StartAsync(deadline.Token);
+        using var client = CreateClient(app);
+        using var stream = await client.GetAsync(ObservableQueryDemultiplexerEndpointMapper.SseRoute, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        stream.StatusCode.ShouldEqual(HttpStatusCode.OK);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(deadline.Token));
+        using var connected = await ReadSse(reader, deadline.Token);
+        var connectionId = connected.RootElement.GetProperty("payload").GetString()!;
+        var body = new ObservableQuerySSESubscribeRequest(connectionId, "tenant-query", new ObservableQuerySubscriptionRequest(QueryName));
+        using var request = new HttpRequestMessage(HttpMethod.Post, ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute)
+        {
+            Content = JsonContent.Create(body)
+        };
+        request.Headers.Add("x-cratis-tenant-id", "north");
+        using var response = await client.SendAsync(request, deadline.Token);
+
+        response.StatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
+        using var refused = await ReadSse(reader, deadline.Token);
+        refused.RootElement.GetProperty("type").GetString().ShouldEqual("Unauthorized");
+        storage.Accesses.ShouldBeEmpty();
+    }
+
+    static string QueryName => $"{typeof(TenantQueries).FullName}.{nameof(TenantQueries.Read)}";
+
+    static CancellationTokenSource CreateDeadline()
+    {
+        var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        return deadline;
+    }
+
+    static WebApplication CreateHost(TenantStorageProbe storage, TenantResolverType resolver)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.AddCratisArc(options =>
+        {
+            options.Tenancy.ResolverType = resolver;
+            options.Tenancy.FixedTenantId = "north";
+            options.Tenancy.RequireTenantMembership = true;
+            options.Query.SingleRequestSubscribe = true;
+        }, configureBuilder: arc => arc.WithoutControllers());
+        builder.Services.AddControllers(options => options.AddCQRS()).ConfigureApplicationPartManager(parts =>
+        {
+            parts.ApplicationParts.Clear();
+            parts.FeatureProviders.Add(new TenantControllerFeature());
+        });
+        builder.Services.AddSingleton(storage);
+        RegisterOperations(builder.Services);
+        var app = builder.Build();
+        if (resolver == TenantResolverType.Claim)
+        {
+            app.Use((HttpContext context, RequestDelegate next) =>
+            {
+                context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("tenant_id", "north")], "spec"));
+                return next(context);
+            });
+        }
+        app.UseWebSockets();
+        app.UseCratisArc();
+        app.MapControllers();
+        return app;
+    }
+
+    static HttpClient CreateClient(WebApplication app)
+    {
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        return new HttpClient { BaseAddress = new Uri(address) };
+    }
+
+    static async Task<JsonDocument> ReadSse(StreamReader reader, CancellationToken token)
+    {
+        while (await reader.ReadLineAsync(token) is { } line)
+        {
+            if (line.StartsWith("data: ", StringComparison.Ordinal))
+            {
+                return JsonDocument.Parse(line["data: ".Length..]);
+            }
+        }
+        throw new EndOfStreamException("The hub closed before sending its subscription result.");
     }
 
     static HttpRequestMessage RequestFor(string route)
     {
         var path = route;
-        if (route == ObservableQueryDemultiplexerEndpointMapper.SseRoute)
+        if (route == ObservableQueryDemultiplexerEndpointMapper.SseRoute + "?subscribe")
         {
             var payload = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 queryId = "tenant-query",
-                request = new { queryName = $"{typeof(TenantQueries).FullName}.{nameof(TenantQueries.Read)}" }
+                request = new { queryName = QueryName }
             });
-            path += $"?subscribe={Base64Url.EncodeToString(payload)}";
+            path = $"{route}={Base64Url.EncodeToString(payload)}";
         }
         var request = new HttpRequestMessage(route == CommandRoute ? HttpMethod.Post : HttpMethod.Get, path);
         switch (route)
@@ -103,6 +194,7 @@ public class when_membership_is_required_for_a_request_tenant
                 request.Content = JsonContent.Create(new RecordTenantData("note"));
                 break;
             case ObservableQueryDemultiplexerEndpointMapper.SseRoute:
+            case ObservableQueryDemultiplexerEndpointMapper.SseRoute + "?subscribe":
                 request.Headers.Add("Accept", "text/event-stream");
                 break;
             case ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute:
