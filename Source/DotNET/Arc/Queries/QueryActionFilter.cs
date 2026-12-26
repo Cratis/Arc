@@ -92,7 +92,7 @@ public class QueryActionFilter(
     {
         try
         {
-            if ((services.GetService(typeof(IEnumerable<ITenantMembership>)) as IEnumerable<ITenantMembership>)?.Any() == true)
+            if (services.GetService<TenantMembershipVerification>()?.HasMembership == true)
             {
                 _ = services.GetRequiredService<TenantIdAccessor>().Current;
             }
