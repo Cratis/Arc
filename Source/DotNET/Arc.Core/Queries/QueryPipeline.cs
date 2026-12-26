@@ -73,6 +73,30 @@ public partial class QueryPipeline(
         return await Observe(request, activity => PerformHostedGuarded(request, activity, cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// Refuses a query whose authorization could not be prepared, without exposing the failure to the caller.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <param name="correlationId">The <see cref="CorrelationId"/> associated with the query.</param>
+    /// <param name="logger">Resolves the logger that receives the failure, if any. A caller without access is refused without it.</param>
+    /// <returns>The refusal.</returns>
+    internal static QueryResult AuthorizationPreparationFailure(Exception exception, CorrelationId correlationId, Func<ILogger?> logger)
+    {
+        if (UnauthorizedCause.IsCauseOf(exception))
+        {
+            return QueryResult.Unauthorized(correlationId);
+        }
+
+        if (exception is InvalidAuthorizationConfiguration or AmbiguousAuthorizationLevel)
+        {
+            logger()?.AuthorizationConfigurationFailed(exception);
+            return QueryResult.Unauthorized(correlationId);
+        }
+
+        logger()?.AuthorizationPreparationFailed(exception);
+        return QueryResult.Error(correlationId, "An error occurred while preparing authorization.");
+    }
+
     static ValidationResult PagingValidationFailure(string property, string message, string detail, int minimum) => ValidationResult.Error(
         message,
         [property],
@@ -161,22 +185,10 @@ public partial class QueryPipeline(
         {
             throw;
         }
-        catch (Exception exception) when (UnauthorizedCause.IsCauseOf(exception))
-        {
-            OperationActivity.RecordException(activity, exception);
-            return QueryResult.Unauthorized(GetCorrelationId());
-        }
-        catch (Exception exception) when (exception is InvalidAuthorizationConfiguration or AmbiguousAuthorizationLevel)
-        {
-            OperationActivity.RecordException(activity, exception);
-            requestServices.GetService<ILogger<QueryPipeline>>()?.AuthorizationConfigurationFailed(exception);
-            return QueryResult.Unauthorized(GetCorrelationId());
-        }
         catch (Exception exception)
         {
             OperationActivity.RecordException(activity, exception);
-            requestServices.GetService<ILogger<QueryPipeline>>()?.AuthorizationPreparationFailed(exception);
-            return QueryResult.Error(GetCorrelationId(), "An error occurred while preparing authorization.");
+            return AuthorizationPreparationFailure(exception, GetCorrelationId(), requestServices.GetService<ILogger<QueryPipeline>>);
         }
     }
 

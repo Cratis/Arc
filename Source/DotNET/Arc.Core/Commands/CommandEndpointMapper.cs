@@ -8,6 +8,7 @@ using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Exceptions;
 using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Approvals;
+using Cratis.Arc.Queries.ModelBound;
 using Cratis.Arc.Validation;
 using Cratis.Execution;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,13 @@ public static class CommandEndpointMapper
             var excludeFromApiDescription = endpointGroup is not null || handler.CommandType.IsDefined(typeof(ExcludeFromDiscoveryAttribute), true);
             var allowAnonymous = handler.AllowsAnonymousAccess || GuestPolicyEndpointAccess.ForCommand(handler.CommandType, serviceProvider);
 
-            var shape = new CommandEndpointShape(handler.CommandType, location, allowAnonymous, endpointGroup, excludeFromApiDescription);
+            var shape = new CommandEndpointShape(
+                handler.CommandType,
+                location,
+                allowAnonymous,
+                endpointGroup,
+                excludeFromApiDescription,
+                DependsOnIdentity(handler, serviceProvider));
 
             MapCommandEndpoint(
                 mapper,
@@ -125,6 +132,18 @@ public static class CommandEndpointMapper
         }
     }
 
+    static bool DependsOnIdentity(ICommandHandler handler, IServiceProvider services)
+    {
+        if (handler.Parameters.Any(parameter => parameter.IsDefined(typeof(CallerIdentityAttribute), false)))
+        {
+            return true;
+        }
+
+        using var scope = services.CreateScope();
+        var declaration = scope.ServiceProvider.GetService<AuthorizationDeclarations>()?.For(handler.CommandType);
+        return declaration is { Requirements.Count: > 0 } or { RequiredScopes.Count: > 0 };
+    }
+
     static void MapCommandEndpoint(IEndpointMapper mapper, CommandEndpointShape shape, CommandEndpointRoute route)
     {
         if (mapper.EndpointExists(route.Name))
@@ -141,7 +160,9 @@ public static class CommandEndpointMapper
             ResponseType: typeof(CommandResult),
             ExcludeFromApiDescription: shape.ExcludeFromApiDescription)
         {
-            EndpointGroup = shape.EndpointGroup
+            EndpointGroup = shape.EndpointGroup,
+            RejectCredentialsFor = shape.DependsOnIdentity || !shape.AllowAnonymous ? shape.CommandType : null,
+            RejectCredentialsOnlyWithHostPolicy = !shape.DependsOnIdentity
         };
 
         mapper.MapPost(route.Url, context => HandleCommandRequest(context, shape.CommandType, route.ValidateOnly), metadata);
@@ -149,6 +170,8 @@ public static class CommandEndpointMapper
 
     static async Task HandleCommandRequest(IHttpRequestContext context, Type commandType, bool validateOnly)
     {
+        // Read the failure before resolving any service: code that runs later can replace the request items it is kept in.
+        var checkFailure = RejectedCredential.CheckFailure(context);
         using var receipt = OperationContextScope.Begin(context.RequestServices);
         var correlationIdAccessor = context.RequestServices.GetRequiredService<ICorrelationIdAccessor>();
         var commandPipeline = context.RequestServices.GetRequiredService<ICommandPipeline>();
@@ -164,7 +187,8 @@ public static class CommandEndpointMapper
             commandPipeline,
             correlationIdAccessor,
             CallerValidationSeverity.Cap(commandType, CallerValidationSeverity.FromHeaders(context.Headers), arcOptions.Command),
-            logger);
+            logger,
+            checkFailure);
 
         var commandResult = await ProcessRequest(request);
 
@@ -186,6 +210,11 @@ public static class CommandEndpointMapper
 
     static async Task<CommandResult> ProcessRequest(CommandRequest request)
     {
+        if (request.CredentialCheckFailure is { } checkFailure)
+        {
+            return CommandPipeline.AuthorizationPreparationFailure(checkFailure, request.CorrelationIds.Current, () => request.Logger);
+        }
+
         try
         {
             var (command, bodyFailure) = await ReadCommandBody(request.Context, request.CommandType, request.CorrelationIds.Current, request.Logger);
@@ -273,7 +302,7 @@ public static class CommandEndpointMapper
         }
     }
 
-    sealed record CommandEndpointShape(Type CommandType, IEnumerable<string> Location, bool AllowAnonymous, string? EndpointGroup, bool ExcludeFromApiDescription);
+    sealed record CommandEndpointShape(Type CommandType, IEnumerable<string> Location, bool AllowAnonymous, string? EndpointGroup, bool ExcludeFromApiDescription, bool DependsOnIdentity);
 
     sealed record CommandEndpointRoute(string Url, string Name, string Summary, bool ValidateOnly);
 
@@ -284,5 +313,6 @@ public static class CommandEndpointMapper
         ICommandPipeline Pipeline,
         ICorrelationIdAccessor CorrelationIds,
         ValidationResultSeverity? AllowedSeverity,
-        ILogger Logger);
+        ILogger Logger,
+        Exception? CredentialCheckFailure);
 }
