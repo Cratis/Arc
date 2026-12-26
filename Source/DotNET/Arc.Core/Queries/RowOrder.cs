@@ -29,7 +29,7 @@ internal sealed class RowOrder<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         _identity = ChangeSetComputor.FindIdentityProperty(typeof(T));
         _field = sorting == Sorting.None || string.IsNullOrEmpty(sorting.Field.Value)
             ? null
-            : typeof(T).GetProperty(sorting.Field.Value, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            : typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property => string.Equals(property.Name, sorting.Field.Value, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
