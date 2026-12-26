@@ -85,7 +85,7 @@ public class IntrospectionService : IIntrospectionService
                 string.Join('.', location),
                 route,
                 handler.CommandType.FullName ?? handler.CommandType.Name,
-                GetDocumentationSummary(handler.CommandType),
+                XmlDocumentationSummaries.Get(handler.CommandType),
                 GetTypeSchema(handler.CommandType, schemaGenerationOptions));
         }).ToList();
     }
@@ -113,7 +113,7 @@ public class IntrospectionService : IIntrospectionService
                 route,
                 performer.FullyQualifiedName.ToString(),
                 performer.Type.FullName ?? performer.Type.Name,
-                GetDocumentationSummary(performer.Type),
+                XmlDocumentationSummaries.Get(performer.Type),
                 GetArgumentsSchema(performer.Parameters, schemaGenerationOptions));
         }).ToList();
     }
@@ -137,7 +137,8 @@ public class IntrospectionService : IIntrospectionService
             properties[parameter.Name] = GetTypeSchema(parameter.Type, schemaGenerationOptions);
             if (parameter.IsRequired)
             {
-                required.Add(parameter.Name);
+                // Passing the string itself selects Add<T>, which requires reflection-based serialization.
+                required.Add((JsonNode)parameter.Name);
             }
         }
 
@@ -154,7 +155,4 @@ public class IntrospectionService : IIntrospectionService
 
         return schema;
     }
-
-    static string GetDocumentationSummary(Type type) =>
-        XmlDocumentationSummaries.Get(Path.ChangeExtension(type.Assembly.Location, ".xml"), $"T:{type.FullName}");
 }

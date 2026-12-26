@@ -15,6 +15,18 @@ static class XmlDocumentationSummaries
     static readonly ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<string, string>>> _indexes = new();
 
     /// <summary>
+    /// Gets the normalized summary for a type from the documentation file deployed with the application.
+    /// </summary>
+    /// <param name="type">The type to get the summary for.</param>
+    /// <returns>The summary, or empty when the documentation file is not deployed or the type has no summary.</returns>
+    /// <remarks>
+    /// The file is found from the assembly name in the application's base directory. The assembly's own location is empty
+    /// in single-file and NativeAOT applications.
+    /// </remarks>
+    public static string Get(Type type) =>
+        Get(Path.Combine(AppContext.BaseDirectory, $"{type.Assembly.GetName().Name}.xml"), $"T:{type.FullName}");
+
+    /// <summary>
     /// Gets the normalized summary for a member.
     /// </summary>
     /// <param name="xmlFile">Path to the XML documentation file.</param>
