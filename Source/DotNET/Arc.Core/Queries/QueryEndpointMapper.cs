@@ -161,6 +161,14 @@ public static class QueryEndpointMapper
             context.SetResponseHeader("Cache-Control", cacheControl);
         }
 
+        if (RejectedCredential.CheckFailure(context) is { } checkFailure)
+        {
+            var logger = GetLogger(context);
+            var refusal = QueryPipeline.AuthorizationPreparationFailure(checkFailure, correlationIdAccessor.Current, logger);
+            await WriteQueryResponse(context, refusal, arcOptions, logger);
+            return;
+        }
+
         // Refuse an unidentified caller before the reader validates or coerces any request value.
         if (performer is ModelBoundQueryPerformer { RequiresCallerIdentity: true } modelBound &&
             !await modelBound.HasCallerIdentity(context.RequestServices, context.RequestAborted))

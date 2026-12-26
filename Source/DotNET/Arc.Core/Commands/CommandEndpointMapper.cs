@@ -207,6 +207,11 @@ public static class CommandEndpointMapper
 
     static async Task<CommandResult> ProcessRequest(CommandRequest request)
     {
+        if (RejectedCredential.CheckFailure(request.Context) is { } checkFailure)
+        {
+            return CommandPipeline.AuthorizationPreparationFailure(checkFailure, request.CorrelationIds.Current, request.Logger);
+        }
+
         try
         {
             var (command, bodyFailure) = await ReadCommandBody(request.Context, request.CommandType, request.CorrelationIds.Current, request.Logger);

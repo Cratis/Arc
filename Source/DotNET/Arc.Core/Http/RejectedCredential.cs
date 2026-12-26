@@ -10,6 +10,7 @@ internal static class RejectedCredential
 {
     static readonly object _itemKey = new();
     static readonly object _deferredCheckKey = new();
+    static readonly object _checkFailureKey = new();
 
     /// <summary>Records a rejection without changing the selected principal.</summary>
     /// <param name="context">The request context.</param>
@@ -20,6 +21,17 @@ internal static class RejectedCredential
     /// <param name="check">The credential check, performed at most once for protected operations on the request.</param>
     internal static void DeferCheck(IHttpRequestContext context, Func<Task<bool>> check) =>
         context.Items[_deferredCheckKey] = new Lazy<Task<bool>>(check);
+
+    /// <summary>Records that the check could not be completed, so the operation must be refused in its own response format.</summary>
+    /// <param name="context">The request context.</param>
+    /// <param name="exception">The failure that prevented the check.</param>
+    internal static void MarkCheckFailed(IHttpRequestContext context, Exception exception) => context.Items[_checkFailureKey] = exception;
+
+    /// <summary>Gets the failure that prevented the credential check, if any.</summary>
+    /// <param name="context">The request context.</param>
+    /// <returns>The failure, or <see langword="null"/> when the check completed.</returns>
+    internal static Exception? CheckFailure(IHttpRequestContext context) =>
+        context.Items?.TryGetValue(_checkFailureKey, out var failure) == true ? failure as Exception : null;
 
     /// <summary>Checks the request for a credential rejection relevant to the operation.</summary>
     /// <param name="context">The request context.</param>

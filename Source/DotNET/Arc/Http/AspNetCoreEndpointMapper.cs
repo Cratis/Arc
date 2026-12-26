@@ -95,6 +95,10 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         }
     }
 
+    static bool CanRefuseInResponse(Exception exception, CancellationToken requestAborted) =>
+        RejectedCredential.CanRefuse(exception) ||
+        (exception is OperationCanceledException && !requestAborted.IsCancellationRequested);
+
     static Task<bool> RefusesCredential(HttpContext context, EndpointMetadata? metadata, CancellationToken cancellationToken)
     {
         var gated = metadata?.CheckCredentialsAtSubscription != true && CapabilityRequestContext.GetCaller(context.Items) is not null;
@@ -125,10 +129,19 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
                 return;
             }
 
-            if (await RefusesCredential(httpContext, metadata, context.RequestAborted))
+            try
             {
-                context.SetStatusCode(StatusCodes.Status401Unauthorized);
-                return;
+                if (await RefusesCredential(httpContext, metadata, context.RequestAborted))
+                {
+                    context.SetStatusCode(StatusCodes.Status401Unauthorized);
+                    return;
+                }
+            }
+            catch (Exception exception) when (metadata?.RejectCredentialsFor is not null && CanRefuseInResponse(exception, context.RequestAborted))
+            {
+                // Command and query handlers refuse a request whose check failed before they authorize it. Looking the
+                // policy up again could succeed and admit a credential that was never checked.
+                RejectedCredential.MarkCheckFailed(context, exception);
             }
 
             await handler(context);

@@ -43,6 +43,9 @@ public class through_the_http_hosts
     const string _protectedCommandRoute = "/spec/protected-command";
     const string _callerCommandRoute = "/spec/caller-command";
     const string _protectedQueryRoute = "/spec/protected-query";
+    const string _policyCommandRoute = "/spec/policy-command";
+    const string _policyQueryRoute = "/spec/policy-query";
+    const string _policyFailure = "SensitivePolicyStore is unavailable";
     const string _throwingScheme = "Throwing";
     const string _throwingQueryRoute = "/spec/throwing-query";
     const string _queryId = "caller-bound";
@@ -211,6 +214,37 @@ public class through_the_http_hosts
         (next.QueryId, next.Revision, ((JsonElement)next.Payload!).GetProperty("data").GetString()).ShouldEqual((_queryId, 1, "after the refusal"));
     }
 
+    [Theory]
+    [InlineData("POST", _policyCommandRoute, false)]
+    [InlineData("GET", _policyQueryRoute, false)]
+    [InlineData("POST", _policyCommandRoute, true)]
+    [InlineData("GET", _policyQueryRoute, true)]
+    public async Task should_refuse_a_rejected_credential_when_only_the_first_policy_lookup_fails(string method, string route, bool timesOut)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var probe = new ExecutionProbe();
+        Exception failure = timesOut ? new TaskCanceledException(_policyFailure) : new InvalidOperationException(_policyFailure);
+        var (host, _) = BuildAspNet(probe, policyLookupFailure: failure);
+        await using var lifetime = (IAsyncDisposable)host;
+        await host.StartAsync(deadline.Token);
+        using var client = CreateClient(host);
+        using var request = new HttpRequestMessage(new HttpMethod(method), route);
+        request.Headers.Add("Authorization", "Bearer Rejected");
+        request.Headers.Add("Cookie", "spec=valid");
+        if (method == "POST")
+        {
+            request.Content = JsonContent.Create(new { });
+        }
+
+        using var response = await client.SendAsync(request, deadline.Token);
+        var body = await response.Content.ReadAsStringAsync(deadline.Token);
+
+        (response.StatusCode, probe.QueryCalls, probe.CommandCalls).ShouldEqual((HttpStatusCode.InternalServerError, 0, 0));
+        JsonDocument.Parse(body).RootElement.GetProperty("isSuccess").GetBoolean().ShouldBeFalse();
+        body.ShouldNotContain(_policyFailure);
+    }
+
     static HttpClient CreateClient(IHost host) => new()
     {
         BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single())
@@ -237,7 +271,7 @@ public class through_the_http_hosts
         socket.HttpStatusCode.ShouldEqual(HttpStatusCode.Unauthorized);
     }
 
-    static (IHost Host, Uri? Address) BuildAspNet(ExecutionProbe probe, bool withControllers = false, BehaviorSubject<string>? updates = null)
+    static (IHost Host, Uri? Address) BuildAspNet(ExecutionProbe probe, bool withControllers = false, BehaviorSubject<string>? updates = null, Exception? policyLookupFailure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -270,7 +304,15 @@ public class through_the_http_hosts
         builder.Services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder(_bearer, _cookies).RequireAuthenticatedUser().Build())
             .AddPolicy("either", policy => policy.AddAuthenticationSchemes(_bearer, _cookies).RequireAuthenticatedUser());
-        RegisterArtifacts(builder.Services, probe, includeThrowingScheme: true, updates: updates);
+        RegisterArtifacts(builder.Services, probe, aspNetSchemesAndPolicies: true, updates: updates);
+        if (policyLookupFailure is not null)
+        {
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddSingleton<IAuthorizationPolicyProvider>(provider => new FirstPolicyLookupFails(
+                provider.GetRequiredService<IOptions<AuthorizationOptions>>(),
+                provider.GetRequiredService<IHttpContextAccessor>(),
+                policyLookupFailure));
+        }
 
         var app = builder.Build();
         app.UseWebSockets();
@@ -300,7 +342,7 @@ public class through_the_http_hosts
         return (builder.Build().UseCratisArc(), address);
     }
 
-    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe, bool includeThrowingScheme = false, BehaviorSubject<string>? updates = null)
+    static void RegisterArtifacts(IServiceCollection services, ExecutionProbe probe, bool aspNetSchemesAndPolicies = false, BehaviorSubject<string>? updates = null)
     {
         services.Configure<ArcOptions>(options => options.Query.SingleRequestSubscribe = true);
         services.AddSingleton(probe);
@@ -308,7 +350,9 @@ public class through_the_http_hosts
         {
             services.AddSingleton(updates);
         }
+        Type[] hostCommands = aspNetSchemesAndPolicies ? [typeof(PolicyCommand)] : [];
         var handlers = new[] { typeof(AnonymousCommand), typeof(ProtectedCommand), typeof(CallerCommand) }
+            .Concat(hostCommands)
             .Select(type => new ModelBoundCommandHandler(type, type.GetMethod(nameof(AnonymousCommand.Handle))!)).ToArray();
         var commands = Substitute.For<ICommandHandlerProviders>();
         commands.Handlers.Returns(handlers);
@@ -324,9 +368,10 @@ public class through_the_http_hosts
         {
             var type = typeof(Queries);
             var names = new List<string> { nameof(Queries.CallerBound), nameof(Queries.Anonymous), nameof(Queries.Protected) };
-            if (includeThrowingScheme)
+            if (aspNetSchemesAndPolicies)
             {
                 names.Add(nameof(Queries.Throwing));
+                names.Add(nameof(Queries.PolicyProtected));
             }
 
             if (updates is not null)
@@ -456,6 +501,12 @@ public class through_the_http_hosts
         public void Handle(ExecutionProbe probe) => probe.RecordCommand();
     }
 
+    [Path(_policyCommandRoute), Authorization.Authorize(Policy = "either")]
+    public record PolicyCommand
+    {
+        public void Handle(ExecutionProbe probe) => probe.RecordCommand();
+    }
+
     [Path(_protectedCommandRoute), Authorization.Authorize]
     public record ProtectedCommand
     {
@@ -479,6 +530,9 @@ public class through_the_http_hosts
 
         [Path(_throwingQueryRoute), Authorization.Authorize(AuthenticationSchemes = _throwingScheme)]
         public static string Throwing(ExecutionProbe probe) => Protected(probe);
+
+        [Path(_policyQueryRoute), Authorization.Authorize(Policy = "either")]
+        public static string PolicyProtected(ExecutionProbe probe) => Protected(probe);
 
         [Path(_protectedQueryRoute), Authorization.Authorize]
         public static string Protected(ExecutionProbe probe)
@@ -529,6 +583,19 @@ public class through_the_http_hosts
     {
         public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature) =>
             feature.Controllers.Add(typeof(AdmissionController).GetTypeInfo());
+    }
+
+    /// <summary>Fails the first named lookup of each request, as a policy store with a short outage does.</summary>
+    /// <param name="options">The host's configured policies.</param>
+    /// <param name="http">The active request.</param>
+    /// <param name="failure">The failure of the first lookup.</param>
+    sealed class FirstPolicyLookupFails(IOptions<AuthorizationOptions> options, IHttpContextAccessor http, Exception failure)
+        : DefaultAuthorizationPolicyProvider(options)
+    {
+        public override Task<AuthorizationPolicy?> GetPolicyAsync(string policyName) =>
+            http.HttpContext?.Items.TryAdd(typeof(FirstPolicyLookupFails), true) == true
+                ? Task.FromException<AuthorizationPolicy?>(failure)
+                : base.GetPolicyAsync(policyName);
     }
 
     class Credentials(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

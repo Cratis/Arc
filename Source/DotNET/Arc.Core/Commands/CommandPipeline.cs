@@ -293,6 +293,30 @@ public class CommandPipeline(
     }
 
     /// <summary>
+    /// Refuses a command whose authorization could not be prepared, without exposing the failure to the caller.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <param name="correlationId">The <see cref="CorrelationId"/> associated with the command.</param>
+    /// <param name="logger">The logger that receives the failure, if any.</param>
+    /// <returns>The refusal.</returns>
+    internal static CommandResult AuthorizationPreparationFailure(Exception exception, CorrelationId correlationId, ILogger? logger)
+    {
+        if (UnauthorizedCause.IsCauseOf(exception))
+        {
+            return CommandResult.Unauthorized(correlationId);
+        }
+
+        if (exception is InvalidAuthorizationConfiguration)
+        {
+            logger?.AuthorizationConfigurationFailed(exception);
+            return CommandResult.AuthorizationConfigurationFailure(correlationId);
+        }
+
+        logger?.AuthorizationPreparationFailed(exception);
+        return CommandResult.Error(correlationId, "An error occurred while preparing authorization.");
+    }
+
+    /// <summary>
     /// Records a command failure on its span and metrics.
     /// </summary>
     /// <param name="activity">The active span, if any.</param>
@@ -554,22 +578,10 @@ public class CommandPipeline(
         {
             throw;
         }
-        catch (Exception exception) when (UnauthorizedCause.IsCauseOf(exception))
-        {
-            OperationActivity.RecordException(activity, exception);
-            return (null, CommandResult.Unauthorized(GetCorrelationId()));
-        }
-        catch (InvalidAuthorizationConfiguration exception)
-        {
-            OperationActivity.RecordException(activity, exception);
-            services.GetService<ILogger<CommandPipeline>>()?.AuthorizationConfigurationFailed(exception);
-            return (null, CommandResult.AuthorizationConfigurationFailure(GetCorrelationId()));
-        }
         catch (Exception exception)
         {
             OperationActivity.RecordException(activity, exception);
-            services.GetService<ILogger<CommandPipeline>>()?.AuthorizationPreparationFailed(exception);
-            return (null, CommandResult.Error(GetCorrelationId(), "An error occurred while preparing authorization."));
+            return (null, AuthorizationPreparationFailure(exception, GetCorrelationId(), services.GetService<ILogger<CommandPipeline>>()));
         }
     }
 
