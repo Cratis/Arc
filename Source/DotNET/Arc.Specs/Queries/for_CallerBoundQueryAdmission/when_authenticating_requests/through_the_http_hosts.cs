@@ -242,7 +242,7 @@ public class through_the_http_hosts
         var body = await response.Content.ReadAsStringAsync(deadline.Token);
 
         (response.StatusCode, probe.QueryCalls, probe.CommandCalls).ShouldEqual((HttpStatusCode.InternalServerError, 0, 0));
-        JsonDocument.Parse(body).RootElement.GetProperty("isSuccess").GetBoolean().ShouldBeFalse();
+        JsonElement.Parse(body).GetProperty("isSuccess").GetBoolean().ShouldBeFalse();
         body.ShouldNotContain(_policyFailure);
     }
 
