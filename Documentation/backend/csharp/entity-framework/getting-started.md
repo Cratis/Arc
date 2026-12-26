@@ -124,7 +124,7 @@ Keep the normal Arc host bootstrap when using these helpers. In particular, `Obs
 Today `Cratis.Arc.EntityFrameworkCore` brings the drivers for SQLite, SQL Server and PostgreSQL into every application. In Arc 26 each database gets its own package, and an application adds only the ones it uses. You can make that change now:
 
 1. Add the package for each database you use.
-2. Call its registration method on your host's `IServiceCollection`, next to your other service registrations.
+2. Call its registration method on your host's `IServiceCollection`, before you register your `DbContext` types.
 
 | Database | Package | Registration |
 | --- | --- | --- |

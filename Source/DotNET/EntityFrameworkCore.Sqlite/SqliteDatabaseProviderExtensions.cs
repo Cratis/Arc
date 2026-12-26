@@ -6,20 +6,20 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Cratis.Arc.EntityFrameworkCore;
 
 /// <summary>
-/// Extension methods for using SQL Server with Arc's Entity Framework Core support.
+/// Extension methods for using SQLite with Arc's Entity Framework Core support.
 /// </summary>
-public static class SqlServerServiceCollectionExtensions
+public static class SqliteDatabaseProviderExtensions
 {
     /// <summary>
-    /// Adds SQL Server as a database Arc's Entity Framework Core support can use.
+    /// Adds SQLite as a database Arc's Entity Framework Core support can use.
     /// </summary>
     /// <param name="services">The <see cref="IServiceCollection"/> to add to.</param>
     /// <returns>The same <see cref="IServiceCollection"/>, for chaining.</returns>
     /// <remarks>
-    /// Arc 25 already includes SQL Server, so this call changes nothing there. Arc 26 moves the SQL Server support into this
+    /// Arc 25 already includes SQLite, so this call changes nothing there. Arc 26 moves the SQLite support into this
     /// package and requires the call.
     /// </remarks>
-    public static IServiceCollection AddSqlServerDatabaseProvider(this IServiceCollection services)
+    public static IServiceCollection AddSqliteDatabaseProvider(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         return services;
