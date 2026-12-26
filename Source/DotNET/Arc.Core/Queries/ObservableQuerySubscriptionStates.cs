@@ -118,6 +118,11 @@ internal sealed class ObservableQuerySubscriptionStates(Func<DateTimeOffset>? ge
     internal bool IsCurrent(string queryId, ObservableQuerySubscriptionOperation operation) =>
         _states.TryGetValue(queryId, out var state) && state.IsCurrent(operation);
 
+    /// <summary>Checks whether a subscription owns the query identifier.</summary>
+    /// <param name="queryId">The query identifier.</param>
+    /// <returns>Whether the query has an active operation.</returns>
+    internal bool IsActive(string queryId) => _states.TryGetValue(queryId, out var state) && state.IsActive;
+
     /// <summary>
     /// Terminates an operation if it still owns the query.
     /// </summary>

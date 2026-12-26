@@ -72,7 +72,7 @@ public partial class ObservableQueryDemultiplexer
             if (sent && subscription is not null)
             {
                 using var receipt = OperationContextScope.Begin(context.RequestServices);
-                await SubscribeSse(context, state, subscription);
+                await SubscribeSse(context, state, subscription, closeOnRejectedCredential: true);
             }
 
             // Block until the client disconnects or the server shuts down.
@@ -126,7 +126,7 @@ public partial class ObservableQueryDemultiplexer
         var state = ResolveOwnedConnection(context, body.ConnectionId);
         if (state is null)
         {
-            context.SetStatusCode(404);
+            context.SetStatusCode(await IsRejected(HasRejectedSseCredential(context, body.Request), context) ? 401 : 404);
             return;
         }
 
@@ -193,6 +193,28 @@ public partial class ObservableQueryDemultiplexer
     }
 
     /// <summary>
+    /// Reads the verdict of a credential check that ran before the subscription was reserved.
+    /// </summary>
+    /// <param name="credentialCheck">The credential check.</param>
+    /// <param name="context">The request.</param>
+    /// <returns>Whether the credential was rejected. False when the check failed.</returns>
+    /// <remarks>
+    /// A failed check is not a verdict. Preparing the subscription awaits the same check, so the failure is reported
+    /// for the query and never admits it.
+    /// </remarks>
+    static async Task<bool> IsRejected(Task<bool> credentialCheck, IHttpRequestContext context)
+    {
+        try
+        {
+            return await credentialCheck;
+        }
+        catch (Exception exception) when (!IsFatal(exception) && !context.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Admits a GET that runs a query. Browsers do not preflight it, so it is opt-in and limited to same-origin or listed origins.
     /// </summary>
     /// <param name="context">The <see cref="IHttpRequestContext"/> of the request.</param>
@@ -253,8 +275,38 @@ public partial class ObservableQueryDemultiplexer
         return null;
     }
 
-    async Task<bool> SubscribeSse(IHttpRequestContext context, SSEConnectionState state, ObservableQuerySSESubscribeRequest body)
+    async Task<bool> HasRejectedSseCredential(IHttpRequestContext context, ObservableQuerySubscriptionRequest request)
     {
+        var queryName = new FullyQualifiedQueryName(request.QueryName);
+        return IsServedOnRequestPort(queryName, context) &&
+            await HasRejectedOperationCredential(queryName, context, context.RequestAborted);
+    }
+
+    async Task<bool> SubscribeSse(
+        IHttpRequestContext context,
+        SSEConnectionState state,
+        ObservableQuerySSESubscribeRequest body,
+        bool closeOnRejectedCredential = false)
+    {
+        var credentialCheck = HasRejectedSseCredential(context, body.Request);
+        if (await IsRejected(credentialCheck, context))
+        {
+            // Do not advance the revision, cancel a live operation or send a terminal notice to it.
+            await SendSseFrame(
+                state,
+                ObservableQueryHubMessage.CreateUnauthorized(body.QueryId, body.Revision),
+                _ => Task.FromResult(state.Subscriptions.IsActive(body.QueryId)
+                    ? ObservableQueryEmissionVerdict.Suppress
+                    : ObservableQueryEmissionVerdict.Allow),
+                context.RequestAborted);
+            if (closeOnRejectedCredential)
+            {
+                await CancelQuietly(state.CancellationTokenSource);
+            }
+
+            return true;
+        }
+
         // Reserve this query id before awaiting the query pipeline. Revision ordering makes duplicates idempotent,
         // ignores stale work, and lets an unsubscribe tombstone arrive before its delayed subscribe.
         var operation = ReserveSubscription(
@@ -287,6 +339,7 @@ public partial class ObservableQueryDemultiplexer
                 Request = body.Request,
                 Operation = operation,
                 Protocol = "SSE",
+                RejectedCredentialCheck = credentialCheck,
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken),

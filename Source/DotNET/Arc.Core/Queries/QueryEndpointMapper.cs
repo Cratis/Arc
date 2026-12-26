@@ -128,16 +128,20 @@ public static class QueryEndpointMapper
     static EndpointMetadata BuildMetadata(QueryEndpointTarget target, IServiceProvider services)
     {
         var (reader, performer, placement) = target;
+        var allowsAnonymous = QueryEndpointAccess.AllowsAnonymous(performer, services);
+        var credentialTarget = QueryEndpointAccess.CredentialTarget(performer, services);
         return new EndpointMetadata(
             EndpointNameFor(reader, performer),
             $"{reader.EndpointNamePrefix} {performer.Name} query",
             [.. new[] { string.Join('.', placement.LocationForTag) }.Where(tag => !string.IsNullOrEmpty(tag))],
-            QueryEndpointAccess.AllowsAnonymous(performer, services),
+            allowsAnonymous,
             RequestBodyType: reader.RequestBodyType,
             ResponseType: typeof(QueryResult),
             ExcludeFromApiDescription: placement.EndpointGroup is not null || !reader.IncludeInApiDescription || performer.IsExcludedFromDiscovery())
         {
-            EndpointGroup = placement.EndpointGroup
+            EndpointGroup = placement.EndpointGroup,
+            RejectCredentialsFor = credentialTarget ?? (allowsAnonymous ? null : performer.Type),
+            RejectCredentialsOnlyWithHostPolicy = credentialTarget is null
         };
     }
 
@@ -146,6 +150,8 @@ public static class QueryEndpointMapper
 
     static async Task HandleRequest(IHttpRequestContext context, IQueryRequestReader reader, IQueryPerformer performer)
     {
+        // Read the failure before resolving any service: code that runs later can replace the request items it is kept in.
+        var checkFailure = RejectedCredential.CheckFailure(context);
         using var receipt = OperationContextScope.Begin(context.RequestServices);
         var correlationIdAccessor = context.RequestServices.GetRequiredService<ICorrelationIdAccessor>();
         var arcOptions = context.RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value;
@@ -155,6 +161,14 @@ public static class QueryEndpointMapper
         if (reader.ResponseCacheControl is { } cacheControl)
         {
             context.SetResponseHeader("Cache-Control", cacheControl);
+        }
+
+        if (checkFailure is not null)
+        {
+            var logger = GetLogger(context);
+            var refusal = QueryPipeline.AuthorizationPreparationFailure(checkFailure, correlationIdAccessor.Current, () => logger);
+            await WriteQueryResponse(context, refusal, arcOptions, logger);
+            return;
         }
 
         // Refuse an unidentified caller before the reader validates or coerces any request value.

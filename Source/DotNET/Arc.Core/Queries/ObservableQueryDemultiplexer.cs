@@ -80,7 +80,7 @@ public partial class ObservableQueryDemultiplexer(
     const int MaxConcurrentSubscriptionsPerConnection = 8;
 
     readonly ConcurrentDictionary<string, SSEConnectionState> _sseConnections = new();
-    readonly ConcurrentDictionary<FullyQualifiedQueryName, bool> _anonymousQueries = new();
+    readonly ConcurrentDictionary<FullyQualifiedQueryName, QueryAccess> _queryAccess = new();
     readonly ChangeSetComputor _changeSetComputor = new(arcOptions.Value.JsonSerializerOptions);
     int _nextConnectionId;
 

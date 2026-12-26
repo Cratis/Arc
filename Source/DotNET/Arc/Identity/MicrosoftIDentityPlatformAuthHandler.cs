@@ -121,7 +121,14 @@ public class MicrosoftIDentityPlatformAuthHandler : AuthenticationHandler<Authen
     {
         if (!Request.IsValidIdentityRequest())
         {
-            return onBehalfOf ? Reject(OnBehalfOfFailures.MissingRepresentedUser) : Task.FromResult(AuthenticateResult.Fail("Not authenticated - headers missing"));
+            if (onBehalfOf)
+            {
+                return Reject(OnBehalfOfFailures.MissingRepresentedUser);
+            }
+
+            return Task.FromResult(UntrustedForwardedIdentityHeaders.ArePresent(Request.Headers.ContainsKey)
+                ? AuthenticateResult.Fail("Not authenticated - headers missing")
+                : AuthenticateResult.NoResult());
         }
 
         var clientPrincipal = TryGetClientPrincipal();

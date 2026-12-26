@@ -15,6 +15,7 @@ public class when_applying_endpoint_policy : given.a_signed_request
     int _protected;
     int _forbidden;
     int _native;
+    int _nativeWithRejectedForwarding;
     ClaimsPrincipal _nativePrincipal;
     ClaimsPrincipal _anonymousPrincipal;
 
@@ -24,8 +25,9 @@ public class when_applying_endpoint_policy : given.a_signed_request
         _anonymousPrincipal = _context.User;
         _protected = await Apply(new("protected") { RequireAuthentication = true }, false);
         _forbidden = await Apply(new("roles") { RequireAuthentication = true, Roles = "administrator" }, true);
-        _native = await Apply(new("native") { RequireAuthentication = true }, false, native: true);
+        _native = await Apply(new("native") { RequireAuthentication = true }, true, native: true);
         _nativePrincipal = _context.User;
+        _nativeWithRejectedForwarding = await Apply(new("native") { RequireAuthentication = true }, false, native: true);
     }
 
     [Fact] void should_keep_anonymous_endpoints_accessible() => _anonymous.ShouldEqual(200);
@@ -33,6 +35,7 @@ public class when_applying_endpoint_policy : given.a_signed_request
     [Fact] void should_challenge_unauthenticated_protected_requests() => _protected.ShouldEqual(401);
     [Fact] void should_forbid_a_valid_identity_without_the_required_role() => _forbidden.ShouldEqual(403);
     [Fact] void should_preserve_an_earlier_native_success() => _native.ShouldEqual(200);
+    [Fact] void should_refuse_a_native_success_when_the_forwarded_identity_is_rejected() => _nativeWithRejectedForwarding.ShouldEqual(401);
     [Fact] void should_not_augment_native_claims() => _nativePrincipal.Claims.Select(claim => claim.Value).ShouldEqual(["native"]);
 
     async Task<int> Apply(EndpointMetadata metadata, bool valid, bool native = false)
