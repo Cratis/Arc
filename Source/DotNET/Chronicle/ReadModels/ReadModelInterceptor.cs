@@ -18,6 +18,12 @@ public class ReadModelInterceptor<TReadModel>(IReadModels readModels, ILogger<Re
     /// <inheritdoc/>
     public async Task<TReadModel> Intercept(TReadModel readModel)
     {
+        // A query that had to read protected values to search or sort by them has released this instance; a value that is readable is not decrypted again.
+        if (readModel is not null && ReleasedReadModels.Holds(readModel))
+        {
+            return readModel;
+        }
+
         logger.InterceptingReadModel(typeof(TReadModel).FullName ?? typeof(TReadModel).Name);
 
         var releasedReadModel = await readModels.Release(readModel);
