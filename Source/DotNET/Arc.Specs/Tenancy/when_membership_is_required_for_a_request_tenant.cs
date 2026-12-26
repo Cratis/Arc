@@ -5,6 +5,9 @@ using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Reactive;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
@@ -33,6 +36,7 @@ public class when_membership_is_required_for_a_request_tenant
     const string CommandRoute = "/membership-setting/command";
     const string QueryRoute = "/membership-setting/query";
     const string ControllerRoute = "/membership-setting/controller";
+    const string ControllerStreamRoute = "/membership-setting/controller-stream";
 
     [Theory]
     [InlineData(CommandRoute)]
@@ -65,6 +69,27 @@ public class when_membership_is_required_for_a_request_tenant
             response.Content.Headers.ContentType.ShouldBeNull();
             (await response.Content.ReadAsStringAsync(deadline.Token)).ShouldBeEmpty();
         }
+    }
+
+    [Fact]
+    public async Task should_refuse_a_controller_stream_before_sending_headers()
+    {
+        using var deadline = CreateDeadline();
+        var storage = new TenantStorageProbe();
+        await using var app = CreateHost(storage, TenantResolverType.Header);
+        await app.StartAsync(deadline.Token);
+        using var client = CreateClient(app);
+        using var request = new HttpRequestMessage(HttpMethod.Get, ControllerStreamRoute);
+        request.Headers.Add("x-cratis-tenant-id", "north");
+        request.Headers.Add("Accept", "text/event-stream, application/json");
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        (response.Content.Headers.ContentType?.MediaType).ShouldEqual("application/json");
+        response.Headers.Contains("X-Accel-Buffering").ShouldBeFalse();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
+        body.RootElement.GetProperty("isAuthorized").GetBoolean().ShouldBeFalse();
+        storage.Accesses.ShouldBeEmpty();
     }
 
     [Theory]
@@ -261,6 +286,12 @@ public class when_membership_is_required_for_a_request_tenant
         [AllowAnonymous]
         [HttpGet(ControllerRoute)]
         public string Read() => storage.Read(tenants.Current);
+
+        [AllowAnonymous]
+        [HttpGet(ControllerStreamRoute)]
+        public ISubject<string> Stream() => Subject.Create<string>(
+            Observer.Create<string>(_ => { }),
+            Observable.Defer(() => Observable.Return(storage.Read(tenants.Current))));
     }
 
     public class TenantStorageProbe
