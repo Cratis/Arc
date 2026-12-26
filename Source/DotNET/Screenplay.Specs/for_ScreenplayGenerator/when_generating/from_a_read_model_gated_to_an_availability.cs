@@ -10,7 +10,7 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating;
 /// </summary>
 public class from_a_read_model_gated_to_an_availability : a_generated_document
 {
-    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With("""
+    const string Declarations = """
         public class DataQuality : AvailabilityBlock
         {
             protected override IReadOnlyList<AvailabilityTerm> Lines => [];
@@ -22,7 +22,9 @@ public class from_a_read_model_gated_to_an_availability : a_generated_document
         {
             public static IEnumerable<QualityScores> All() => [];
         }
-        """)));
+        """;
+
+    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With(Declarations)));
 
     [Fact] void should_declare_the_availability() => Result.Source.ShouldContain("availability DataQuality");
     [Fact] void should_gate_the_query() => Result.Source.ShouldContain("available with DataQuality");

@@ -21,6 +21,8 @@
         <ProjectReference Include="TestArtifacts/CommandResponseHandlerDependency/CommandResponseHandlerDependency.csproj" />
         <ProjectReference Include="TestArtifacts/FakeCommandResponseHandlerDependency/FakeCommandResponseHandlerDependency.csproj" Aliases="FakeContracts" />
         <ProjectReference Include="TestArtifacts/AvailabilityManifestFixture/AvailabilityManifestFixture.csproj" />
+        <!-- The generator compiles its own copy of the manifest file model, so the types of Arc.Availability stay behind an alias. -->
+        <ProjectReference Include="../../Arc.Availability/Arc.Availability.csproj" Aliases="ArcAvailability" />
         <ProjectReference Include="TestArtifacts/ReferencedConceptCommand/ReferencedConceptCommand.csproj" />
         <ProjectReference Include="TestArtifacts/ReferencedConceptValidator/ReferencedConceptValidator.csproj" />
         <ProjectReference Include="TestArtifacts/TransitiveConceptValidator/TransitiveConceptValidator.csproj" />

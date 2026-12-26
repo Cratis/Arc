@@ -10,7 +10,7 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating;
 /// </summary>
 public class from_a_command_gated_to_audiences : a_generated_document
 {
-    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With("""
+    const string Declarations = """
         public class Plus : Audience;
         public class Preview : Audience;
 
@@ -20,7 +20,9 @@ public class from_a_command_gated_to_audiences : a_generated_document
         {
             public ScoreReset Handle() => new(Vessel);
         }
-        """)));
+        """;
+
+    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With(Declarations)));
 
     [Fact] void should_declare_the_first_audience() => Result.Source.ShouldContain("audience Plus");
     [Fact] void should_declare_the_second_audience() => Result.Source.ShouldContain("audience Preview");

@@ -25,11 +25,14 @@ internal static class ArcOptionsConfiguration
         services.AddOptions<ArcOptions>()
             .Configure<IServiceProvider>((options, provider) =>
                 Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)))
-            .Validate(_ => !bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) || !trust,
+            .Validate(
+                _ => !bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) || !trust,
                 $"{configuration.Path}:Introspection:TrustForwardedIdentityHeaders was removed. Use {configuration.Path}:TrustForwardedIdentityHeaders instead.")
-            .Validate(_ => configuration["Tenancy:DevelopmentTenantId"] is null,
+            .Validate(
+                _ => configuration["Tenancy:DevelopmentTenantId"] is null,
                 $"{configuration.Path}:Tenancy:DevelopmentTenantId was removed. Use {configuration.Path}:Tenancy:FixedTenantId instead.")
-            .Validate(_ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
+            .Validate(
+                _ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
                 $"{configuration.Path}:Switching:RehearsalRoles was removed. Declare who may select each rehearsal with AvailableFor or Authorize instead.");
     }
 
