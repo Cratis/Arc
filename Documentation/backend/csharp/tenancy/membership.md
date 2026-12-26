@@ -32,7 +32,7 @@ public sealed class ClaimsTenantMembership : ITenantMembership
 
 Arc passes the normalized candidate tenant and the effective caller's `ClaimsPrincipal` to the hook. In this example, an authenticated caller with a trusted `tenant=acme` claim can use `acme`. A caller without that claim receives HTTP 403 when an Arc command or query tries to use the tenant. Requests without the header resolve to `TenantId.NotSet`, which this implementation also denies. A denial uses the normal unauthorized result without exception details, even when exception detail exposure is enabled.
 
-Register the hook explicitly; convention-based registration does not supply one. Without a registration, resolver behavior stays unchanged and Arc does not automatically enforce membership. If you register several hooks, all must allow the candidate. Returning `false`, throwing, or failing to resolve a registered hook denies access.
+Register the hook explicitly; convention-based registration does not supply one. By default, without a registration, resolver behavior stays unchanged and Arc does not automatically enforce membership. If you register several hooks, all must allow the candidate. Returning `false`, throwing, or failing to resolve a registered hook denies access.
 
 When no principal is available, Arc passes an unauthenticated `ClaimsPrincipal`; the hook decides whether to allow it. Arc also checks `TenantId.NotSet`, so decide explicitly whether an unset tenant is permitted. Check `TenantId.Default` too if your rule must reject both default aliases.
 
@@ -46,11 +46,25 @@ Reusing a hook instance does not cache its decision. Each verified read checks t
 
 Explicit `ITenantScope.Begin` scopes bypass request membership checks because they represent a tenant chosen by trusted application code. Make the required authorization decision before beginning one.
 
-## Recognize the startup warning
+## Require a membership check for request-selected tenants
 
-Arc logs one warning at host startup when the active resolver is the built-in header, query or subdomain resolver and there is no membership hook. The warning names the resolver and links to this page. It is a diagnostic, not a startup failure. Claim, fixed, development and custom tenancy resolvers do not produce it. The check does not construct hooks in the normal Microsoft DI container, including scoped hooks whose dependencies are available only during a request.
+Set `Cratis:Arc:Tenancy:RequireTenantMembership` to `true` to require a registered check or a declared validating ingress before Arc uses a tenant selected by an HTTP request. The setting is off by default.
 
-If your ingress actually enforces caller-to-tenant membership, explicitly acknowledge that boundary to suppress the warning. AuthProxy's tenant-existence verification alone does not meet this requirement:
+```csharp
+builder.AddCratisArc(options =>
+{
+    options.UseHeaderTenancy();
+    options.Tenancy.RequireTenantMembership = true;
+});
+```
+
+With the setting on and neither configured, the first verified read of a selected tenant is refused in the same way as a membership check that denies access. The requirement applies to header, query, subdomain, and custom resolvers, including subclasses of built-in resolvers. It does not require a check for an unset tenant, background work without a request, an explicit application tenant scope, or the built-in claim, fixed, and development resolvers. If a hook is registered, it still runs as usual.
+
+## Recognize the startup diagnostic
+
+Arc logs one warning at host startup when the active resolver is the built-in header, query or subdomain resolver and there is no membership hook. The warning names the resolver and links to this page. It is a diagnostic, not a startup failure. When `RequireTenantMembership` is off, claim, fixed, development and custom resolvers do not produce this warning. When it is on, Arc logs an error instead for a request-selected resolver with neither a hook nor a declared validating ingress, including custom resolvers. The host still starts. The check does not construct hooks in the normal Microsoft DI container, including scoped hooks whose dependencies are available only during a request.
+
+If your ingress enforces caller-to-tenant membership on every path into the application and callers cannot reach the backend around it, declare that boundary to suppress the diagnostic and satisfy the requirement. AuthProxy's tenant-existence verification alone does not meet this requirement:
 
 ```json
 {
@@ -64,7 +78,7 @@ If your ingress actually enforces caller-to-tenant membership, explicitly acknow
 }
 ```
 
-The default is `false`. `IngressValidatesTenant` is a trusted operator assertion, not topology autodetection. Setting it to `true` **only suppresses the warning**: it does not validate requests, skip a registered hook, or change tenant resolution. Neither the warning nor its suppression provides automatic protection.
+The default is `false`. `IngressValidatesTenant` is a trusted operator assertion, not topology autodetection. Setting it to `true` suppresses the diagnostic and satisfies `RequireTenantMembership` when no hook is registered. It does not validate requests, skip a registered hook, or change tenant resolution. If the ingress does not meet these conditions, register an `ITenantMembership` instead.
 
 Enable it only when the ingress enforces caller-to-tenant membership and direct backend bypass is prevented. Isolate backend listeners so callers cannot reach them except through that ingress, and trust forwarded identity and tenant information only from that boundary. Apply the same boundary to HTTP, WebSocket and SSE traffic; Arc cannot infer or enforce this deployment isolation from the setting.
 
