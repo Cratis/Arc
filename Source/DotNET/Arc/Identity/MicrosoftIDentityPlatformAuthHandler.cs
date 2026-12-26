@@ -28,7 +28,7 @@ public class MicrosoftIDentityPlatformAuthHandler : AuthenticationHandler<Authen
     public const string SchemeName = "MicrosoftIdentityPlatform";
 
     readonly ILogger<MicrosoftIDentityPlatformAuthHandler> _logger;
-    readonly IOptionsMonitor<ArcOptions>? _arcOptions;
+    readonly IOptionsMonitor<ArcOptions> _arcOptions;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MicrosoftIDentityPlatformAuthHandler"/> class.
@@ -37,37 +37,11 @@ public class MicrosoftIDentityPlatformAuthHandler : AuthenticationHandler<Authen
     /// <param name="arcOptions">The <see cref="ArcOptions"/> that decide whether forwarded identity headers are trusted.</param>
     /// <param name="loggerFactory">The <see cref="ILoggerFactory"/>.</param>
     /// <param name="encoder">The <see cref="UrlEncoder"/>.</param>
-    [ActivatorUtilitiesConstructor]
     public MicrosoftIDentityPlatformAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         IOptionsMonitor<ArcOptions> arcOptions,
         ILoggerFactory loggerFactory,
         UrlEncoder encoder)
-        : this(loggerFactory, options, encoder, arcOptions)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MicrosoftIDentityPlatformAuthHandler"/> class,
-    /// resolving the host's trust setting from request services when authentication runs.
-    /// </summary>
-    /// <param name="options">The <see cref="IOptionsMonitor{TOptions}"/>.</param>
-    /// <param name="loggerFactory">The <see cref="ILoggerFactory"/>.</param>
-    /// <param name="encoder">The <see cref="UrlEncoder"/>.</param>
-    [Obsolete("Use the constructor accepting IOptionsMonitor<ArcOptions>. Forwarded identity headers are untrusted unless the host opts in.")]
-    public MicrosoftIDentityPlatformAuthHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        ILoggerFactory loggerFactory,
-        UrlEncoder encoder)
-        : this(loggerFactory, options, encoder, null)
-    {
-    }
-
-    MicrosoftIDentityPlatformAuthHandler(
-        ILoggerFactory loggerFactory,
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        UrlEncoder encoder,
-        IOptionsMonitor<ArcOptions>? arcOptions)
         : base(options, loggerFactory, encoder)
     {
         _arcOptions = arcOptions;
@@ -82,7 +56,7 @@ public class MicrosoftIDentityPlatformAuthHandler : AuthenticationHandler<Authen
     /// <inheritdoc/>
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var arcOptions = _arcOptions ?? Context.RequestServices.GetService<IOptionsMonitor<ArcOptions>>();
+        var arcOptions = _arcOptions;
         var requestContext = new Cratis.Arc.AspNetCore.Http.AspNetCoreHttpRequestContext(Context);
         if (IsRefusedByHop(arcOptions, requestContext))
         {

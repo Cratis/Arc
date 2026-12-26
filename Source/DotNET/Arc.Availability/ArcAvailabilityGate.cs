@@ -10,8 +10,6 @@ using Cratis.DependencyInjection;
 using Cratis.Types;
 using Microsoft.Extensions.DependencyInjection;
 
-#pragma warning disable CS0618 // The string-based attributes are obsolete, and still honored until they are removed.
-
 namespace Cratis.Arc.Availability;
 
 /// <summary>
@@ -44,7 +42,7 @@ public class ArcAvailabilityGate(ArcAvailabilityOptions options, IAvailabilityEv
     /// Gets the gates of the namespaces, which are the modules, features and slices that carry one.
     /// </summary>
     public IReadOnlyList<(string Namespace, AvailabilityExpression Gate)> Scopes =>
-        [.. options.Namespaces.Select(_ => (_.Namespace, _.Gate)).Concat(_markers.Value)];
+        _markers.Value;
 
     /// <summary>
     /// Gets the gates down the path of a part, outermost first. Every one must hold.
@@ -84,10 +82,10 @@ public class ArcAvailabilityGate(ArcAvailabilityOptions options, IAvailabilityEv
     {
         var declared = types.All.Where(type =>
             (type.IsClass || type.IsValueType) &&
-            (type.IsDefined(typeof(AvailableForAttribute), false) || type.IsDefined(typeof(AvailableWithAttribute), false) || HasTypedGate(type)));
+            HasTypedGate(type));
         var registered = options.Parts.Select(_ => _.Part);
         var markers = TypedAvailability.MarkerNamespaces(types);
-        var inNamespaces = types.All.Where(type => type.Namespace is not null && (options.Namespaces.Any(_ => InNamespace(type, _.Namespace)) || markers.Any(_ => InNamespace(type, _))));
+        var inNamespaces = types.All.Where(type => type.Namespace is not null && markers.Any(_ => InNamespace(type, _)));
         return [.. declared.Concat(registered).Concat(inNamespaces).Distinct()];
     }
 
@@ -170,29 +168,12 @@ public class ArcAvailabilityGate(ArcAvailabilityOptions options, IAvailabilityEv
     List<AvailabilityExpression> BuildPath(Type part)
     {
         var path = new List<AvailabilityExpression>();
-        path.AddRange(options.Namespaces
-            .Where(_ => InNamespace(part, _.Namespace))
-            .OrderBy(_ => _.Namespace.Length)
-            .Select(_ => _.Gate));
         path.AddRange(_markers.Value
             .Where(_ => InNamespace(part, _.Namespace))
             .OrderBy(_ => _.Namespace.Length)
             .Select(_ => _.Gate));
         path.AddRange(options.Parts.Where(_ => _.Part == part).Select(_ => _.Gate));
         path.AddRange(TypedAvailability.Gates(part, _conditions));
-        foreach (var attribute in part.GetCustomAttributes(false))
-        {
-            switch (attribute)
-            {
-                case AvailableForAttribute availableFor:
-                    path.Add(AvailabilityExpression.For([.. availableFor.Audiences.Select(audience => new AudienceName(audience))]));
-                    break;
-                case AvailableWithAttribute availableWith:
-                    path.Add(AvailabilityExpression.With(availableWith.Name));
-                    break;
-            }
-        }
-
         return path;
     }
 

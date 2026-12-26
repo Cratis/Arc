@@ -63,7 +63,7 @@ internal static class RuntimeTypeFallback
 
         WarnWhenDynamicCodeIsUnavailable(_logger, value.GetType(), RuntimeFeature.IsDynamicCodeSupported);
         _bindCount++;
-        Bind(value, config);
+        config.Bind(value);
         return true;
     }
 
@@ -81,21 +81,5 @@ internal static class RuntimeTypeFallback
         }
 
         logger.RuntimeSubtypeBoundWithoutDynamicCode(type.FullName ?? type.Name);
-    }
-
-    [RequiresUnreferencedCode("Binds members of a runtime subtype that the trimmer can not see.")]
-    [RequiresDynamicCode("The stock binder instantiates generic types.")]
-    static void Bind(object instance, IConfiguration config)
-    {
-        // The obsolete OverridePermission setting is read by Arc, never by the stock binder, so a malformed value is
-        // reported at startup without failing the host or echoing the configured text, as on the declared-table path.
-        if (LegacyOverridePermissionMember.PathWithin(instance) is not { } legacyPath)
-        {
-            config.Bind(instance);
-            return;
-        }
-
-        new ConfigurationWithoutKey(config, legacyPath).Bind(instance);
-        LegacyOverridePermissionMember.ReadAfterStockBinding(instance, config);
     }
 }

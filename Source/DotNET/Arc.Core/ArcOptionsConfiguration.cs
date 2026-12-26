@@ -19,11 +19,18 @@ internal static class ArcOptionsConfiguration
     /// </summary>
     /// <param name="services">The host services.</param>
     /// <param name="configuration">The Arc configuration section.</param>
-    internal static void Configure(IServiceCollection services, IConfiguration configuration)
+    internal static void Configure(IServiceCollection services, IConfigurationSection configuration)
     {
         services.AddSingleton<IOptionsChangeTokenSource<ArcOptions>>(new ConfigurationChangeTokenSource<ArcOptions>(configuration));
-        services.AddOptions<ArcOptions>().Configure<IServiceProvider>((options, provider) =>
-            Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)));
+        services.AddOptions<ArcOptions>()
+            .Configure<IServiceProvider>((options, provider) =>
+                Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)))
+            .Validate(_ => !bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) || !trust,
+                $"{configuration.Path}:Introspection:TrustForwardedIdentityHeaders was removed. Use {configuration.Path}:TrustForwardedIdentityHeaders instead.")
+            .Validate(_ => configuration["Tenancy:DevelopmentTenantId"] is null,
+                $"{configuration.Path}:Tenancy:DevelopmentTenantId was removed. Use {configuration.Path}:Tenancy:FixedTenantId instead.")
+            .Validate(_ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
+                $"{configuration.Path}:Switching:RehearsalRoles was removed. Declare who may select each rehearsal with AvailableFor or Authorize instead.");
     }
 
     /// <summary>

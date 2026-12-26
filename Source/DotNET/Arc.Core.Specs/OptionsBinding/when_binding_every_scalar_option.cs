@@ -19,7 +19,7 @@ public class when_binding_every_scalar_option : given_a_parity_run
         ["Cratis:Arc:Tenancy:BaseDomain"] = "example.test",
         ["Cratis:Arc:Tenancy:QueryParameter"] = "tid",
         ["Cratis:Arc:Tenancy:ClaimType"] = "tid",
-        ["Cratis:Arc:Tenancy:DevelopmentTenantId"] = "dev",
+        ["Cratis:Arc:Tenancy:FixedTenantId"] = "dev",
         ["Cratis:Arc:ConnectionResolution:CacheDuration"] = "00:01:30",
         ["Cratis:Arc:ConnectionResolution:CacheCapacity"] = "250",
         ["Cratis:Arc:ConnectionResolution:Connection:Resolver"] = "Template",

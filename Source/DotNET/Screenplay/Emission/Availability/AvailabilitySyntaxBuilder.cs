@@ -178,7 +178,7 @@ public partial class AvailabilitySyntaxBuilder(ScreenplayDiagnostics diagnostics
                 {
                     diagnostics.Warning(
                         ScreenplayDiagnosticCodes.AvailabilityNotRepresentable,
-                        $"The gate [AvailableFor(\"{audience.Audience}\")] names an audience that is not an identifier and was left out; the part is not gated in the model",
+                        $"The gate names an audience '{audience.Audience}' that is not an identifier and was left out; the part is not gated in the model",
                         location);
                     return null;
                 }
@@ -210,7 +210,7 @@ public partial class AvailabilitySyntaxBuilder(ScreenplayDiagnostics diagnostics
         {
             diagnostics.Warning(
                 ScreenplayDiagnosticCodes.AvailabilityNotRepresentable,
-                $"The gate [AvailableWith(\"{name}\")] names an availability that is not an identifier and was left out; the part is not gated in the model",
+                $"The gate names an availability '{name}' that is not an identifier and was left out; the part is not gated in the model",
                 location);
             return null;
         }

@@ -11,7 +11,7 @@ public class when_the_same_envelope_is_decided_in_different_service_scopes : giv
     AvailabilityDecision _first;
     AvailabilityDecision _second;
 
-    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(AvailabilityExpression.When(
+    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(new AvailableWhen(
         new ContextComparison("tenant", ComparisonOperator.Equal, "acme")));
 
     async Task Because()

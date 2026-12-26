@@ -21,7 +21,7 @@ public class an_availability_host : Specification
     protected IServiceScope _scope;
     protected IAvailabilityGate _gate;
 
-    protected virtual IEnumerable<Type> Types => [typeof(PlusCommand), typeof(UngatedCommand), typeof(Fleet.Quality.ScoresReadModel), typeof(Fleet.Billing.InvoiceCommand)];
+    protected virtual IEnumerable<Type> Types => [typeof(PlusCommand), typeof(UngatedCommand), typeof(Fleet.Quality.ScoresReadModel), typeof(Fleet.Billing.InvoiceCommand), typeof(Fleet.FleetScope), typeof(Fleet.Quality.QualityScope)];
 
     protected virtual IAudienceSource AudienceSource => _audiences;
 
@@ -35,9 +35,6 @@ public class an_availability_host : Specification
 
     protected virtual void Configure(ArcAvailabilityOptions options)
     {
-        options
-            .GateNamespace("Cratis.Arc.Availability.given.Fleet", AvailabilityExpression.For("Preview", "Plus"))
-            .GateNamespace("Cratis.Arc.Availability.given.Fleet.Quality", AvailabilityExpression.For("Plus"));
     }
 
     void Establish()
@@ -77,7 +74,7 @@ public class an_availability_host : Specification
         _root.Dispose();
     }
 
-    [AvailableFor("Plus")]
+    [AvailableFor<TypedDeclarations.Plus>]
     public record PlusCommand;
 
     public record UngatedCommand;

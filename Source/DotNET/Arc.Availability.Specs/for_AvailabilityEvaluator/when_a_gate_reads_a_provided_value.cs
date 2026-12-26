@@ -20,7 +20,7 @@ public class when_a_gate_reads_a_provided_value : Specification
                 "vessel", new ReadModelContextValueProvider(query, "VesselByKey", "arguments.vesselId"), ContextScope.Application)),
             new Dictionary<string, object?> { ["arguments"] = new Dictionary<string, object?> { ["vesselId"] = "v1" } });
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.When(new ContextComparison("vessel.commercialPackage", ComparisonOperator.In, "Plus", "Pro")),
+            new AvailableWhen(new ContextComparison("vessel.commercialPackage", ComparisonOperator.In, "Plus", "Pro")),
             request);
     }
 

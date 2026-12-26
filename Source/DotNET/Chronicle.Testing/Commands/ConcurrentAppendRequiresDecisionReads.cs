@@ -6,4 +6,4 @@ namespace Cratis.Arc.Chronicle.Testing.Commands;
 /// <summary>
 /// The exception that is thrown when competing events are queued on a scenario that did not enable decision reads.
 /// </summary>
-public class ConcurrentAppendRequiresDecisionReads() : Exception("AppendConcurrently requires UseDecisionReads().");
+public class ConcurrentAppendRequiresDecisionReads() : Exception("AppendConcurrently requires EnableDecisionReads().");

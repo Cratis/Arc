@@ -88,20 +88,4 @@ public sealed class McpBuilder
         _exposure.ExposeQuery<TReadModel>(method, name, description);
         return this;
     }
-
-    /// <summary>
-    /// Exposes a query as a read tool.
-    /// </summary>
-    /// <param name="fullyQualifiedQueryName">The fully qualified query name, as in "Namespace.ReadModel.Method".</param>
-    /// <param name="name">The snake_case tool name.</param>
-    /// <param name="description">The tool description.</param>
-    /// <returns>The builder for continuation.</returns>
-    [Obsolete("Use ExposeQuery<TReadModel>(nameof(...)) or [ExposeOverMcp]. Will be removed in a future major version.")]
-    public McpBuilder ExposeQuery(string fullyQualifiedQueryName, string name, string description)
-    {
-#pragma warning disable CS0618 // Forwarding to the equally obsolete exposure overload.
-        _exposure.ExposeQuery(fullyQualifiedQueryName, name, description);
-#pragma warning restore CS0618
-        return this;
-    }
 }

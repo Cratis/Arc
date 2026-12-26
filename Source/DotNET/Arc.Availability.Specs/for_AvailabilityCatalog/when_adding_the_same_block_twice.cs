@@ -9,8 +9,8 @@ public class when_adding_the_same_block_twice : Specification
 
     void Because() => _error = Catch.Exception(() =>
         new AvailabilityCatalog()
-            .Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.For("Plus")))
-            .Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.For("Plus"))));
+            .Add(AvailabilityDefinition.FromLines("A", new AvailableForAudience("Plus")))
+            .Add(AvailabilityDefinition.FromLines("A", new AvailableForAudience("Plus"))));
 
     [Fact] void should_refuse() => _error.ShouldBeOfExactType<InvalidOperationException>();
 }

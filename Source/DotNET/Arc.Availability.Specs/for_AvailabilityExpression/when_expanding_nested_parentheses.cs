@@ -9,11 +9,11 @@ public class when_expanding_nested_parentheses : Specification
 
     /// <summary>(A or B) and (C or (D and E)).</summary>
     void Because() => _result = AlternativeText.Of(
-        AvailabilityExpression.AllOf(
-            AvailabilityExpression.For("A", "B"),
-            AvailabilityExpression.AnyOf(
-                AvailabilityExpression.For("C"),
-                AvailabilityExpression.AllOf(AvailabilityExpression.For("D"), AvailabilityExpression.For("E")))).Alternatives());
+        new AvailabilityAnd([
+            new AvailabilityOr([new AvailableForAudience("A"), new AvailableForAudience("B")]),
+            new AvailabilityOr([
+                new AvailableForAudience("C"),
+                new AvailabilityAnd([new AvailableForAudience("D"), new AvailableForAudience("E")])])]).Alternatives());
 
     [Fact] void should_distribute_and_over_or() => _result.ShouldEqual("A+C|A+D+E|B+C|B+D+E");
 }

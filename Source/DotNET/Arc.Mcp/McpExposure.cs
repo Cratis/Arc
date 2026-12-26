@@ -61,22 +61,4 @@ public sealed class McpExposure
         _declarations.Add(new McpExposureDeclaration(McpToolKind.Query, new McpQueryReference(typeof(TReadModel), method), name, description));
         return this;
     }
-
-    /// <summary>
-    /// Exposes a query as a read tool.
-    /// </summary>
-    /// <param name="fullyQualifiedQueryName">The fully qualified query name, as in "Namespace.ReadModel.Method".</param>
-    /// <param name="name">The snake_case tool name.</param>
-    /// <param name="description">The tool description.</param>
-    /// <returns>The exposure for continuation.</returns>
-    [Obsolete("Use ExposeQuery<TReadModel>(nameof(...)) or [ExposeOverMcp]. Will be removed in a future major version.")]
-    public McpExposure ExposeQuery(string fullyQualifiedQueryName, string name, string description) =>
-        ExposeQueryNamed(fullyQualifiedQueryName, name, description);
-
-    McpExposure ExposeQueryNamed(string fullyQualifiedQueryName, string name, string description)
-    {
-        ArgumentNullException.ThrowIfNull(fullyQualifiedQueryName);
-        _declarations.Add(new McpExposureDeclaration(McpToolKind.Query, fullyQualifiedQueryName, name, description));
-        return this;
-    }
 }

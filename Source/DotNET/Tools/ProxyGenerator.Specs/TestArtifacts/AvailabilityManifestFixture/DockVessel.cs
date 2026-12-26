@@ -7,8 +7,8 @@ using Cratis.Arc.Commands.ModelBound;
 namespace Cratis.Arc.ProxyGenerator.Specs.AvailabilityManifestFixture;
 
 [Command]
-[AvailableFor("Plus", "Preview")]
-[AvailableWith("Paid")]
+[AvailableFor<Plus, Preview>]
+[Available<Paid>]
 public class DockVessel
 {
     public string VesselId { get; set; } = string.Empty;
@@ -16,4 +16,17 @@ public class DockVessel
     public void Handle()
     {
     }
+}
+
+/// <summary>The Plus audience.</summary>
+public class Plus : Audience;
+
+/// <summary>The Preview audience.</summary>
+public class Preview : Audience;
+
+/// <summary>The Paid availability block.</summary>
+public class Paid : AvailabilityBlock
+{
+    /// <inheritdoc/>
+    protected override IReadOnlyList<AvailabilityTerm> Lines => [];
 }

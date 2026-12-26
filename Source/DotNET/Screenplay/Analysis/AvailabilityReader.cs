@@ -8,7 +8,7 @@ namespace Cratis.Arc.Screenplay.Analysis;
 
 /// <summary>
 /// Reads the availability gates a type carries as attributes: <c>[AvailableFor&lt;Audience&gt;]</c>, <c>[Available&lt;Block&gt;]</c>
-/// and <c>[AvailableWhen&lt;Condition&gt;]</c>, and the obsolete string forms <c>[AvailableFor("name")]</c> and <c>[AvailableWith("name")]</c>.
+/// and <c>[AvailableWhen&lt;Condition&gt;]</c>.
 /// </summary>
 public static class AvailabilityReader
 {
@@ -64,24 +64,6 @@ public static class AvailabilityReader
             {
                 return new(new ConditionRequirementModel(new OpaqueConditionModel(AvailabilityTerms.OpaqueName(argument))));
             }
-
-            return null;
-        }
-
-        if (attributeClass.Is(WellKnownTypeNames.AvailableForAttribute))
-        {
-            var audiences = attribute.ConstructorArguments
-                .SelectMany(_ => _.Kind == TypedConstantKind.Array ? _.Values.Select(value => value.Value) : [_.Value])
-                .OfType<string>()
-                .ToList();
-
-            return audiences.Count == 0 ? null : AvailabilityGateModel.ForAudiences(audiences);
-        }
-
-        if (attributeClass.Is(WellKnownTypeNames.AvailableWithAttribute) &&
-            attribute.ConstructorArguments.FirstOrDefault().Value is string name)
-        {
-            return AvailabilityGateModel.WithAvailability(name);
         }
 
         return null;

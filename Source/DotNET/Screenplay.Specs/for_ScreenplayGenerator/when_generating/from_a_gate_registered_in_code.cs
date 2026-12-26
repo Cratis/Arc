@@ -20,12 +20,12 @@ public class from_a_gate_registered_in_code : a_generated_document
         public static class Composition
         {
             public static void Configure(ArcAvailabilityOptions options) =>
-                options.GateNamespace("Library.Fleet", "Plus");
+                options.Gate<ResetScore>("Plus");
         }
         """;
 
     void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.HostLibraries), (AvailabilitySources.Path, AvailabilitySources.With(Registration)));
 
-    [Fact] void should_warn() => Result.Diagnostics.Count(_ => _.Code == "SP0080" && _.Message.Contains("GateNamespace")).ShouldEqual(1);
+    [Fact] void should_warn() => Result.Diagnostics.Count(_ => _.Code == "SP0080").ShouldEqual(1);
     [Fact] void should_state_no_gate() => Result.Source.ShouldNotContain("available ");
 }

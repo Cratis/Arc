@@ -8,8 +8,8 @@ public class when_a_named_block_does_not_hold : Specification
     AvailabilityResult _result;
 
     async Task Because() =>
-        _result = await new AvailabilityEvaluator(new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("DataQuality", AvailabilityExpression.For("Plus"), AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Available))))).Evaluate(
-            AvailabilityExpression.With("DataQuality"),
+        _result = await new AvailabilityEvaluator(new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("DataQuality", new AvailableForAudience("Plus"), new AvailableWhen(new FixedCondition(AvailabilityOutcome.Available))))).Evaluate(
+            new AvailableWith("DataQuality"),
             Requests.For(Requests.Holding("Other")));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unavailable);

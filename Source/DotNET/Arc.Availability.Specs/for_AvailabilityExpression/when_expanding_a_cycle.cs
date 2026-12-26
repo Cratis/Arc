@@ -10,9 +10,9 @@ public class when_expanding_a_cycle : Specification
     void Because()
     {
         var catalog = new AvailabilityCatalog()
-            .Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.With("B")))
-            .Add(AvailabilityDefinition.FromLines("B", AvailabilityExpression.With("A")));
-        _error = Catch.Exception(() => AvailabilityExpression.With("A").Alternatives(catalog));
+            .Add(AvailabilityDefinition.FromLines("A", new AvailableWith("B")))
+            .Add(AvailabilityDefinition.FromLines("B", new AvailableWith("A")));
+        _error = Catch.Exception(() => new AvailableWith("A").Alternatives(catalog));
     }
 
     [Fact] void should_report_the_cycle() => _error.ShouldBeOfExactType<CircularAvailabilityException>();

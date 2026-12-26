@@ -7,7 +7,7 @@ public class when_expanding_with_without_a_catalog : Specification
 {
     Exception _error;
 
-    void Because() => _error = Catch.Exception(() => AvailabilityExpression.With("Staff").Alternatives());
+    void Because() => _error = Catch.Exception(() => new AvailableWith("Staff").Alternatives());
 
     [Fact] void should_refuse() => _error.ShouldBeOfExactType<InvalidOperationException>();
 }

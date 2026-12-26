@@ -9,7 +9,7 @@ public class when_parentheses_change_the_grouping : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.AllOf(AvailabilityExpression.AnyOf(AvailabilityExpression.For("Plus"), AvailabilityExpression.For("Preview")), AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Available))),
+            new AvailabilityAnd([new AvailabilityOr([new AvailableForAudience("Plus"), new AvailableForAudience("Preview")]), new AvailableWhen(new FixedCondition(AvailabilityOutcome.Available))]),
             Requests.For(Requests.Holding("Preview")));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Available);

@@ -195,13 +195,12 @@ public class when_using_decision_mode
         Assert.Throws<PinnedReadModelCannotProvideDecisionToken>(() => scenario.Given.ForEventSource(EventSourceId.New()).ReadModel(new DecisionState(Guid.NewGuid())));
     }
 
-#pragma warning disable CS0618 // These compatibility specs deliberately exercise the obsolete switch.
     [Fact]
     public void legacy_events_cannot_be_silently_transferred_to_decision_mode()
     {
         using var scenario = new CommandScenario<when_automatically_enabling_decision_reads.Ordinary>();
         scenario.Given.ForEventSource(EventSourceId.New()).Events(new DecisionStateChanged());
-        Assert.Throws<DecisionReadsMustBeEnabledBeforeSeeding>(scenario.UseDecisionReads);
+        Assert.Throws<DecisionReadsMustBeEnabledBeforeSeeding>(scenario.EnableDecisionReads);
     }
 
     [Fact]
@@ -209,10 +208,8 @@ public class when_using_decision_mode
     {
         await using var scenario = new CommandScenario<when_automatically_enabling_decision_reads.Ordinary>();
         await scenario.EventLog.Append(EventSourceId.New(), new DecisionStateChanged());
-        Assert.Throws<DecisionReadsMustBeEnabledBeforeSeeding>(scenario.UseDecisionReads);
+        Assert.Throws<DecisionReadsMustBeEnabledBeforeSeeding>(scenario.EnableDecisionReads);
     }
-
-#pragma warning restore CS0618
 
     [Fact]
     public void decision_scenario_does_not_expose_a_second_event_scenario()
@@ -221,16 +218,13 @@ public class when_using_decision_mode
         Assert.Throws<EventScenarioUnavailableInDecisionMode>(() => scenario.EventScenario);
     }
 
-#pragma warning disable CS0618 // This compatibility spec deliberately exercises the obsolete switch.
     [Fact]
     public void custom_execution_scope_is_refused_instead_of_silently_dropped()
     {
         using var scenario = new CommandScenario<when_automatically_enabling_decision_reads.Ordinary>();
         scenario.Services.AddSingleton<ICommandExecutionScope>(new DecisionScenarioConcurrentAppendScope());
-        Assert.Throws<DecisionScenarioCannotOrderCustomExecutionScopes>(scenario.UseDecisionReads);
+        Assert.Throws<DecisionScenarioCannotOrderCustomExecutionScopes>(scenario.EnableDecisionReads);
     }
-
-#pragma warning restore CS0618
 
     [Fact]
     public async Task unmarked_read_is_refused_before_a_returned_event_can_append()

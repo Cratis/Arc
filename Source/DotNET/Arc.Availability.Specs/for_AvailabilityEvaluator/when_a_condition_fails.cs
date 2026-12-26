@@ -9,7 +9,7 @@ public class when_a_condition_fails : Specification
 
     async Task Because() => _error = await Catch.Exception(async () =>
         await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Available, fails: true)),
+            new AvailableWhen(new FixedCondition(AvailabilityOutcome.Available, fails: true)),
             Requests.For(Requests.Holding())));
 
     [Fact] void should_surface_the_failure_instead_of_a_denial() => _error.ShouldBeOfExactType<InvalidOperationException>();

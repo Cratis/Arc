@@ -8,7 +8,7 @@ public class when_validating_a_use_of_an_undefined_block : Specification
     Exception _error;
 
     void Because() => _error = Catch.Exception(() =>
-        new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.With("Missing"))).Validate());
+        new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("A", new AvailableWith("Missing"))).Validate());
 
     [Fact] void should_throw_an_undefined_error() => _error.ShouldBeOfExactType<UndefinedAvailabilityException>();
 }

@@ -19,7 +19,6 @@ namespace Cratis.Arc.ProxyGenerator;
 static class AvailabilityManifestWriter
 {
     const string ForAttribute = "AvailableForAttribute";
-    const string WithAttribute = "AvailableWithAttribute";
     const string BlockAttribute = "AvailableAttribute";
     const string WhenAttribute = "AvailableWhenAttribute";
 
@@ -171,8 +170,6 @@ static class AvailabilityManifestWriter
 
     static IEnumerable<ManifestExpression> Gates(Type type)
     {
-        var typed = new List<ManifestExpression>();
-        var legacy = new List<ManifestExpression>();
         foreach (var attribute in type.GetCustomAttributesData())
         {
             var attributeType = attribute.AttributeType;
@@ -181,24 +178,16 @@ static class AvailabilityManifestWriter
             switch (name)
             {
                 case ForAttribute when arguments.Length > 0:
-                    typed.Add(Any(arguments.Select(_ => (ManifestExpression)new ManifestFor(_.Name))));
-                    break;
-                case ForAttribute:
-                    legacy.Add(Any(StringsOf(attribute).Select(_ => (ManifestExpression)new ManifestFor(_))));
+                    yield return Any(arguments.Select(_ => (ManifestExpression)new ManifestFor(_.Name)));
                     break;
                 case BlockAttribute when arguments.Length == 1:
-                    typed.Add(new ManifestWith(arguments[0].Name));
+                    yield return new ManifestWith(arguments[0].Name);
                     break;
                 case WhenAttribute when arguments.Length == 1:
-                    typed.Add(new ManifestWhen(new ManifestNamedCondition(arguments[0].FullName ?? arguments[0].Name, string.Empty)));
-                    break;
-                case WithAttribute when attribute.ConstructorArguments.Count == 1 && attribute.ConstructorArguments[0].Value is string block:
-                    legacy.Add(new ManifestWith(block));
+                    yield return new ManifestWhen(new ManifestNamedCondition(arguments[0].FullName ?? arguments[0].Name, string.Empty));
                     break;
             }
         }
-
-        return typed.Concat(legacy);
     }
 
     static ManifestExpression Any(IEnumerable<ManifestExpression> items)
@@ -206,11 +195,6 @@ static class AvailabilityManifestWriter
         var list = items.ToList();
         return list.Count == 1 ? list[0] : new ManifestAny(list);
     }
-
-    static IEnumerable<string> StringsOf(CustomAttributeData attribute) =>
-        attribute.ConstructorArguments.Count == 1 && attribute.ConstructorArguments[0].Value is IEnumerable<CustomAttributeTypedArgument> values
-            ? values.Select(_ => _.Value).OfType<string>()
-            : [];
 
     static IEnumerable<ManifestNamedCondition> NamedConditions(ManifestExpression expression) => expression switch
     {

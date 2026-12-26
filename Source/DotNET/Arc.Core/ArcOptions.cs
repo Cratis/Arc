@@ -23,8 +23,6 @@ namespace Cratis.Arc;
 /// </summary>
 public class ArcOptions
 {
-    bool _trustForwardedIdentityHeaders;
-
     /// <summary>
     /// Initializes a new instance of the <see cref="ArcOptions"/> class.
     /// </summary>
@@ -91,17 +89,10 @@ public class ArcOptions
     /// own, such as Azure App Service or Container Apps authentication (EasyAuth) or Cratis AuthProxy.
     /// </para>
     /// <para>
-    /// Bound from <c>Cratis:Arc:TrustForwardedIdentityHeaders</c>. The obsolete
-    /// <c>Cratis:Arc:Introspection:TrustForwardedIdentityHeaders</c> setting also turns it on.
+    /// Bound from <c>Cratis:Arc:TrustForwardedIdentityHeaders</c>.
     /// </para>
     /// </remarks>
-    public bool TrustForwardedIdentityHeaders
-    {
-#pragma warning disable CS0618 // Type or member is obsolete - the introspection setting is honored as an alias
-        get => _trustForwardedIdentityHeaders || (Introspection?.TrustForwardedIdentityHeaders ?? false);
-#pragma warning restore CS0618
-        set => _trustForwardedIdentityHeaders = value;
-    }
+    public bool TrustForwardedIdentityHeaders { get; set; }
 
     /// <summary>
     /// Gets or sets the options for accepting on-behalf forwards from Cratis AuthProxy, bound from

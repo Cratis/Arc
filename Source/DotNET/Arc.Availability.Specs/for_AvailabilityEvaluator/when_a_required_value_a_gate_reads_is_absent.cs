@@ -11,7 +11,7 @@ public class when_a_required_value_a_gate_reads_is_absent : Specification
     Exception _error;
 
     async Task Because() => _error = await Catch.Exception(async () => await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-        AvailabilityExpression.When(new ContextComparison("vessel.hasReported", ComparisonOperator.IsTrue)),
+        new AvailableWhen(new ContextComparison("vessel.hasReported", ComparisonOperator.IsTrue)),
         Requests.For(
             Requests.Holding(),
             new ContextValueCatalog().Declare(new ContextValueDeclaration(

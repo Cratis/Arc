@@ -11,8 +11,8 @@ public class when_using_the_existing_definition_calls : Specification
 
     void Because()
     {
-        _constructed = new AvailabilityDefinition("A", AvailabilityExpression.For("X"));
-        _fromLines = AvailabilityDefinition.FromLines("B", AvailabilityExpression.For("X"), AvailabilityExpression.For("Y"));
+        _constructed = new AvailabilityDefinition("A", new AvailableForAudience("X"));
+        _fromLines = AvailabilityDefinition.FromLines("B", new AvailableForAudience("X"), new AvailableForAudience("Y"));
         _empty = new InMemoryAvailabilityManifest().Current;
     }
 

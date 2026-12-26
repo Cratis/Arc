@@ -13,7 +13,7 @@ public class when_building_entries_from_the_engine_types : Specification
 
     void Because()
     {
-        _definition = AvailabilityDefinition.FromLines("Staff", "Internal people", AvailabilityExpression.For("Admin", "Operator"));
+        _definition = AvailabilityDefinition.FromLines("Staff", "Internal people", new AvailabilityOr([new AvailableForAudience("Admin"), new AvailableForAudience("Operator")]));
         var catalog = new AvailabilityCatalog().Add(_definition);
         var provider = new FixedProvider();
         _value = ContextValueEntry.From(new ContextValueDeclaration("vessel", provider, ContextScope.Of("Onboarding"), false), "Vessel");
@@ -22,7 +22,7 @@ public class when_building_entries_from_the_engine_types : Specification
             "model.play",
             [new AudienceDeclaration("Admin", "Runs the place", "Onboarding")],
             [AvailabilityBlockEntry.From(_definition, catalog, "Onboarding")],
-            [AvailabilityGateEntry.From("Onboarding/AddVessel", AvailabilityExpression.With("Staff"), catalog)],
+            [AvailabilityGateEntry.From("Onboarding/AddVessel", new AvailableWith("Staff"), catalog)],
             [_value],
             [new PersonaEntry("Sam", ["Admin"])]));
     }

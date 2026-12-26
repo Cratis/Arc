@@ -77,7 +77,6 @@ public static class RehearsalServiceCollectionExtensions
             services.AddSingleton<IHostedService>(serviceProvider => serviceProvider.GetRequiredService<RehearsalConfigurationReport>());
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiscoveryEndpointContributor, RehearsalDiscoveryEndpoints>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LegacyOverrideSettingsStartup>());
         return services;
     }
 }

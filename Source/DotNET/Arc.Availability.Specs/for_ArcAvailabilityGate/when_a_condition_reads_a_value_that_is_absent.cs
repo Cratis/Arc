@@ -8,7 +8,7 @@ public class when_a_condition_reads_a_value_that_is_absent : given.an_availabili
     AvailabilityDecision _decision;
 
     protected override void Configure(ArcAvailabilityOptions options) =>
-        options.Gate<given.an_availability_host.UngatedCommand>(AvailabilityExpression.When(new ContextComparison("vessel.commercialPackage", ComparisonOperator.NotEqual, "Basic")));
+        options.Gate<given.an_availability_host.UngatedCommand>(new AvailableWhen(new ContextComparison("vessel.commercialPackage", ComparisonOperator.NotEqual, "Basic")));
 
     async Task Because() => _decision = await _gate.Decide(typeof(given.an_availability_host.UngatedCommand), _scope.ServiceProvider, CancellationToken.None);
 

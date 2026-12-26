@@ -11,13 +11,11 @@ namespace Cratis.Arc.Availability;
 /// </summary>
 /// <remarks>
 /// Gates are combined with and down the path: the gates of enclosing namespaces (outermost first), then the gate
-/// registered for the part itself, then the <see cref="AvailableForAttribute"/> and <see cref="AvailableWithAttribute"/>
-/// declared on it.
+/// registered for the part itself, then the gates declared on it.
 /// </remarks>
 [IgnoreConvention]
 public class ArcAvailabilityOptions
 {
-    readonly List<(string Namespace, AvailabilityExpression Gate)> _namespaces = [];
     readonly List<(Type Part, AvailabilityExpression Gate)> _parts = [];
 
     /// <summary>
@@ -27,11 +25,6 @@ public class ArcAvailabilityOptions
     /// Context values declared for a narrower scope are visible only to the parts decided in it.
     /// </remarks>
     public Func<Type, ContextScope> ScopeFor { get; set; } = TypedAvailability.ScopeOf;
-
-    /// <summary>
-    /// Gets the gates of namespaces.
-    /// </summary>
-    internal IReadOnlyList<(string Namespace, AvailabilityExpression Gate)> Namespaces => _namespaces;
 
     /// <summary>
     /// Gets the gates of individual parts.
@@ -55,19 +48,6 @@ public class ArcAvailabilityOptions
     public ArcAvailabilityOptions Gate(Type part, AvailabilityExpression gate)
     {
         _parts.Add((part, gate));
-        return this;
-    }
-
-    /// <summary>
-    /// Gates every command and query in a namespace and the namespaces below it, such as a module or a feature.
-    /// </summary>
-    /// <param name="namespace">The namespace.</param>
-    /// <param name="gate">The <see cref="AvailabilityExpression"/>.</param>
-    /// <returns>The options for continuation.</returns>
-    [Obsolete("Put a scope marker in the namespace instead: [AvailableFor<Plus>] public class Feature : AvailabilityScope;. The string namespace is not checked by the compiler and is not read back into the model.")]
-    public ArcAvailabilityOptions GateNamespace(string @namespace, AvailabilityExpression gate)
-    {
-        _namespaces.Add((@namespace, gate));
         return this;
     }
 }

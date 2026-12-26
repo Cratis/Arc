@@ -5,7 +5,6 @@ using Cratis.Arc.Chronicle.ReadModels;
 using Cratis.Arc.Commands;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.EventSources;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cratis.Arc.Chronicle.Commands;
 
@@ -14,20 +13,8 @@ namespace Cratis.Arc.Chronicle.Commands;
 /// </summary>
 /// <param name="eventLog">The event log to append events to.</param>
 /// <param name="eventSources">The registered event source definitions.</param>
-[method: ActivatorUtilitiesConstructor]
 public class EventsWithConcurrencyScopesCommandResponseValueHandler(IEventLog eventLog, IEventSources eventSources) : ICommandResponseValueHandler, ICommandResponseValueHandler<EventsWithConcurrencyScopes>
 {
-    /// <summary>
-    /// Initializes a handler without validation of per-event routing against event source definitions.
-    /// </summary>
-    /// <param name="eventLog">The event log.</param>
-    /// <remarks>Use the constructor taking <see cref="IEventSources"/> to validate legacy wrapper routes.</remarks>
-    [Obsolete("This constructor does not validate per-event routing against event source definitions; use the constructor that takes IEventSources.")]
-    public EventsWithConcurrencyScopesCommandResponseValueHandler(IEventLog eventLog)
-        : this(eventLog, null!)
-    {
-    }
-
     /// <inheritdoc/>
     public bool CanHandle(CommandContext commandContext, object value) =>
         value is EventsWithConcurrencyScopes;

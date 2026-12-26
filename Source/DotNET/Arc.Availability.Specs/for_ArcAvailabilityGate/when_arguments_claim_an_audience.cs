@@ -7,7 +7,7 @@ public class when_arguments_claim_an_audience : given.an_invocation_host
 {
     AvailabilityDecision _decision;
 
-    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(AvailabilityExpression.For("Plus"));
+    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(new AvailableForAudience("Plus"));
 
     async Task Because() => _decision = await Decide(new Dictionary<string, object>
     {

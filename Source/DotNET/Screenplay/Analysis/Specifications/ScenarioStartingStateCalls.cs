@@ -34,7 +34,7 @@ internal static class ScenarioStartingStateCalls
     static readonly FrozenSet<string> _harmlessNames = new[]
     {
         "ScenarioTime", "Clock", "Tenant", "PinGeneratedValue", "AllowGeneration", "WithPrincipal", "WithClaims",
-        "Unauthenticated", "UseDecisionReads", "EnableDecisionReads", "WithProjection", "WithStrictEventSubscription", "WithStrictFidelity",
+        "Unauthenticated", "EnableDecisionReads", "WithProjection", "WithStrictEventSubscription", "WithStrictFidelity",
         SpecificationCalls.ValidateMethod, "ForEventSource", "ForEventSourceId", "ForKey", "OnStream", "WithTags", "OnRoute"
     }.ToFrozenSet(StringComparer.Ordinal);
 

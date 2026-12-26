@@ -26,16 +26,6 @@ public class IdentityProvider(
     IOptions<ArcOptions> options,
     IActivitySource<IdentityProvider> activitySource) : IIdentityProvider
 {
-    /// <summary>
-    /// The name of the identity cookie earlier versions of Arc wrote.
-    /// </summary>
-    /// <remarks>
-    /// Arc neither reads nor writes this cookie: the identity is always derived from the authenticated request, and
-    /// frontends get it from the <c>/.cratis/me</c> endpoint.
-    /// </remarks>
-    [Obsolete("Arc no longer reads or writes the identity cookie. Get the identity from the /.cratis/me endpoint instead.")]
-    public const string IdentityCookieName = LegacyIdentityCookieName;
-
     const string LegacyIdentityCookieName = ".cratis-identity";
 
     readonly JsonSerializerOptions _serializerOptions = IdentityJsonSerializerOptions.CreateFrom(options.Value.JsonSerializerOptions);

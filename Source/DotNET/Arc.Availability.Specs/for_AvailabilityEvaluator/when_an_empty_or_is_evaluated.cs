@@ -9,7 +9,7 @@ public class when_an_empty_or_is_evaluated : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.AnyOf(),
+            new AvailabilityOr([]),
             Requests.For(Requests.Holding()));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unavailable);

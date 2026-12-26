@@ -9,7 +9,7 @@ public class when_the_audience_is_not_held : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.For("Plus"),
+            new AvailableForAudience("Plus"),
             Requests.For(Requests.Holding("Preview")));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unavailable);

@@ -41,9 +41,6 @@ public static class AvailabilitySources
         """ + declarations;
 
     /// <summary>
-    /// A read model whose query a value can be resolved by.
-    /// </summary>
-    /// <summary>
     /// The typed availability declarations of the host, as source with the shapes the real types have.
     /// </summary>
     /// <remarks>
@@ -195,7 +192,7 @@ public static class AvailabilitySources
         {
             public class ArcAvailabilityOptions
             {
-                public ArcAvailabilityOptions GateNamespace(string @namespace, object gate) => this;
+                public ArcAvailabilityOptions Gate<TPart>(object gate) => this;
             }
         }
         """;

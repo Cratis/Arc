@@ -9,7 +9,7 @@ public class when_a_block_is_not_defined : Specification
 
     async Task Because() => _error = await Catch.Exception(async () =>
         await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.With("Missing"),
+            new AvailableWith("Missing"),
             Requests.For(Requests.Holding())));
 
     [Fact] void should_fail_as_a_model_error() => _error.ShouldBeOfExactType<UndefinedAvailabilityException>();

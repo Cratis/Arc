@@ -9,7 +9,7 @@ public class when_and_has_an_unknown_and_an_unavailable_part : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.AllOf(AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Unknown)), AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Unavailable))),
+            new AvailabilityAnd([new AvailableWhen(new FixedCondition(AvailabilityOutcome.Unknown)), new AvailableWhen(new FixedCondition(AvailabilityOutcome.Unavailable))]),
             Requests.For(Requests.Holding()));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unavailable);

@@ -79,28 +79,6 @@ public static class CommandScenarioChronicleExtensions
             new(scenario);
 
         /// <summary>
-        /// Enables one real in-process event log for seeded events, decision reads and command commits.
-        /// No longer needed for commands with decision dependencies or read protection: these enable it automatically.
-        /// </summary>
-        /// <remarks>
-        /// Call before seeding events or executing. The legacy EventScenario cannot be used in this mode: seed events with
-        /// <c>Given.ForEventSource(...).Events(...)</c>. Non-decision reads resolve a pinned read model or materialize from the
-        /// same log the protected decision reads fold; protected decision reads always fold the log.
-        /// <para>
-        /// No longer needed: a scenario enables the in-process log itself for commands that declare read protection On or
-        /// Measure, are protected decisions, or take decision dependencies. It is kept, hidden, so existing tests keep
-        /// compiling. An Off command without such dependencies, or an untyped <c>CommandScenario&lt;object&gt;</c>, can use
-        /// <see cref="EnableDecisionReads"/> instead.
-        /// </para>
-        /// </remarks>
-        /// <exception cref="DecisionReadsMustBeEnabledBeforeExecution">The scenario has already initialized.</exception>
-        /// <exception cref="DecisionReadsMustBeEnabledBeforeSeeding">Legacy state has been seeded.</exception>
-        /// <exception cref="DecisionScenarioCannotOrderCustomExecutionScopes">Custom execution scopes cannot be safely ordered around the owner.</exception>
-        [Obsolete("The scenario selects decision reads from the command's declarations. Remove this call, or call EnableDecisionReads() for an untyped scenario.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public CommandScenario<TCommand> UseDecisionReads() => scenario.EnableDecisionReads();
-
-        /// <summary>
         /// Enables the shared decision log explicitly for scenarios whose command declarations cannot be selected at construction.
         /// </summary>
         /// <remarks>

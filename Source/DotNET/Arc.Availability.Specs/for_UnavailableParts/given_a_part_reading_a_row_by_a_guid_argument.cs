@@ -26,7 +26,7 @@ public class given_a_part_reading_a_row_by_a_guid_argument : given.an_availabili
     }
 
     protected override void Configure(ArcAvailabilityOptions options) =>
-        options.Gate<VesselCommand>(AvailabilityExpression.When(new ContextComparison("$context.vessel.name", ComparisonOperator.Equal, "Aurora")));
+        options.Gate<VesselCommand>(new AvailableWhen(new ContextComparison("$context.vessel.name", ComparisonOperator.Equal, "Aurora")));
 
     protected Task<IReadOnlyList<UnavailablePart>> Ask(string arguments) =>
         _scope.ServiceProvider.GetRequiredService<IUnavailableParts>().Get(PartQuestion.From(typeof(VesselCommand).FullName!, arguments));

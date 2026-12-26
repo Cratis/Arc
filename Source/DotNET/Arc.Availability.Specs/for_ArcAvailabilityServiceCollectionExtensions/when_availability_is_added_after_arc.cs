@@ -21,7 +21,7 @@ public class when_availability_is_added_after_arc : Specification
         services.AddCratisArcCore();
         services.AddArcAvailability(options =>
         {
-            options.Gate<given.an_availability_host.UngatedCommand>(AvailabilityExpression.For("Plus"));
+            options.Gate<given.an_availability_host.UngatedCommand>(new AvailableForAudience("Plus"));
             options.ScopeFor = _ => new ContextScope(["Tenant"]);
         });
 

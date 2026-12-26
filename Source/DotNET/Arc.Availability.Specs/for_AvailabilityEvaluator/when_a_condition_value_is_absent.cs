@@ -9,7 +9,7 @@ public class when_a_condition_value_is_absent : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.When(new ContextComparison("vessel.hasReported", ComparisonOperator.IsTrue)),
+            new AvailableWhen(new ContextComparison("vessel.hasReported", ComparisonOperator.IsTrue)),
             Requests.For(Requests.Holding()));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unknown);

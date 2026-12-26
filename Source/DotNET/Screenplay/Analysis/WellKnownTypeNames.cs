@@ -27,12 +27,6 @@ public static class WellKnownTypeNames
     /// <summary>The attribute marking a model-bound read model.</summary>
     public const string ReadModelAttribute = "Cratis.Arc.Queries.ModelBound.ReadModelAttribute";
 
-    /// <summary>The attribute gating a part to audiences.</summary>
-    public const string AvailableForAttribute = "Cratis.Arc.Availability.AvailableForAttribute";
-
-    /// <summary>The attribute gating a part with a named availability.</summary>
-    public const string AvailableWithAttribute = "Cratis.Arc.Availability.AvailableWithAttribute";
-
     /// <summary>The generic attribute gating a part to an audience type.</summary>
     public const string AvailableForAudienceAttribute = "Cratis.Arc.Availability.AvailableForAttribute`1";
 

@@ -10,9 +10,9 @@ public class when_blocks_build_on_each_other_in_a_cycle : Specification
     async Task Because() => _error = await Catch.Exception(async () =>
         await new AvailabilityEvaluator(
             new AvailabilityCatalog()
-                .Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.With("B")))
-                .Add(AvailabilityDefinition.FromLines("B", AvailabilityExpression.With("A")))).Evaluate(
-            AvailabilityExpression.With("A"),
+                .Add(AvailabilityDefinition.FromLines("A", new AvailableWith("B")))
+                .Add(AvailabilityDefinition.FromLines("B", new AvailableWith("A")))).Evaluate(
+            new AvailableWith("A"),
             Requests.For(Requests.Holding())));
 
     [Fact] void should_fail_as_a_model_error() => _error.ShouldBeOfExactType<CircularAvailabilityException>();

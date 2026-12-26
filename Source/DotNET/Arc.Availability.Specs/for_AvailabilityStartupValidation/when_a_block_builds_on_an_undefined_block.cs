@@ -10,7 +10,7 @@ public class when_a_block_builds_on_an_undefined_block : Specification
 
     void Establish()
     {
-        var catalog = new AvailabilityCatalog().Add(new AvailabilityDefinition("Plus", AvailabilityExpression.With("Missing")));
+        var catalog = new AvailabilityCatalog().Add(new AvailabilityDefinition("Plus", new AvailableWith("Missing")));
         _validation = new AvailabilityStartupValidation(catalog, Substitute.For<IAvailabilityGate>());
     }
 

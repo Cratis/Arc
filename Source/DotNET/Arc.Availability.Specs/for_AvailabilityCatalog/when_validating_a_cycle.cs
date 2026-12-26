@@ -9,8 +9,8 @@ public class when_validating_a_cycle : Specification
 
     void Because() => _error = Catch.Exception(() =>
         new AvailabilityCatalog()
-            .Add(AvailabilityDefinition.FromLines("A", AvailabilityExpression.AnyOf(AvailabilityExpression.With("B"))))
-            .Add(AvailabilityDefinition.FromLines("B", AvailabilityExpression.With("A")))
+            .Add(AvailabilityDefinition.FromLines("A", new AvailabilityOr([new AvailableWith("B")])))
+            .Add(AvailabilityDefinition.FromLines("B", new AvailableWith("A")))
             .Validate());
 
     [Fact] void should_throw_a_cycle_error() => _error.ShouldBeOfExactType<CircularAvailabilityException>();

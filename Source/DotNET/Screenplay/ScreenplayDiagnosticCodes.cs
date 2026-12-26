@@ -654,7 +654,7 @@ public static class ScreenplayDiagnosticCodes
     /// </summary>
     /// <remarks>
     /// A warning. The gate or value is left out, so the generated model is weaker than the code at that part: an audience
-    /// or availability name that is not an identifier, a gate registered in code (<c>Gate</c>, <c>GateNamespace</c>) or
+    /// or availability name that is not an identifier, a gate registered in code (<c>Gate</c> registration) or
     /// a context value whose provider, type or scope the model cannot state.
     /// </remarks>
     public const string AvailabilityNotRepresentable = "SP0080";
@@ -663,8 +663,8 @@ public static class ScreenplayDiagnosticCodes
     /// A named availability is declared without its rules.
     /// </summary>
     /// <remarks>
-    /// A warning. An <c>[AvailableWith]</c> gate refers to an availability defined in the host's <c>AvailabilityCatalog</c>,
-    /// which is composed at run time, so the model declares the name and says where the rules are.
+    /// A warning. A gate refers to an availability defined outside the code the generator reads,
+    /// so the model declares the name without its rules.
     /// </remarks>
     public const string AvailabilityDefinitionNotRecovered = "SP0081";
 

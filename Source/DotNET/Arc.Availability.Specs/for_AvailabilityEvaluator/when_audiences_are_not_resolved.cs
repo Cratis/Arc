@@ -9,7 +9,7 @@ public class when_audiences_are_not_resolved : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.For("Plus"),
+            new AvailableForAudience("Plus"),
             Requests.For(null));
 
     [Fact] void should_have_the_outcome() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unknown);

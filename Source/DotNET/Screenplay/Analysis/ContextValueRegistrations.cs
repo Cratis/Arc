@@ -13,14 +13,13 @@ namespace Cratis.Arc.Screenplay.Analysis;
 /// </summary>
 /// <remarks>
 /// A value resolved from a read model query by a literal name and a literal key is recovered, and so is nothing else:
-/// a gate registered with <c>Gate</c> or <c>GateNamespace</c>, and a value resolved from the host, an expression or
+/// a gate registered with <c>Gate</c>, and a value resolved from the host, an expression or
 /// code, are composed at run time and reported as not representable.
 /// </remarks>
 public static class ContextValueRegistrations
 {
     const string Declare = "Declare";
     const string GatePart = "Gate";
-    const string GateNamespace = "GateNamespace";
 
     /// <summary>
     /// Reads the registrations of the compilations.
@@ -67,11 +66,11 @@ public static class ContextValueRegistrations
                     location);
             }
         }
-        else if ((string.Equals(method.Name, GatePart, StringComparison.Ordinal) || string.Equals(method.Name, GateNamespace, StringComparison.Ordinal)) && method.ContainingType.Is(WellKnownTypeNames.ArcAvailabilityOptions))
+        else if (string.Equals(method.Name, GatePart, StringComparison.Ordinal) && method.ContainingType.Is(WellKnownTypeNames.ArcAvailabilityOptions))
         {
             diagnostics.Warning(
                 ScreenplayDiagnosticCodes.AvailabilityNotRepresentable,
-                $"A gate registered with {method.Name} is composed in code and was left out; gate the part with [AvailableFor] or [AvailableWith] to have it stated in the model",
+                $"A gate registered with {method.Name} is composed in code and was left out; gate the part with a typed availability attribute to have it stated in the model",
                 location);
         }
     }

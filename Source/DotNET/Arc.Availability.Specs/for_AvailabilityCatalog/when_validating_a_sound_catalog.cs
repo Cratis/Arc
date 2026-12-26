@@ -9,8 +9,8 @@ public class when_validating_a_sound_catalog : Specification
 
     void Because() => _error = Catch.Exception(() =>
         new AvailabilityCatalog()
-            .Add(AvailabilityDefinition.FromLines("Inner", AvailabilityExpression.For("Plus")))
-            .Add(AvailabilityDefinition.FromLines("Outer", AvailabilityExpression.With("Inner")))
+            .Add(AvailabilityDefinition.FromLines("Inner", new AvailableForAudience("Plus")))
+            .Add(AvailabilityDefinition.FromLines("Outer", new AvailableWith("Inner")))
             .Validate());
 
     [Fact] void should_not_throw() => _error.ShouldBeNull();

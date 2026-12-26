@@ -10,11 +10,11 @@ public class when_expanding_a_mixed_expression : Specification
     /// <summary>(for A or B) and when X, or with Staff.</summary>
     void Because()
     {
-        var catalog = new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("Staff", AvailabilityExpression.For("Admin")));
+        var catalog = new AvailabilityCatalog().Add(AvailabilityDefinition.FromLines("Staff", new AvailableForAudience("Admin")));
         _result = AlternativeText.Of(
-            AvailabilityExpression.AnyOf(
-                AvailabilityExpression.AllOf(AvailabilityExpression.For("A", "B"), AvailabilityExpression.When(new FixedCondition(AvailabilityOutcome.Available, "X"))),
-                AvailabilityExpression.With("Staff")).Alternatives(catalog));
+            new AvailabilityOr([
+                new AvailabilityAnd([new AvailabilityOr([new AvailableForAudience("A"), new AvailableForAudience("B")]), new AvailableWhen(new FixedCondition(AvailabilityOutcome.Available, "X"))]),
+                new AvailableWith("Staff")]).Alternatives(catalog));
     }
 
     [Fact] void should_carry_the_condition_in_each_alternative_it_guards() => _result.ShouldEqual("A+[X]|B+[X]|Admin");

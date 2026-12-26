@@ -13,7 +13,7 @@ public class an_invocation_host : an_availability_host
     protected override ContextValueCatalog ValueCatalog => new ContextValueCatalog()
         .Declare(new ContextValueDeclaration("selected", new CodeContextValueProvider(ReadSelected), ContextScope.Application, Required: false));
 
-    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(AvailabilityExpression.When(
+    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(new AvailableWhen(
         new ContextComparison("$context.selected", ComparisonOperator.Equal, "allowed")));
 
     protected virtual async ValueTask<object?> ReadSelected(IContextValueResolver resolver, CancellationToken cancellationToken)

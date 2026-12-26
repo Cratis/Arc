@@ -7,11 +7,11 @@ public class when_arguments_try_to_replace_trusted_context : given.an_invocation
 {
     AvailabilityDecision _decision;
 
-    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(AvailabilityExpression.AllOf(
-        AvailabilityExpression.When(new ContextComparison("tenant", ComparisonOperator.Equal, "acme")),
-        AvailabilityExpression.When(new ContextComparison("identity.user", ComparisonOperator.Equal, "alice")),
-        AvailabilityExpression.When(new ContextComparison("receivedAt", ComparisonOperator.Equal, Receipt)),
-        AvailabilityExpression.When(new ContextComparison("arguments.vesselId", ComparisonOperator.Equal, "allowed"))));
+    protected override void Configure(ArcAvailabilityOptions options) => options.Gate<UngatedCommand>(new AvailabilityAnd([
+        new AvailableWhen(new ContextComparison("tenant", ComparisonOperator.Equal, "acme")),
+        new AvailableWhen(new ContextComparison("identity.user", ComparisonOperator.Equal, "alice")),
+        new AvailableWhen(new ContextComparison("receivedAt", ComparisonOperator.Equal, Receipt)),
+        new AvailableWhen(new ContextComparison("arguments.vesselId", ComparisonOperator.Equal, "allowed"))]));
 
     async Task Because() => _decision = await Decide(new Dictionary<string, object>
     {

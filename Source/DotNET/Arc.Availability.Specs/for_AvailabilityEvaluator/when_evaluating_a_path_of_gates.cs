@@ -9,7 +9,7 @@ public class when_evaluating_a_path_of_gates : Specification
 
     async Task Because() =>
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).EvaluatePath(
-            [AvailabilityExpression.For("Plus"), AvailabilityExpression.For("Preview")],
+            [new AvailableForAudience("Plus"), new AvailableForAudience("Preview")],
             Requests.For(Requests.Holding("Plus")));
 
     [Fact] void should_deny_when_any_gate_denies() => _result.Outcome.ShouldEqual(AvailabilityOutcome.Unavailable);

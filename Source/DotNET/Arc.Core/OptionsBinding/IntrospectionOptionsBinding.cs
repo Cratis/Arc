@@ -20,9 +20,6 @@ internal static class IntrospectionOptionsBinding
         Member.Of<IntrospectionOptions, bool>("Enabled", Leaves.Bool, static _ => _.Enabled, static (o, v) => o.Enabled = v),
         Member.Of<IntrospectionOptions, bool>("IdentityDiscovery", Leaves.Bool, static _ => _.IdentityDiscovery, static (o, v) => o.IdentityDiscovery = v),
         Member.Of<IntrospectionOptions, bool>("RequireAuthentication", Leaves.Bool, static _ => _.RequireAuthentication, static (o, v) => o.RequireAuthentication = v),
-        Member.Of<IntrospectionOptions, string?>("Roles", Leaves.String, static _ => _.Roles, static (o, v) => o.Roles = v),
-#pragma warning disable CS0618 // The obsolete setting is still bound from configuration, as the reflection binder does.
-        Member.Of<IntrospectionOptions, bool>("TrustForwardedIdentityHeaders", Leaves.Bool, static _ => _.TrustForwardedIdentityHeaders, static (o, v) => o.TrustForwardedIdentityHeaders = v)
-#pragma warning restore CS0618
+        Member.Of<IntrospectionOptions, string?>("Roles", Leaves.String, static _ => _.Roles, static (o, v) => o.Roles = v)
     ];
 }

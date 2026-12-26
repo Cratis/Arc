@@ -7,7 +7,6 @@ using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.EventSequences.Concurrency;
 using Cratis.Chronicle.EventSources;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cratis.Arc.Chronicle.Commands;
 
@@ -32,26 +31,12 @@ namespace Cratis.Arc.Chronicle.Commands;
 /// guard those routes need (Chronicle 19.84 and later), and a violation of any of them refuses the whole batch.
 /// </para>
 /// </remarks>
-[method: ActivatorUtilitiesConstructor]
 public class EventsForEventSourceIdCommandResponseValueHandler(
     IEventLog eventLog,
     IEventTypes eventTypes,
     IConcurrencyScopeStrategies concurrencyScopeStrategies,
     IEventSources? eventSources) : ICommandResponseValueHandler, ICommandResponseValueHandler<IEnumerable<EventForEventSourceId>>
 {
-    /// <summary>
-    /// Initializes a handler without validation of per-event routing against event source definitions.
-    /// </summary>
-    /// <param name="eventLog">The event log.</param>
-    /// <param name="eventTypes">The registered event types.</param>
-    /// <param name="concurrencyScopeStrategies">The concurrency scope strategies.</param>
-    /// <remarks>Use the constructor taking <see cref="IEventSources"/> to validate legacy wrapper routes.</remarks>
-    [Obsolete("This constructor does not validate per-event routing against event source definitions; use the constructor that takes IEventSources.")]
-    public EventsForEventSourceIdCommandResponseValueHandler(IEventLog eventLog, IEventTypes eventTypes, IConcurrencyScopeStrategies concurrencyScopeStrategies)
-        : this(eventLog, eventTypes, concurrencyScopeStrategies, null)
-    {
-    }
-
     /// <inheritdoc/>
     public bool CanHandle(CommandContext commandContext, object value)
     {

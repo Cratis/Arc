@@ -10,9 +10,12 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating;
 /// </summary>
 public class from_a_command_gated_to_audiences : a_generated_document
 {
-    void Because() => Generate((AvailabilitySources.Path, AvailabilitySources.With("""
+    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With("""
+        public class Plus : Audience;
+        public class Preview : Audience;
+
         [Command]
-        [AvailableFor("Plus", "Preview")]
+        [AvailableFor<Plus, Preview>]
         public record ResetScore(VesselId Vessel)
         {
             public ScoreReset Handle() => new(Vessel);

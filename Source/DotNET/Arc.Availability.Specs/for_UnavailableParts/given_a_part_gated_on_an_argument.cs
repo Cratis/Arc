@@ -8,5 +8,5 @@ public class given_a_part_gated_on_an_argument : given.an_availability_host
     protected override IEnumerable<Type> Types => [typeof(UngatedCommand)];
 
     protected override void Configure(ArcAvailabilityOptions options) =>
-        options.Gate<UngatedCommand>(AvailabilityExpression.When(new ContextComparison("arguments.vesselId", ComparisonOperator.Equal, "allowed")));
+        options.Gate<UngatedCommand>(new AvailableWhen(new ContextComparison("arguments.vesselId", ComparisonOperator.Equal, "allowed")));
 }

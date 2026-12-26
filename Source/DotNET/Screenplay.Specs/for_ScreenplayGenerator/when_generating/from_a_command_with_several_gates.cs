@@ -10,11 +10,19 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating;
 /// </summary>
 public class from_a_command_with_several_gates : a_generated_document
 {
-    void Because() => Generate((AvailabilitySources.Path, AvailabilitySources.With("""
+    void Because() => Generate(("Library/Hosts.cs", AvailabilitySources.TypedLibraries), (AvailabilitySources.Path, AvailabilitySources.With("""
+        public class Plus : Audience;
+        public class Preview : Audience;
+
+        public class DataQuality : AvailabilityBlock
+        {
+            protected override IReadOnlyList<AvailabilityTerm> Lines => [];
+        }
+
         [Command]
-        [AvailableFor("Plus")]
-        [AvailableFor("Preview")]
-        [AvailableWith("DataQuality")]
+        [AvailableFor<Plus>]
+        [AvailableFor<Preview>]
+        [Available<DataQuality>]
         public record ResetScore(VesselId Vessel)
         {
             public ScoreReset Handle() => new(Vessel);

@@ -16,17 +16,17 @@ public class when_reloading_an_authentication_override : Specification
     void Because()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Introspection:Enabled"] = "true" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Arc:Introspection:Enabled"] = "true" })
             .Build();
         var services = new ServiceCollection();
-        ArcOptionsConfiguration.Configure(services, configuration);
+        ArcOptionsConfiguration.Configure(services, configuration.GetSection("Arc"));
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptionsMonitor<ArcOptions>>();
         _initialRequiresAuthentication = options.CurrentValue.Introspection.RequiresAuthentication(isDevelopment: false);
-        configuration["Introspection:RequireAuthentication"] = "false";
+        configuration["Arc:Introspection:RequireAuthentication"] = "false";
         configuration.Reload();
         _overriddenRequiresAuthentication = options.CurrentValue.Introspection.RequiresAuthentication(isDevelopment: false);
-        configuration["Introspection:RequireAuthentication"] = null;
+        configuration["Arc:Introspection:RequireAuthentication"] = null;
         configuration.Reload();
         _restoredRequiresAuthentication = options.CurrentValue.Introspection.RequiresAuthentication(isDevelopment: false);
     }

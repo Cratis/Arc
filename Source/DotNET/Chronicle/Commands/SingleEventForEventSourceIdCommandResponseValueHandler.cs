@@ -6,7 +6,6 @@ using Cratis.Chronicle.Events;
 using Cratis.Chronicle.EventSequences;
 using Cratis.Chronicle.EventSequences.Concurrency;
 using Cratis.Chronicle.EventSources;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cratis.Arc.Chronicle.Commands;
 
@@ -17,26 +16,12 @@ namespace Cratis.Arc.Chronicle.Commands;
 /// <param name="eventTypes">The event types.</param>
 /// <param name="concurrencyScopeStrategies">The <see cref="IConcurrencyScopeStrategies"/> for resolving the expected sequence number.</param>
 /// <param name="eventSources">The registered event source definitions, or null to skip legacy routing validation.</param>
-[method: ActivatorUtilitiesConstructor]
 public class SingleEventForEventSourceIdCommandResponseValueHandler(
     IEventLog eventLog,
     IEventTypes eventTypes,
     IConcurrencyScopeStrategies concurrencyScopeStrategies,
     IEventSources? eventSources) : ICommandResponseValueHandler, ICommandResponseValueHandler<EventForEventSourceId>
 {
-    /// <summary>
-    /// Initializes a handler without validation of per-event routing against event source definitions.
-    /// </summary>
-    /// <param name="eventLog">The event log.</param>
-    /// <param name="eventTypes">The registered event types.</param>
-    /// <param name="concurrencyScopeStrategies">The concurrency scope strategies.</param>
-    /// <remarks>Use the constructor taking <see cref="IEventSources"/> to validate legacy wrapper routes.</remarks>
-    [Obsolete("This constructor does not validate per-event routing against event source definitions; use the constructor that takes IEventSources.")]
-    public SingleEventForEventSourceIdCommandResponseValueHandler(IEventLog eventLog, IEventTypes eventTypes, IConcurrencyScopeStrategies concurrencyScopeStrategies)
-        : this(eventLog, eventTypes, concurrencyScopeStrategies, null)
-    {
-    }
-
     /// <inheritdoc/>
     public bool CanHandle(CommandContext commandContext, object value) =>
         value is EventForEventSourceId eventForEventSourceId &&

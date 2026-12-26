@@ -7,7 +7,7 @@ public class when_expanding_an_or : Specification
 {
     string _result;
 
-    void Because() => _result = AlternativeText.Of(AvailabilityExpression.For("A", "B", "C").Alternatives());
+    void Because() => _result = AlternativeText.Of(new AvailabilityOr([new AvailableForAudience("A"), new AvailableForAudience("B"), new AvailableForAudience("C")]).Alternatives());
 
     [Fact] void should_be_one_alternative_per_audience_in_authored_order() => _result.ShouldEqual("A|B|C");
 }

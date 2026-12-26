@@ -12,7 +12,7 @@ public class when_a_part_follows_a_decisive_one : Specification
     {
         _later = new FixedCondition(AvailabilityOutcome.Available, fails: true);
         _result = await new AvailabilityEvaluator(new AvailabilityCatalog()).Evaluate(
-            AvailabilityExpression.AllOf(AvailabilityExpression.For("Plus"), AvailabilityExpression.When(_later)),
+            new AvailabilityAnd([new AvailableForAudience("Plus"), new AvailableWhen(_later)]),
             Requests.For(Requests.Holding()));
     }
 
