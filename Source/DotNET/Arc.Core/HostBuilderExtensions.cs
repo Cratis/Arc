@@ -113,7 +113,8 @@ public static class HostBuilderExtensions
         services.AddSingleton(sp => new TenantMembershipVerification(
             sp.GetRequiredService<IHttpRequestContextAccessor>(),
             sp.GetRequiredService<ICurrentPrincipalAccessor>(),
-            sp.GetService<ILogger<TenantMembershipVerification>>() ?? NullLogger<TenantMembershipVerification>.Instance));
+            sp.GetService<ILogger<TenantMembershipVerification>>() ?? NullLogger<TenantMembershipVerification>.Instance,
+            sp.GetRequiredService<IOptions<ArcOptions>>()));
         services.AddSingleton(sp => new TenantIdAccessor(
             sp.GetRequiredService<ITenantIdResolver>(),
             sp.GetRequiredService<TenantMembershipVerification>()));
