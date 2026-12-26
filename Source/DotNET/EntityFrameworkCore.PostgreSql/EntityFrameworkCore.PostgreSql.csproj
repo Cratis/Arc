@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AssemblyName>Cratis.Arc.EntityFrameworkCore.PostgreSql</AssemblyName>
+        <RootNamespace>Cratis.Arc.EntityFrameworkCore</RootNamespace>
+        <Description>PostgreSQL for the Entity Framework Core persistence of Cratis Arc.</Description>
+        <PackageTags>cratis;arc;cqrs;entity-framework-core;efcore;postgresql;read-models</PackageTags>
+        <NoWarn>$(NoWarn);NU5104</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../EntityFrameworkCore/EntityFrameworkCore.csproj" />
+    </ItemGroup>
+</Project>

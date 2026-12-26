@@ -11,12 +11,6 @@ namespace Cratis.Arc.OpenApi;
 /// </summary>
 public static class OpenApiExtensions
 {
-    static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     /// <summary>
     /// Maps an OpenAPI endpoint that serves the OpenAPI specification document.
     /// </summary>
@@ -42,7 +36,7 @@ public static class OpenApiExtensions
             async context =>
             {
                 var document = GenerateOpenApiDocument(httpListenerMapper.Routes, title, version);
-                var json = JsonSerializer.Serialize(document, _jsonOptions);
+                var json = SerializeOpenApiDocument(document);
 
                 context.ContentType = "application/json";
                 await context.Write(json);
@@ -162,4 +156,12 @@ public static class OpenApiExtensions
 
         return document;
     }
+
+    /// <summary>
+    /// Serializes the lightweight document to the JSON the endpoint serves.
+    /// </summary>
+    /// <param name="document">The document from <see cref="GenerateOpenApiDocument"/>.</param>
+    /// <returns>The document as indented JSON.</returns>
+    internal static string SerializeOpenApiDocument(Dictionary<string, object> document) =>
+        JsonSerializer.Serialize(document, OpenApiDocumentJsonSerializerContext.Default.DictionaryStringObject);
 }
