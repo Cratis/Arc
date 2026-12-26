@@ -20,6 +20,14 @@ public class TenancyOptions
     public bool IngressValidatesTenant { get; set; }
 
     /// <summary>
+    /// Gets or sets whether a tenant selected by an HTTP request requires a registered membership check.
+    /// </summary>
+    /// <remarks>
+    /// Off by default. <see cref="IngressValidatesTenant"/> satisfies this requirement when no check is registered.
+    /// </remarks>
+    public bool RequireTenantMembership { get; set; }
+
+    /// <summary>
     /// Gets or sets whether header-based tenancy requires a host that preserves duplicate HTTP header values.
     /// </summary>
     /// <remarks>
