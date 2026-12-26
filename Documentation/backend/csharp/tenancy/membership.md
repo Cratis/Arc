@@ -60,9 +60,9 @@ builder.AddCratisArc(options =>
 
 With the setting on and neither configured, the first verified read of a selected tenant is refused in the same way as a membership check that denies access. The requirement applies to header, query, subdomain, and custom resolvers, including subclasses of built-in resolvers. It does not require a check for an unset tenant, background work without a request, an explicit application tenant scope, or the built-in claim, fixed, and development resolvers. If a hook is registered, it still runs as usual.
 
-## Recognize the startup diagnostic
+## Recognize the startup warning
 
-Arc logs one warning at host startup when the active resolver is the built-in header, query or subdomain resolver and there is no membership hook. The warning names the resolver and links to this page. It is a diagnostic, not a startup failure. When `RequireTenantMembership` is off, claim, fixed, development and custom resolvers do not produce this warning. When it is on, Arc logs an error instead for a request-selected resolver with neither a hook nor a declared validating ingress, including custom resolvers. The host still starts. The check does not construct hooks in the normal Microsoft DI container, including scoped hooks whose dependencies are available only during a request.
+By default, Arc logs one warning at host startup when the active resolver is the built-in header, query or subdomain resolver and there is no membership hook or declared validating ingress. The warning names the resolver and links to this page. It is a diagnostic, not a startup failure. When `RequireTenantMembership` is off, claim, fixed, development and custom resolvers do not produce this warning. When it is on, Arc logs an error instead for a request-selected resolver with neither a hook nor a declared validating ingress, including custom resolvers. The host still starts. The check does not construct hooks in the normal Microsoft DI container, including scoped hooks whose dependencies are available only during a request.
 
 If your ingress enforces caller-to-tenant membership on every path into the application and callers cannot reach the backend around it, declare that boundary to suppress the diagnostic and satisfy the requirement. AuthProxy's tenant-existence verification alone does not meet this requirement:
 
