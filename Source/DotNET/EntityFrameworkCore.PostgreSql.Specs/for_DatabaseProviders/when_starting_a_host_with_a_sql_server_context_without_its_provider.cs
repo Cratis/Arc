@@ -6,7 +6,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace Cratis.Arc.EntityFrameworkCore.PostgreSql.for_DatabaseProviders;
 
-// Nothing in this project may register the SQL Server provider; the registry is process-wide.
+/// <summary>
+/// Nothing in this project may register the SQL Server provider; the registry is process-wide.
+/// </summary>
 public class when_starting_a_host_with_a_sql_server_context_without_its_provider : Specification
 {
     public class Accounts(DbContextOptions<Accounts> options) : DbContext(options);
