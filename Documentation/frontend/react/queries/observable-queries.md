@@ -77,7 +77,7 @@ Check `result.hasExceptions` before displaying an empty-state message. Receiving
 
 ## Handle a lost connection
 
-Arc reconnects a lost SSE or WebSocket connection by itself. It waits a little longer after each attempt, up to 10 seconds, and queries keep their last result meanwhile. After 100 failed attempts, about 15 minutes, it stops and gives every query on the connection a failed result:
+Arc reconnects a lost SSE or WebSocket connection by itself. It waits a little longer after each attempt, up to 10 seconds, and queries keep their last result meanwhile. The waiting time and the number of attempts start over when a query on the connection gives a successful result, or when the connection has lasted 30 seconds. A server that accepts the connection, fails the query and closes again is therefore also asked less and less often. After 100 failed attempts, about 15 minutes, it stops and gives every query on the connection a failed result:
 
 - `isSuccess` is `false`, `hasExceptions` and `isRetryable` are `true`, and `errorCode` is `observable_query_connection_abandoned`.
 - `data` no longer holds the last received rows, so they are not mistaken for live data.
@@ -92,7 +92,7 @@ if (result.errorCode === observableQueryConnectionAbandoned) {
 
 Arc starts over when the browser reports that it is online, when the page becomes visible, or when a new query subscribes on the same hub connection. Queries that are still mounted then receive fresh results without further work.
 
-This applies to hub connections and to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode), where each query has its own connection. With direct SSE the browser retries network errors by itself, without a limit. Arc's attempts count only when the browser has closed the stream for good, for example after an HTTP error from a proxy.
+This applies to hub connections and to [direct mode](./observable-query-multiplexing.md#configuring-transport-and-mode), where each query has its own connection. With direct SSE the browser retries network errors by itself, without a limit. Arc takes over when the browser has closed the stream for good, for example after an HTTP error from a proxy, and when the stream opened but ended within 30 seconds without a successful result.
 
 When the user leaves the page and the browser keeps it in its back/forward cache, Arc closes its SSE connections, so they do not use up the connections the browser allows per origin. When the user goes back, Arc connects again and every query that is still mounted receives fresh results.
 
