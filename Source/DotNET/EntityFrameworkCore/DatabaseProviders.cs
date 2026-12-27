@@ -12,6 +12,15 @@ namespace Cratis.Arc.EntityFrameworkCore;
 /// </summary>
 public static class DatabaseProviders
 {
+    // The drivers are named as text, because this package references none of them.
+    static readonly (string Connection, DatabaseType Type)[] _driverConnections =
+    [
+        ("Microsoft.Data.SqlClient.SqlConnection", DatabaseType.SqlServer),
+        ("Npgsql.NpgsqlConnection", DatabaseType.PostgreSql)
+    ];
+
+    static readonly string[] _driverServerExceptions = ["Microsoft.Data.SqlClient.SqlException", "Npgsql.PostgresException"];
+
     static readonly ConcurrentDictionary<DatabaseType, IDatabaseProvider> _providers = new();
 
     /// <summary>
@@ -43,15 +52,48 @@ public static class DatabaseProviders
     }
 
     /// <summary>
-    /// Gets the provider for a connection. A connection no provider recognizes is treated as SQLite when SQLite is
+    /// Gets the provider for a connection. A connection of an unknown type is treated as SQLite when SQLite is
     /// registered, which is what makes wrapped SQLite connections work.
     /// </summary>
     /// <param name="connection">The <see cref="DbConnection"/>.</param>
     /// <returns>The registered <see cref="IDatabaseProvider"/>.</returns>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its provider.</exception>
     /// <exception cref="UnsupportedDatabaseType">Thrown when no registered provider can serve the connection.</exception>
     internal static IDatabaseProvider For(DbConnection connection) =>
-        All.FirstOrDefault(_ => _.Handles(connection))
+        Handling(connection)
         ?? (_providers.TryGetValue(DatabaseType.Sqlite, out var sqlite) ? sqlite : throw new UnsupportedDatabaseType());
+
+    /// <summary>
+    /// Gets the registered provider that recognizes a connection.
+    /// </summary>
+    /// <param name="connection">The <see cref="DbConnection"/>.</param>
+    /// <returns>The <see cref="IDatabaseProvider"/>, or <see langword="null"/> for a connection of an unknown type.</returns>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its provider.</exception>
+    internal static IDatabaseProvider? Handling(DbConnection connection)
+    {
+        if (All.FirstOrDefault(_ => _.Handles(connection)) is { } provider)
+        {
+            return provider;
+        }
+
+        foreach (var (typeName, type) in _driverConnections)
+        {
+            if (IsOrDerivesFrom(connection.GetType(), typeName))
+            {
+                throw new MissingDatabaseProvider(type);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Checks whether an exception is an error reported by a SQL Server or PostgreSQL server.
+    /// </summary>
+    /// <param name="exception">The <see cref="DbException"/>.</param>
+    /// <returns>True if it is, false if not.</returns>
+    internal static bool IsDriverServerException(DbException exception) =>
+        _driverServerExceptions.Any(_ => IsOrDerivesFrom(exception.GetType(), _));
 
     /// <summary>
     /// Gets the provider for an Entity Framework Core provider name.
@@ -69,4 +111,14 @@ public static class DatabaseProviders
     /// <returns>True if it does, false if not.</returns>
     /// <exception cref="MissingDatabaseProvider">Thrown when no provider is registered for the type.</exception>
     internal static bool StoresGuidAsText(DatabaseType type) => type != DatabaseType.Unknown && For(type).ColumnTypes.StoresGuidAsText;
+
+    static bool IsOrDerivesFrom(Type? type, string fullName)
+    {
+        while (type is not null && !string.Equals(type.FullName, fullName, StringComparison.Ordinal))
+        {
+            type = type.BaseType;
+        }
+
+        return type is not null;
+    }
 }

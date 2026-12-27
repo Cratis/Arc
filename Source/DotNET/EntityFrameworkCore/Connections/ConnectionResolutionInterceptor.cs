@@ -42,6 +42,9 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
     {
         null => false,
         DbException database when DatabaseProviders.All.Any(_ => _.IsAuthenticationFailure(database)) => true,
+
+        // The server's own error decides; what it wraps must not cause another credential refresh.
+        DbException database when DatabaseProviders.IsDriverServerException(database) => false,
         _ => IsAuthenticationFailure(exception.InnerException)
     };
 

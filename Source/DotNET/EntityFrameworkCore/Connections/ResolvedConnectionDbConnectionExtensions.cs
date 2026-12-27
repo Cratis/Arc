@@ -16,9 +16,10 @@ public static class ResolvedConnectionDbConnectionExtensions
     /// </summary>
     /// <param name="connection">The <see cref="DbConnection"/>.</param>
     /// <returns>The storage kind.</returns>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its database provider.</exception>
     /// <exception cref="UnsupportedDatabaseType">Thrown when no registered database provider handles the connection.</exception>
     public static string GetConnectionStorage(this DbConnection connection) =>
-        DatabaseProviders.All.FirstOrDefault(_ => _.Handles(connection))?.Type switch
+        DatabaseProviders.Handling(connection)?.Type switch
         {
             DatabaseType.SqlServer => WellKnownConnectionStorage.SqlServer,
             DatabaseType.PostgreSql => WellKnownConnectionStorage.PostgreSql,
@@ -38,7 +39,7 @@ public static class ResolvedConnectionDbConnectionExtensions
     /// <item>A resolved database replaces the database of the connection string — the file for SQLite.</item>
     /// <item>A user name and password replace those of the connection string. SQLite has no identity, so it is ignored.</item>
     /// <item>An access token is set as the access token of the connection for SQL Server and as the password for PostgreSQL.</item>
-    /// <item>A connection no registered provider recognizes is treated as SQLite.</item>
+    /// <item>A connection of an unknown type is treated as SQLite when the SQLite provider is registered.</item>
     /// </list>
     /// </remarks>
     public static void ApplyResolvedConnection(this DbConnection connection, string configured, ResolvedConnection resolved)
