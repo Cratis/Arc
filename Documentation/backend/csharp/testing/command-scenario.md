@@ -166,11 +166,13 @@ This distinguishes a registered provider returning missing required state or an 
 
 ## Supply a principal for authorization
 
+Without a chosen caller, the scenario disables `RequireAuthenticationByDefault` so undeclared commands can run without signing anyone in. Choosing a caller, including an unauthenticated caller, uses the production default. A setting you configure through `Services` wins in either case. Explicit authorization declarations always apply. Registering only an `ICurrentPrincipalOverride` does not count as choosing a caller.
+
 Configure the caller before the first `Execute` or `Validate` call. All three helpers return the scenario for fluent setup:
 
 - `WithPrincipal(ClaimsPrincipal)` uses that principal through `ICurrentPrincipalAccessor` for authorization and caller-derived dependencies.
 - `WithClaims(params Claim[])` creates an authenticated identity carrying the supplied claims.
-- `Unauthenticated()` replaces the caller with an anonymous principal. Caller-claim key providers such as `CallerSubject` then return `Missing`.
+- `Unauthenticated()` replaces the caller with an anonymous principal. If the command allows anonymous access, unmarked caller-claim key providers such as `CallerSubject` then refuse the lookup by default.
 
 With `System.Security.Claims` imported and an application command named `RunAdministration`, setup can look like:
 

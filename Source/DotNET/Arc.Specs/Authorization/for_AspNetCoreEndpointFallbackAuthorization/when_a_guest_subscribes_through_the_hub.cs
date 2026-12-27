@@ -58,10 +58,11 @@ public class when_a_guest_subscribes_through_the_hub
             var json = app.Services.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
             foreach (var name in new[] { nameof(HubReadModel.Plain), nameof(HubReadModel.Anonymous), nameof(HubReadModel.Guest), nameof(HubReadModel.AspGuest) })
             {
-                var allowed = name != nameof(HubReadModel.Plain) || !useFallbackPolicy;
+                var allowed = name != nameof(HubReadModel.Plain);
+                var refusedStatus = useFallbackPolicy ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
                 var before = probe.Queries;
                 using var direct = await client.GetAsync($"/hub-fallback/{name}", global::Xunit.TestContext.Current.CancellationToken);
-                direct.StatusCode.ShouldEqual(allowed ? HttpStatusCode.OK : HttpStatusCode.Unauthorized);
+                direct.StatusCode.ShouldEqual(allowed ? HttpStatusCode.OK : refusedStatus);
                 await VerifyWebSocket(address, name, allowed, json);
                 await VerifySse(client, name, allowed, json);
                 probe.Queries.ShouldEqual(before + (allowed ? 3 : 0));

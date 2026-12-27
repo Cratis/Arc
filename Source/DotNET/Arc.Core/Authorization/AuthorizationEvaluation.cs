@@ -38,6 +38,24 @@ public class AuthorizationEvaluation(
         IsAuthorized(target, resource, services, legacyVerdict, evaluator, cancellationToken);
 
     /// <summary>
+    /// Checks roles and reports a refusal by Arc's default authentication requirement.
+    /// </summary>
+    /// <param name="prepared">The prepared authorization and selected principal.</param>
+    /// <param name="services">The executing scope.</param>
+    /// <returns>Whether the caller meets the role and authentication requirements.</returns>
+    internal static bool MeetsTypeRequirements(PreparedAuthorization prepared, IServiceProvider services)
+    {
+        var meetsRequirements = AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
+        if (!meetsRequirements && !prepared.Declaration.IsExplicit && prepared.Declaration.Requirements.Count > 0 &&
+            !prepared.EvaluatesAnonymous && prepared.SelectedPrincipal?.Identity?.IsAuthenticated != true)
+        {
+            UndeclaredAuthorizationWarnings.WarnWhenRefused(services, prepared.Target);
+        }
+
+        return meetsRequirements;
+    }
+
+    /// <summary>
     /// Resolves schemes before identity-bound command values and execution scopes are created, but does not evaluate resource policies yet.
     /// </summary>
     /// <param name="target">The protected member.</param>
@@ -79,13 +97,7 @@ public class AuthorizationEvaluation(
             _ => await Prepare(target, services, cancellationToken)
         };
         var request = new PreparedAuthorizationRequest(target, resource, services, legacyVerdict ?? (() => LegacyVerdict(target, legacyEvaluator)), prepared);
-        var authorized = await IsAuthorizedPrepared(request, cancellationToken);
-        if (authorized && UndeclaredAuthorizationWarnings.IsUndeclared(prepared.Declaration))
-        {
-            UndeclaredAuthorizationWarnings.WarnWhenUnauthenticated(services, target, prepared.SelectedPrincipal);
-        }
-
-        return authorized;
+        return await IsAuthorizedPrepared(request, cancellationToken);
     }
 
     /// <summary>
@@ -101,7 +113,7 @@ public class AuthorizationEvaluation(
         EnsurePlanIsCurrent(target, prepared);
         var selectedPrincipal = prepared.SelectedPrincipal;
         cancellationToken.ThrowIfCancellationRequested();
-        if (!MeetsTypeRequirements(prepared))
+        if (!MeetsTypeRequirements(prepared, services))
         {
             return false;
         }
@@ -130,7 +142,7 @@ public class AuthorizationEvaluation(
             return await IsAuthorizedPrepared(request, cancellationToken);
         }
 
-        if (!MeetsTypeRequirements(prepared))
+        if (!MeetsTypeRequirements(prepared, check.Services))
         {
             return false;
         }
@@ -201,9 +213,6 @@ public class AuthorizationEvaluation(
             commandContext.AuthorizedExecution = authorizedExecution;
         }
     }
-
-    static bool MeetsTypeRequirements(PreparedAuthorization prepared) =>
-        AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
 
     static bool LegacyVerdict(MemberInfo target, IAuthorizationEvaluator legacyEvaluator) => target switch
     {

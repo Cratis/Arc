@@ -55,11 +55,11 @@ builder.AddCratisArc(options =>
 | Option | Type | Default | What it controls |
 | --- | --- | --- | --- |
 | `Artifacts` | `ArtifactsOptions` | empty | Code-only host opt-ins: `options.Artifacts.Include(typeof(SomeType).Assembly)` serves model-bound artifacts from an assembly marked `[ArtifactsRequireOptIn]`. Not bindable from configuration. |
-| `RequireAuthenticationByDefault` | `bool?` | `null` | Require an authenticated caller for commands and queries without an authorization declaration. Unset keeps them open and logs warnings; `false` keeps them open without warnings. See [Require a signed-in caller by default](../core/authorization.md#require-a-signed-in-caller-by-default). |
+| `RequireAuthenticationByDefault` | `bool` | `true` | Require an authenticated caller for commands and queries without an authorization declaration. Set `false` to remove Arc's baseline requirement. See [Require a signed-in caller by default](../core/authorization.md#require-a-signed-in-caller-by-default). |
 | `ExposeExceptionDetails` | `bool` | `RuntimeEnvironment.IsDevelopment` | Expose exception messages and stack traces in serialized command/query results (model-bound and controller-based) and observable query errors only in Development by default. Full detail remains in server logs when responses are redacted. Keep disabled in public production environments. |
 | `Command.MaximumCallerAllowedSeverity` | `ValidationResultSeverity` | `Warning` | Default maximum for the model-bound HTTP caller severity header; names and numbers are accepted. A command opt-in replaces this maximum. |
 | `Command.IgnoreCallerAllowedSeverity` | `bool` | `false` | Ignore the caller severity header, even on commands with an opt-in. |
-| `Command.RefuseUnidentifiedKeyProviderCallers` | `bool?` | `null` | Refuse System and unauthenticated callers before a custom read-model key provider runs. Unset invokes the provider and logs a warning; `false` invokes it without the warning. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
+| `Command.RefuseUnidentifiedKeyProviderCallers` | `bool` | `true` | Refuse System and unauthenticated callers before an unmarked key provider runs. Set `false` to allow them. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
 | `CorrelationId.HttpHeader` | `string` | `X-Correlation-ID` | The header carrying the correlation ID. |
 | `Tenancy.ResolverType` | `TenantResolverType` | `Header` | How the tenant is resolved: `Header`, `Query`, `Claim`, `Subdomain`, `Development`, or `Fixed`. |
 | `Tenancy.HttpHeader` | `string` | `x-cratis-tenant-id` | The header used when `ResolverType` is `Header`, and the fallback header when it is `Subdomain`. |
@@ -83,7 +83,7 @@ builder.AddCratisArc(options =>
 | `GeneratedApis.IncludeQueryNameInRoute` | `bool` | `true` | Append the query name as the last route segment. |
 | `GeneratedApis.EnableQueryHttpMethod` | `bool` | `true` | Expose generated queries over HTTP `QUERY` with JSON arguments in addition to `GET`. Disable when infrastructure rejects that method. |
 | `Query.MaxQueuedEmissionsPerSubscription` | `int` | `256` | Most emissions that may be pending for one observable query subscription, counting the one being sent. A client that falls further behind has its subscription ended (the hub sends an error first) or its connection closed, and receives a fresh result when it reconnects. Must be at least 1. |
-| `Query.AllowedWebSocketOrigins` | `IList<string>?` | not set | Origins allowed to open observable query WebSocket connections from a browser. Not set accepts any origin; once set, even to an empty list in code, only the app's own origin, no-`Origin` clients and the listed origins are accepted (`*` accepts any). |
+| `Query.AllowedWebSocketOrigins` | `IList<string>?` | not set | Allow the application’s own origin and requests without `Origin`. Development also allows loopback while unset. List additional origins explicitly, or set `*` to accept any origin. |
 | `Query.KeepAliveInterval` | `TimeSpan` | `00:00:30` | Idle keep-alive cadence for observable query hub connections; zero or negative disables keep-alive. |
 | `IdentityDetailsProvider` | `Type?` | `null` (auto-discovered) | The identity details provider type. |
 | `Hosting.ApplicationUrl` | `string` | `http://+:5001/` | The listen URL — **Arc.Core only** (ignored under ASP.NET Core). |

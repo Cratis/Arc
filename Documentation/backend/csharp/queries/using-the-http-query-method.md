@@ -16,10 +16,11 @@ Start with a generated model-bound endpoint with QUERY enabled, and check that y
 
 ## Declare the transport in CSharp
 
-This product search runs in an existing Arc host with a registered MongoDB collection. The attribute tells its generated client to use QUERY by default:
+This product search runs in an existing Arc host with a registered MongoDB collection. The transport attribute tells its generated client to use QUERY by default. The local curl check has no sign-in, so this example declares `Search` public. Remove `[AllowAnonymous]` when you add sign-in:
 
 ```csharp
 using System.Linq;
+using Cratis.Arc.Authorization;
 using Cratis.Arc.Queries;
 using Cratis.Arc.Queries.ModelBound;
 using MongoDB.Driver;
@@ -30,6 +31,7 @@ namespace Catalog;
 [ReadModel]
 public record Product(string Id, string Name)
 {
+    [AllowAnonymous]
     [Path("/api/products/search")]
     [QueryHttpMethod(QueryHttpMethod.Query)]
     public static IQueryable<Product> Search(string searchText, IMongoCollection<Product> collection) =>

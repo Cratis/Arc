@@ -9,13 +9,13 @@ public class and_unidentified_callers_are_not_refused : given.a_key_lookup
 
     void Because() => _outcomes =
     [
-        Resolve<UnmarkedKey>(_unauthenticated, null),
-        Resolve<UnmarkedKey>(_system, null),
         Resolve<UnmarkedKey>(_unauthenticated, false),
         Resolve<UnmarkedKey>(_system, false)
     ];
 
     [Fact] void should_supply_the_key_to_every_caller() => _outcomes.ShouldEachConformTo(outcome => Key.Equals(outcome.Key));
+
+    [Fact] void should_not_warn() => _logger.Warnings.ShouldBeEmpty();
 
     public sealed class UnmarkedKey : SuppliesKey;
 }

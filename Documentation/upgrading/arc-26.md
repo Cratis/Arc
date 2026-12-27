@@ -3,6 +3,34 @@ title: Upgrade to Arc 26
 description: Replace removed Arc members and configuration settings before upgrading to Arc 26.
 ---
 
+## Undeclared commands and queries require sign-in
+
+Commands and queries running through Arc's pipelines now require an authenticated caller unless they declare their own authorization. Mark deliberately public operations with `[AllowAnonymous]`. If the host has no sign-in, configure authentication or explicitly mark the operations that should stay public. Direct HTTP calls to MVC actions still use ASP.NET Core authorization; configure that separately.
+
+Test anonymous requests and background jobs before upgrading. Run background commands and queries inside `ISystemExecution.AsSystem()`, and mark reactors that return commands with `[ExecuteCommandsAsSystem]`. Use Chronicle 19.277.0 or later if the host embeds the Chronicle kernel.
+
+Command, query and slice scenarios without a chosen caller keep the previous baseline. Choosing a caller, including an unauthenticated caller, uses the production default. An explicitly configured value wins in either case.
+
+Set `Cratis:Arc:RequireAuthenticationByDefault` to `true` in Arc 25 to check these paths before upgrading. In Arc 26, set it to `false` to restore the previous open baseline without changing explicit authorization.
+
+## WebSockets trust the application’s own origin
+
+Observable query WebSockets no longer accept every browser origin by default. A different scheme, host or port requires an entry in `Cratis:Arc:Query:AllowedWebSocketOrigins`. In Development, an unset list also accepts loopback origins. Non-browser clients that omit `Origin` are unaffected.
+
+Test the upgrade from each browser front end, including requests through reverse proxies. Behind a proxy that terminates TLS or rewrites the host, configure trusted forwarded headers or list the public origin. An origin mismatch receives `403` before the upgrade.
+
+To check the policy before upgrading, configure your allowlist in Arc 25. In Arc 26, set `Cratis:Arc:Query:AllowedWebSocketOrigins` to `["*"]` to restore the previous accept-any-origin behavior.
+
+## Read-model key providers require an identified caller
+
+Commands using `[LookUpBy<TKeyProvider>]` now fail authorization before running an unmarked provider for a System or unauthenticated caller. That includes background commands run under `AsSystem()`. Calls with no caller still fail.
+
+Set `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers` to `true` in Arc 25 and test commands that use a custom provider, including background and anonymous paths. Implement `IAcceptsAnyCaller` on a provider that intentionally handles these callers. To restore the previous behavior for all providers in Arc 26, set the option to `false`.
+
+## Rebuild packages that use the authorization options
+
+`ArcOptions.RequireAuthenticationByDefault` and `CommandOptions.RefuseUnidentifiedKeyProviderCallers` changed from `bool?` to `bool`. Remove assignments of `null` to use the default, or assign an explicit `true` or `false`. Rebuild packages that read or write either property against Arc 26.
+
 ## Removed members
 
 | Old name | Replacement |

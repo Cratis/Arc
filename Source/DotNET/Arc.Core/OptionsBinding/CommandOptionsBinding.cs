@@ -20,6 +20,6 @@ internal static class CommandOptionsBinding
     [
         Member.Of<CommandOptions, ValidationResultSeverity>("MaximumCallerAllowedSeverity", Leaves.ValidationResultSeverity, static _ => _.MaximumCallerAllowedSeverity, static (o, v) => o.MaximumCallerAllowedSeverity = v),
         Member.Of<CommandOptions, bool>("IgnoreCallerAllowedSeverity", Leaves.Bool, static _ => _.IgnoreCallerAllowedSeverity, static (o, v) => o.IgnoreCallerAllowedSeverity = v),
-        Member.Of<CommandOptions, bool?>("RefuseUnidentifiedKeyProviderCallers", Leaves.NullableBool, static _ => _.RefuseUnidentifiedKeyProviderCallers, static (o, v) => o.RefuseUnidentifiedKeyProviderCallers = v)
+        Member.Of<CommandOptions, bool?>("RefuseUnidentifiedKeyProviderCallers", Leaves.NullableBool, static _ => _.RefuseUnidentifiedKeyProviderCallers, static (o, v) => o.RefuseUnidentifiedKeyProviderCallers = v ?? o.RefuseUnidentifiedKeyProviderCallers)
     ];
 }

@@ -166,6 +166,8 @@ no event name and no `id:` field.
 
 ### Direct WebSocket
 
+Browser WebSocket upgrades must come from the application’s own origin or a configured origin. Development also allows loopback origins when the allowlist is unset. Requests without `Origin` are unaffected. A refused browser origin receives `403` before the upgrade.
+
 A WebSocket upgrade on the same route carries a message envelope with a string `type` of
 `Data`, `Ping`, or `Pong`. A `Data` message carries the query result envelope in `data`;
 `Ping` and `Pong` carry a Unix-millisecond `timestamp`.
@@ -259,7 +261,7 @@ recognizes the request decides the outcome:
   handlers try. Anonymous is the final outcome only when no handler recognized the
   request at all.
 
-An artifact marked to allow anonymous access proceeds without an authenticated result.
+An artifact marked to allow anonymous access proceeds without an authenticated result. The C# command and query pipelines require an authenticated caller by default when an artifact has no authorization declaration. Direct HTTP requests to MVC actions are not covered by this requirement.
 The introspection, development-user, development-tenant, and identity-schema routes are
 the discovery routes. The JVM serves them anonymously; the C# host serves them anonymously
 only in Development by default (see

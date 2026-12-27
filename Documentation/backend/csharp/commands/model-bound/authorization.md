@@ -85,7 +85,7 @@ An anonymous caller, or one without either required role, receives a denied resu
 
 ## Anonymous access with AllowAnonymous
 
-Use `[Cratis.Arc.Authorization.AllowAnonymous]` for an intentionally public command. It bypasses Arc's built-in attribute authorization check for that type. The built-in evaluator also allows access when no authorization requirement exists, so review which commands need protection rather than relying on the absence of an attribute.
+Use `[Cratis.Arc.Authorization.AllowAnonymous]` for an intentionally public command. It bypasses the [default requirement for a signed-in caller](../../core/authorization.md#require-a-signed-in-caller-by-default). Omitting authorization attributes does not make a command public.
 
 Custom authorization filters and external middleware can still restrict access. An attribute on an unrelated controller does not establish a global requirement for model-bound command types. Public commands also need their own abuse controls.
 

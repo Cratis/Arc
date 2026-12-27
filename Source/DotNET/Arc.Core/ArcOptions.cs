@@ -152,14 +152,10 @@ public class ArcOptions
 
     /// <summary>
     /// Gets or sets whether commands and queries without an authorization declaration require an authenticated caller.
-    /// Defaults to <see langword="null"/>.
+    /// Defaults to <see langword="true"/>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <see langword="null"/>: undeclared commands and queries stay open, and Arc logs a warning at startup and the first time
-    /// each one runs without an authenticated caller. <see langword="false"/>: they stay open without warnings.
-    /// <see langword="true"/>: <see cref="Authorization.RequireAuthenticationByDefaultEvaluator"/> refuses them unless the caller is authenticated.
-    /// </para>
+    /// Set this to <see langword="false"/> to remove Arc's baseline requirement without changing explicit declarations or custom requirements.
     /// <para>
     /// The requirement adds to those of the application's own <see cref="Authorization.IFallbackAuthorizationEvaluator"/> implementations.
     /// Explicit declarations, including anonymous access, replace it. Background code has no caller, so it must use
@@ -169,7 +165,7 @@ public class ArcOptions
     /// Bound from <c>Cratis:Arc:RequireAuthenticationByDefault</c>.
     /// </para>
     /// </remarks>
-    public bool? RequireAuthenticationByDefault { get; set; }
+    public bool RequireAuthenticationByDefault { get; set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether exception detail (messages and stack traces) is exposed

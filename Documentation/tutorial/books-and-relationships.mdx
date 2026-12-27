@@ -31,6 +31,8 @@ On the JVM, the same four declarations go in a `books` package beside the `autho
 
 2. **Write the book with its author id.** `AddBook` carries `AuthorId` alongside the book's own id and title, then saves those values in a `Book`:
 
+   The tutorial still has no sign-in, so C# declares `AddBook` and `Book` public with `[AllowAnonymous]`. Remove both declarations in the [authorization chapter](/arc/tutorial/authorization/).
+
    <ArcBackendTabs snippet="tutorial/books-and-relationships/add-book" />
 
    **On the relational branch**, .NET takes the context and saves through it. The JVM and TypeScript handlers still use a repository; its implementation supplies the relational write:

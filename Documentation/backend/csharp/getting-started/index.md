@@ -47,6 +47,7 @@ Create `GlobalUsings.cs` at the project root:
 ```csharp
 global using System.Reactive.Subjects;
 global using Cratis.Arc;
+global using Cratis.Arc.Authorization;
 global using Cratis.Arc.Commands;
 global using Cratis.Arc.Commands.ModelBound;
 global using Cratis.Arc.Queries;

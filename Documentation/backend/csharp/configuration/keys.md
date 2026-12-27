@@ -55,7 +55,7 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 
 | Key | Default | Purpose and when to change it |
 | --- | --- | --- |
-| `RequireAuthenticationByDefault` | Not set | `true` refuses undeclared commands and queries unless the caller is authenticated. `false` keeps them open; not set also logs warnings. See [Require a signed-in caller by default](../core/authorization.md#require-a-signed-in-caller-by-default). |
+| `RequireAuthenticationByDefault` | `true` | Require sign-in for undeclared commands and queries. Set `false` to remove Arc's baseline requirement. See [Require a signed-in caller by default](../core/authorization.md#require-a-signed-in-caller-by-default). |
 | `ExposeExceptionDetails` | `true` only in Development, otherwise `false` | Include exception messages and stack traces in results. Leave `false` in production. See [Environment detection](#how-arc-detects-development). |
 | `CorrelationId:HttpHeader` | `X-Correlation-ID` | Rename the correlation header to match your gateway. |
 | `Calendar:TimeZone` | `UTC` | Set an IANA id such as `Europe/Oslo`. An unknown id stops the host. See [Application calendar](../application-calendar.md). |
@@ -75,10 +75,10 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 | --- | --- | --- |
 | `Command:MaximumCallerAllowedSeverity` | `Warning` | Highest severity a caller may allow through the severity header. See [validation severity filtering](../commands/validation-severity-filtering.md). |
 | `Command:IgnoreCallerAllowedSeverity` | `false` | Ignore the caller header entirely. |
-| `Command:RefuseUnidentifiedKeyProviderCallers` | not set, which invokes the provider and logs a warning | Set to `true` to refuse System and unauthenticated callers before a custom read-model key provider runs, or `false` to invoke it without the warning. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
+| `Command:RefuseUnidentifiedKeyProviderCallers` | `true` | Refuse System and unauthenticated callers before an unmarked key provider runs. Set `false` to allow them. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
 | `Query:KeepAliveInterval` | `00:00:30` | Idle keep-alive for observable query connections; zero or negative disables it. |
 | `Query:MaxQueuedEmissionsPerSubscription` | `256` | Most emissions pending for one observable query subscription. A client that falls further behind is disconnected and gets a fresh result on reconnect. Must be at least 1. |
-| `Query:AllowedWebSocketOrigins` | not set, which accepts any origin | Set to your front-end origins for production. See [Restricting WebSocket origins](../queries/observable-query-demultiplexer.md#restricting-websocket-origins). |
+| `Query:AllowedWebSocketOrigins` | Not set; own origin and requests without `Origin` | Development also accepts loopback when unset. List additional front-end origins explicitly. See [Restricting WebSocket origins](../queries/observable-query-demultiplexer.md#restricting-websocket-origins). |
 | `QueryHealth:RequireAuthentication` | unset: anonymous in Development, authenticated elsewhere | Set `true` to require sign-in in Development as well. See [Query health](../queries/query-health.md). |
 | `QueryHealth:Roles` | not set | Restrict the query-health feed to these roles. |
 

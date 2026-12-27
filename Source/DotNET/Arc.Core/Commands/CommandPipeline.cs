@@ -414,7 +414,7 @@ public class CommandPipeline(
             return true;
         }
 
-        if (!AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous))
+        if (!AuthorizationEvaluation.MeetsTypeRequirements(prepared, services))
         {
             return false;
         }

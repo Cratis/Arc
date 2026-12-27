@@ -16,7 +16,7 @@ Use attributes from `Cratis.Arc.Authorization`:
 | `[Roles("Admin", "Manager")]` | The same OR-role check; derives from Arc's `AuthorizeAttribute`. |
 | `[Authorize(Policy = "ActiveSubscription")]` | Requires authentication by default and the named policy to succeed asynchronously. An explicitly opted-in policy may evaluate guests. |
 | `[AllowAnonymous]` | Explicitly allows anonymous access. |
-| No authorization attribute | No pipeline authentication or role requirement unless a fallback evaluator supplies one. HTTP endpoints and hub subscriptions also apply the host's default authorization. |
+| No authorization attribute | The pipeline requires an authenticated caller by default. Application fallback requirements also apply. HTTP endpoints and hub subscriptions also apply the host's default authorization. |
 
 Every authorization attribute on a declaration must pass. For example, stacked role and policy attributes require both the role check and the policy to succeed, even though the roles listed within one attribute are alternatives.
 
@@ -162,31 +162,21 @@ Do not combine `[Authorize]` and `[AllowAnonymous]` on the same target. Arc reje
 
 ## Require a signed-in caller by default
 
-A command or query without an authorization declaration is open to everyone who can reach it. Set `RequireAuthenticationByDefault` to require an authenticated caller for each of them:
+Arc requires an authenticated caller for commands and queries without an authorization declaration. Arc logs a warning the first time it refuses an unauthenticated caller for each undeclared command or query.
 
-```json
-{ "Cratis": { "Arc": { "RequireAuthenticationByDefault": true } } }
-```
-
-| Value | Undeclared commands and queries |
-| --- | --- |
-| Not set | Open. Arc logs one warning at startup that names up to 20 of them, and one warning the first time each of them is authorized without an authenticated caller. |
-| `false` | Open, without warnings. |
-| `true` | Refused unless the caller is authenticated. |
-
-An empty value counts as not set, so check that an environment variable for this setting has a value. Any other value that is not a Boolean stops the host from starting.
+Set `Cratis:Arc:RequireAuthenticationByDefault` to `false` to remove this requirement. A missing, null or empty value keeps the default. An invalid Boolean stops the host from starting.
 
 An explicit declaration replaces this requirement. Add `[AllowAnonymous]` to commands and queries that must stay public; `[Authorize]` and `[Roles]` work as before. The requirement adds to your own [baseline requirements](#set-baseline-requirements-without-overriding-anonymous-access): the caller must meet both.
 
-Before you turn the setting on, check the following:
+When you use the default, check the following:
 
-- **Background code has no caller.** Run its commands and queries inside `ISystemExecution.AsSystem()`. Add `[ExecuteCommandsAsSystem]` to a reactor that returns commands. The warning logged when an undeclared command runs without a caller helps you find these places. See [executing commands from server-side code](../commands/model-bound/authorization.md#executing-commands-from-server-side-code) and [reactor authorization](../chronicle/reactors/command-side-effects.md#authorization-and-the-actor).
+- **Background code has no caller.** Run its commands and queries inside `ISystemExecution.AsSystem()`. Add `[ExecuteCommandsAsSystem]` to a reactor that returns commands. The warning logged when Arc refuses an undeclared command helps you find these places. See [executing commands from server-side code](../commands/model-bound/authorization.md#executing-commands-from-server-side-code) and [reactor authorization](../chronicle/reactors/command-side-effects.md#authorization-and-the-actor).
 - **Configure authentication first.** Without an authentication handler or scheme that signs callers in, every undeclared command and query is refused. Arc does not detect this at startup.
 - **MVC controller actions are not covered.** Controller-based commands, and direct HTTP requests to controller-based queries, follow ASP.NET Core authorization. Protect them with its [`FallbackPolicy`](../asp-net-core/authorization.md#protecting-all-endpoints-by-default). Controller-based queries that run through Arc's query pipeline, such as subscriptions on the observable query hub, are covered.
 
   When the setting is `true` and there is no `FallbackPolicy`, Arc logs one warning at startup that names up to 10 controller-based commands and queries without ASP.NET Core authorization. To protect them, add `[Authorize]` from `Microsoft.AspNetCore.Authorization` to the controller, call `RequireAuthorization()` on `MapControllers()`, or configure a `FallbackPolicy`. Arc's own `[Authorize]` and `[Roles]` do not protect direct HTTP requests to a controller. Arc does not warn about actions that allow anonymous access, or that have an authorization filter or filter factory it cannot evaluate. The warning lists only actions that Arc recognizes as commands and queries, so other controller actions can also be open. If your own middleware or a gateway protects the host, set the log level of `Cratis.Arc.Authorization.UnprotectedControllerActionsStartupWarning` to `None`. Do not use `[ExemptFromAuthenticationByDefault]` for this, because it also removes the sign-in requirement from the controller's queries on the observable query hub.
 - **The availability query stays open.** `AvailableParts` from `Cratis.Arc.Availability` is exempt because you cannot annotate it. Your own `IFallbackAuthorizationEvaluator` still applies to it. [Query health](../queries/query-health.md) keeps its own access settings.
-- **Do not turn it on in a host with an embedded Chronicle kernel** until you use a Chronicle release that supports it. The kernel runs its own commands without a caller in the same host, and they would be refused. A separate Chronicle server is a separate application, so your setting does not affect it.
+- **Embedded Chronicle kernels require Chronicle 19.277.0 or later.** Earlier kernels run their own commands without a caller in the same host. A separate Chronicle server is not affected by your application's setting.
 
 `RequireAuthenticationByDefaultEvaluator` supplies the requirement. It is an `IFallbackAuthorizationEvaluator` that Arc discovers by convention.
 

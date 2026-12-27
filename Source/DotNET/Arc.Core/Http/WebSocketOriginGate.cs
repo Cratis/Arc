@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Net;
+using Cratis.Execution;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,9 +20,8 @@ public static class WebSocketOriginGate
     /// <param name="context">The <see cref="IHttpRequestContext"/> of the request.</param>
     /// <returns>True when the request was refused and must not be processed further; false otherwise.</returns>
     /// <remarks>
-    /// Requests that are not WebSocket connection requests are never refused, and neither is any request while the setting is
-    /// not configured. Once <see cref="Queries.QueryOptions.AllowedWebSocketOrigins"/> is set, trust is decided by it and
-    /// by the scheme, host and port of the request.
+    /// For WebSockets, trust is decided by the scheme, host and port of the request and by
+    /// <see cref="Queries.QueryOptions.AllowedWebSocketOrigins"/>. When the setting is unset in Development, loopback origins are also trusted.
     /// </remarks>
     public static bool RejectsUntrustedWebSocketOrigin(this IHttpRequestContext context)
     {
@@ -30,17 +30,15 @@ public static class WebSocketOriginGate
             return false;
         }
 
-        var allowed = context.RequestServices.GetService<IOptions<ArcOptions>>()?.Value.Query.AllowedWebSocketOrigins;
-        if (allowed is null)
-        {
-            return false;
-        }
+        var options = context.RequestServices.GetService<IOptions<ArcOptions>>()?.Value;
+        var allowed = options?.Query.AllowedWebSocketOrigins;
 
         var headers = context.Headers;
         var origin = headers.TryGetValue("Origin", out var originValue) ? originValue : null;
         var host = headers.TryGetValue("Host", out var hostValue) ? hostValue : null;
 
-        if (WebSocketOrigins.IsTrusted(origin, host, context.IsHttps, allowed))
+        if (WebSocketOrigins.IsTrusted(origin, host, context.IsHttps, allowed ?? []) ||
+            (allowed is null && (options?.HostDevelopmentDefault ?? RuntimeEnvironment.IsDevelopment) && WebSocketOrigins.IsLoopback(origin)))
         {
             return false;
         }

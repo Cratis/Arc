@@ -43,7 +43,7 @@ Configure state and services before calling `Run()`. Each method below returns t
 | `GivenEvents(EventSourceId eventSourceId, params object[] events)` | Seeds prior events for an explicit source. |
 | `GivenReadModel<TReadModel>(TReadModel readModel)` | Pins a read model for the command's event source. `TReadModel` must be a reference type. |
 | `GivenReadModel<TReadModel>(EventSourceId eventSourceId, TReadModel readModel)` | Pins a read model for an explicit source. |
-| `GivenCaller(ClaimsPrincipal caller)` | Supplies the principal used by pipeline authorization checks through `ICurrentPrincipalAccessor`. This does not authenticate the caller. |
+| `GivenCaller(ClaimsPrincipal caller)` | Supplies the principal used by pipeline authorization checks. This uses the production default for `RequireAuthenticationByDefault` without signing in the caller. Without a chosen caller, the scenario defaults to `false`. Registering only an `ICurrentPrincipalOverride` does not choose a caller. A value configured on the scenario wins. |
 
 `GivenEvents` and `GivenReadModel` delegate to `Scenario.Given.ForEventSource(...)`. Event seeding uses the read model's projection or reducer; pinning supplies the instance directly. Pins remain subject to the scenario's decision-read rules: a pin cannot supply a protected decision token, and attempting that setup throws `PinnedReadModelCannotProvideDecisionToken`. Seed events instead for a protected decision read. See [Chronicle testing](chronicle.md) for seeding and decision-mode behavior.
 

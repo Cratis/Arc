@@ -3,7 +3,7 @@ title: "Cratis Arc authorization: protect commands and queries"
 description: Protect Cratis Arc commands and queries with role or policy attributes, and use the command and query pipelines to enforce access checks.
 ---
 
-Cratis Arc checks role and policy attributes when a command or query runs through its pipeline. Use them when an action or a read needs an access rule, such as allowing only librarians to register authors. Direct C# calls to `Handle()` or a static query bypass these checks.
+Arc [requires a signed-in caller by default](core/authorization.md#require-a-signed-in-caller-by-default) for commands and queries that run through its pipelines without an authorization declaration. Arc also checks any declared role and policy attributes. Use them when an action or a read needs an access rule, such as allowing only librarians to register authors. Direct C# calls to `Handle()` or a static query bypass these checks.
 
 Authorization says who may do something. To decide whether a part of the application is there at all for a tenant or user, use [availability](availability.md), which is evaluated before authorization and reports a different reason.
 
@@ -59,13 +59,13 @@ Generated TypeScript proxies call the same protected endpoints as other clients.
 
 ## Security defaults today
 
-These defaults are open until you change them:
+Review these defaults before deploying:
 
 | Area | Default | Effect |
 | --- | --- | --- |
-| Commands and queries without an authorization attribute | No pipeline authentication or role requirement | Any caller that can reach the endpoint can run them, unless the host's default authorization or a fallback evaluator says otherwise. |
+| Commands and queries without an authorization attribute | Authenticated caller required | Arc requires sign-in by default. Application fallback requirements add to Arc’s baseline; they do not replace it. |
 | Read protection | `On` from Arc 23 when `<CratisReadProtection>` is unset | Supported read-model parameters are read fresh and guarded; unsupported protected reads are refused. See [read protection](./chronicle/consistency/index.md). |
-| `Cratis:Arc:Query:AllowedWebSocketOrigins` | Not set | Observable query WebSocket routes accept any browser origin. |
+| `Cratis:Arc:Query:AllowedWebSocketOrigins` | Not set | WebSockets accept the application’s own origin and requests without `Origin`. In Development, they also accept loopback origins. |
 | `Cratis:Arc:TrustForwardedIdentityHeaders` | `false` | `AddCratis()` authenticates nobody. This one is closed. |
 | Discovery endpoints (`Cratis:Arc:Introspection`) | Enabled; anonymous in Development, authentication required elsewhere; `Roles` not set | Outside Development, any signed-in user can read the discovery catalogs. Set `Cratis:Arc:Introspection:Roles` to limit them to named roles, or turn discovery off. |
 
@@ -75,7 +75,7 @@ Before you deploy, go through this list:
 
 1. Put `[Authorize]`, `[Roles(...)]` or a policy on every command and query that is not public, or add `[AllowAnonymous]` where you mean it. Do not rely on the absence of an attribute.
 2. Register a real authentication scheme, or set `Cratis:Arc:TrustForwardedIdentityHeaders` to `true` only behind an ingress that authenticates callers and strips identity headers. See [Microsoft Identity](./asp-net-core/microsoft-identity.md#trusting-the-forwarded-headers).
-3. Set `Cratis:Arc:Query:AllowedWebSocketOrigins` to your front-end origins. See [Restricting WebSocket origins](./queries/observable-query-demultiplexer.md#restricting-websocket-origins).
+3. If your front end uses a different origin, list it in `Cratis:Arc:Query:AllowedWebSocketOrigins`. See [Restricting WebSocket origins](./queries/observable-query-demultiplexer.md#restricting-websocket-origins).
 4. Choose a read-protection mode with `<CratisReadProtection>` per project. Use `Measure` first, then `On`. See [Adopting read protection](./chronicle/consistency/adopting.md).
 5. Leave `ExposeExceptionDetails` `false`. Check the host's configured environment, not just `ASPNETCORE_ENVIRONMENT`; see [Environment detection](./configuration/keys.md#how-arc-detects-development).
 6. Turn off discovery you do not need: set `Cratis:Arc:Introspection:Enabled` and `IdentityDiscovery` to `false`. See [Introspection production access](./introspection/index.md#production-access).

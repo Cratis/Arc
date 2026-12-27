@@ -41,7 +41,7 @@ On the JVM, equal-strength claims for the same type fail startup rather than pic
 
 ## Write against standalone state
 
-Declare a keyed rename command and take the stored author as a handler parameter:
+Declare a keyed rename command and take the stored author as a handler parameter. If you are running the C# tutorial before adding sign-in, put `[AllowAnonymous]` on `RenameAuthor` for the local check below. Remove it when you add sign-in:
 
 <ArcBackendTabs snippet="scenarios/use-current-state-in-a-command/rename-author" />
 

@@ -37,7 +37,7 @@ The next excerpts recap the backend checkpoint; do not create these types again.
 
 <ArcBackendTabs snippet="tutorial/first-slice/author-slice" />
 
-The JVM's `@AllowAnonymous` on these tutorial artifacts allows the unauthenticated first round trip; chapter 5 replaces it with role-based access. The dependencies are **method-injected**: straight into `Handle()` and the static query method on C#, through `@FromServices` on `handle` and the companion-object query function on the JVM, and through `@inject` or `service(...)` on TypeScript. Returning `Task`, `Unit`, or `Promise<void>` adds no payload: the explicit database write is the outcome. The query is the static method — `@JvmStatic` on the read model's companion object in Kotlin — and none of the three backends needs a controller or a duplicated transport model.
+The C# `[AllowAnonymous]` and JVM `@AllowAnonymous` declarations allow the first round trip without sign-in; chapter 5 replaces them with role-based access. The dependencies are **method-injected**: straight into `Handle()` and the static query method on C#, through `@FromServices` on `handle` and the companion-object query function on the JVM, and through `@inject` or `service(...)` on TypeScript. Returning `Task`, `Unit`, or `Promise<void>` adds no payload: the explicit database write is the outcome. The query is the static method — `@JvmStatic` on the read model's companion object in Kotlin — and none of the three backends needs a controller or a duplicated transport model.
 
 **For the default C# SQLite branch**, .NET injects the existing `LibraryDbContext` instead of the collection. The JVM and TypeScript backend snippets use repositories, whose implementations supply the relational storage:
 

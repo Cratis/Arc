@@ -18,10 +18,10 @@ public class QueryOptions
 
     /// <summary>
     /// Gets or sets the origins that may open observable query WebSocket connections from a browser, in addition to the
-    /// origin the application itself is served from. Setting at least one entry restricts connections to those origins. Entries are origins such as <c>https://app.example.com</c>; a single
+    /// origin the application itself is served from. Entries are origins such as <c>https://app.example.com</c>; a single
     /// <c>*</c> entry accepts any origin. Connections without an <c>Origin</c> header, as sent by non-browser clients, are
-    /// always accepted. While the setting is not configured (null), connections from any origin are accepted; once it is
-    /// configured, even as an empty list, only the application's own origin and the listed origins are accepted.
+    /// always accepted. When unset, the application's own origin is accepted, along with loopback origins in Development.
+    /// Setting an explicit list, even an empty one, disables the Development exception.
     /// </summary>
     public IList<string>? AllowedWebSocketOrigins { get; set; }
 

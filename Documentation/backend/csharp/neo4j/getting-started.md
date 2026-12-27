@@ -87,4 +87,6 @@ public record GroupMember(PersonId PersonId, PersonName Name)
 }
 ```
 
+Sign in before calling this query through Arc. For a local walkthrough with sample data and no sign-in, add `using Cratis.Arc.Authorization;` and put `[AllowAnonymous]` on `MembersOf`. Remove that attribute when you add sign-in.
+
 The full sample is in `Samples/Neo4j`. Resolving the session checks dependency injection; running a query checks connectivity and permissions too. Starting the host does not connect.

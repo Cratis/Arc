@@ -100,7 +100,7 @@ public class when_subscribing_through_the_aspnet_host
             direct.StatusCode.ShouldEqual(allowed ? HttpStatusCode.OK : deniedStatus);
             await VerifyWebSocket(address, (healthName, callerRole, allowed), json);
             await VerifySse(client, healthName, allowed, json);
-            var plainAllowed = callerRole is not null || !useFallback;
+            var plainAllowed = callerRole is not null;
             await VerifyWebSocket(address, ($"{typeof(OtherQueries).FullName}.{nameof(OtherQueries.Plain)}", callerRole, plainAllowed), json);
             await VerifySse(client, $"{typeof(OtherQueries).FullName}.{nameof(OtherQueries.Plain)}", plainAllowed, json);
             await VerifyWebSocket(address, ($"{typeof(OtherQueries).FullName}.{nameof(OtherQueries.Anonymous)}", callerRole, true), json);

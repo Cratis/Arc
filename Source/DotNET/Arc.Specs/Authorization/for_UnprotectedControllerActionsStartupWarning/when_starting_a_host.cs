@@ -45,7 +45,7 @@ public class when_starting_a_host
     [InlineData(typeof(CapabilityController), Setup.SelectivelyGatedCapabilities, nameof(CapabilityController.Outside))]
     public async Task should_warn_once_naming_only_the_open_commands_and_queries(Type controller, Setup setup, params string[] expected)
     {
-        var warnings = await WarningsFor(controller, true, setup);
+        var warnings = await WarningsFor(controller, null, setup);
         warnings.Length.ShouldEqual(1);
         controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(method => method.Name)
@@ -55,7 +55,6 @@ public class when_starting_a_host
     }
 
     [Theory]
-    [InlineData(typeof(OpenController), null, Setup.Nothing)]
     [InlineData(typeof(OpenController), false, Setup.Nothing)]
     [InlineData(typeof(OpenController), true, Setup.FallbackPolicy)]
     [InlineData(typeof(OpenController), true, Setup.FailingPolicyProvider)]
@@ -88,7 +87,11 @@ public class when_starting_a_host
         builder.AddCratisArc(
             options =>
             {
-                options.RequireAuthenticationByDefault = requireAuthentication;
+                if (requireAuthentication is { } required)
+                {
+                    options.RequireAuthenticationByDefault = required;
+                }
+
                 options.EndpointGroups.Assign("capabilities", 5999);
             },
             configureBuilder: arc => AddCapabilities(arc, setup));

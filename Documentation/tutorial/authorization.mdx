@@ -9,23 +9,23 @@ Restrict the library catalog to authenticated callers with the `Librarian` role.
 
 ## Prerequisites
 
-Continue with the standalone host from [chapter 1](/arc/tutorial/first-slice/); for TypeScript use the [standalone MongoDB host](/arc/arc-without-event-sourcing/#a-standalone-slice-end-to-end), retaining its tenant resolver when adding the development header handler. Add `global using Cratis.Arc.Authorization;` to `GlobalUsings.cs` on C#; on the JVM, import `io.cratis.arc.authorization.Roles` in the files that use it. The TypeScript snippets import `roles` from `@cratis/arc.core`. This chapter uses the role name `Librarian`; it must match an authorization role on the authenticated principal. No identity-details provider is required.
+Continue with the standalone host from [chapter 1](/arc/tutorial/first-slice/); for TypeScript use the [standalone MongoDB host](/arc/arc-without-event-sourcing/#a-standalone-slice-end-to-end), retaining its tenant resolver when adding the development header handler. On C#, keep `global using Cratis.Arc.Authorization;` from the backend setup; on the JVM, import `io.cratis.arc.authorization.Roles` in the files that use it. The TypeScript snippets import `roles` from `@cratis/arc.core`. This chapter uses the role name `Librarian`; it must match an authorization role on the authenticated principal. No identity-details provider is required.
 
 On C#, the first excerpt below also declares a one-member `LibraryRole` enum; put it in its own file, `src/LibraryRole.cs`, under `namespace Library;` so every feature folder can use it. The C# excerpts pass `nameof(LibraryRole.Librarian)`, which is still the string `"Librarian"`. Arc's [ARC0011 analyzer](/arc/backend/csharp/code-analysis/#arc0011-role-names) warns about string literals in `[Roles]`; with `nameof`, a mistyped role name is a compile error instead of a silent denial. The JVM and TypeScript snippets pass the same name as a string.
 
 ## Gate the commands
 
-Add `[Roles(...)]` on C#, `@Roles(...)` on the JVM, or `@roles(...)` on TypeScript to require a role before the command runs. The excerpts show the document-store branch. If you chose relational storage, keep the handler you already have and add only the role declaration. On the JVM, replace `@AllowAnonymous` with `@Roles("Librarian")`; do not keep both on the same declaration.
+Add `[Roles(...)]` on C#, `@Roles(...)` on the JVM, or `@roles(...)` on TypeScript to require a role before the command runs. The excerpts show the document-store branch. If you chose relational storage, keep the handler you already have and add only the role declaration. On C# and the JVM, replace the anonymous declaration with the role declaration; do not keep both on the same command.
 
 Start with `RegisterAuthor`. The TypeScript prerequisite host also exposes `RenameAuthor`, so its tab protects that command too:
 
 <ArcBackendTabs snippet="tutorial/authorization/roles-on-command" />
 
-Apply the same role to `AddBook`. On the JVM, replace its `@AllowAnonymous` annotation. The .NET and JVM chapter-1 projects do not include `RenameAuthor`; if you added it from the standalone-slice example, protect it too. Keep each handler's database write unchanged.
+Apply the same role to `AddBook`, replacing its anonymous declaration on C# and the JVM. The .NET and JVM chapter-1 projects do not include `RenameAuthor`; if you added it from the standalone-slice example, protect it too. Keep each handler's database write unchanged.
 
 ## Gate the queries
 
-Protecting writes does not restrict who can read the catalog. Add the role declaration to both `AllAuthors` and `BooksForAuthor` to require `Librarian` for these queries too. On the JVM, remove the chapter-1 `@AllowAnonymous` class annotation from `Author` and the chapter-3 one from `Book`, then add `@Roles("Librarian")` to each query operation. Leaving an anonymous class default would allow other queries on that read model to remain public when they have no declaration of their own:
+Protecting writes does not restrict who can read the catalog. Add the role declaration to both `AllAuthors` and `BooksForAuthor` to require `Librarian` for these queries too. On C# and the JVM, remove the chapter-1 anonymous declaration from the `Author` type and the chapter-3 one from `Book`, then put the role declaration on each query method. Leaving an anonymous class default would allow other queries on that read model to remain public when they have no declaration of their own:
 
 <ArcBackendTabs snippet="tutorial/authorization/roles-on-query" />
 

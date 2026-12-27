@@ -12,8 +12,6 @@ public class when_the_setting_is_unset : given.an_arc_host_with_undeclared_targe
     string[] _authenticated;
     string[] _unauthenticatedRuns;
 
-    protected override bool? RequireAuthenticationByDefault => null;
-
     async Task Because()
     {
         await ValidateAtStartup();
@@ -37,13 +35,9 @@ public class when_the_setting_is_unset : given.an_arc_host_with_undeclared_targe
         _unauthenticatedRuns = [.. _warnings];
     }
 
-    [Fact] void should_warn_once_at_startup() => _startup.Length.ShouldEqual(1);
-    [Fact] void should_name_the_undeclared_command() => _startup[0].ShouldContain(nameof(UndeclaredCommand));
-    [Fact] void should_name_the_undeclared_query() => _startup[0].ShouldContain($"{nameof(Model)}.{nameof(Model.Undeclared)}");
-    [Fact] void should_name_only_the_undeclared_targets() => _startup[0].ShouldContain("2 commands and queries");
-    [Fact] void should_name_the_setting() => _startup[0].ShouldContain("Cratis:Arc:RequireAuthenticationByDefault");
-    [Fact] void should_allow_the_undeclared_command() => _command.ShouldBeTrue();
-    [Fact] void should_allow_the_undeclared_query() => _query.ShouldBeTrue();
-    [Fact] void should_not_warn_for_authenticated_declared_or_refused_runs() => _authenticated.ShouldBeEmpty();
+    [Fact] void should_not_warn_at_startup() => _startup.ShouldBeEmpty();
+    [Fact] void should_refuse_the_undeclared_command() => _command.ShouldBeFalse();
+    [Fact] void should_refuse_the_undeclared_query() => _query.ShouldBeFalse();
+    [Fact] void should_not_warn_for_authenticated_or_declared_runs() => _authenticated.ShouldBeEmpty();
     [Fact] void should_warn_once_for_each_undeclared_target() => _unauthenticatedRuns.Length.ShouldEqual(2);
 }

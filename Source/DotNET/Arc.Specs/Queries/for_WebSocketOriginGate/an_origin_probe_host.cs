@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Cratis.Arc.Queries.for_WebSocketOriginGate;
 
@@ -36,9 +37,9 @@ public sealed class an_origin_probe_host : IAsyncDisposable
 
     public OriginProbe Probe { get; }
 
-    public static async Task<an_origin_probe_host> Start(IList<string>? allowed, bool withControllers, Action<IServiceCollection>? configure = null, IDictionary<string, string?>? configuration = null)
+    public static async Task<an_origin_probe_host> Start(IList<string>? allowed, bool withControllers, Action<IServiceCollection>? configure = null, IDictionary<string, string?>? configuration = null, string? environment = null)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment ?? Environments.Production });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         if (configuration is not null)
         {
@@ -56,7 +57,7 @@ public sealed class an_origin_probe_host : IAsyncDisposable
 
         var probe = new OriginProbe();
         builder.Services.AddSingleton(probe);
-        if (configuration is null)
+        if (allowed is not null)
         {
             builder.Services.Configure<ArcOptions>(options => options.Query.AllowedWebSocketOrigins = allowed);
         }

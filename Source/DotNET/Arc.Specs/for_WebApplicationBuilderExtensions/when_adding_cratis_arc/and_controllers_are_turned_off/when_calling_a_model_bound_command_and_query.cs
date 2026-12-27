@@ -60,7 +60,7 @@ public class when_calling_a_model_bound_command_and_query : Specification
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.AddCratisArc(configureBuilder: arc => arc.WithoutControllers());
+        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = false, configureBuilder: arc => arc.WithoutControllers());
         builder.Services.AddSingleton(commandHandlers);
         builder.Services.AddSingleton(queryPerformers);
         _app = builder.Build();

@@ -10,6 +10,8 @@ namespace Cratis.Arc.Testing.for_QueryScenario;
 [ReadModel]
 public record ScenarioReadModel(string Name)
 {
+    public static ScenarioReadModel Undeclared() => new("Undeclared");
+
     [AllowAnonymous]
     public static ScenarioReadModel All() => new("All");
 

@@ -11,7 +11,9 @@ public class a_key_lookup : Specification
 {
     protected const string Key = "resolved-key";
 
-    protected static readonly ClaimsPrincipal _unauthenticated = new(new ClaimsIdentity());
+    protected const string AnonymousClaim = "unverified-claim";
+
+    protected static readonly ClaimsPrincipal _unauthenticated = new(new ClaimsIdentity([new Claim("sub", AnonymousClaim)]));
     protected static readonly ClaimsPrincipal _system = SystemPrincipal.WithRoles();
     protected static readonly ClaimsPrincipal _ordinary = new(new ClaimsIdentity([new Claim("sub", "caller-value")], "test"));
 
@@ -19,14 +21,15 @@ public class a_key_lookup : Specification
 
     void Establish() => _logger = new();
 
-    protected Outcome Resolve<TProvider>(ClaimsPrincipal caller, bool? refuseUnidentifiedCallers, ILogger? logger = null)
+    protected Outcome Resolve<TProvider>(ClaimsPrincipal caller, bool? refuseUnidentifiedCallers = null)
         where TProvider : class, IReadModelKeyProvider, new()
     {
         using var frame = AuthorizationCommandIdentity.Enter(caller);
         object? key = null;
-        var exception = Catch.Exception(() => key = ReadModelKeyProviders.Resolve(
-            new LookUpByAttribute<TProvider>(),
-            new(typeof(object), typeof(TheCommand), caller, logger ?? _logger, refuseUnidentifiedCallers)));
+        var request = refuseUnidentifiedCallers is { } refuse
+            ? new ReadModelKeyProviderRequest(typeof(object), typeof(TheCommand), caller, _logger, refuse)
+            : new ReadModelKeyProviderRequest(typeof(object), typeof(TheCommand), caller, _logger);
+        var exception = Catch.Exception(() => key = ReadModelKeyProviders.Resolve(new LookUpByAttribute<TProvider>(), request));
 
         return new(key, exception);
     }
@@ -53,6 +56,8 @@ public class a_key_lookup : Specification
     {
         public List<string> Warnings { get; } = [];
 
+        public List<string> Refusals { get; } = [];
+
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
@@ -63,6 +68,10 @@ public class a_key_lookup : Specification
             if (logLevel == LogLevel.Warning)
             {
                 Warnings.Add(formatter(state, exception));
+            }
+            else if (logLevel == LogLevel.Information)
+            {
+                Refusals.Add(formatter(state, exception));
             }
         }
     }

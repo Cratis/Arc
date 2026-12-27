@@ -52,5 +52,5 @@ public class when_authentication_is_required_by_default : given.an_arc_host_with
     [Fact] void should_refuse_missing_unauthenticated_and_wrong_role_callers() => _refused.ShouldEqual(new bool[6]);
     [Fact] void should_allow_authenticated_system_and_explicitly_anonymous_access() => _allowed.ShouldEqual(Enumerable.Repeat(true, 8).ToArray());
     [Fact] void should_add_to_the_baseline_of_the_application() => _applicationBaselineRequirements.ShouldEqual(2);
-    [Fact] void should_not_warn() => _warnings.ShouldBeEmpty();
+    [Fact] void should_warn_once_per_refused_undeclared_target() => _warnings.Count.ShouldEqual(2);
 }

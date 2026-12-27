@@ -17,7 +17,7 @@ public class when_guest_commands_nest_in_a_transaction : Specification
     async Task Because()
     {
         var builder = ArcApplication.CreateBuilder();
-        builder.AddCratisArc();
+        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = false);
         builder.Services.AddArcAuthorizationPolicy<AllowGuest>("AllowGuest", evaluatesAnonymous: true);
         builder.Services.AddSingleton(Substitute.For<ICommandKeys>());
         var available = Substitute.For<ITypes>();

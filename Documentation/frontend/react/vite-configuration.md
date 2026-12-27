@@ -71,7 +71,7 @@ server: {
 
 The example leaves `changeOrigin` unset. That option changes the forwarded `Host` header; it does not enable WebSocket forwarding or replace the browser's `Origin` header.
 
-If the backend restricts WebSocket origins with `Cratis:Arc:Query:AllowedWebSocketOrigins`, the proxied connection still carries the dev-server origin, for example `http://localhost:5173`. Arc accepts it when it matches the request's scheme, host and port, or an entry in the configured list. With `changeOrigin: true`, or when the frontend and backend use different schemes, add the dev-server origin to that list. An origin rejected by this policy receives `403 Forbidden` during the upgrade.
+The proxied connection still carries the dev-server origin, for example `http://localhost:5173`. Arc accepts it if it matches the request’s scheme, host and port or a listed origin. A Development host with `Cratis:Arc:Query:AllowedWebSocketOrigins` unset also accepts loopback origins. If your proxy uses `changeOrigin: true` or forwards to a different scheme and the Development exception does not apply, list the dev-server origin explicitly. An origin rejected by this policy receives `403 Forbidden` during the upgrade.
 
 ## Slice locations from component folders
 
