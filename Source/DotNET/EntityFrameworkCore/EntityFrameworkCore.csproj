@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <AssemblyName>Cratis.Arc.EntityFrameworkCore</AssemblyName>
-        <Description>Entity Framework Core current-state persistence for Cratis Arc: read model discovery, value conversions and mappings, migrations, and observation for SQL Server, PostgreSQL, and SQLite.</Description>
+        <Description>Entity Framework Core current-state persistence for Cratis Arc: read model discovery, value conversions and mappings, migrations, and observation. Add Cratis.Arc.EntityFrameworkCore.SqlServer, .PostgreSql or .Sqlite for the database you use.</Description>
         <PackageTags>cratis;arc;cqrs;entity-framework-core;efcore;sqlserver;postgresql;sqlite;read-models;aspnetcore</PackageTags>
         <RootNamespace>Cratis.Arc.EntityFrameworkCore</RootNamespace>
         <NoWarn>$(NoWarn);NU5104</NoWarn>
@@ -22,11 +22,8 @@
         <PackageReference Include="Cratis.Fundamentals" />
         <PackageReference Include="Microsoft.EntityFrameworkCore" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
         <PackageReference Include="Microsoft.Extensions.Logging" />
         <PackageReference Include="Microsoft.Extensions.Hosting" />
-        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../Arc.Core/Arc.Core.csproj" />
