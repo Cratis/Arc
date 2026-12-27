@@ -18,7 +18,8 @@ public static class DatabaseProviders
     static readonly (string Connection, DatabaseType Type)[] _driverConnections =
     [
         ("Microsoft.Data.SqlClient.SqlConnection", DatabaseType.SqlServer),
-        ("Npgsql.NpgsqlConnection", DatabaseType.PostgreSql)
+        ("Npgsql.NpgsqlConnection", DatabaseType.PostgreSql),
+        ("Microsoft.Data.Sqlite.SqliteConnection", DatabaseType.Sqlite)
     ];
 
     static readonly string[] _driverServerExceptions = ["Microsoft.Data.SqlClient.SqlException", "Npgsql.PostgresException"];
@@ -59,7 +60,7 @@ public static class DatabaseProviders
     /// </summary>
     /// <param name="connection">The <see cref="DbConnection"/>.</param>
     /// <returns>The registered <see cref="IDatabaseProvider"/>.</returns>
-    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its provider.</exception>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server, PostgreSQL or SQLite connection without its provider.</exception>
     /// <exception cref="UnsupportedDatabaseType">Thrown when no registered provider can serve the connection.</exception>
     internal static IDatabaseProvider For(DbConnection connection) =>
         Handling(connection)
@@ -70,7 +71,7 @@ public static class DatabaseProviders
     /// </summary>
     /// <param name="connection">The <see cref="DbConnection"/>.</param>
     /// <returns>The <see cref="IDatabaseProvider"/>, or <see langword="null"/> for a connection of an unknown type.</returns>
-    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its provider.</exception>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server, PostgreSQL or SQLite connection without its provider.</exception>
     internal static IDatabaseProvider? Handling(DbConnection connection)
     {
         if (All.FirstOrDefault(_ => _.Handles(connection)) is { } provider)

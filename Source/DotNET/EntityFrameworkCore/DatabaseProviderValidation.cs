@@ -24,7 +24,23 @@ internal sealed class DatabaseProviderValidation(IEnumerable<DatabaseContextRegi
     /// <param name="connectionString">The connection string it was added with.</param>
     public static void Add(IServiceCollection services, Type dbContextType, string connectionString)
     {
-        services.AddSingleton(new DatabaseContextRegistration(dbContextType, connectionString));
+        // An empty or unrecognized connection string fails when the context is first used.
+        if (string.IsNullOrEmpty(connectionString))
+        {
+            return;
+        }
+
+        DatabaseType type;
+        try
+        {
+            type = connectionString.GetDatabaseType();
+        }
+        catch (UnsupportedDatabaseType)
+        {
+            return;
+        }
+
+        services.AddSingleton(new DatabaseContextRegistration(dbContextType, type));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DatabaseProviderValidation>());
     }
 
@@ -56,29 +72,13 @@ internal sealed class DatabaseProviderValidation(IEnumerable<DatabaseContextRegi
 
     static void Validate(DatabaseContextRegistration registration)
     {
-        // An empty or unrecognized connection string fails when the context is first used.
-        if (string.IsNullOrEmpty(registration.ConnectionString))
-        {
-            return;
-        }
-
-        DatabaseType type;
         try
         {
-            type = registration.ConnectionString.GetDatabaseType();
-        }
-        catch (UnsupportedDatabaseType)
-        {
-            return;
-        }
-
-        try
-        {
-            DatabaseProviders.For(type);
+            DatabaseProviders.For(registration.DatabaseType);
         }
         catch (MissingDatabaseProvider)
         {
-            throw new MissingDatabaseProvider(type, registration.DbContextType);
+            throw new MissingDatabaseProvider(registration.DatabaseType, registration.DbContextType);
         }
     }
 }

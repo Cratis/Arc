@@ -16,7 +16,7 @@ public static class ResolvedConnectionDbConnectionExtensions
     /// </summary>
     /// <param name="connection">The <see cref="DbConnection"/>.</param>
     /// <returns>The storage kind.</returns>
-    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server or PostgreSQL connection without its database provider.</exception>
+    /// <exception cref="MissingDatabaseProvider">Thrown for a SQL Server, PostgreSQL or SQLite connection without its database provider.</exception>
     /// <exception cref="UnsupportedDatabaseType">Thrown when no registered database provider handles the connection.</exception>
     public static string GetConnectionStorage(this DbConnection connection) =>
         DatabaseProviders.Handling(connection)?.Type switch

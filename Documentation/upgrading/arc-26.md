@@ -92,7 +92,17 @@ DatabaseProviders.Register(new SqliteDatabaseProvider());
 
 Use `SqlServerDatabaseProvider` or `PostgreSqlDatabaseProvider` for the other databases.
 
-Types that moved to a provider package keep their namespaces, so your `using` lines stay the same. If your code uses a driver's own types, such as `SqliteConnection`, the provider package brings that driver with it. If you implement `IDatabaseProvider`, implement its new members.
+These public types moved. They keep their namespaces, so your `using` lines stay the same:
+
+| Package | Types |
+| --- | --- |
+| `Cratis.Arc.EntityFrameworkCore.Sqlite` | `SqliteDatabaseProvider`, `SqliteChangeNotifier`, `MigrationsSqlGeneratorForSqlite` |
+| `Cratis.Arc.EntityFrameworkCore.SqlServer` | `SqlServerDatabaseProvider`, `SqlServerChangeNotifier`, `IServiceBrokerManager`, `ServiceBrokerManager`, `MigrationsSqlGeneratorForSqlServer` |
+| `Cratis.Arc.EntityFrameworkCore.PostgreSql` | `PostgreSqlDatabaseProvider`, `PostgreSqlChangeNotifier`, `PostgreSqlChangeSignal`, `MigrationsSqlGeneratorForPostgreSQL` |
+
+`ConnectionResolutionInterceptor.IsAuthenticationFailure` recognizes only the failures of registered providers. Register the provider before you call it.
+
+If your code uses a driver's own types, such as `SqliteConnection`, the provider package brings that driver with it. If you implement `IDatabaseProvider`, implement its new members.
 
 ## OpenAPI on .NET 11
 

@@ -22,12 +22,13 @@ public class StoreDbContext(DbContextOptions<StoreDbContext> options) : BaseDbCo
 Register the context in your existing host's service collection:
 
 ```csharp
+services.AddSqliteDatabaseProvider();
 services.AddDbContextWithConnectionString<StoreDbContext>(
     "Data Source=store.db",
     (serviceProvider, options) => options.EnableDetailedErrors());
 ```
 
-Import `Microsoft.Extensions.DependencyInjection` for service registration. The callback is `Action<IServiceProvider, DbContextOptionsBuilder>`.
+`AddSqliteDatabaseProvider` is in the `Cratis.Arc.EntityFrameworkCore.Sqlite` package; other databases have [their own packages](./getting-started.md#database-providers). Import `Microsoft.Extensions.DependencyInjection` for service registration. The callback is `Action<IServiceProvider, DbContextOptionsBuilder>`.
 
 ## Converters and entity maps
 

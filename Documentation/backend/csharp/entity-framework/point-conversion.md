@@ -38,8 +38,11 @@ After declaring the context, add this startup fragment, where `services` is the 
 using Cratis.Arc.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+services.AddSqliteDatabaseProvider();
 services.AddDbContextWithConnectionString<StoreDbContext>("Data Source=store.db");
 ```
+
+`AddSqliteDatabaseProvider` is in the `Cratis.Arc.EntityFrameworkCore.Sqlite` package; other databases have [their own packages](./getting-started.md#database-providers).
 
 `AsPoint()` takes no database argument. It uses plain `System.Text.Json`, not the GeoJSON format used for geographic data. For `new Point(Longitude: -122.4194, Latitude: 37.7749)`, the converted value is:
 
