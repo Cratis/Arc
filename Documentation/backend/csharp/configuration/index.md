@@ -76,7 +76,6 @@ builder.AddCratisArc(options =>
 | `DevelopmentContext.Headers` | `IList<DevelopmentHeader>` | empty | Headers a development tool such as Lens sends with the selected user and tenant, served at `/.cratis/context` with the tenant header of `Tenancy`. A value may use variables such as `{user.id}`. |
 | `DevelopmentContext.ReplaceIdentityHeaders` | `bool` | `false` | The headers carry the identity, so the tool leaves out the Microsoft `x-ms-client-principal*` headers. |
 | `Introspection.Roles` | `string?` | `null` | Comma-separated roles; any one grants access to the discovery routes. Implies authentication; cannot be combined with `RequireAuthentication: false`. No named policy option is provided. |
-| `Introspection.TrustForwardedIdentityHeaders` | `bool` | `false` | Obsolete. Setting it to `true` turns on `TrustForwardedIdentityHeaders` for the whole host. Use `TrustForwardedIdentityHeaders` instead. |
 | `TrustForwardedIdentityHeaders` | `bool` | `false` | Trust the unsigned `x-ms-client-principal*` identity headers on every request. Until it is `true`, Arc's header handlers ignore them and requests stay anonymous. Use only behind an ingress that authenticates callers and strips client identity headers, such as EasyAuth or AuthProxy. See [Microsoft Identity](../asp-net-core/microsoft-identity.md#trusting-the-forwarded-headers). |
 | `GeneratedApis.RoutePrefix` | `string` | `api` | Base prefix for generated command and query routes. |
 | `GeneratedApis.SegmentsToSkipForRoute` | `int` | `0` | Namespace segments to drop when building a route. |

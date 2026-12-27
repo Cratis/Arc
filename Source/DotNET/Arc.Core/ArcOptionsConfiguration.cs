@@ -27,7 +27,8 @@ internal static class ArcOptionsConfiguration
             .Configure<IServiceProvider>((options, provider) =>
                 Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)))
             .Validate(
-                _ => !bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) || !trust,
+                _ => string.IsNullOrEmpty(configuration["Introspection:TrustForwardedIdentityHeaders"]) ||
+                    (bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) && !trust),
                 $"{configuration.Path}:Introspection:TrustForwardedIdentityHeaders was removed. Use {configuration.Path}:TrustForwardedIdentityHeaders instead.")
             .Validate(
                 _ => configuration["Tenancy:DevelopmentTenantId"] is null,

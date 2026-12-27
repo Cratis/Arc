@@ -46,7 +46,7 @@ Use `EventStream = "Transactions"`, or declare the intended alternative stream o
 - Stream ids are free-form and are not checked against definitions.
 - The analyzer does not infer routing inherited from an unknown `with` receiver.
 - For definition-routed commands, a legacy wrapper route whose resolved source matches a registered definition but whose wrapper-named `EventStreamType` is undeclared throws `EventStreamDoesNotBelongToEventSource` before any returned events are enrolled or appended. This includes computed values and exact-scope responses. A stream-only override is checked against the command's definition; a source-only override inherits the command's stream string without this check. Unknown source names and commands without a definition keep their legacy behavior.
-- Framework dependency injection uses the validating handler constructors taking `IEventSources`. The obsolete legacy constructors remain available for manual construction but do not perform this registry-based validation.
+- Framework dependency injection uses the validating handler constructors taking `IEventSources`. Pass `IEventSources` when you construct a handler manually.
 
 ## See also
 

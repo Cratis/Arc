@@ -103,7 +103,7 @@ Place fields inside the form, using fragments, HTML elements, or custom layout c
 
 With an Arc locale configured, `CommandForm` uses English or Norwegian Bokmål copy for known Arc-owned failures, such as a missing required field. Without a locale or custom formatter, the form displays the original messages. Authored rule messages and unknown reasons pass through unchanged. To receive request-localized rule messages from the server, use [server proxy validation mode](../../core/commands/validation.md#receiving-server-localized-messages).
 
-Supply `formatValidationResult(result, { fieldTitle, fieldName })` on the form or in `CommandFormDefaults` to override the default. A field provides its name and, when available, its title; the form summary provides an empty context. Branch on `reason` and `reasonDetail`, not the message. To delegate to the platform copy from your own override, call `formatValidationResult` from `@cratis/arc/localization` with the result, locale, and field context.
+Supply `formatValidationResult(result, { fieldTitle, fieldName })` on the form or in `CommandFormDefaults` to override the default. A field provides its name and, when available, its title; the form summary provides an empty context. Branch on `reason` and `reasonDetail`, not the message. To delegate to the platform copy from your own override, call `formatValidationResult(result, context)` on a formatter from `createValidationFormatter` in `@cratis/arc/localization/catalog`. See [localization](../../core/localization.md).
 
 Only display text changes. Result callbacks still receive the original structured results, and custom field errors are shown as supplied. The summary component receives display results with the formatted messages.
 

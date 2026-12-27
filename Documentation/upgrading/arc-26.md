@@ -40,8 +40,8 @@ An audience's name is now its type name. If the old name was not a valid C# iden
 
 Arc refuses to start for these removed configuration settings when their values had an effect:
 
-- `Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` set to `true`: use `Cratis:Arc:TrustForwardedIdentityHeaders`.
-- `Cratis:Arc:Tenancy:DevelopmentTenantId` with a value: use `Cratis:Arc:Tenancy:FixedTenantId`.
+- `Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` with a non-empty value other than `false`: use `Cratis:Arc:TrustForwardedIdentityHeaders`.
+- `Cratis:Arc:Tenancy:DevelopmentTenantId` with any value, including a blank one: use `Cratis:Arc:Tenancy:FixedTenantId`.
 - `Cratis:Arc:Switching:RehearsalRoles` with any roles: move the restriction to the rehearsal declarations with `AvailableFor` or `Authorize`.
 
 If you bind Arc under a custom section, use that section instead of `Cratis:Arc`.
