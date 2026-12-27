@@ -16,7 +16,7 @@ public class when_running_an_undeclared_query
     [InlineData(false, true, false)]
     public async Task should_apply_the_scenario_authentication_baseline(bool chooseAnonymousCaller, bool requireAuthentication, bool allowed)
     {
-        using var scenario = new QueryScenario<ScenarioReadModel>();
+        await using var scenario = new QueryScenario<ScenarioReadModel>();
         if (chooseAnonymousCaller)
         {
             var principal = Substitute.For<ICurrentPrincipalAccessor>();
