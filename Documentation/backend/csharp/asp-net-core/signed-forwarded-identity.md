@@ -23,7 +23,7 @@ Use TLS and restrict backend ingress. A shared-key verifier can also forge ident
 
 What a rejected forwarded credential does depends on the operation:
 
-- **Commands and queries whose outcome depends on the caller** return 401, even when another handler or scheme authenticated the request. These are the ones with an authorization requirement, including a policy that also evaluates guests, and the ones with a `[CallerIdentity]` parameter. On ASP.NET Core, Arc asks the default authentication scheme and the schemes the operation's authorization names.
+- **Commands and queries whose outcome depends on the caller** return 401, even when another handler or scheme authenticated the request. These are the ones with an authorization requirement, including a policy that also evaluates guests, and the ones with a `[CallerIdentity]` parameter. On ASP.NET Core, this applies when the forwarded identity scheme is the default authentication scheme or one that the command or query itself names.
 - **Other operations that allow anonymous access** remain accessible, and the invalid forwarding establishes no identity. If native authentication succeeded, the caller keeps that identity without forwarded augmentation.
 - **A protected endpoint without successful authentication** returns 401.
 
