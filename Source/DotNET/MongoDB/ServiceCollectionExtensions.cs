@@ -3,6 +3,7 @@
 
 using System.Diagnostics.Metrics;
 using Cratis.Arc;
+using Cratis.Arc.Connections;
 using Cratis.Arc.MongoDB;
 using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.MongoDB.Sinks;
@@ -80,6 +81,8 @@ public static class ServiceCollectionExtensions
         if (!string.IsNullOrWhiteSpace(mongoDBConfigSectionPath))
         {
             optionsBuilder.BindConfiguration(mongoDBConfigSectionPath);
+            services.AddSingleton<IValidateOptions<MongoDBOptions>>(provider => new ConnectionResolutionOptionsValidation<MongoDBOptions>(
+                provider.GetRequiredService<IConfiguration>().GetSection(mongoDBConfigSectionPath).GetSection(nameof(MongoDBOptions.ConnectionResolution))));
         }
 
         services.AddKeyedSingleton(WellKnownMongoDBDiagnostics.MeterName, (_, _) => new Meter(WellKnownMongoDBDiagnostics.MeterName));

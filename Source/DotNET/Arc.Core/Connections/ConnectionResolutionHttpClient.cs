@@ -14,11 +14,7 @@ static class ConnectionResolutionHttpClient
     /// <summary>
     /// Gets the shared HTTPS transport without automatic redirects.
     /// </summary>
-    internal static HttpClient Strict { get; } = new(new ResendOnClosedConnectionHandler(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
-    }));
+    internal static HttpClient Strict { get; } = new(new ResendOnClosedConnectionHandler(CreateStrictHandler()));
 
     static HttpClient Loopback { get; } = new(new ResendOnClosedConnectionHandler(CreateLoopbackHandler()));
 
@@ -31,6 +27,16 @@ static class ConnectionResolutionHttpClient
     /// <returns>The transport to use.</returns>
     internal static HttpMessageInvoker ForEndpoint(Uri endpoint, HttpMessageInvoker transport, HttpMessageInvoker? loopbackTransport = null) =>
         endpoint.Scheme == Uri.UriSchemeHttp ? loopbackTransport ?? Loopback : transport;
+
+    /// <summary>
+    /// Creates the HTTPS handler without automatic redirects.
+    /// </summary>
+    /// <returns>The handler.</returns>
+    internal static SocketsHttpHandler CreateStrictHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+    };
 
     /// <summary>
     /// Creates the handler for loopback HTTP: no proxy, no redirects, and connections only to loopback addresses.

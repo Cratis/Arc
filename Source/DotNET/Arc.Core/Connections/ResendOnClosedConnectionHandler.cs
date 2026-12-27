@@ -19,15 +19,12 @@ class ResendOnClosedConnectionHandler(HttpMessageHandler innerHandler) : Delegat
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var requestUri = request.RequestUri;
         try
         {
             return await base.SendAsync(request, cancellationToken);
         }
-        catch (HttpRequestException error) when (ClosedBeforeResponse(error) && ReferenceEquals(request.RequestUri, requestUri) && !cancellationToken.IsCancellationRequested)
+        catch (HttpRequestException error) when (ClosedBeforeResponse(error) && !cancellationToken.IsCancellationRequested)
         {
-            // The inner handler assigns a new URI when it follows a redirect, even to the same address. Then the endpoint has answered,
-            // and the request is not sent again.
             return await base.SendAsync(request, cancellationToken);
         }
     }

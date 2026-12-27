@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Connections;
 using Cratis.Arc.OptionsBinding;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,11 +23,12 @@ internal static class ArcOptionsConfiguration
     internal static void Configure(IServiceCollection services, IConfigurationSection configuration)
     {
         services.AddSingleton<IOptionsChangeTokenSource<ArcOptions>>(new ConfigurationChangeTokenSource<ArcOptions>(configuration));
-        var arcOptions = services.AddOptions<ArcOptions>()
+        services.AddOptions<ArcOptions>()
             .Configure<IServiceProvider>((options, provider) =>
                 Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)))
             .Validate(
-                _ => !bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) || !trust,
+                _ => string.IsNullOrEmpty(configuration["Introspection:TrustForwardedIdentityHeaders"]) ||
+                    (bool.TryParse(configuration["Introspection:TrustForwardedIdentityHeaders"], out var trust) && !trust),
                 $"{configuration.Path}:Introspection:TrustForwardedIdentityHeaders was removed. Use {configuration.Path}:TrustForwardedIdentityHeaders instead.")
             .Validate(
                 _ => configuration["Tenancy:DevelopmentTenantId"] is null,
@@ -35,19 +37,8 @@ internal static class ArcOptionsConfiguration
                 _ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
                 $"{configuration.Path}:Switching:RehearsalRoles was removed. Declare who may select each rehearsal with AvailableFor or Authorize instead.");
 
-        string[] slots = ["Connection", "Identity"];
-        foreach (var slot in slots)
-        {
-            var http = configuration.GetSection($"ConnectionResolution:{slot}:Http");
-            var authentication = http.GetSection("Authentication");
-            arcOptions
-                .Validate(
-                    _ => IsStrictTransportAbsentOrEnabled(http),
-                    $"{http.Path}:StrictTransport was removed. Remove this setting and use the final HTTPS resolution endpoint; enable {http.Path}:AllowLoopbackHttp only for local HTTP.")
-                .Validate(
-                    _ => IsStrictTransportAbsentOrEnabled(authentication),
-                    $"{authentication.Path}:StrictTransport was removed. Remove this setting and use the final HTTPS token endpoint; enable {authentication.Path}:AllowLoopbackHttp only for local HTTP.");
-        }
+        services.AddSingleton<IValidateOptions<ArcOptions>>(new ConnectionResolutionOptionsValidation<ArcOptions>(
+            configuration.GetSection(nameof(ArcOptions.ConnectionResolution))));
     }
 
     /// <summary>
@@ -86,9 +77,4 @@ internal static class ArcOptionsConfiguration
             options.QueryHealth.AuthenticationOverride = queryHealthAuthenticationOverride;
         }
     }
-
-    static bool IsStrictTransportAbsentOrEnabled(IConfigurationSection endpoint) =>
-        endpoint.GetChildren()
-            .Where(section => section.Key.Equals("StrictTransport", StringComparison.OrdinalIgnoreCase))
-            .All(section => bool.TryParse(section.Value, out var enabled) && enabled);
 }
