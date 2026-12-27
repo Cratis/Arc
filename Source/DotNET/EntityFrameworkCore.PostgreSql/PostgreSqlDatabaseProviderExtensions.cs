@@ -16,12 +16,13 @@ public static class PostgreSqlDatabaseProviderExtensions
     /// <param name="services">The <see cref="IServiceCollection"/> to add to.</param>
     /// <returns>The same <see cref="IServiceCollection"/>, for chaining.</returns>
     /// <remarks>
-    /// Arc 25 already includes PostgreSQL, so this call changes nothing there. Arc 26 moves the PostgreSQL support into this
-    /// package and requires the call.
+    /// Required for every application that uses PostgreSQL. The provider is registered for the whole process, and
+    /// repeating the call is safe.
     /// </remarks>
     public static IServiceCollection AddPostgreSqlDatabaseProvider(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        DatabaseProviders.Register(new PostgreSqlDatabaseProvider());
         return services;
     }
 }

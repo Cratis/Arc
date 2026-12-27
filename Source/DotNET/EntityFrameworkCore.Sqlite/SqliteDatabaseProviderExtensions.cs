@@ -16,12 +16,13 @@ public static class SqliteDatabaseProviderExtensions
     /// <param name="services">The <see cref="IServiceCollection"/> to add to.</param>
     /// <returns>The same <see cref="IServiceCollection"/>, for chaining.</returns>
     /// <remarks>
-    /// Arc 25 already includes SQLite, so this call changes nothing there. Arc 26 moves the SQLite support into this
-    /// package and requires the call.
+    /// Required for every application that uses SQLite. The provider is registered for the whole process, and
+    /// repeating the call is safe.
     /// </remarks>
     public static IServiceCollection AddSqliteDatabaseProvider(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        DatabaseProviders.Register(new SqliteDatabaseProvider());
         return services;
     }
 }

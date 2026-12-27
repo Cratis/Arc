@@ -14,9 +14,9 @@ using Npgsql;
 namespace Cratis.Arc.EntityFrameworkCore;
 
 /// <summary>
-/// Represents the built-in <see cref="IDatabaseProvider"/> for PostgreSQL.
+/// Represents the <see cref="IDatabaseProvider"/> for PostgreSQL.
 /// </summary>
-internal sealed class PostgreSqlDatabaseProvider : IDatabaseProvider
+public sealed class PostgreSqlDatabaseProvider : IDatabaseProvider
 {
     /// <summary>
     /// PostgreSQL SQL states for failed authentication: invalid authorization specification and invalid password.

@@ -14,9 +14,9 @@ using Microsoft.Extensions.Logging;
 namespace Cratis.Arc.EntityFrameworkCore;
 
 /// <summary>
-/// Represents the built-in <see cref="IDatabaseProvider"/> for SQL Server.
+/// Represents the <see cref="IDatabaseProvider"/> for SQL Server.
 /// </summary>
-internal sealed class SqlServerDatabaseProvider : IDatabaseProvider
+public sealed class SqlServerDatabaseProvider : IDatabaseProvider
 {
     /// <summary>
     /// SQL Server error number for a failed login.

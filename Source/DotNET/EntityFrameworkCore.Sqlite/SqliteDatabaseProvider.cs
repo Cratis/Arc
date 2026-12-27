@@ -14,9 +14,9 @@ using Microsoft.Extensions.Logging;
 namespace Cratis.Arc.EntityFrameworkCore;
 
 /// <summary>
-/// Represents the built-in <see cref="IDatabaseProvider"/> for SQLite.
+/// Represents the <see cref="IDatabaseProvider"/> for SQLite.
 /// </summary>
-internal sealed class SqliteDatabaseProvider : IDatabaseProvider
+public sealed class SqliteDatabaseProvider : IDatabaseProvider
 {
     const int SqliteError = 1;
 

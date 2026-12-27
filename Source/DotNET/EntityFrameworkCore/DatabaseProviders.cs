@@ -7,19 +7,12 @@ using System.Data.Common;
 namespace Cratis.Arc.EntityFrameworkCore;
 
 /// <summary>
-/// Represents the registry of <see cref="IDatabaseProvider"/> instances, keyed by <see cref="DatabaseType"/>. The three built-in
-/// providers are registered by default; <see cref="Register"/> replaces or adds one, which is how a provider-specific package
-/// opts in once the built-in ones no longer ship in this package.
+/// Represents the registry of <see cref="IDatabaseProvider"/> instances, keyed by <see cref="DatabaseType"/>. It starts empty;
+/// each provider package registers its own through <see cref="Register"/>.
 /// </summary>
 public static class DatabaseProviders
 {
-    static readonly ConcurrentDictionary<DatabaseType, IDatabaseProvider> _providers = new(
-        new IDatabaseProvider[]
-        {
-            new SqliteDatabaseProvider(),
-            new SqlServerDatabaseProvider(),
-            new PostgreSqlDatabaseProvider()
-        }.ToDictionary(_ => _.Type));
+    static readonly ConcurrentDictionary<DatabaseType, IDatabaseProvider> _providers = new();
 
     /// <summary>
     /// Gets all registered providers.

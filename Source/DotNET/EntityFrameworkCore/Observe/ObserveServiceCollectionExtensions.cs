@@ -25,7 +25,6 @@ public static class ObserveServiceCollectionExtensions
         // AddBindingsByConvention() may have already registered these with non-singleton lifetime.
         // Replace removes any existing registration and adds the new one.
         services.Replace(ServiceDescriptor.Singleton<IEntityChangeTracker, EntityChangeTracker>());
-        services.Replace(ServiceDescriptor.Singleton<IServiceBrokerManager, ServiceBrokerManager>());
         services.Replace(ServiceDescriptor.Singleton<IDatabaseChangeNotifierFactory, DatabaseChangeNotifierFactory>());
         return services;
     }
