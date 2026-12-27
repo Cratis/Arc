@@ -46,34 +46,34 @@ public class MicrosoftIDentityPlatformAuthHandler(
     /// <inheritdoc/>
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var arcOptions = _arcOptions;
+        var currentOptions = _arcOptions.CurrentValue;
         var requestContext = new Cratis.Arc.AspNetCore.Http.AspNetCoreHttpRequestContext(Context);
-        if (IsRefusedByHop(arcOptions, requestContext))
+        if (IsRefusedByHop(currentOptions, requestContext))
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
-        if (arcOptions?.CurrentValue.ForwardedIdentity?.Enabled == true)
+        if (currentOptions.ForwardedIdentity?.Enabled == true)
         {
-            return AuthenticateSigned(arcOptions.CurrentValue);
+            return AuthenticateSigned(currentOptions);
         }
         var onBehalfOf = ForwardedActor.IsPresent(Request.Headers.ContainsKey);
-        if (onBehalfOf && ForwardedActor.Admit(arcOptions?.CurrentValue) is { } rejection)
+        if (onBehalfOf && ForwardedActor.Admit(currentOptions) is { } rejection)
         {
             return Reject(rejection);
         }
 
-        if (arcOptions?.CurrentValue.TrustForwardedIdentityHeaders != true)
+        if (!currentOptions.TrustForwardedIdentityHeaders)
         {
             ReportUntrustedHeaders();
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        return AuthenticateTrusted(arcOptions.CurrentValue, onBehalfOf);
+        return AuthenticateTrusted(currentOptions, onBehalfOf);
     }
 
-    bool IsRefusedByHop(IOptionsMonitor<ArcOptions>? arcOptions, Cratis.Arc.AspNetCore.Http.AspNetCoreHttpRequestContext requestContext)
+    bool IsRefusedByHop(ArcOptions currentOptions, Cratis.Arc.AspNetCore.Http.AspNetCoreHttpRequestContext requestContext)
     {
-        var hop = arcOptions is null ? ForwardedIdentityHopAdmission.NotRequired : ForwardedIdentityHop.Admit(requestContext, arcOptions.CurrentValue);
+        var hop = ForwardedIdentityHop.Admit(requestContext, currentOptions);
         if (hop is ForwardedIdentityHopAdmission.NotRequired or ForwardedIdentityHopAdmission.Authenticated)
         {
             return false;
