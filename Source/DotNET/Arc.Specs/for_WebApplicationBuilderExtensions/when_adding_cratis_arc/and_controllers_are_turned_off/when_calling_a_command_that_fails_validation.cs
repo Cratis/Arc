@@ -39,7 +39,7 @@ public class when_calling_a_command_that_fails_validation : Specification
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.AddCratisArc(configureBuilder: arc => arc.WithoutControllers());
+        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = false, configureBuilder: arc => arc.WithoutControllers());
         builder.Services.AddSingleton(commandHandlers);
         _app = builder.Build();
         _app.UseCratisArc();

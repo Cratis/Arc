@@ -114,7 +114,7 @@ public class when_calling_capabilities_over_http
         }
     }
 
-    [Path("/ordinary-spec")]
+    [Path("/ordinary-spec"), AllowAnonymous]
     public record OrdinaryCommand
     {
         public void Handle(Probe probe, ICapabilityCallers callers)

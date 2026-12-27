@@ -69,7 +69,7 @@ public class when_a_guest_calls_the_aspnet_host
             foreach (var path in new[] { "native", "asp", "both", "denied", "ordinary", "mixed", "roles", "schemes", "authenticated", "unannotated" })
             {
                 var guestPolicy = new[] { "native", "asp", "both", "denied" }.Contains(path, StringComparer.Ordinal);
-                var expected = new[] { "native", "asp", "both" }.Contains(path, StringComparer.Ordinal) || (path == "unannotated" && !useFallbackPolicy)
+                var expected = new[] { "native", "asp", "both" }.Contains(path, StringComparer.Ordinal)
                     ? HttpStatusCode.OK
                     : useFallbackPolicy && !guestPolicy ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
                 var commandsBefore = probe.Commands;

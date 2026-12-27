@@ -12,15 +12,17 @@ namespace Cratis.Arc.Queries.for_QueryHealthAuthorization;
 public class when_resolving_discovered_evaluators
 {
     [Theory]
-    [InlineData(null)]
-    [InlineData("Development")]
-    [InlineData("Production")]
-    public void should_resolve_all_evaluators_and_preserve_unrelated_authorization(string? environmentName)
+    [InlineData(null, true)]
+    [InlineData("Development", true)]
+    [InlineData("Production", true)]
+    [InlineData("Development", false)]
+    [InlineData("Production", false)]
+    public void should_keep_health_access_independent_of_the_baseline(string? environmentName, bool requireAuthenticationByDefault)
     {
         var services = new ServiceCollection();
         services.AddOptions();
         services.AddLogging();
-        services.Configure<ArcOptions>(_ => { });
+        services.Configure<ArcOptions>(options => options.RequireAuthenticationByDefault = requireAuthenticationByDefault);
         if (environmentName is not null)
         {
             var environment = Substitute.For<IHostEnvironment>();
@@ -35,10 +37,13 @@ public class when_resolving_discovered_evaluators
         var expectedAnonymous = environmentName is null ? RuntimeEnvironment.IsDevelopment : environmentName == "Development";
         anonymous.OfType<QueryHealthAuthorization>().Single().IsAnonymousAllowed(typeof(QueryHealth)).ShouldEqual(expectedAnonymous);
         attributes.OfType<QueryHealthAuthorization>().Single().GetAuthorizationInfo(typeof(QueryHealth)).HasValue.ShouldEqual(!expectedAnonymous);
-        provider.GetRequiredService<IAuthorizationEvaluator>().IsAuthorized(typeof(string)).ShouldBeTrue();
+        var evaluator = provider.GetRequiredService<IAuthorizationEvaluator>();
+        evaluator.IsAuthorized(typeof(string)).ShouldEqual(!requireAuthenticationByDefault);
+        var healthMethod = typeof(QueryHealth).GetMethod(nameof(QueryHealth.ObserveHealth))!;
+        evaluator.IsAuthorized(healthMethod).ShouldEqual(expectedAnonymous);
 
         var health = Substitute.For<IQueryPerformer, IAuthorizationQueryTarget>();
-        ((IAuthorizationQueryTarget)health).AuthorizationMethod.Returns(typeof(QueryHealth).GetMethod(nameof(QueryHealth.ObserveHealth)));
+        ((IAuthorizationQueryTarget)health).AuthorizationMethod.Returns(healthMethod);
         QueryHealthEndpointAccess.ForQuery(health, provider).ShouldEqual(expectedAnonymous);
     }
 }

@@ -40,24 +40,10 @@ internal static class WebSocketOrigins
     /// <param name="origin">The value of the <c>Origin</c> header, if present.</param>
     /// <returns>True for localhost or a loopback IP address; otherwise false.</returns>
     internal static bool IsLoopback(string? origin) =>
-        origin is not null && !origin.Contains('@') && TryParse(origin, out var uri) &&
+        origin?.Contains('@') == false && TryParse(origin, out var uri) &&
         (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
          (IPAddress.TryParse(uri.Host, out var address) &&
           (address.Equals(IPAddress.IPv6Loopback) || (uri.HostNameType == UriHostNameType.IPv4 && IPAddress.IsLoopback(address)))));
-
-    static bool TryParse(string? value, [NotNullWhen(true)] out Uri? uri)
-    {
-        uri = null;
-        return !string.IsNullOrWhiteSpace(value) && !value.Any(c => char.IsWhiteSpace(c) || c == ',') &&
-            Uri.TryCreate(value, UriKind.Absolute, out uri) &&
-            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
-            string.IsNullOrEmpty(uri.UserInfo) &&
-            string.IsNullOrEmpty(uri.Query) &&
-            string.IsNullOrEmpty(uri.Fragment) &&
-            (uri.AbsolutePath.Length == 0 || uri.AbsolutePath == "/") &&
-            !value.EndsWith('?') &&
-            !value.EndsWith('#');
-    }
 
     /// <summary>
     /// Determines whether a connection request with the given origin is trusted.
@@ -97,5 +83,19 @@ internal static class WebSocketOrigins
 
         var scheme = isHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
         return TryNormalize($"{scheme}://{hostHeader.Trim()}", out var normalizedRequest) && normalizedRequest == normalizedOrigin;
+    }
+
+    static bool TryParse(string? value, [NotNullWhen(true)] out Uri? uri)
+    {
+        uri = null;
+        return !string.IsNullOrWhiteSpace(value) && !value.Any(c => char.IsWhiteSpace(c) || c == ',') &&
+            Uri.TryCreate(value, UriKind.Absolute, out uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            string.IsNullOrEmpty(uri.Query) &&
+            string.IsNullOrEmpty(uri.Fragment) &&
+            (uri.AbsolutePath.Length == 0 || uri.AbsolutePath == "/") &&
+            !value.EndsWith('?') &&
+            !value.EndsWith('#');
     }
 }

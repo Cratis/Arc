@@ -28,7 +28,7 @@ internal static class ScenarioServices
     public static void AddCratisArcCoreKeepingAuthorization(this IServiceCollection services)
     {
         var explicitAuthorization = services.Where(_ => _authorizationServices.Contains(_.ServiceType)).ToArray();
-        if (!explicitAuthorization.Any(_ => _.ServiceType == typeof(ICurrentPrincipalAccessor) || _.ServiceType == typeof(ICurrentPrincipalOverride)))
+        if (!explicitAuthorization.Any(_ => _.ServiceType == typeof(ICurrentPrincipalAccessor)))
         {
             // Insert the fallback first so configure and post-configure callbacks always take precedence.
             services.Insert(0, ServiceDescriptor.Singleton<IConfigureOptions<ArcOptions>>(

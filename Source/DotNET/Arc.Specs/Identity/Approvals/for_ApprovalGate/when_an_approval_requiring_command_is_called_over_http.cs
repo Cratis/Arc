@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Commands.ModelBound;
@@ -32,12 +33,34 @@ public class when_an_approval_requiring_command_is_called_over_http
         if (registerFlow) builder.Services.AddSingleton<IApprovalFlow>(new ApprovalFlow(probe));
         RegisterArtifacts(builder.Services);
         await using var app = builder.Build();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Headers.ContainsKey("X-Spec-Caller"))
+            {
+                context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "approval-spec-caller")], "ApprovalSpec"));
+            }
+
+            await next();
+        });
         app.UseCratisArc();
         await app.StartAsync(global::Xunit.TestContext.Current.CancellationToken);
         try
         {
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(10) };
+            foreach (var path in new[] { "/approval-spec/marked", "/approval-spec/marked/validate" })
+            {
+                using var anonymous = await client.PostAsJsonAsync(path, new { }, global::Xunit.TestContext.Current.CancellationToken);
+                anonymous.StatusCode.ShouldEqual(HttpStatusCode.Forbidden);
+                using var body = JsonDocument.Parse(await anonymous.Content.ReadAsStringAsync(global::Xunit.TestContext.Current.CancellationToken));
+                body.RootElement.GetProperty("isAuthorized").GetBoolean().ShouldBeFalse();
+                (body.RootElement.TryGetProperty("authorizationFailureReason", out var reason) && reason.GetString() == ApprovalGate.RefusalReason).ShouldBeFalse();
+            }
+
+            probe.Commands.ShouldEqual(0);
+            probe.Flows.ShouldEqual(0);
+
+            client.DefaultRequestHeaders.Add("X-Spec-Caller", "present");
             using var plain = await client.PostAsJsonAsync("/approval-spec/plain", new { }, global::Xunit.TestContext.Current.CancellationToken);
             plain.StatusCode.ShouldEqual(HttpStatusCode.OK);
             probe.Commands.ShouldEqual(1);

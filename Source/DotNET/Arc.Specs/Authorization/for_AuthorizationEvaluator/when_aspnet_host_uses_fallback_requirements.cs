@@ -19,7 +19,7 @@ public class when_aspnet_host_uses_fallback_requirements : Specification
     async Task Because()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.AddCratisArc();
+        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = false);
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
         var declarations = scope.ServiceProvider.GetRequiredService<AuthorizationDeclarations>();
