@@ -20,33 +20,23 @@ namespace Cratis.Arc.Identity;
 /// set and its signed assertion verifies; when accepted, the actor becomes the <see cref="ClaimsIdentity.Actor"/> of the
 /// principal.
 /// </remarks>
-public class MicrosoftIDentityPlatformAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+/// <param name="options">The <see cref="IOptionsMonitor{TOptions}"/>.</param>
+/// <param name="arcOptions">The <see cref="ArcOptions"/> that decide whether forwarded identity headers are trusted.</param>
+/// <param name="loggerFactory">The <see cref="ILoggerFactory"/>.</param>
+/// <param name="encoder">The <see cref="UrlEncoder"/>.</param>
+public class MicrosoftIDentityPlatformAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    IOptionsMonitor<ArcOptions> arcOptions,
+    ILoggerFactory loggerFactory,
+    UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
     /// <summary>
     /// Gets the scheme name.
     /// </summary>
     public const string SchemeName = "MicrosoftIdentityPlatform";
 
-    readonly ILogger<MicrosoftIDentityPlatformAuthHandler> _logger;
-    readonly IOptionsMonitor<ArcOptions> _arcOptions;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MicrosoftIDentityPlatformAuthHandler"/> class.
-    /// </summary>
-    /// <param name="options">The <see cref="IOptionsMonitor{TOptions}"/>.</param>
-    /// <param name="arcOptions">The <see cref="ArcOptions"/> that decide whether forwarded identity headers are trusted.</param>
-    /// <param name="loggerFactory">The <see cref="ILoggerFactory"/>.</param>
-    /// <param name="encoder">The <see cref="UrlEncoder"/>.</param>
-    public MicrosoftIDentityPlatformAuthHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        IOptionsMonitor<ArcOptions> arcOptions,
-        ILoggerFactory loggerFactory,
-        UrlEncoder encoder)
-        : base(options, loggerFactory, encoder)
-    {
-        _arcOptions = arcOptions;
-        _logger = loggerFactory.CreateLogger<MicrosoftIDentityPlatformAuthHandler>();
-    }
+    readonly ILogger<MicrosoftIDentityPlatformAuthHandler> _logger = loggerFactory.CreateLogger<MicrosoftIDentityPlatformAuthHandler>();
+    readonly IOptionsMonitor<ArcOptions> _arcOptions = arcOptions;
 
     /// <summary>
     /// Gets the process-local replay cache, overridable internally for isolated verification clocks in specs.

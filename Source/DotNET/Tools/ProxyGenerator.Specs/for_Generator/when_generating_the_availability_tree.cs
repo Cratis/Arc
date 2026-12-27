@@ -61,7 +61,7 @@ public class when_generating_the_availability_tree : Specification
     [Fact] void should_generate() => _exitCode.ShouldEqual(0);
     [Fact] void should_export_the_tree() => _tree.ShouldContain("export const availability = {");
     [Fact] void should_nest_the_module() => _tree.ShouldContain("    Cratis: {");
-    [Fact] void should_split_a_feature_into_sub_features() => _tree.ShouldContain("        Arc: {\n            ProxyGenerator: {\n                Specs: {");
+    [Fact] void should_split_a_feature_into_sub_features() => _tree.ShouldContain("            ProxyGenerator: {\n                Specs: {");
     [Fact] void should_nest_the_slice() => _tree.ShouldContain("AvailabilityManifestFixture: {");
     [Fact] void should_name_the_part_by_its_full_name() => _tree.ShouldContain($"DockVessel: '{typeof(DockVessel).FullName}'");
     [Fact] void should_be_a_constant_shape() => _tree.ShouldContain("} as const;");

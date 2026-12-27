@@ -16,5 +16,6 @@ public class when_getting_unavailable_parts : given.an_availability_host
 
     [Fact] void should_list_the_parts_that_are_not_available() => _unavailable.Select(part => part.Name).ShouldContainOnly(
         typeof(given.an_availability_host.PlusCommand).FullName,
+        typeof(given.Fleet.Quality.QualityScope).FullName,
         typeof(given.Fleet.Quality.ScoresReadModel).FullName);
 }
