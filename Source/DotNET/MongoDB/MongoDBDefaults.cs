@@ -161,7 +161,8 @@ public static class MongoDBDefaults
 
     static void ThrowIfNamesDiffer(INamingPolicy bound, INamingPolicy requested)
     {
-        if (Equals(bound, requested))
+        // Not Equals: a policy can call itself equal to one that gives different names.
+        if (ReferenceEquals(bound, requested))
         {
             return;
         }

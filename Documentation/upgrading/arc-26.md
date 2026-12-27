@@ -43,8 +43,8 @@ An audience's name is now its type name. If the old name was not a valid C# iden
 
 Arc refuses to start for these removed configuration settings when their values had an effect:
 
-- `Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` set to `true`: use `Cratis:Arc:TrustForwardedIdentityHeaders`.
-- `Cratis:Arc:Tenancy:DevelopmentTenantId` with a value: use `Cratis:Arc:Tenancy:FixedTenantId`.
+- `Cratis:Arc:Introspection:TrustForwardedIdentityHeaders` with a non-empty value other than `false`: use `Cratis:Arc:TrustForwardedIdentityHeaders`.
+- `Cratis:Arc:Tenancy:DevelopmentTenantId` with any value, including a blank one: use `Cratis:Arc:Tenancy:FixedTenantId`.
 - `Cratis:Arc:Switching:RehearsalRoles` with any roles: move the restriction to the rehearsal declarations with `AvailableFor` or `Authorize`.
 
 If you bind Arc under a custom section, use that section instead of `Cratis:Arc`.
@@ -100,7 +100,7 @@ If your `net11.0` application uses `Cratis.Arc.OpenApi`, update any explicit `Mi
 
 ## MongoDB naming policy conflicts
 
-Arc 26 refuses to start a host whose MongoDB naming policy gives different names from the policy the process already uses. Arc 25 logged a warning and changed the names for every host. The first configured host sets the policy, including the default policy if it sets none. `AddCratisMongoDB`, `UseCratisMongoDB`, `WithMongoDB` and `MongoDBDefaults.Initialize` throw `MongoDBNamingPolicyConflict`:
+Arc 26 refuses to start a host whose MongoDB naming policy gives different names from the policy the process already uses. Arc 25 logged a warning and changed the names for every host. The first configured host sets the policy, including the default policy if it sets none. `AddCratisMongoDB`, `UseCratisMongoDB`, `WithMongoDB` and `MongoDBDefaults.Initialize` throw `MongoDBNamingPolicyConflict`. They throw when called, except on a generic `HostBuilder`, where registration runs, and throws, when the host is built:
 
 ```text
 MongoDB naming policy '<requested policy type>' gives different names from '<process policy type>', which this process already uses. Examples: <up to five differences>. Set the same naming policy, with the same settings, on every host in the process.
@@ -114,4 +114,7 @@ Arc 26 uses its own transport for HTTP connection resolution and built-in OAuth 
 
 1. While still on Arc 25, set `Http:StrictTransport` and `Http:Authentication:StrictTransport` to `true` in each affected `ConnectionResolution` slot (`Connection` or `Identity`) and test both requests.
 2. Replace any redirecting URL with the final HTTPS endpoint in `Http:Endpoint` or `Http:Authentication:TokenEndpoint`. For local HTTP, set `Http:AllowLoopbackHttp` for the resolution endpoint and `Http:Authentication:AllowLoopbackHttp` for the token endpoint. Enable only the settings you need; each allows direct loopback requests without proxies or redirects.
-3. When upgrading, use the `HttpConnectionResolver` and `ClientCredentialsAccessTokenProvider` constructors without `HttpClient`. Remove both `StrictTransport` settings. Under `Cratis:Arc:ConnectionResolution` (or your custom Arc section), a leftover `true` is accepted, but `false` or an invalid value prevents startup.
+3. When upgrading, use the `HttpConnectionResolver` and `ClientCredentialsAccessTokenProvider` constructors without `HttpClient`. If you passed an `HttpClient` to trust a private CA, add that CA to the host or container trust store. If you cannot do that, implement a [custom `IConnectionResolver`](../backend/csharp/tenancy/connection-resolution.md#what-a-resolver-answers).
+4. Remove both `StrictTransport` settings. Arc checks the `ConnectionResolution` tree under `Cratis:Arc`, `Cratis:MongoDB`, `Cratis:EntityFrameworkCore`, and `Cratis:Neo4j`, or the custom paths you configured instead. A leftover `true` is accepted, but `false` or an invalid value prevents startup and names the full key.
+
+A plain-HTTP service name inside a cluster needs TLS. There is no opt-out for non-loopback HTTP. If your app never set `StrictTransport`, startup does not flag the plain-HTTP endpoint; the first connection resolution that uses it fails.
