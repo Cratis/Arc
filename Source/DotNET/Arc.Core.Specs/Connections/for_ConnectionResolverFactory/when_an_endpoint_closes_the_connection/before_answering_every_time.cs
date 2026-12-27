@@ -8,7 +8,7 @@ public class before_answering_every_time : given.an_endpoint_that_closes_connect
     Exception? _error;
     IReadOnlyList<string> _requests;
 
-    async Task Because() => (_, _error, _requests) = await Resolve(strict: true, authenticate: false, Close);
+    async Task Because() => (_, _error, _requests) = await Resolve(authenticate: false, Close);
 
     [Fact] void should_fail() => _error.ShouldBeOfExactType<HttpRequestException>();
     [Fact] void should_send_the_request_only_twice() => _requests.Count.ShouldEqual(2);

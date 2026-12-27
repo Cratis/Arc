@@ -24,7 +24,6 @@ internal static class HttpConnectionResolverAuthenticationOptionsBinding
         Member.Of<HttpConnectionResolverAuthenticationOptions, string?>("ClientSecret", Leaves.String, static _ => _.ClientSecret, static (o, v) => o.ClientSecret = v),
         Member.Of<HttpConnectionResolverAuthenticationOptions, AzureCredentialType>("Credential", Leaves.AzureCredentialType, static _ => _.Credential, static (o, v) => o.Credential = v),
         Member.Of<HttpConnectionResolverAuthenticationOptions, TimeSpan>("RefreshMargin", Leaves.TimeSpan, static _ => _.RefreshMargin, static (o, v) => o.RefreshMargin = v),
-        Member.Of<HttpConnectionResolverAuthenticationOptions, bool>("StrictTransport", Leaves.Bool, static _ => _.StrictTransport, static (o, v) => o.StrictTransport = v),
         Member.Of<HttpConnectionResolverAuthenticationOptions, bool>("AllowLoopbackHttp", Leaves.Bool, static _ => _.AllowLoopbackHttp, static (o, v) => o.AllowLoopbackHttp = v)
     ];
 }

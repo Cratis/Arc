@@ -12,11 +12,6 @@ namespace Cratis.Arc.Connections;
 static class ConnectionResolutionHttpClient
 {
     /// <summary>
-    /// Gets the shared transport with the platform's default redirect and proxy behavior.
-    /// </summary>
-    internal static HttpClient Legacy { get; } = new(new ResendOnClosedConnectionHandler(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) }));
-
-    /// <summary>
     /// Gets the shared HTTPS transport without automatic redirects.
     /// </summary>
     internal static HttpClient Strict { get; } = new(new ResendOnClosedConnectionHandler(new SocketsHttpHandler

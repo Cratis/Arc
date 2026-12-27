@@ -50,7 +50,6 @@ public class when_using_loopback_http_with_a_configured_proxy
             new()
             {
                 TokenEndpoint = endpoint,
-                StrictTransport = true,
                 AllowLoopbackHttp = true,
                 ClientId = "sample-client",
                 ClientSecret = "sample-value"
@@ -58,7 +57,7 @@ public class when_using_loopback_http_with_a_configured_proxy
             token).AsTask();
 
     static Task ResolveConnection(HttpMessageInvoker transport, Uri endpoint, CancellationToken token) =>
-        new HttpConnectionResolver(new() { Endpoint = endpoint, StrictTransport = true, AllowLoopbackHttp = true }, transport, [], TimeProvider.System, transport)
+        new HttpConnectionResolver(new() { Endpoint = endpoint, AllowLoopbackHttp = true }, transport, [], TimeProvider.System, transport)
             .Resolve(new(WellKnownConnectionStorage.SqlServer, ConnectionPurpose.Runtime, new Dictionary<string, string>()), token);
 
     static async Task Serve(HttpListener listener, bool useTokenEndpoint, CancellationToken token)

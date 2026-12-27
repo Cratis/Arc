@@ -84,11 +84,9 @@ The `Http` resolver posts what it connects for (`storage`, `purpose` and a `scop
 
 Configure static headers, such as an API key, under `Http:Headers`. The default timeout is 10 seconds (`Http:Timeout`).
 
-A server can close an idle connection just as Arc reuses it. When a connection closes before all the response headers have arrived, Arc sends the request once more within the same timeout. This applies to your endpoint and to the token endpoint of the built-in client credentials provider. Either endpoint can therefore receive the same `POST` twice, so make sure that repeating it is safe. This is separate from the new attempt after `401 Unauthorized` described below. Arc does not send the request again after it has received a response or followed a redirect, when it cannot connect at all, or for requests sent with an `HttpClient` you supply.
+A server can close an idle connection just as Arc reuses it. When a connection closes before all the response headers have arrived, Arc sends the request once more within the same timeout. This applies to your endpoint and to the token endpoint of the built-in client credentials provider. Either endpoint can therefore receive the same `POST` twice, so make sure that repeating it is safe. This is separate from the new attempt after `401 Unauthorized` described below. Arc does not resend for a closed connection after it has received a response or when it cannot connect at all.
 
-Use an HTTPS endpoint. To enforce HTTPS and refuse redirects for resolution requests, set `Http:StrictTransport` to `true` on the `Connection` or `Identity` slot. For local development only, also set `Http:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host. The strict loopback transport connects directly and does not use a proxy.
-
-In v25, `StrictTransport` defaults to `false`, preserving existing HTTP and redirect behavior. The constructors that take an `HttpClient` remain available. Arc uses the supplied client for requests with strict transport off and its own no-redirect transport for requests with strict transport on. To opt in for the built-in OAuth client credentials provider as well, configure its transport separately as described below. Arc v26 will make strict transport mandatory and remove the constructors that take an `HttpClient`.
+Use the final HTTPS resolution endpoint. Arc uses its own transport and refuses redirects. For local development only, set `Http:AllowLoopbackHttp` to `true` on the `Connection` or `Identity` slot to allow HTTP on a loopback host. Arc connects directly, without a proxy.
 
 ## Authenticate to the endpoint
 
@@ -110,9 +108,7 @@ Configuring both `Authentication` and an `Authorization` header under `Http:Head
 
 ### Client credentials
 
-Set `Http:Authentication:StrictTransport` to `true` to enforce HTTPS and refuse redirects at the token endpoint. For local development only, also set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Strict loopback token requests bypass configured proxies.
-
-With strict transport off, the legacy token endpoint rule still applies: `TokenEndpoint` must use HTTPS or loopback HTTP, with no separate loopback opt-in. The client can follow redirects as before.
+Use the final HTTPS token endpoint. Arc refuses redirects for token requests too. For local development only, set `Http:Authentication:AllowLoopbackHttp` to `true` to allow HTTP on a loopback host (such as `localhost`, `127.0.0.1` or `::1`). Loopback token requests connect directly, without a proxy. This setting is independent of `Http:AllowLoopbackHttp` for the resolution endpoint.
 
 `ClientCredentials` works with any OAuth 2.0 provider and needs nothing beyond Arc:
 

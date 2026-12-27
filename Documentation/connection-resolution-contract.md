@@ -62,7 +62,7 @@ Chronicle sends a different set, describing the cluster, event store or namespac
 
 When the connection closes before all the response headers have arrived, the C# Arc resolver sends the same request once more. Your endpoint can therefore receive a request twice, so answering it must be safe to repeat.
 
-Arc follows redirects by default in v25. If `Http:StrictTransport` is enabled for a slot, Arc treats a redirect response as a failure and does not send another request. A `200 OK` whose body is not a JSON object is a failure.
+The C# Arc resolver treats a redirect response as a failure and does not send another request. Its built-in OAuth client credentials provider refuses redirects at the token endpoint too. A `200 OK` whose body is not a JSON object is a failure.
 
 ### Body
 
@@ -124,7 +124,7 @@ A `204` is cached like an answer that changes nothing.
 
 ## Security
 
-- Serve the endpoint over HTTPS only. Answers contain credentials.
+- Serve the final resolution and OAuth token endpoints over HTTPS. For local development, the C# Arc caller can opt each endpoint into direct loopback HTTP without a proxy or redirects. Answers contain credentials.
 - Authenticate the caller. Prefer a short-lived bearer token over a static API key: on Azure, have the caller sign in with a managed identity or workload identity and send a Microsoft Entra ID token in `Authorization: Bearer`.
 - Validate every token: its signature, its issuer (your tenant), its audience (your endpoint's application ID URI) and its expiry. Require an app role, and register the endpoint as an enterprise application with assignment required, so only the identities you assigned get a token at all.
 - Answer `401` when the token is missing, expired or invalid, and `403` when it is valid but lacks the role. The caller retries a `401` once with a fresh token and does not retry a `403`; either way it fails instead of connecting.

@@ -45,3 +45,11 @@ Arc refuses to start for these removed configuration settings when their values 
 - `Cratis:Arc:Switching:RehearsalRoles` with any roles: move the restriction to the rehearsal declarations with `AvailableFor` or `Authorize`.
 
 If you bind Arc under a custom section, use that section instead of `Cratis:Arc`.
+
+## HTTP connection resolution
+
+Arc 26 uses its own transport for HTTP connection resolution and built-in OAuth client credentials token requests. Both endpoints require HTTPS and refuse redirects.
+
+1. While still on Arc 25, set `Http:StrictTransport` and `Http:Authentication:StrictTransport` to `true` in each affected `ConnectionResolution` slot (`Connection` or `Identity`) and test both requests.
+2. Replace any redirecting URL with the final HTTPS endpoint in `Http:Endpoint` or `Http:Authentication:TokenEndpoint`. For local HTTP, set `Http:AllowLoopbackHttp` for the resolution endpoint and `Http:Authentication:AllowLoopbackHttp` for the token endpoint. Enable only the settings you need; each allows direct loopback requests without proxies or redirects.
+3. When upgrading, use the `HttpConnectionResolver` and `ClientCredentialsAccessTokenProvider` constructors without `HttpClient`. Remove both `StrictTransport` settings. Under `Cratis:Arc:ConnectionResolution` (or your custom Arc section), a leftover `true` is accepted, but `false` or an invalid value prevents startup.

@@ -41,7 +41,7 @@ public class HttpConnectionResolver : IConnectionResolver
     /// </summary>
     /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
     public HttpConnectionResolver(HttpConnectionResolverOptions options)
-        : this(options, ConnectionResolutionHttpClient.Legacy)
+        : this(options, [new ClientCredentialsAccessTokenProvider()], TimeProvider.System)
     {
     }
 
@@ -55,37 +55,7 @@ public class HttpConnectionResolver : IConnectionResolver
         HttpConnectionResolverOptions options,
         IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
         TimeProvider timeProvider)
-        : this(options, ConnectionResolutionHttpClient.Legacy, accessTokenProviders, timeProvider)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
-    /// </summary>
-    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The client used for resolution and client credentials token requests when strict transport is off for the relevant endpoint.</param>
-    public HttpConnectionResolver(HttpConnectionResolverOptions options, HttpClient httpClient)
-        : this(options, httpClient, [new ClientCredentialsAccessTokenProvider(httpClient, TimeProvider.System)], TimeProvider.System)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="HttpConnectionResolver"/> class.
-    /// </summary>
-    /// <param name="options">The <see cref="HttpConnectionResolverOptions"/>.</param>
-    /// <param name="httpClient">The client used for resolution when <see cref="HttpConnectionResolverOptions.StrictTransport"/> is off.</param>
-    /// <param name="accessTokenProviders">The token providers to choose from. The first that can provide is used.</param>
-    /// <param name="timeProvider">The clock used to check token expiry.</param>
-    public HttpConnectionResolver(
-        HttpConnectionResolverOptions options,
-        HttpClient httpClient,
-        IEnumerable<IConnectionResolverAccessTokenProvider> accessTokenProviders,
-        TimeProvider timeProvider)
-        : this(
-            options,
-            transport: options.StrictTransport ? ConnectionResolutionHttpClient.Strict : httpClient,
-            accessTokenProviders,
-            timeProvider)
+        : this(options, ConnectionResolutionHttpClient.Strict, accessTokenProviders, timeProvider)
     {
     }
 
@@ -106,15 +76,12 @@ public class HttpConnectionResolver : IConnectionResolver
     {
         _options = options;
         _endpoint = options.Endpoint ?? throw new HttpConnectionResolverEndpointNotConfigured();
-        var strict = options.StrictTransport;
-        if (strict && !ConnectionResolutionHttpClient.IsAllowedEndpoint(_endpoint, options.AllowLoopbackHttp))
+        if (!ConnectionResolutionHttpClient.IsAllowedEndpoint(_endpoint, options.AllowLoopbackHttp))
         {
             throw new HttpConnectionResolverEndpointMustUseHttps();
         }
 
-        _transport = strict
-            ? ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport, loopbackTransport)
-            : transport;
+        _transport = ConnectionResolutionHttpClient.ForEndpoint(_endpoint, transport, loopbackTransport);
         _accessTokens = CreateAccessTokens(options, accessTokenProviders, timeProvider);
     }
 

@@ -6,13 +6,11 @@ namespace Cratis.Arc.Connections.for_ConnectionResolverFactory.when_an_endpoint_
 public class before_answering_once : given.an_endpoint_that_closes_connections
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task should_send_the_same_resolution_request_again(bool strict, bool reset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task should_send_the_same_resolution_request_again(bool reset)
     {
-        var (result, error, requests) = await Resolve(strict, authenticate: false, reset ? Reset : Close, Answer(Connection));
+        var (result, error, requests) = await Resolve(authenticate: false, reset ? Reset : Close, Answer(Connection));
 
         error.ShouldBeNull();
         result!.Database.ShouldEqual("tenant-acme");
@@ -20,12 +18,10 @@ public class before_answering_once : given.an_endpoint_that_closes_connections
         requests[1].ShouldEqual(requests[0]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task should_send_the_same_token_request_again(bool strict)
+    [Fact]
+    public async Task should_send_the_same_token_request_again()
     {
-        var (result, error, requests) = await Resolve(strict, authenticate: true, Close, Answer(Token), Answer(Connection));
+        var (result, error, requests) = await Resolve(authenticate: true, Close, Answer(Token), Answer(Connection));
 
         error.ShouldBeNull();
         result!.Database.ShouldEqual("tenant-acme");

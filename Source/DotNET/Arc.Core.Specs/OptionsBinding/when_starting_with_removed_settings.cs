@@ -14,6 +14,12 @@ public class when_starting_with_removed_settings : Specification
     [InlineData("Cratis:Arc", "Introspection:TrustForwardedIdentityHeaders", "true", "Cratis:Arc:TrustForwardedIdentityHeaders")]
     [InlineData("Custom:Arc", "Tenancy:DevelopmentTenantId", "some-tenant", "Custom:Arc:Tenancy:FixedTenantId")]
     [InlineData("Cratis:Arc", "Switching:RehearsalRoles", "RehearsalOperator", "Authorize")]
+    [InlineData("Cratis:Arc", "ConnectionResolution:Connection:Http:StrictTransport", "false", "Cratis:Arc:ConnectionResolution:Connection:Http:AllowLoopbackHttp")]
+    [InlineData("Cratis:Arc", "ConnectionResolution:Connection:Http:Authentication:StrictTransport", "false", "Cratis:Arc:ConnectionResolution:Connection:Http:Authentication:AllowLoopbackHttp")]
+    [InlineData("Custom:Arc", "ConnectionResolution:Identity:Http:StrictTransport", "false", "Custom:Arc:ConnectionResolution:Identity:Http:AllowLoopbackHttp")]
+    [InlineData("Custom:Arc", "ConnectionResolution:Identity:Http:Authentication:StrictTransport", "false", "Custom:Arc:ConnectionResolution:Identity:Http:Authentication:AllowLoopbackHttp")]
+    [InlineData("Cratis:Arc", "ConnectionResolution:Connection:Http:StrictTransport", "invalid", "Cratis:Arc:ConnectionResolution:Connection:Http:AllowLoopbackHttp")]
+    [InlineData("Cratis:Arc", "ConnectionResolution:Connection:Http:Authentication:StrictTransport", "invalid", "Cratis:Arc:ConnectionResolution:Connection:Http:Authentication:AllowLoopbackHttp")]
     public async Task should_refuse_the_setting(string section, string key, string value, string replacement)
     {
         using var host = WithConfiguration(section, new Dictionary<string, string?> { [$"{section}:{key}"] = value });
@@ -34,7 +40,9 @@ public class when_starting_with_removed_settings : Specification
             ["Custom:Arc:Introspection:TrustForwardedIdentityHeaders"] = "false",
             ["Custom:Arc:Switching:RehearsalRoles"] = " , ",
             ["Custom:Arc:TrustForwardedIdentityHeaders"] = "true",
-            ["Custom:Arc:Tenancy:FixedTenantId"] = "some-tenant"
+            ["Custom:Arc:Tenancy:FixedTenantId"] = "some-tenant",
+            ["Custom:Arc:ConnectionResolution:Connection:Http:StrictTransport"] = "true",
+            ["Custom:Arc:ConnectionResolution:Connection:Http:Authentication:StrictTransport"] = "true"
         });
 
         await host.StartAsync(global::Xunit.TestContext.Current.CancellationToken);

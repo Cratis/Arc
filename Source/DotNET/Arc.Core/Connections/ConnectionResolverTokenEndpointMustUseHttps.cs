@@ -12,16 +12,7 @@ public class ConnectionResolverTokenEndpointMustUseHttps : Exception
     /// Initializes a new instance of the <see cref="ConnectionResolverTokenEndpointMustUseHttps"/> class.
     /// </summary>
     public ConnectionResolverTokenEndpointMustUseHttps()
-        : this(strictTransport: false)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ConnectionResolverTokenEndpointMustUseHttps"/> class for the selected transport policy.
-    /// </summary>
-    /// <param name="strictTransport">Whether strict transport is enabled.</param>
-    internal ConnectionResolverTokenEndpointMustUseHttps(bool strictTransport)
-        : base($"ClientCredentials authentication for the HTTP connection resolver requires '{nameof(HttpConnectionResolverAuthenticationOptions.TokenEndpoint)}' to use HTTPS; HTTP is allowed only on loopback hosts{(strictTransport ? " with AllowLoopbackHttp enabled" : string.Empty)} for local development")
+        : base($"ClientCredentials authentication for the HTTP connection resolver requires '{nameof(HttpConnectionResolverAuthenticationOptions.TokenEndpoint)}' to use HTTPS; HTTP is allowed only on loopback hosts with AllowLoopbackHttp enabled for local development")
     {
     }
 }

@@ -14,7 +14,6 @@ public class an_endpoint_that_closes_connections : Specification
     protected const string Token = """{"access_token":"issued","expires_in":3600}""";
 
     protected async Task<(ResolvedConnection? Result, Exception? Error, IReadOnlyList<string> Requests)> Resolve(
-        bool strict,
         bool authenticate,
         params Func<Socket, Task>[] answers)
     {
@@ -25,7 +24,7 @@ public class an_endpoint_that_closes_connections : Specification
         var port = await listening.Task.WaitAsync(timeout.Token);
 
         await using var services = new ServiceCollection().BuildServiceProvider();
-        var resolver = new ConnectionResolverFactory(services).Create(CreateOptions(port, strict, authenticate));
+        var resolver = new ConnectionResolverFactory(services).Create(CreateOptions(port, authenticate));
         ResolvedConnection? result = null;
         var error = await Catch.Exception(async () => result = await resolver.Resolve(
             new(WellKnownConnectionStorage.SqlServer, ConnectionPurpose.Runtime, new Dictionary<string, string>()),
@@ -51,9 +50,6 @@ public class an_endpoint_that_closes_connections : Specification
 
     protected static Func<Socket, Task> Answer(string body) =>
         socket => Send(socket, $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
-
-    protected static Func<Socket, Task> RedirectTo(string location) =>
-        socket => Send(socket, $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 
     static async Task Send(Socket socket, string response)
     {
@@ -114,20 +110,18 @@ public class an_endpoint_that_closes_connections : Specification
             : parts[1].Length >= int.Parse(length[contentLength.Length..]);
     }
 
-    static ConnectionResolutionOptions CreateOptions(int port, bool strict, bool authenticate)
+    static ConnectionResolutionOptions CreateOptions(int port, bool authenticate)
     {
         var options = new ConnectionResolutionOptions();
         options.Connection.UseHttp(new($"http://127.0.0.1:{port}/resolve"));
-        options.Connection.Http.StrictTransport = strict;
-        options.Connection.Http.AllowLoopbackHttp = strict;
+        options.Connection.Http.AllowLoopbackHttp = true;
         if (authenticate)
         {
             options.Connection.Http.Authentication = new()
             {
                 Type = HttpConnectionResolverAuthenticationType.ClientCredentials,
                 TokenEndpoint = new($"http://127.0.0.1:{port}/token"),
-                StrictTransport = strict,
-                AllowLoopbackHttp = strict,
+                AllowLoopbackHttp = true,
                 ClientId = "client",
                 ClientSecret = "not-a-secret"
             };

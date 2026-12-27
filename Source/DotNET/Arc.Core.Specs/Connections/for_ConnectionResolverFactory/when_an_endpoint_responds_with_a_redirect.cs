@@ -51,7 +51,6 @@ public class when_an_endpoint_responds_with_a_redirect
     {
         var options = new ConnectionResolutionOptions();
         options.Connection.UseHttp(endpoint);
-        options.Connection.Http.StrictTransport = true;
         options.Connection.Http.AllowLoopbackHttp = true;
         if (useTokenEndpoint)
         {
@@ -59,7 +58,6 @@ public class when_an_endpoint_responds_with_a_redirect
             {
                 Type = HttpConnectionResolverAuthenticationType.ClientCredentials,
                 TokenEndpoint = endpoint,
-                StrictTransport = true,
                 AllowLoopbackHttp = true,
                 ClientId = "test-client",
                 ClientSecret = "test-value"

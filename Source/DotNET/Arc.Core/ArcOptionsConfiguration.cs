@@ -22,7 +22,7 @@ internal static class ArcOptionsConfiguration
     internal static void Configure(IServiceCollection services, IConfigurationSection configuration)
     {
         services.AddSingleton<IOptionsChangeTokenSource<ArcOptions>>(new ConfigurationChangeTokenSource<ArcOptions>(configuration));
-        services.AddOptions<ArcOptions>()
+        var arcOptions = services.AddOptions<ArcOptions>()
             .Configure<IServiceProvider>((options, provider) =>
                 Bind(options, configuration, provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(ArcOptions).FullName!)))
             .Validate(
@@ -34,6 +34,20 @@ internal static class ArcOptionsConfiguration
             .Validate(
                 _ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
                 $"{configuration.Path}:Switching:RehearsalRoles was removed. Declare who may select each rehearsal with AvailableFor or Authorize instead.");
+
+        string[] slots = ["Connection", "Identity"];
+        foreach (var slot in slots)
+        {
+            var http = configuration.GetSection($"ConnectionResolution:{slot}:Http");
+            var authentication = http.GetSection("Authentication");
+            arcOptions
+                .Validate(
+                    _ => IsStrictTransportAbsentOrEnabled(http),
+                    $"{http.Path}:StrictTransport was removed. Remove this setting and use the final HTTPS resolution endpoint; enable {http.Path}:AllowLoopbackHttp only for local HTTP.")
+                .Validate(
+                    _ => IsStrictTransportAbsentOrEnabled(authentication),
+                    $"{authentication.Path}:StrictTransport was removed. Remove this setting and use the final HTTPS token endpoint; enable {authentication.Path}:AllowLoopbackHttp only for local HTTP.");
+        }
     }
 
     /// <summary>
@@ -72,4 +86,9 @@ internal static class ArcOptionsConfiguration
             options.QueryHealth.AuthenticationOverride = queryHealthAuthenticationOverride;
         }
     }
+
+    static bool IsStrictTransportAbsentOrEnabled(IConfigurationSection endpoint) =>
+        endpoint.GetChildren()
+            .Where(section => section.Key.Equals("StrictTransport", StringComparison.OrdinalIgnoreCase))
+            .All(section => bool.TryParse(section.Value, out var enabled) && enabled);
 }
