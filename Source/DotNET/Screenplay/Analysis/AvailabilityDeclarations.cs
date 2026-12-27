@@ -33,6 +33,14 @@ public static class AvailabilityDeclarations
             foreach (var type in catalogs[index].Types.Where(_ => _.TypeKind == TypeKind.Class && !_.IsAbstract))
             {
                 var location = type.Locations.FirstOrDefault(_ => _.IsInSource)?.SourceTree?.FilePath ?? type.Name;
+                foreach (var attribute in AvailabilityReader.Unreadable(type))
+                {
+                    diagnostics.Warning(
+                        ScreenplayDiagnosticCodes.AvailabilityNotRepresentable,
+                        $"The gate '{attribute}' puts on '{type.ToDisplayString()}' is left out: the attribute composes its gate in code, which cannot be read.",
+                        location);
+                }
+
                 if (Derives(type, WellKnownTypeNames.Audience))
                 {
                     audiences.Add(new(type.Name, Documentation.SummaryOf(type)));
