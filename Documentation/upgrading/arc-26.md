@@ -17,7 +17,7 @@ Set `Cratis:Arc:RequireAuthenticationByDefault` to `true` in Arc 25 to check the
 
 Observable query WebSockets no longer accept every browser origin by default. A different scheme, host or port requires an entry in `Cratis:Arc:Query:AllowedWebSocketOrigins`. In Development, an unset list also accepts loopback origins. Non-browser clients that omit `Origin` are unaffected.
 
-Test the upgrade from each browser front end, including requests through reverse proxies. Behind a proxy that terminates TLS or rewrites the host, configure trusted forwarded headers or list the public origin. An origin mismatch receives `403` before the upgrade.
+Test the upgrade from each browser front end, including requests through reverse proxies. Behind a proxy that terminates TLS or rewrites the host, configure trusted forwarded headers or list the public origin. Cratis AuthProxy is such a proxy: it sends the public host to your application only in `X-Forwarded-Host`. An origin mismatch receives `403` before the upgrade.
 
 To check the policy before upgrading, configure your allowlist in Arc 25. In Arc 26, set `Cratis:Arc:Query:AllowedWebSocketOrigins` to `["*"]` to restore the previous accept-any-origin behavior.
 
