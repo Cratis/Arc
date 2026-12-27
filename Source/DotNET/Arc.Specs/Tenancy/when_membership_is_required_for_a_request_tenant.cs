@@ -56,7 +56,7 @@ public class when_membership_is_required_for_a_request_tenant
 
         response.StatusCode.ShouldEqual(HttpStatusCode.Forbidden);
         storage.Accesses.ShouldBeEmpty();
-        if (route is CommandRoute or QueryRoute or ControllerRoute)
+        if (new[] { CommandRoute, QueryRoute, ControllerRoute }.Contains(route, StringComparer.Ordinal))
         {
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
             body.RootElement.GetProperty("isAuthorized").GetBoolean().ShouldBeFalse();
@@ -151,13 +151,15 @@ public class when_membership_is_required_for_a_request_tenant
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.AddCratisArc(options =>
-        {
-            options.Tenancy.ResolverType = resolver;
-            options.Tenancy.FixedTenantId = "north";
-            options.Tenancy.RequireTenantMembership = true;
-            options.Query.SingleRequestSubscribe = true;
-        }, configureBuilder: arc => arc.WithoutControllers());
+        builder.AddCratisArc(
+            options =>
+            {
+                options.Tenancy.ResolverType = resolver;
+                options.Tenancy.FixedTenantId = "north";
+                options.Tenancy.RequireTenantMembership = true;
+                options.Query.SingleRequestSubscribe = true;
+            },
+            configureBuilder: arc => arc.WithoutControllers());
         builder.Services.AddControllers(options => options.AddCQRS()).ConfigureApplicationPartManager(parts =>
         {
             parts.ApplicationParts.Clear();
@@ -168,7 +170,7 @@ public class when_membership_is_required_for_a_request_tenant
         var app = builder.Build();
         if (resolver == TenantResolverType.Claim)
         {
-            app.Use((HttpContext context, RequestDelegate next) =>
+            app.Use((context, next) =>
             {
                 context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("tenant_id", "north")], "spec"));
                 return next(context);
