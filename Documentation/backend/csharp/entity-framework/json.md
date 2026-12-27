@@ -75,6 +75,7 @@ If a property's declared type does not tell `JsonSerializer` which concrete type
 Register additional converters at startup through the `JsonConverters` list on `EntityFrameworkCoreOptions`. The converters are appended after the built-in Arc defaults:
 
 ```csharp
+builder.Services.AddSqliteDatabaseProvider();
 builder.AddCratisArc(configureBuilder: arcBuilder =>
 {
     arcBuilder.WithEntityFrameworkCore(options =>

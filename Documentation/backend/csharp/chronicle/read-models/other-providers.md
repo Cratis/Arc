@@ -79,7 +79,7 @@ public record RenameCustomer([property: Key] CustomerId CustomerId, CustomerName
 }
 ```
 
-`WithEntityFrameworkCore()` discovers the `ReadOnlyDbContext`. Arc resolves the command key from `[Key]` on `CustomerId`, and EF Core uses it to load the entity by primary key. Supported primary-key shapes are `Guid`, `int`, `long`, `string`, and a `ConceptAs<T>` wrapping one of those. This resolver requires a single-property primary key; a missing or composite primary key fails with `EntityDoesNotHavePrimaryKey`.
+`WithEntityFrameworkCore()` discovers the `ReadOnlyDbContext`; register the [database provider package](../../entity-framework/getting-started.md#database-providers) for your database too. Arc resolves the command key from `[Key]` on `CustomerId`, and EF Core uses it to load the entity by primary key. Supported primary-key shapes are `Guid`, `int`, `long`, `string`, and a `ConceptAs<T>` wrapping one of those. This resolver requires a single-property primary key; a missing or composite primary key fails with `EntityDoesNotHavePrimaryKey`.
 
 The nullable rules are identical: a nullable `Customer?` receives `null` when no row exists, and a non-nullable `Customer` fails the command with [`ReadModelDoesNotExistForCommand`](./failures.md#readmodeldoesnotexistforcommand).
 

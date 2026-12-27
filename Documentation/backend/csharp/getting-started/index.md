@@ -67,6 +67,10 @@ This is the default branch for the walkthrough. It needs no database container:
 dotnet add package Cratis.Arc.EntityFrameworkCore --version 22.156.2
 ```
 
+:::note[Arc 26 and later]
+The pinned release includes the SQLite driver. From Arc 26 the driver is in its own package: also add `Cratis.Arc.EntityFrameworkCore.Sqlite` in the same version, and call `builder.Services.AddSqliteDatabaseProvider();` before `builder.AddCratisArc` in `Program.cs`. See [database providers](../entity-framework/getting-started.md#database-providers).
+:::
+
 Add these imports to `GlobalUsings.cs`:
 
 ```csharp

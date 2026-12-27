@@ -211,6 +211,8 @@ To use Entity Framework Core with your application, add the Entity Framework Cor
 dotnet add package Cratis.Arc.EntityFrameworkCore
 ```
 
+Then add and register the [database provider package](../entity-framework/getting-started.md#database-providers) for your database, for example `builder.Services.AddSqliteDatabaseProvider()` from `Cratis.Arc.EntityFrameworkCore.Sqlite`.
+
 Package installation alone does not register your contexts. Call `WithEntityFrameworkCore()` in `configureArcBuilder` and configure a nonempty connection string and eligible context types, or use explicit registration. Follow [Entity Framework Core registration and configuration](../entity-framework/getting-started.md) for the required constructor, discovery options, and migration boundary.
 
 Pooled context registration does not automatically select a database per Arc tenant. Design and test tenant isolation separately; see the [provider limits](../entity-framework/getting-started.md#scope-and-provider-limits).

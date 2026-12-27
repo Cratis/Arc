@@ -7,9 +7,10 @@ Cratis Arc's Entity Framework Core observation refreshes query results when it d
 
 ## Configure the host
 
-`WithEntityFrameworkCore()` registers observation services. For explicit registration in an existing Arc host, import `Cratis.Arc.EntityFrameworkCore`, `Cratis.Arc.EntityFrameworkCore.Observe`, `Microsoft.EntityFrameworkCore`, and `Microsoft.Extensions.DependencyInjection`, then use this startup fragment:
+Register the [provider package](./getting-started.md#database-providers) for your database, for example `services.AddSqliteDatabaseProvider()`. `WithEntityFrameworkCore()` registers observation services. For explicit registration in an existing Arc host, import `Cratis.Arc.EntityFrameworkCore`, `Cratis.Arc.EntityFrameworkCore.Observe`, `Microsoft.EntityFrameworkCore`, and `Microsoft.Extensions.DependencyInjection`, then use this startup fragment:
 
 ```csharp
+services.AddSqliteDatabaseProvider();
 services.AddEntityFrameworkCoreObservation();
 services.AddDbContextWithConnectionString<OrdersDbContext>("Data Source=orders.db");
 ```

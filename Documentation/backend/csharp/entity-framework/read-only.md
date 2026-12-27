@@ -22,10 +22,11 @@ public class StoreDbContext(DbContextOptions<StoreDbContext> options) : ReadOnly
 Register it through `WithEntityFrameworkCore` discovery or this explicit service-registration fragment:
 
 ```csharp
+services.AddSqliteDatabaseProvider();
 services.AddReadOnlyDbContextWithConnectionString<StoreDbContext>("Data Source=store.db");
 ```
 
-Import `Microsoft.Extensions.DependencyInjection` for service registration.
+Import `Cratis.Arc.EntityFrameworkCore` and `Microsoft.Extensions.DependencyInjection` for service registration. `AddSqliteDatabaseProvider` comes from the [SQLite provider package](./getting-started.md#database-providers).
 
 ## Inheritance versus registration
 
@@ -72,6 +73,7 @@ These are context/query fragments using your application's entities. EF's own ru
 Assembly scanning selects exported, nonabstract `ReadOnlyDbContext` subclasses and excludes `[IgnoreAutoRegistration]` types. It does not discover every arbitrary `DbContext`.
 
 ```csharp
+services.AddSqliteDatabaseProvider();
 services.AddReadModelDbContextsWithConnectionStringFromAssemblies(
     "Data Source=store.db",
     (serviceProvider, options) => options.EnableDetailedErrors(),

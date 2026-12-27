@@ -32,7 +32,7 @@ Adding non-nullable columns to populated tables may require a default or a stage
 
 ## Database-Specific Type Mappings
 
-The extension methods automatically select the appropriate SQL type based on the database provider. See [Common Column Types](./common-column-types.md) for detailed type mappings for each database.
+The extension methods automatically select the appropriate SQL type based on the database provider. They need the [provider package](./getting-started.md#database-providers) registered: your host does that, and an `IDesignTimeDbContextFactory<TContext>` that runs without your host calls `DatabaseProviders.Register`, for example `DatabaseProviders.Register(new SqliteDatabaseProvider())`. See [Common Column Types](./common-column-types.md) for detailed type mappings for each database.
 
 ## Usage Examples
 

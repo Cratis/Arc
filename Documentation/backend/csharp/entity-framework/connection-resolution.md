@@ -32,12 +32,16 @@ Set `ConnectionResolution` under `Cratis:EntityFrameworkCore`. This example keep
 ```
 
 ```csharp
+builder.Services.AddSqlServerDatabaseProvider();
 builder.AddCratisArc(configureBuilder: arc => arc.WithEntityFrameworkCore());
 ```
+
+`AddSqlServerDatabaseProvider` comes from the [SQL Server provider package](./getting-started.md#database-providers).
 
 `EntityFrameworkCoreOptions` bind from that configuration section before `configureOptions` runs. Use the callback to set the same values in code or override configuration:
 
 ```csharp
+builder.Services.AddSqlServerDatabaseProvider();
 builder.AddCratisArc(configureBuilder: arc => arc.WithEntityFrameworkCore(configureOptions: options =>
 {
     options.ConnectionString = "Server=sql.example;Database=app;Encrypt=true";

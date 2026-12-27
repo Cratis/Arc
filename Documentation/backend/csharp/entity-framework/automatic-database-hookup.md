@@ -9,6 +9,12 @@ Start with [getting started](./getting-started.md) to add the package and config
 
 Provider detection is case-insensitive. SQLite strings use `Data Source=store.db` or `Filename=`; PostgreSQL requires both `Host=` and `Database=`; SQL Server requires `Server=` or `Data Source=` together with SQL Server-specific keywords such as `Initial Catalog=` or `Encrypt=`. Unrecognized strings throw `UnsupportedDatabaseType`. Selecting a provider does not apply migrations.
 
+Register the [provider package](./getting-started.md#database-providers) for each database you use. The examples on this page use SQLite:
+
+```csharp
+services.AddSqliteDatabaseProvider();
+```
+
 To use only provider detection with standard EF Core registration:
 
 ```csharp
@@ -27,7 +33,12 @@ This helper registers a pooled factory and a scoped context created by that fact
 
 ## Multiple Database Providers
 
-Different context types can use different database providers in the same application. For example, register one context with a SQLite connection string and another with a SQL Server connection string. Each context's options must select only one provider.
+Different context types can use different database providers in the same application. For example, register one context with a SQLite connection string and another with a SQL Server connection string. Each context's options must select only one provider, and the host registers both:
+
+```csharp
+services.AddSqliteDatabaseProvider();
+services.AddSqlServerDatabaseProvider();
+```
 
 Arc's helpers register both `IDbContextFactory<TDbContext>` and a scoped `TDbContext` created from it. Pooling reuses context instances after they are disposed, so choose how to obtain a context based on who should own its lifetime.
 
@@ -114,6 +125,4 @@ The attribute excludes the context from both assembly scanning and builder disco
 
 ## Database providers
 
-`UseDatabaseFromConnectionString` and change observation resolve the provider through `DatabaseProviders`. The package registers the SQLite, PostgreSQL and SQL Server providers itself, so nothing changes for existing applications. To replace one, for example with a customized provider, implement `IDatabaseProvider` and call `DatabaseProviders.Register` at startup.
-
-`Cratis.Arc.EntityFrameworkCore` still references all three EF Core providers. A later major release will move each provider into its own package so an application restores only the provider it uses; this registry is the seam those packages will register through.
+`UseDatabaseFromConnectionString` and change observation resolve the provider through `DatabaseProviders`. Each [provider package](./getting-started.md#database-providers) registers its provider there when you call its registration method. To replace one, for example with a customized provider, implement `IDatabaseProvider` and call `DatabaseProviders.Register` at startup, after that method.

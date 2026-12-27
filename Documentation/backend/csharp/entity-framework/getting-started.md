@@ -11,11 +11,13 @@ Start from a working [ASP.NET Core Arc host](../asp-net-core/index.md) or [light
 
 ```bash
 dotnet add package Cratis.Arc.EntityFrameworkCore
+dotnet add package Cratis.Arc.EntityFrameworkCore.Sqlite
 ```
 
-In your existing host's Arc configuration, call `WithEntityFrameworkCore` and set the connection string. Import `Cratis.Arc` and `Cratis.Arc.EntityFrameworkCore`, plus your host's builder namespace (`Microsoft.AspNetCore.Builder` for ASP.NET Core):
+The second package holds the SQLite [database provider](#database-providers). In your existing host, register the provider, then call `WithEntityFrameworkCore` in your Arc configuration and set the connection string. Import `Cratis.Arc` and `Cratis.Arc.EntityFrameworkCore`, plus your host's builder namespace (`Microsoft.AspNetCore.Builder` for ASP.NET Core):
 
 ```csharp
+builder.Services.AddSqliteDatabaseProvider();
 builder.AddCratisArc(configureBuilder: arc =>
 {
     arc.WithEntityFrameworkCore(options =>
@@ -76,6 +78,7 @@ Check registration by resolving `OrdersDbContext` and `IDbContextFactory<OrdersD
 Use explicit registration when a context needs its own options. Replace the earlier startup configuration with the following to disable discovery and enable detailed EF errors for `OrdersDbContext`. To use a different connection for a context, pass a connection string to the `AddDbContext<TContext>` overload.
 
 ```csharp
+builder.Services.AddSqliteDatabaseProvider();
 builder.AddCratisArc(configureBuilder: arc =>
 {
     arc.WithEntityFrameworkCore(
@@ -111,6 +114,7 @@ The callback receives `IServiceProvider` and `DbContextOptionsBuilder`. Keep the
 If you manage registration through your host's `IServiceCollection`, add observation services before the context helper:
 
 ```csharp
+services.AddSqliteDatabaseProvider();
 services.AddEntityFrameworkCoreObservation();
 services.AddDbContextWithConnectionString<OrdersDbContext>("Data Source=orders.db");
 ```
@@ -119,12 +123,9 @@ Import `Cratis.Arc.EntityFrameworkCore.Observe` and `Microsoft.Extensions.Depend
 
 Keep the normal Arc host bootstrap when using these helpers. In particular, `Observe()` needs Arc's initialized query context and service provider; registering EF services alone does not initialize them.
 
-## Prepare for the provider packages in Arc 26
+## Database providers
 
-Today `Cratis.Arc.EntityFrameworkCore` brings the drivers for SQLite, SQL Server and PostgreSQL into every application. In Arc 26 each database gets its own package, and an application adds only the ones it uses. You can make that change now:
-
-1. Add the package for each database you use.
-2. Call its registration method on your host's `IServiceCollection`, before you register your `DbContext` types.
+`Cratis.Arc.EntityFrameworkCore` contains no database driver. Add the package for each database you use, in the same version as `Cratis.Arc.EntityFrameworkCore`, and call its registration method on your host's `IServiceCollection`:
 
 | Database | Package | Registration |
 | --- | --- | --- |
@@ -132,17 +133,9 @@ Today `Cratis.Arc.EntityFrameworkCore` brings the drivers for SQLite, SQL Server
 | SQL Server | `Cratis.Arc.EntityFrameworkCore.SqlServer` | `services.AddSqlServerDatabaseProvider()` |
 | PostgreSQL | `Cratis.Arc.EntityFrameworkCore.PostgreSql` | `services.AddPostgreSqlDatabaseProvider()` |
 
-```bash
-dotnet add package Cratis.Arc.EntityFrameworkCore.Sqlite
-```
+A SQLite, SQL Server or PostgreSQL connection without its registered provider throws `MissingDatabaseProvider`, which names the package and the call. For a context Arc registers from a connection string, the host does not start. If you configure the driver yourself, for example with `UseSqlite`, you need the package and the call too, and the exception is thrown the first time Arc needs the provider.
 
-```csharp
-using Cratis.Arc.EntityFrameworkCore;
-
-builder.Services.AddSqliteDatabaseProvider();
-```
-
-In Arc 25 the call changes nothing, and all three drivers stay installed. If you use a driver's own types in your code, such as `SqliteConnection`, reference that driver's package yourself.
+Code that runs without your host's services, such as an `IDesignTimeDbContextFactory<TContext>`, registers the provider with `DatabaseProviders.Register`, for example `DatabaseProviders.Register(new SqliteDatabaseProvider())`.
 
 ## Scope and provider limits
 

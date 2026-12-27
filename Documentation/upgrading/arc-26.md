@@ -12,6 +12,9 @@ description: Replace removed Arc members and configuration settings before upgra
 | `AvailabilityModel.From(overrides, declared, manifest)` | Pass the `AvailabilityOverrideManifest` as the fourth argument. Use `AvailabilityOverrideManifest.Empty` if there are no override entries. |
 | `[AvailableFor("Plus", "Preview")]` | Define `Plus` and `Preview` as `Audience` types and use `[AvailableFor<Plus, Preview>]`. |
 | `[AvailableWith("DataQuality")]` | Define `DataQuality` as an `AvailabilityBlock` and use `[Available<DataQuality>]`. |
+| `ConnectionResolutionInterceptor.SqlServerLoginFailed`, `.PostgreSqlAuthenticationFailed` | `SqlServerDatabaseProvider.SqlServerLoginFailed` and `PostgreSqlDatabaseProvider.PostgreSqlAuthenticationFailed`, from the [provider packages](#entity-framework-core-database-providers). |
+| `IDatabaseProvider.CreateChangeNotifier(connectionString, loggerFactory, serviceBrokerManager)` | `CreateChangeNotifier(connectionString, services)`, where `services` is an `IServiceProvider`. |
+| `DatabaseChangeNotifierFactory(loggerFactory, serviceBrokerManager)` | `DatabaseChangeNotifierFactory(services)`, where `services` is an `IServiceProvider`. |
 | `CommandContext.GetResolvedKey(serviceProvider)` | Use `GetResolvedKey()`. Build the context with `ICommandContextValuesBuilder` so it contains the resolved key; the lookup no longer resolves a missing value. |
 | .NET `IdentityProvider.IdentityCookieName`, TypeScript `IdentityProvider.CookieName` | Get identity from `/.cratis/me` or use `IdentityProvider.getCurrent()` in the frontend. |
 | TypeScript `IdentityProvider.clearIdentityCookie()` | `IdentityProvider.clearCache()`. |
@@ -45,6 +48,51 @@ Arc refuses to start for these removed configuration settings when their values 
 - `Cratis:Arc:Switching:RehearsalRoles` with any roles: move the restriction to the rehearsal declarations with `AvailableFor` or `Authorize`.
 
 If you bind Arc under a custom section, use that section instead of `Cratis:Arc`.
+
+## Entity Framework Core database providers
+
+`Cratis.Arc.EntityFrameworkCore` no longer includes the SQLite, SQL Server and PostgreSQL drivers. Add the package for each database you use, in the same version as `Cratis.Arc.EntityFrameworkCore`, and register it:
+
+| Database | Package | Registration |
+| --- | --- | --- |
+| SQLite | `Cratis.Arc.EntityFrameworkCore.Sqlite` | `services.AddSqliteDatabaseProvider()` |
+| SQL Server | `Cratis.Arc.EntityFrameworkCore.SqlServer` | `services.AddSqlServerDatabaseProvider()` |
+| PostgreSQL | `Cratis.Arc.EntityFrameworkCore.PostgreSql` | `services.AddPostgreSqlDatabaseProvider()` |
+
+Before:
+
+```csharp
+builder.AddCratisArc(configureBuilder: arc => arc.WithEntityFrameworkCore(options =>
+    options.ConnectionString = "Data Source=app.db"));
+```
+
+After, with the package added:
+
+```bash
+dotnet add package Cratis.Arc.EntityFrameworkCore.Sqlite
+```
+
+```csharp
+using Cratis.Arc.EntityFrameworkCore;
+
+builder.Services.AddSqliteDatabaseProvider();
+builder.AddCratisArc(configureBuilder: arc => arc.WithEntityFrameworkCore(options =>
+    options.ConnectionString = "Data Source=app.db"));
+```
+
+A SQLite, SQL Server or PostgreSQL connection without its registered provider throws `MissingDatabaseProvider`, which names the package to add and the method to call. For a context Arc registers from a connection string, including a discovered context, the host does not start.
+
+You also need the package and the call when you configure the driver yourself, for example with `UseSqlite`. The host starts, and `MissingDatabaseProvider` is thrown the first time Arc needs the provider, such as when it maps a Guid property of a `BaseDbContext`, runs a column helper in a migration, upserts, or observes.
+
+Code that runs without your host's services, such as an `IDesignTimeDbContextFactory<TContext>`, registers the provider directly:
+
+```csharp
+DatabaseProviders.Register(new SqliteDatabaseProvider());
+```
+
+Use `SqlServerDatabaseProvider` or `PostgreSqlDatabaseProvider` for the other databases.
+
+Types that moved to a provider package keep their namespaces, so your `using` lines stay the same. If your code uses a driver's own types, such as `SqliteConnection`, the provider package brings that driver with it. If you implement `IDatabaseProvider`, implement its new members.
 
 ## OpenAPI on .NET 11
 

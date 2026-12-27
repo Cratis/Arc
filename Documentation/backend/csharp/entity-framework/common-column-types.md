@@ -67,4 +67,4 @@ public class CreateStores : Migration
 }
 ```
 
-The helper selects types using `migrationBuilder.ActiveProvider`. Test the generated SQL and model alignment for every provider you deploy. For geometry, choose a [storage path](./point-conversion.md#choose-one-storage-path) before writing a migration.
+The helper selects types using `migrationBuilder.ActiveProvider` and gets them from the registered [database provider](./getting-started.md#database-providers). Your host registers it; an `IDesignTimeDbContextFactory<TContext>` that runs without your host calls `DatabaseProviders.Register`, for example `DatabaseProviders.Register(new SqliteDatabaseProvider())`. Test the generated SQL and model alignment for every provider you deploy. For geometry, choose a [storage path](./point-conversion.md#choose-one-storage-path) before writing a migration.
