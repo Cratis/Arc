@@ -21,6 +21,12 @@ Test the upgrade from each browser front end, including requests through reverse
 
 To check the policy before upgrading, configure your allowlist in Arc 25. In Arc 26, set `Cratis:Arc:Query:AllowedWebSocketOrigins` to `["*"]` to restore the previous accept-any-origin behavior.
 
+## Read-model key providers require an identified caller
+
+Commands using `[LookUpBy<TKeyProvider>]` now fail authorization before running an unmarked provider for a System or unauthenticated caller. That includes background commands run under `AsSystem()`. Calls with no caller still fail.
+
+Set `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers` to `true` in Arc 25 and test commands that use a custom provider, including background and anonymous paths. Implement `IAcceptsAnyCaller` on a provider that intentionally handles these callers. To restore the previous behavior for all providers in Arc 26, set the option to `false`.
+
 ## Removed members
 
 | Old name | Replacement |

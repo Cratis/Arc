@@ -24,9 +24,8 @@ public class CommandOptions
     /// Gets or sets a value indicating whether System and unauthenticated callers are refused before a read-model key provider is invoked.
     /// </summary>
     /// <remarks>
-    /// Providers implementing <see cref="IAcceptsAnyCaller"/> are always invoked. When this is <see langword="null"/>, other providers
-    /// are invoked too, and Arc logs a warning once per process and provider type that supplies a key to such a caller.
-    /// <see langword="false"/> invokes them without the warning.
+    /// Defaults to <see langword="true"/>. Set to <see langword="false"/> to allow these callers for all providers.
+    /// Providers implementing <see cref="IAcceptsAnyCaller"/> allow these callers regardless of the setting.
     /// </remarks>
-    public bool? RefuseUnidentifiedKeyProviderCallers { get; set; }
+    public bool RefuseUnidentifiedKeyProviderCallers { get; set; } = true;
 }

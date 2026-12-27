@@ -1,18 +1,14 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
 using System.Reflection;
 using Cratis.Arc.Authorization;
-using Microsoft.Extensions.Logging;
 
 namespace Cratis.Arc.Commands;
 
 /// <summary>The fail-closed entry point for caller-derived key providers.</summary>
 internal static class ReadModelKeyProviders
 {
-    static readonly ConcurrentDictionary<Type, bool> _warnedProviders = new();
-
     /// <summary>Validates lookup forms before activating a provider.</summary>
     /// <param name="parameter">The parameter declaration.</param>
     /// <param name="commandType">The owning command type.</param>
@@ -68,8 +64,7 @@ internal static class ReadModelKeyProviders
             throw Denied(request, attribute.ProviderType, refusal);
         }
 
-        var unidentified = UnidentifiedCallerRefusal(caller!, attribute.ProviderType);
-        if (unidentified is { } reason && request.RefuseUnidentifiedCallers == true)
+        if (request.RefuseUnidentifiedCallers && UnidentifiedCallerRefusal(caller!, attribute.ProviderType) is { } reason)
         {
             throw Denied(request, attribute.ProviderType, reason);
         }
@@ -86,7 +81,6 @@ internal static class ReadModelKeyProviders
 
         if (lookup.Outcome == ReadModelKeyLookupOutcome.Found && lookup.Key is not null and not "")
         {
-            if (unidentified is not null && request.RefuseUnidentifiedCallers is null) WarnOnce(request, attribute.ProviderType);
             return lookup.Key;
         }
 
@@ -98,21 +92,6 @@ internal static class ReadModelKeyProviders
         if (typeof(IAcceptsAnyCaller).IsAssignableFrom(providerType)) return null;
         if (caller.IsSystem) return ReadModelKeyRefusal.SystemCaller;
         return caller.IsAuthenticated ? null : ReadModelKeyRefusal.UnauthenticatedCaller;
-    }
-
-    static void WarnOnce(ReadModelKeyProviderRequest request, Type providerType)
-    {
-        try
-        {
-            if (request.Logger?.IsEnabled(LogLevel.Warning) == true && _warnedProviders.TryAdd(providerType, true))
-            {
-                request.Logger.KeySuppliedToUnidentifiedCaller(providerType, request.CommandType);
-            }
-        }
-        catch
-        {
-            // A diagnostic must not change the outcome of the lookup.
-        }
     }
 
     static ReadModelKeyResolutionDenied Denied(ReadModelKeyProviderRequest request, Type providerType, ReadModelKeyRefusal reason)

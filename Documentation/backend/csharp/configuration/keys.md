@@ -75,7 +75,7 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 | --- | --- | --- |
 | `Command:MaximumCallerAllowedSeverity` | `Warning` | Highest severity a caller may allow through the severity header. See [validation severity filtering](../commands/validation-severity-filtering.md). |
 | `Command:IgnoreCallerAllowedSeverity` | `false` | Ignore the caller header entirely. |
-| `Command:RefuseUnidentifiedKeyProviderCallers` | not set, which invokes the provider and logs a warning | Set to `true` to refuse System and unauthenticated callers before a custom read-model key provider runs, or `false` to invoke it without the warning. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
+| `Command:RefuseUnidentifiedKeyProviderCallers` | `true` | Refuse System and unauthenticated callers before an unmarked key provider runs. Set `false` to allow them. See [key a read by the caller](../chronicle/read-models/injecting-into-commands.md#key-a-read-by-the-caller). |
 | `Query:KeepAliveInterval` | `00:00:30` | Idle keep-alive for observable query connections; zero or negative disables it. |
 | `Query:MaxQueuedEmissionsPerSubscription` | `256` | Most emissions pending for one observable query subscription. A client that falls further behind is disconnected and gets a fresh result on reconnect. Must be at least 1. |
 | `Query:AllowedWebSocketOrigins` | Not set; own origin and requests without `Origin` | Development also accepts loopback when unset. List additional front-end origins explicitly. See [Restricting WebSocket origins](../queries/observable-query-demultiplexer.md#restricting-websocket-origins). |

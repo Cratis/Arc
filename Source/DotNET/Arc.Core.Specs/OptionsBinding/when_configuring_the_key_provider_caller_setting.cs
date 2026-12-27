@@ -5,10 +5,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Cratis.Arc.OptionsBinding;
 
-/// <summary>
-/// The key provider caller setting is nullable: unset has to stay distinguishable from false, and a malformed value has to fail
-/// as it does in the reflection binder.
-/// </summary>
 [Collection("MutatesTypeDiscovery")]
 public class when_configuring_the_key_provider_caller_setting : Specification
 {
@@ -17,9 +13,9 @@ public class when_configuring_the_key_provider_caller_setting : Specification
     [Theory]
     [InlineData("true", true)]
     [InlineData("false", false)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    public void should_bind_the_value(string? value, bool? expected)
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    public void should_bind_the_value(string? value, bool expected)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [Setting] = value }).Build();
         var options = new ArcOptions();
@@ -30,13 +26,12 @@ public class when_configuring_the_key_provider_caller_setting : Specification
     }
 
     [Theory]
-    [InlineData(Setting, "true", null)]
-    [InlineData(Setting, "", true)]
-    [InlineData(Setting, null, true)]
-    [InlineData(Setting, "maybe", null)]
-    [InlineData($"{Setting}:Child", "x", null)]
+    [InlineData(Setting, "true", false)]
+    [InlineData(Setting, "false", true)]
+    [InlineData(Setting, "maybe", true)]
+    [InlineData($"{Setting}:Child", "x", false)]
     [InlineData($"{Setting}:Child", "x", true)]
-    public void should_match_the_reflection_binder(string key, string? value, bool? preconfigured)
+    public void should_match_the_reflection_binder_for_non_empty_values(string key, string value, bool preconfigured)
     {
         var run = new ParityRun(
             new Dictionary<string, string?> { [key] = value },

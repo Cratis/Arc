@@ -7,7 +7,7 @@ public class and_there_is_no_caller : Specification
 {
     Exception?[] _exceptions;
 
-    void Because() => _exceptions = new bool?[] { null, false, true }
+    void Because() => _exceptions = new[] { false, true }
         .Select(refuse => Catch.Exception(() => ReadModelKeyProviders.Resolve(new LookUpByAttribute<CallerSubject>(), new(typeof(object), typeof(object), null, RefuseUnidentifiedCallers: refuse))))
         .ToArray();
 

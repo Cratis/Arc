@@ -61,7 +61,7 @@ internal static class CommandReadModelLookup
         var provider = CommandAttributePolicy.ResolveKeyProvider(parameter, context.Type);
         if (provider is not null)
         {
-            var refuseUnidentifiedCallers = context.ServiceProvider?.GetService<IOptions<ArcOptions>>()?.Value.Command.RefuseUnidentifiedKeyProviderCallers;
+            var refuseUnidentifiedCallers = context.ServiceProvider?.GetService<IOptions<ArcOptions>>()?.Value.Command.RefuseUnidentifiedKeyProviderCallers ?? true;
             var value = ReadModelKeyProviders.Resolve(provider, new(parameter.ParameterType, context.Type, context.ServiceProvider?.GetService<ICurrentPrincipalAccessor>()?.Current, logger, refuseUnidentifiedCallers));
             keyText = string.Empty;
             return CallerReadModelKeyLookup.Resolve((value, parameter.ParameterType), traversal, protect, key => KeyFor(key, keyLookup with { Protect = false }, out _));
