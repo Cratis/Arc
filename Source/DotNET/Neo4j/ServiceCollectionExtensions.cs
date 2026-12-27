@@ -1,8 +1,10 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Connections;
 using Cratis.Arc.Neo4j;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -43,6 +45,8 @@ public static class ServiceCollectionExtensions
         if (!string.IsNullOrWhiteSpace(sectionPath))
         {
             optionsBuilder.BindConfiguration(sectionPath);
+            services.AddSingleton<IValidateOptions<Neo4jOptions>>(provider => new ConnectionResolutionOptionsValidation<Neo4jOptions>(
+                provider.GetRequiredService<IConfiguration>().GetSection(sectionPath).GetSection(nameof(Neo4jOptions.ConnectionResolution))));
         }
 
         if (configureOptions is not null)
