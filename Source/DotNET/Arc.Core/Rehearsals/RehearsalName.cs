@@ -46,6 +46,6 @@ public partial record RehearsalName(string Value) : ConceptAs<string>(Value)
     /// <returns><see langword="true"/> if they name the same rehearsal; otherwise <see langword="false"/>.</returns>
     public bool Matches(string? other) => string.Equals(Value, other, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9-]{0,31}$", RegexOptions.CultureInvariant, 100)]
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9-]{0,31}\\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex Pattern();
 }
