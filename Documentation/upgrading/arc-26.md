@@ -46,6 +46,10 @@ Arc refuses to start for these removed configuration settings when their values 
 
 If you bind Arc under a custom section, use that section instead of `Cratis:Arc`.
 
+## OpenAPI on .NET 11
+
+If your `net11.0` application uses `Cratis.Arc.OpenApi`, update any explicit `Microsoft.AspNetCore.OpenApi` reference to 11.x. Custom transformers must use `IDictionary<string, IOpenApiMediaType>` for request and response content. To change the schema, replace the entry with an `OpenApiMediaType` that has the new schema, because `IOpenApiMediaType.Schema` is read-only. Applications targeting `net10.0` are unaffected.
+
 ## HTTP connection resolution
 
 Arc 26 uses its own transport for HTTP connection resolution and built-in OAuth client credentials token requests. Both endpoints require HTTPS and refuse redirects.

@@ -41,7 +41,7 @@ await app.RunAsync();
 
 If you wrote your own Swashbuckle filters, upgrade them to the new media-type interfaces: `OpenApiRequestBody.Content` and `OpenApiResponse.Content` are now `IDictionary<string, IOpenApiMediaType>`, and `IOpenApiMediaType.Schema` is read-only. Replace the media type with a new or concrete `OpenApiMediaType` to change its schema.
 
-`Cratis.Arc.Swagger` cannot be combined with `Cratis.Arc.OpenApi` in one application: `Cratis.Arc.OpenApi` is built on `Microsoft.OpenApi` 2.x and restore rejects the conflicting version ranges. The `Cratis` umbrella package includes `Cratis.Arc.Swagger`, so it brings `Microsoft.OpenApi` 3.x and cannot be used in the same host as `Cratis.Arc.OpenApi` either.
+You can use `Cratis.Arc.Swagger` (or the `Cratis` umbrella package, which includes it) alongside [`Cratis.Arc.OpenApi`](../open-api/index.md) on `net11.0`, where both integrations use `Microsoft.OpenApi` 3.x. On `net10.0`, `Cratis.Arc.OpenApi` uses `Microsoft.OpenApi` 2.x, so restore rejects the conflicting version ranges.
 
 ## Features
 

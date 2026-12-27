@@ -279,7 +279,7 @@ class SpecificationRunner:
         assemblies = ET.parse(project_file).getroot().findall("./PropertyGroup/AssemblyName")
         if len(assemblies) != 1 or not assemblies[0].text:
             raise ValueError(f"expected one AssemblyName in {project_file}")
-        # A project that declares its own frameworks (OpenApi.Specs is net10.0 only) runs on those, not on the leg's framework.
+        # A project that declares its own frameworks runs on those, not necessarily on the leg's framework.
         # The Samples (VerifiedCallerAcceptance.Specs) are net11.0 only by policy and declare a single TargetFramework.
         root_element = ET.parse(project_file).getroot()
         declared = [framework.text.split(";") for tag in ("TargetFrameworks", "TargetFramework") for framework in root_element.findall(f"./PropertyGroup/{tag}") if framework.text]

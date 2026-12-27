@@ -76,38 +76,26 @@ public class QueryOperationTransformer(IQueryPerformerProviders queryPerformerPr
             operation.Responses?.Add("200", new OpenApiResponse
             {
                 Description = "Query executed successfully",
-                Content = new Dictionary<string, OpenApiMediaType>
-                {
-                    { "application/json", new OpenApiMediaType { Schema = schema } }
-                }
+                Content = MediaTypeUtilities.JsonContent(schema)
             });
         }
 
         operation.Responses?.Add(((int)HttpStatusCode.BadRequest).ToString(), new OpenApiResponse
         {
             Description = "Bad Request - validation error or invalid parameters",
-            Content = new Dictionary<string, OpenApiMediaType>
-            {
-                { "application/json", new OpenApiMediaType { Schema = schema } }
-            }
+            Content = MediaTypeUtilities.JsonContent(schema)
         });
 
         operation.Responses?.Add(((int)HttpStatusCode.Forbidden).ToString(), new OpenApiResponse
         {
             Description = "Forbidden - insufficient permissions",
-            Content = new Dictionary<string, OpenApiMediaType>
-            {
-                { "application/json", new OpenApiMediaType { Schema = schema } }
-            }
+            Content = MediaTypeUtilities.JsonContent(schema)
         });
 
         operation.Responses?.Add(((int)HttpStatusCode.InternalServerError).ToString(), new OpenApiResponse
         {
             Description = "Internal server error",
-            Content = new Dictionary<string, OpenApiMediaType>
-            {
-                { "application/json", new OpenApiMediaType { Schema = schema } }
-            }
+            Content = MediaTypeUtilities.JsonContent(schema)
         });
     }
 }

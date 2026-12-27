@@ -42,13 +42,7 @@ public class FromRequestOperationTransformer : IOpenApiOperationTransformer
             var schema = await context.GetOrCreateSchemaAsync(parameter.Type, parameter, cancellationToken);
             operation.RequestBody = new OpenApiRequestBody
             {
-                Content = new Dictionary<string, OpenApiMediaType>
-                {
-                    ["application/json"] = new OpenApiMediaType
-                    {
-                        Schema = schema
-                    }
-                }
+                Content = MediaTypeUtilities.JsonContent(schema)
             };
         }
     }

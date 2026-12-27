@@ -20,7 +20,7 @@ This package is for ASP.NET Core hosts. For a lightweight Arc.Core host, use [Co
 
 ## Setup
 
-Start with an existing ASP.NET Core Arc host targeting .NET 10, with `builder.AddCratisArc()` already registered. Add the NuGet package from the host project directory:
+Start with an existing ASP.NET Core Arc host targeting .NET 10 or .NET 11, with `builder.AddCratisArc()` already registered. Add the NuGet package from the host project directory:
 
 ```shell
 dotnet add package Cratis.Arc.OpenApi
@@ -61,7 +61,9 @@ Serialization explicitly through the declared interface with Fundamentals' conve
 
 ## Requirements
 
-`Cratis.Arc.OpenApi` targets `net10.0` and uses `Microsoft.AspNetCore.OpenApi` 10.x with the `Microsoft.OpenApi` 2.x schema types. It cannot be combined with `Cratis.Arc.Swagger` in the same application, because that package requires `Swashbuckle.AspNetCore` 11 and `Microsoft.OpenApi` 3.x. The `Cratis` umbrella package includes `Cratis.Arc.Swagger`, so it cannot be used in the same host either.
+On `net10.0`, `Cratis.Arc.OpenApi` uses `Microsoft.AspNetCore.OpenApi` 10.x and `Microsoft.OpenApi` 2.x. On `net11.0`, it uses `Microsoft.AspNetCore.OpenApi` 11.x and `Microsoft.OpenApi` 3.x.
+
+If you wrote a custom transformer for `net11.0`, update code that uses `OpenApiRequestBody.Content` or `OpenApiResponse.Content` to use `IDictionary<string, IOpenApiMediaType>`. `IOpenApiMediaType.Schema` is read-only. To change the schema, assign an `OpenApiMediaType` with the new schema to the content entry.
 
 ## Relationship to Swagger
 
@@ -73,4 +75,4 @@ If your host already uses Swashbuckle, follow the [Cratis.Arc.Swagger setup](../
 | Host | ASP.NET Core | ASP.NET Core |
 | Registration | `services.AddSwaggerGen(o => o.AddConcepts())` | `services.AddOpenApi(o => o.AddConcepts())` |
 
-Choose one integration that matches your document generator; they are alternatives and cannot be installed in the same host. Registering `Cratis.Arc.OpenApi` does not configure Swagger UI.
+Choose the integration that matches your document generator. On `net11.0`, you can use `Cratis.Arc.OpenApi` alongside `Cratis.Arc.Swagger` or the `Cratis` umbrella package, which includes it. On `net10.0`, these packages require incompatible versions of `Microsoft.OpenApi` and cannot be used in the same host. Registering `Cratis.Arc.OpenApi` does not configure Swagger UI.
