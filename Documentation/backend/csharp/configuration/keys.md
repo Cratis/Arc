@@ -134,7 +134,7 @@ Both forwarding modes also require `TrustForwardedIdentityHeaders`. See [acting 
 
 ### Connection resolution
 
-These keys are relative to `Cratis:Arc:ConnectionResolution`. The same tree exists under `Cratis:MongoDB`, `Cratis:EntityFrameworkCore`, and `Cratis:Neo4j`, or the custom paths you configured instead. `Connection` and `Identity` have the same resolver shape; replace `<slot>` below with either name. See [connection resolution](../tenancy/connection-resolution.md).
+These keys are relative to `Cratis:Arc:ConnectionResolution`. The same tree exists under `Cratis:EntityFrameworkCore`, and under `Cratis:MongoDB` and `Cratis:Neo4j` or the custom paths you configured for those two. `Connection` and `Identity` have the same resolver shape; replace `<slot>` below with either name. See [connection resolution](../tenancy/connection-resolution.md).
 
 | Key | Default | Purpose |
 | --- | --- | --- |
