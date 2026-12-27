@@ -3,7 +3,7 @@ title: "Cratis Arc authorization: protect commands and queries"
 description: Protect Cratis Arc commands and queries with role or policy attributes, and use the command and query pipelines to enforce access checks.
 ---
 
-Cratis Arc checks role and policy attributes when a command or query runs through its pipeline. Use them when an action or a read needs an access rule, such as allowing only librarians to register authors. Direct C# calls to `Handle()` or a static query bypass these checks.
+Arc [requires a signed-in caller by default](core/authorization.md#require-a-signed-in-caller-by-default) for commands and queries that run through its pipelines without an authorization declaration. Arc also checks any declared role and policy attributes. Use them when an action or a read needs an access rule, such as allowing only librarians to register authors. Direct C# calls to `Handle()` or a static query bypass these checks.
 
 Authorization says who may do something. To decide whether a part of the application is there at all for a tenant or user, use [availability](availability.md), which is evaluated before authorization and reports a different reason.
 

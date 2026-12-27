@@ -6,7 +6,7 @@ using Cratis.Arc.Queries.ModelBound;
 
 namespace Core;
 
-[ReadModel]
+[ReadModel, Cratis.Arc.Authorization.AllowAnonymous]
 public record ObservableReadModel(string Message)
 {
     public static ISubject<ObservableReadModel> Messages()

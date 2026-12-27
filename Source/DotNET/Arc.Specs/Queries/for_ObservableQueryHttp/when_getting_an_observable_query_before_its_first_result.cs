@@ -90,6 +90,7 @@ public class when_getting_an_observable_query_before_its_first_result
         /// waiting request receives the replayed value once it subscribes.
         /// </summary>
         /// <returns>The subject.</returns>
+        [Authorization.AllowAnonymous]
         [Path(Route)]
         public static ISubject<int> Delayed()
         {

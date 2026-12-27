@@ -46,13 +46,11 @@ public class AuthorizationConfigurationValidator(
             }
         }
 
-        var catalog = new List<(string Name, System.Reflection.MemberInfo Target, AuthorizationDeclaration Declaration)>();
         foreach (var handler in handlers.Handlers)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var declaration = declarations.For(handler.CommandType);
             await runtime.Validate(declaration.Requirements, scope.ServiceProvider, cancellationToken);
-            catalog.Add((handler.CommandType.FullName ?? handler.CommandType.Name, handler.CommandType, declaration));
         }
 
         foreach (var performer in performers.Performers)
@@ -66,11 +64,9 @@ public class AuthorizationConfigurationValidator(
                 _ => throw new InvalidAuthorizationConfiguration($"Unsupported authorization target '{target}'.")
             };
             await runtime.Validate(declaration.Requirements, scope.ServiceProvider, cancellationToken);
-            catalog.Add((performer.FullyQualifiedName.Value, target, declaration));
         }
 
         // Building the manifest validates the role declarations, so an invalid one stops the host before it accepts traffic.
         _ = scope.ServiceProvider.GetService<IAuthorizationManifest>()?.Current;
-        UndeclaredAuthorizationWarnings.WarnAtStartup(scope.ServiceProvider, catalog);
     }
 }

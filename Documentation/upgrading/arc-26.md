@@ -3,6 +3,16 @@ title: Upgrade to Arc 26
 description: Replace removed Arc members and configuration settings before upgrading to Arc 26.
 ---
 
+## Undeclared commands and queries require sign-in
+
+Commands and queries running through Arc's pipelines now require an authenticated caller unless they declare their own authorization. Mark deliberately public operations with `[AllowAnonymous]`. If the host has no sign-in, configure authentication or explicitly mark the operations that should stay public. Direct HTTP calls to MVC actions still use ASP.NET Core authorization; configure that separately.
+
+Test anonymous requests and background jobs before upgrading. Run background commands and queries inside `ISystemExecution.AsSystem()`, and mark reactors that return commands with `[ExecuteCommandsAsSystem]`. Use Chronicle 19.277.0 or later if the host embeds the Chronicle kernel.
+
+Command, query and slice scenarios without a chosen caller keep the previous baseline. Choosing a caller, including an unauthenticated caller, uses the production default. An explicitly configured value wins in either case.
+
+Set `Cratis:Arc:RequireAuthenticationByDefault` to `true` in Arc 25 to check these paths before upgrading. In Arc 26, set it to `false` to restore the previous open baseline without changing explicit authorization.
+
 ## Removed members
 
 | Old name | Replacement |

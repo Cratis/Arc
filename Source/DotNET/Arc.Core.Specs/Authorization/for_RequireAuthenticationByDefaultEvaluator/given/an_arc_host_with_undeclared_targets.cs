@@ -21,7 +21,7 @@ public abstract class an_arc_host_with_undeclared_targets : Specification
     protected ISystemExecution _execution;
     protected List<string> _warnings;
 
-    protected abstract bool? RequireAuthenticationByDefault { get; }
+    protected virtual bool? RequireAuthenticationByDefault => null;
 
     protected virtual IEnumerable<Type> CommandTypes => [typeof(UndeclaredCommand), typeof(PublicCommand), typeof(AdminCommand), typeof(ApplicationBaselineCommand)];
 
@@ -46,7 +46,13 @@ public abstract class an_arc_host_with_undeclared_targets : Specification
     {
         _warnings = [];
         var builder = ArcApplication.CreateBuilder();
-        builder.AddCratisArc(options => options.RequireAuthenticationByDefault = RequireAuthenticationByDefault);
+        builder.AddCratisArc(options =>
+        {
+            if (RequireAuthenticationByDefault is { } requireAuthentication)
+            {
+                options.RequireAuthenticationByDefault = requireAuthentication;
+            }
+        });
         builder.Services.AddSingleton(Substitute.For<ICommandKeys>());
         builder.Services.AddSingleton<ILogger<UndeclaredAuthorizationWarnings>>(new LoggerForSpecs<UndeclaredAuthorizationWarnings>(new RecordingLogger(_warnings)));
         var available = Substitute.For<ITypes>();

@@ -22,8 +22,15 @@ public class RequireAuthenticationByDefaultEvaluator(IOptions<ArcOptions> option
     /// <inheritdoc/>
     public IEnumerable<AuthorizationRequirement> GetAuthorizationRequirements(MethodInfo method) => RequirementsFor(method);
 
+    /// <summary>
+    /// Determines whether Arc's baseline applies to a target without an explicit authorization declaration.
+    /// </summary>
+    /// <param name="options">The configured Arc options.</param>
+    /// <param name="target">The target to check.</param>
+    /// <returns>Whether the target requires authentication under Arc's baseline.</returns>
+    internal static bool AppliesTo(ArcOptions options, MemberInfo target) =>
+        options.RequireAuthenticationByDefault && !ExemptFromAuthenticationByDefaultAttribute.AppliesTo(target);
+
     AuthorizationRequirement[] RequirementsFor(MemberInfo target) =>
-        options.Value.RequireAuthenticationByDefault == true && !ExemptFromAuthenticationByDefaultAttribute.AppliesTo(target)
-            ? [AuthorizationRequirement.FromRoles(null)]
-            : [];
+        AppliesTo(options.Value, target) ? [AuthorizationRequirement.FromRoles(null)] : [];
 }

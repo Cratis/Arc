@@ -121,7 +121,7 @@ internal sealed class UnprotectedControllerActionsStartupWarning(
 
     async Task WarnAboutUnprotectedActions(CancellationToken cancellationToken)
     {
-        if (options.Value.RequireAuthenticationByDefault != true)
+        if (!options.Value.RequireAuthenticationByDefault)
         {
             return;
         }

@@ -81,7 +81,11 @@ public sealed class SharedScenarioWebHostFixture : IAsyncLifetime
             .AddPolicy("OtherSubscription", policy => policy
                 .AddAuthenticationSchemes("Other")
                 .RequireClaim("membership", "active"));
-        builder.AddCratisArc(options => options.Tenancy.ResolverType = TenantResolverType.Claim);
+        builder.AddCratisArc(options =>
+        {
+            options.Tenancy.ResolverType = TenantResolverType.Claim;
+            options.RequireAuthenticationByDefault = false;
+        });
         builder.Services.AddSingleton(new for_Queries.ModelBound.HttpConceptRate(42m));
         builder.Services.Replace(ServiceDescriptor.Singleton<IAuthorizationPolicyProvider, ScenarioAuthorizationPolicyProvider>());
         builder.Services.AddScoped<TenantBoundService>();

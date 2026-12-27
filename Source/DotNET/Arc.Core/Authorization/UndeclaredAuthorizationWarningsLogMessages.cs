@@ -9,9 +9,6 @@ namespace Cratis.Arc.Authorization;
 
 internal static partial class UndeclaredAuthorizationWarningsLogMessages
 {
-    [LoggerMessage(LogLevel.Warning, "{Count} commands and queries have no authorization declaration, so Arc does not require a signed-in caller for them: {Targets}. Set Cratis:Arc:RequireAuthenticationByDefault to true to require one, and add [AllowAnonymous] to those that must stay public. Set it to false to keep them open without this warning. Controller actions requested directly over HTTP are not covered by this setting; protect those with the ASP.NET Core FallbackPolicy.")]
-    internal static partial void UndeclaredTargets(this ILogger<UndeclaredAuthorizationWarnings> logger, int count, string targets);
-
-    [LoggerMessage(LogLevel.Warning, "{Target} has no authorization declaration and was authorized without a signed-in caller. It would be refused when Cratis:Arc:RequireAuthenticationByDefault is true. Add [AllowAnonymous] if it must stay public. Background code should run it within ISystemExecution.AsSystem(), and a reactor that returns it as a command should have [ExecuteCommandsAsSystem]. This is logged once for each command or query.")]
-    internal static partial void UndeclaredTargetExecuted(this ILogger<UndeclaredAuthorizationWarnings> logger, string target);
+    [LoggerMessage(LogLevel.Warning, "Arc refused {Target} because it has no authorization declaration and the caller is not signed in. Add [AllowAnonymous] if it must stay public. Use ISystemExecution.AsSystem() for background code and [ExecuteCommandsAsSystem] on a reactor that returns the command. To remove Arc's baseline requirement, set Cratis:Arc:RequireAuthenticationByDefault to false.")]
+    internal static partial void UndeclaredTargetRefused(this ILogger<UndeclaredAuthorizationWarnings> logger, string target);
 }

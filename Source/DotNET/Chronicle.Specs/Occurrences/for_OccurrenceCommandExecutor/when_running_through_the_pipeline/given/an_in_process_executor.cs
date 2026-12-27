@@ -53,7 +53,7 @@ public class an_in_process_executor : Specification
         var services = new ServiceCollection();
         services.AddOptions();
         services.AddLogging();
-        services.Configure<ArcOptions>(_ => { });
+        services.Configure<ArcOptions>(options => options.RequireAuthenticationByDefault = false);
         services.AddCratisArcCore();
         services.AddSingleton<IEventStore>(_store);
         services.AddSingleton(_store.EventLog);

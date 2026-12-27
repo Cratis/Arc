@@ -4,6 +4,7 @@
 using System.Security.Claims;
 using Cratis.Arc.Commands;
 using Cratis.Arc.Testing.Commands;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cratis.Arc.Testing.for_CommandScenario;
 
@@ -13,7 +14,11 @@ public class when_configuring_an_unauthenticated_caller : Specification
     CommandScenario<InspectScenarioCaller> _returnedScenario = default!;
     InspectScenarioCaller.Observation _observation = default!;
 
-    void Establish() => _scenario.WithClaims(new Claim("sub", "previous-caller"));
+    void Establish()
+    {
+        _scenario.Services.Configure<ArcOptions>(options => options.RequireAuthenticationByDefault = false);
+        _scenario.WithClaims(new Claim("sub", "previous-caller"));
+    }
 
     async Task Because()
     {

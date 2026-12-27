@@ -4,7 +4,8 @@
 using Cratis.Arc;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddCratisArc(configureBuilder: arc => arc.WithNeo4j().WithNeo4jGraphViews());
+// This sample demonstrates graph views without a sign-in flow.
+builder.AddCratisArc(options => options.RequireAuthenticationByDefault = false, configureBuilder: arc => arc.WithNeo4j().WithNeo4jGraphViews());
 
 var app = builder.Build();
 app.UseCratisArc();

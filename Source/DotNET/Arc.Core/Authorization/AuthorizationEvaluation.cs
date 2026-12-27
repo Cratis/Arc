@@ -79,13 +79,7 @@ public class AuthorizationEvaluation(
             _ => await Prepare(target, services, cancellationToken)
         };
         var request = new PreparedAuthorizationRequest(target, resource, services, legacyVerdict ?? (() => LegacyVerdict(target, legacyEvaluator)), prepared);
-        var authorized = await IsAuthorizedPrepared(request, cancellationToken);
-        if (authorized && UndeclaredAuthorizationWarnings.IsUndeclared(prepared.Declaration))
-        {
-            UndeclaredAuthorizationWarnings.WarnWhenUnauthenticated(services, target, prepared.SelectedPrincipal);
-        }
-
-        return authorized;
+        return await IsAuthorizedPrepared(request, cancellationToken);
     }
 
     /// <summary>
@@ -101,7 +95,7 @@ public class AuthorizationEvaluation(
         EnsurePlanIsCurrent(target, prepared);
         var selectedPrincipal = prepared.SelectedPrincipal;
         cancellationToken.ThrowIfCancellationRequested();
-        if (!MeetsTypeRequirements(prepared))
+        if (!MeetsTypeRequirements(prepared, services))
         {
             return false;
         }
@@ -130,7 +124,7 @@ public class AuthorizationEvaluation(
             return await IsAuthorizedPrepared(request, cancellationToken);
         }
 
-        if (!MeetsTypeRequirements(prepared))
+        if (!MeetsTypeRequirements(prepared, check.Services))
         {
             return false;
         }
@@ -202,8 +196,17 @@ public class AuthorizationEvaluation(
         }
     }
 
-    static bool MeetsTypeRequirements(PreparedAuthorization prepared) =>
-        AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
+    static bool MeetsTypeRequirements(PreparedAuthorization prepared, IServiceProvider services)
+    {
+        var meetsRequirements = AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
+        if (!meetsRequirements && !prepared.Declaration.IsExplicit && prepared.Declaration.Requirements.Count > 0 &&
+            !prepared.EvaluatesAnonymous && prepared.SelectedPrincipal?.Identity?.IsAuthenticated != true)
+        {
+            UndeclaredAuthorizationWarnings.WarnWhenRefused(services, prepared.Target);
+        }
+
+        return meetsRequirements;
+    }
 
     static bool LegacyVerdict(MemberInfo target, IAuthorizationEvaluator legacyEvaluator) => target switch
     {

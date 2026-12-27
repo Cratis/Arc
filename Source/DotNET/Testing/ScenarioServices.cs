@@ -4,6 +4,7 @@
 using Cratis.Arc.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Cratis.Arc.Testing;
 
@@ -27,6 +28,13 @@ internal static class ScenarioServices
     public static void AddCratisArcCoreKeepingAuthorization(this IServiceCollection services)
     {
         var explicitAuthorization = services.Where(_ => _authorizationServices.Contains(_.ServiceType)).ToArray();
+        if (!explicitAuthorization.Any(_ => _.ServiceType == typeof(ICurrentPrincipalAccessor) || _.ServiceType == typeof(ICurrentPrincipalOverride)))
+        {
+            // Insert the fallback first so configure and post-configure callbacks always take precedence.
+            services.Insert(0, ServiceDescriptor.Singleton<IConfigureOptions<ArcOptions>>(
+                new ConfigureNamedOptions<ArcOptions>(Options.DefaultName, options => options.RequireAuthenticationByDefault = false)));
+        }
+
         services.AddCratisArcCore();
         foreach (var type in explicitAuthorization.Select(_ => _.ServiceType).Distinct())
         {

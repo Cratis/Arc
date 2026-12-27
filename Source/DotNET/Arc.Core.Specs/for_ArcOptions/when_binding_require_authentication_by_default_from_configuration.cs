@@ -11,11 +11,11 @@ public class when_binding_require_authentication_by_default_from_configuration :
     [Theory]
     [InlineData("true", true)]
     [InlineData("false", false)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    void should_bind_the_value(string? value, bool? expected) => Bind(value).RequireAuthenticationByDefault.ShouldEqual(expected);
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    void should_bind_the_value(string? value, bool expected) => Bind(value).RequireAuthenticationByDefault.ShouldEqual(expected);
 
-    [Fact] void should_be_unset_without_configuration() => new ArcOptions().RequireAuthenticationByDefault.ShouldBeNull();
+    [Fact] void should_require_authentication_without_configuration() => new ArcOptions().RequireAuthenticationByDefault.ShouldBeTrue();
     [Fact] void should_refuse_a_value_it_cannot_read() => Catch.Exception(() => Bind("yes please")).ShouldBeOfExactType<InvalidOperationException>();
 
     static ArcOptions Bind(string? value)

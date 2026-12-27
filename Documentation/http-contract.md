@@ -259,7 +259,7 @@ recognizes the request decides the outcome:
   handlers try. Anonymous is the final outcome only when no handler recognized the
   request at all.
 
-An artifact marked to allow anonymous access proceeds without an authenticated result.
+An artifact marked to allow anonymous access proceeds without an authenticated result. The C# command and query pipelines require an authenticated caller by default when an artifact has no authorization declaration. Direct HTTP requests to MVC actions are not covered by this requirement.
 The introspection, development-user, development-tenant, and identity-schema routes are
 the discovery routes. The JVM serves them anonymously; the C# host serves them anonymously
 only in Development by default (see

@@ -39,6 +39,8 @@ The in-repository query scenario specs in `Source/DotNET/Testing.Specs/Queries/f
 
 ## Authorization and limits
 
+Without a chosen caller, the scenario disables `RequireAuthenticationByDefault` without signing anyone in. Registering a caller (even an anonymous one) uses the production default. A setting you configure through `Services` wins in either case. Explicit authorization declarations always apply.
+
 Register an `ICurrentPrincipalAccessor` in `Services` for the principal under test, as you do for [command authorization](./command-scenario.md#example-authorization-spec). There is **no principal parameter** on `Perform`. Use an `ICurrentPrincipalAccessor` or a principal-selecting policy runtime, not both; combining them can cause the runtime-selected identity and the accessor's identity to disagree. Register host-neutral named policies with `Services.AddArcAuthorizationPolicy<TPolicy>(name)`; the hosted query path evaluates those policies before constructing protected dependencies. The result reports a denial through `IsAuthorized == false`. Missing required query arguments appear in `ValidationResults` and make `IsValid` false. Unknown policy names fail at run time. Tenant selection is not configurable in a query scenario; it uses default tenant resolution.
 
 Authentication-scheme-restricted queries cannot be exercised in-process: selecting a scheme requires a live ASP.NET Core HTTP context. They fail closed with an unauthorized result. Use an HTTP-hosted integration spec to check schemes, request authentication, and ASP.NET Core-host policy behavior. See [ADR 0004](https://github.com/Cratis/Arc/blob/main/decisions/0004-evaluate-authorization-policies-asynchronously.md).

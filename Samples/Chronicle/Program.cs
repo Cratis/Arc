@@ -9,6 +9,8 @@ builder.UseInvariantCulture();
 builder.AddCratis(
     configureArcOptions: options =>
     {
+        // This sample demonstrates event sourcing without a sign-in flow.
+        options.RequireAuthenticationByDefault = false;
         options.GeneratedApis.RoutePrefix = "api";
         options.GeneratedApis.IncludeCommandNameInRoute = true;
         options.GeneratedApis.SegmentsToSkipForRoute = 1;
