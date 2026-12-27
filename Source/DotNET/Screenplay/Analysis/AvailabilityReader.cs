@@ -37,6 +37,16 @@ public static class AvailabilityReader
     public static IEnumerable<AvailabilityGateModel> Gates(ISymbol type) =>
         type.GetAttributes().Select(Gate).OfType<AvailabilityGateModel>();
 
+    /// <summary>
+    /// Gets the attributes that gate a type when the application runs, but whose gate cannot be read from the code.
+    /// </summary>
+    /// <param name="type">The type to read.</param>
+    /// <returns>The names of the attributes, in the order they are written.</returns>
+    internal static IEnumerable<string> Unreadable(ISymbol type) =>
+        type.GetAttributes()
+            .Where(_ => _.AttributeClass?.AllInterfaces.Any(contract => contract.Is(WellKnownTypeNames.AvailabilityAttribute)) == true && Gate(_) is null)
+            .Select(_ => _.AttributeClass!.Name);
+
     static AvailabilityGateModel? Gate(AttributeData attribute)
     {
         var attributeClass = attribute.AttributeClass;

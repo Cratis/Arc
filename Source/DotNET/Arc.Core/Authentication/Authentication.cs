@@ -42,17 +42,26 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
     /// <inheritdoc/>
     public async Task<AuthenticationResult> HandleAuthentication(IHttpRequestContext context)
     {
-        var allowsAnonymous = context.AllowsAnonymous();
-        foreach (var handler in handlers)
+        var metadata = context.GetEndpointMetadata();
+        var checkRemaining = metadata is { RefusesRejectedCredentials: true } or { CheckCredentialsAtSubscription: true };
+        if (metadata is { AllowAnonymous: true, CheckCredentialsAtSubscription: true })
         {
-            if (allowsAnonymous && !handler.AppliesToAnonymousEndpoints)
-            {
-                continue;
-            }
+            RejectedCredential.DeferCheck(context, () => CheckNonAnonymousHandlers(context));
+        }
 
-            var result = await handler.HandleAuthentication(context);
+        using var applicable = handlers.Where(handler => metadata?.AllowAnonymous != true || handler.AppliesToAnonymousEndpoints).GetEnumerator();
+        while (applicable.MoveNext())
+        {
+            var result = checkRemaining
+                ? await AuthenticateForAdmission(applicable.Current, context)
+                : await applicable.Current.HandleAuthentication(context);
             if (result.IsAuthenticated)
             {
+                if (checkRemaining && result.Failure is null)
+                {
+                    await CheckRemainingCredentials(applicable, context);
+                }
+
                 return await Enrich(result, context);
             }
 
@@ -63,6 +72,45 @@ public class Authentication(IInstancesOf<IAuthenticationHandler> handlers) : IAu
         }
 
         return AuthenticationResult.Anonymous;
+    }
+
+    static async Task CheckRemainingCredentials(IEnumerator<IAuthenticationHandler> handlers, IHttpRequestContext context)
+    {
+        while (handlers.MoveNext())
+        {
+            if ((await AuthenticateForAdmission(handlers.Current, context)).Failure is not null)
+            {
+                // Preserve the selected identity for ordinary anonymous subscriptions on the shared transport.
+                RejectedCredential.Mark(context);
+                return;
+            }
+        }
+    }
+
+    static async Task<AuthenticationResult> AuthenticateForAdmission(IAuthenticationHandler handler, IHttpRequestContext context)
+    {
+        try
+        {
+            return await handler.HandleAuthentication(context);
+        }
+        catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
+        {
+            return AuthenticationResult.Failed("Authentication did not complete");
+        }
+    }
+
+    async Task<bool> CheckNonAnonymousHandlers(IHttpRequestContext context)
+    {
+        foreach (var handler in handlers.Where(handler => !handler.AppliesToAnonymousEndpoints))
+        {
+            context.RequestAborted.ThrowIfCancellationRequested();
+            if ((await AuthenticateForAdmission(handler, context)).Failure is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     async Task<AuthenticationResult> Enrich(AuthenticationResult result, IHttpRequestContext context)

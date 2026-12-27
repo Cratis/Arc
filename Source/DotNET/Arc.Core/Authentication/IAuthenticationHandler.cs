@@ -31,11 +31,10 @@ public interface IAuthenticationHandler
     /// <returns>The result of the authentication attempt.</returns>
     /// <remarks>
     /// The endpoint's <see cref="EndpointMetadata"/> is already set on <paramref name="context"/> when this method
-    /// runs, so a handler can check <see cref="HttpRequestContextEndpointExtensions.AllowsAnonymous"/> before doing
-    /// any work. On an endpoint that allows anonymous access, a missing or invalid credential is not an error: a
-    /// handler that would otherwise reject the request - and in particular one that logs a rejection - should
-    /// return <see cref="AuthenticationResult.Anonymous"/> instead of
-    /// <see cref="AuthenticationResult.Failed(AuthenticationFailureReason)"/> in that case.
+    /// runs. Return <see cref="AuthenticationResult.Anonymous"/> if no applicable credential was presented, and
+    /// <see cref="AuthenticationResult.Failed(AuthenticationFailureReason)"/> if a presented credential was rejected.
+    /// The host uses the distinction when deciding whether to admit a request, including on caller-bound queries
+    /// that allow anonymous access.
     /// </remarks>
     Task<AuthenticationResult> HandleAuthentication(IHttpRequestContext context);
 }

@@ -4,7 +4,9 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Cratis.Arc.AspNetCore.Http;
+using Cratis.Arc.Http;
 using Cratis.Arc.Identity.Callers;
+using Cratis.Arc.Queries;
 using Cratis.Arc.Tenancy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
@@ -47,7 +49,7 @@ internal sealed class CapabilityGateMiddleware(
 
         // Capture tenant inputs before workload routing discards the incoming product principal.
         var workloadTenantAllowed = AllowsWorkloadTenant(context);
-        var resolution = await ResolveCapabilityCaller(context);
+        var resolution = await ResolveCapabilityCaller(context, out var rawPat);
         if (resolution.Caller is not { } caller)
         {
             var refusal = resolution.Refusal!.Value;
@@ -61,10 +63,15 @@ internal sealed class CapabilityGateMiddleware(
             return;
         }
 
-        if (await ConflictsWithAnotherPrincipal(context, caller))
+        if (rawPat && caller.CredentialKind == CallerCredentialKind.PersonalAccessToken)
         {
-            logger.CallerRefused(CallerRefusal.AmbiguousPrincipal);
-            await Refuse(context, new CapabilityRefusal(CallerRefusal.AmbiguousPrincipal.HttpStatus(), CallerRefusal.AmbiguousPrincipal));
+            PrepareVerifiedRawPat(context);
+        }
+
+        if (await ProductCredentialRefusal(context, caller) is { } productRefusal)
+        {
+            logger.CallerRefused(productRefusal);
+            await Refuse(context, new CapabilityRefusal(productRefusal.HttpStatus(), productRefusal));
             return;
         }
 
@@ -93,6 +100,42 @@ internal sealed class CapabilityGateMiddleware(
         await next(context);
     }
 
+    static void PrepareVerifiedRawPat(HttpContext context)
+    {
+        if (DefersCredentialCheckUntilSubscription(context))
+        {
+            // Install this before the transport starts sharing Items. A successful product scheme can run claims
+            // transformation via IHttpContextAccessor while another subscription takes its retry snapshot.
+            context.Items = new CapabilityRequestItems(context.Items);
+        }
+
+        CapabilityProductSchemes.MarkVerifiedRawPat(context);
+    }
+
+    static async Task<CallerRefusal?> ProductCredentialRefusal(HttpContext context, VerifiedCaller caller)
+    {
+        if (!DefersCredentialCheckUntilSubscription(context) &&
+            await AspNetCoreRejectedCredential.IsPresent(context, null, hostPolicyOnly: false, context.RequestAborted))
+        {
+            return CallerRefusal.SourceRefused;
+        }
+
+        return await ConflictsWithAnotherPrincipal(context, caller) ? CallerRefusal.AmbiguousPrincipal : null;
+    }
+
+    static bool DefersCredentialCheckUntilSubscription(HttpContext context)
+    {
+        if (context.GetEndpoint() is { } endpoint)
+        {
+            return endpoint.Metadata.GetMetadata<EndpointMetadata>()?.CheckCredentialsAtSubscription == true;
+        }
+
+        // The default gate runs before routing. These are the fixed hub routes, not per-query upgrades.
+        return context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute ||
+            context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.SseRoute ||
+            context.Request.Path == ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute;
+    }
+
     static bool HasNoResolvedTenant(HttpContext context)
     {
         // Candidate avoids person membership checks and includes cached and explicitly selected tenants.
@@ -119,8 +162,9 @@ internal sealed class CapabilityGateMiddleware(
         return principal;
     }
 
-    static Task<CallerResolution> ResolveCapabilityCaller(HttpContext context)
+    static Task<CallerResolution> ResolveCapabilityCaller(HttpContext context, out bool rawPat)
     {
+        rawPat = false;
         if (context.RequestServices.GetService<WorkloadCallerInstallation>() is not null)
         {
             context.Items[ExpectedCredentialShape.Key] = new ExpectedCredentialShape(PresentedCredentialShape.ServiceAccount);
@@ -133,6 +177,8 @@ internal sealed class CapabilityGateMiddleware(
             {
                 return Task.FromResult(new CallerResolution(null, CallerRefusal.SourceRefused));
             }
+
+            rawPat = CapabilityProductSchemes.IsRawPat(presentation);
         }
         return context.RequestServices.GetRequiredService<IVerifiedCallerAccessor>().GetCurrent();
     }
@@ -166,10 +212,17 @@ internal sealed class CapabilityGateMiddleware(
         var defaultScheme = await context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync();
         if (defaultScheme is not null)
         {
-            var result = await context.AuthenticateAsync(defaultScheme.Name);
-            if (result.Succeeded && result.Principal is { } principal)
+            try
             {
-                others.Add(principal);
+                var result = await context.AuthenticateAsync(defaultScheme.Name);
+                if (result.Succeeded && result.Principal is { } principal)
+                {
+                    others.Add(principal);
+                }
+            }
+            catch (Exception exception) when (CapabilityProductSchemes.HasVerifiedRawPat(context) && RejectedCredential.CanRefuse(exception))
+            {
+                // The credential check decides whether this failure matters. A scheme that throws authenticates no other principal.
             }
         }
 

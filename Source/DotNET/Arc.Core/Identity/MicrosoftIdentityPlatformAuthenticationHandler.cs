@@ -71,7 +71,14 @@ public class MicrosoftIdentityPlatformAuthenticationHandler(
             !headers.ContainsKey(MicrosoftIdentityPlatformHeaders.IdentityNameHeader) ||
             !headers.ContainsKey(MicrosoftIdentityPlatformHeaders.PrincipalHeader))
         {
-            return onBehalfOf ? Reject(OnBehalfOfFailures.MissingRepresentedUser) : Task.FromResult(AuthenticationResult.Anonymous);
+            if (onBehalfOf)
+            {
+                return Reject(OnBehalfOfFailures.MissingRepresentedUser);
+            }
+
+            return Task.FromResult(UntrustedForwardedIdentityHeaders.ArePresent(headers.ContainsKey)
+                ? AuthenticationResult.Failed("Not authenticated - headers missing")
+                : AuthenticationResult.Anonymous);
         }
 
         ClientPrincipal? clientPrincipal = null;

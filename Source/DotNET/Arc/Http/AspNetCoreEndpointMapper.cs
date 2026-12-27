@@ -4,6 +4,7 @@
 using Cratis.Arc;
 using Cratis.Arc.AspNetCore.EndpointGroups;
 using Cratis.Arc.AspNetCore.Http;
+using Cratis.Arc.Capabilities;
 using Cratis.Arc.EndpointGroups;
 using Cratis.Arc.Http;
 using Cratis.Arc.Introspection;
@@ -94,6 +95,22 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         }
     }
 
+    static bool CanRefuseInResponse(Exception exception, CancellationToken requestAborted) =>
+        RejectedCredential.CanRefuse(exception) ||
+        (exception is OperationCanceledException && !requestAborted.IsCancellationRequested);
+
+    static Task<bool> RefusesCredential(HttpContext context, EndpointMetadata? metadata, CancellationToken cancellationToken)
+    {
+        var gated = metadata?.CheckCredentialsAtSubscription != true && CapabilityRequestContext.GetCaller(context.Items) is not null;
+        return gated || metadata?.RefusesRejectedCredentials == true
+            ? AspNetCoreRejectedCredential.IsPresent(
+                context,
+                metadata?.RejectCredentialsFor,
+                hostPolicyOnly: !gated && metadata?.RejectCredentialsOnlyWithHostPolicy == true,
+                cancellationToken)
+            : Task.FromResult(false);
+    }
+
     void Map(string httpMethod, string pattern, Func<IHttpRequestContext, Task> handler, EndpointMetadata? metadata)
     {
         var servesEveryEndpointGroup = metadata?.ServesEveryEndpointGroup == true;
@@ -112,6 +129,21 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
                 return;
             }
 
+            try
+            {
+                if (await RefusesCredential(httpContext, metadata, context.RequestAborted))
+                {
+                    context.SetStatusCode(StatusCodes.Status401Unauthorized);
+                    return;
+                }
+            }
+            catch (Exception exception) when (metadata?.RejectCredentialsFor is not null && CanRefuseInResponse(exception, context.RequestAborted))
+            {
+                // Command and query handlers refuse a request whose check failed before they authorize it. Looking the
+                // policy up again could succeed and admit a credential that was never checked.
+                RejectedCredential.MarkCheckFailed(context, exception);
+            }
+
             await handler(context);
         };
 
@@ -122,6 +154,11 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         if (!servesEveryEndpointGroup)
         {
             builder.WithMetadata(new EndpointGroupMetadata(metadata?.EndpointGroup));
+        }
+
+        if (metadata?.CheckCredentialsAtSubscription == true)
+        {
+            builder.WithMetadata(metadata);
         }
 
         ApplyMetadata(builder, metadata);

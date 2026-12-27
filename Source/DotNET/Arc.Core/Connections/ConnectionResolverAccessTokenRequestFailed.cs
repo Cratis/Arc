@@ -13,4 +13,4 @@ namespace Cratis.Arc.Connections;
 /// <param name="scope">The scope the token was requested for.</param>
 /// <param name="statusCode">The <see cref="HttpStatusCode"/> it answered with.</param>
 public class ConnectionResolverAccessTokenRequestFailed(Uri tokenEndpoint, string clientId, string? scope, HttpStatusCode statusCode)
-    : Exception($"Requesting an access token from '{tokenEndpoint}' for client '{clientId}' and scope '{scope}' failed with status code {(int)statusCode} ({statusCode})");
+    : Exception($"Requesting an access token from '{EndpointDescription.For(tokenEndpoint)}' for client '{clientId}' and scope '{scope}' failed with status code {(int)statusCode} ({statusCode})");

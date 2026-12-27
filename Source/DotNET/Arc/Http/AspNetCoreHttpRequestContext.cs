@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Reflection;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -16,7 +17,7 @@ namespace Cratis.Arc.AspNetCore.Http;
 /// ASP.NET Core implementation of <see cref="IHttpRequestContext"/>.
 /// </summary>
 /// <param name="httpContext">The ASP.NET Core <see cref="HttpContext"/>.</param>
-public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpRequestContext, ICanReadQueryValues, ICanReadResponseHeaders, IAuthorizationRequestContext, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders, ICanReadClientCertificate
+public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpRequestContext, ICanReadQueryValues, ICanReadResponseHeaders, IAuthorizationRequestContext, ICanReadForwardedIdentityRequest, ICanPreserveCallerCredentialHeaders, ICanReadClientCertificate, ICheckRejectedCredential
 {
     readonly AsyncLocal<Selection?> _selected = new();
     JsonSerializerOptions? _jsonOptions;
@@ -113,6 +114,10 @@ public class AspNetCoreHttpRequestContext(HttpContext httpContext) : IHttpReques
     }
 
     JsonSerializerOptions JsonSerializerOptions => _jsonOptions ??= httpContext.RequestServices.GetRequiredService<IOptions<ArcOptions>>().Value.JsonSerializerOptions;
+
+    /// <inheritdoc/>
+    Task<bool> ICheckRejectedCredential.HasRejectedCredential(MemberInfo target, bool hostPolicyOnly, CancellationToken cancellationToken) =>
+        AspNetCoreRejectedCredential.IsPresent(httpContext, target, hostPolicyOnly, cancellationToken);
 
     /// <inheritdoc/>
     public IReadOnlyList<string> GetQueryValues(string name) => httpContext.Request.Query[name].Select(value => value ?? string.Empty).ToArray();

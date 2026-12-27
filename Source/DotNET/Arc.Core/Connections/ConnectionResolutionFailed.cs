@@ -11,4 +11,4 @@ namespace Cratis.Arc.Connections;
 /// <param name="endpoint">The endpoint that was called.</param>
 /// <param name="statusCode">The <see cref="HttpStatusCode"/> it answered with.</param>
 public class ConnectionResolutionFailed(Uri endpoint, HttpStatusCode statusCode)
-    : Exception($"Resolving a connection through '{endpoint}' failed with status code {(int)statusCode} ({statusCode})");
+    : Exception($"Resolving a connection through '{EndpointDescription.For(endpoint)}' failed with status code {(int)statusCode} ({statusCode})");

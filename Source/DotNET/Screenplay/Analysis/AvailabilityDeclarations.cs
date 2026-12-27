@@ -30,9 +30,11 @@ public static class AvailabilityDeclarations
 
         for (var index = 0; index < compilations.Count; index++)
         {
+            ReportUnreadableGates(catalogs[index], diagnostics);
+
             foreach (var type in catalogs[index].Types.Where(_ => _.TypeKind == TypeKind.Class && !_.IsAbstract))
             {
-                var location = type.Locations.FirstOrDefault(_ => _.IsInSource)?.SourceTree?.FilePath ?? type.Name;
+                var location = LocationOf(type);
                 if (Derives(type, WellKnownTypeNames.Audience))
                 {
                     audiences.Add(new(type.Name, Documentation.SummaryOf(type)));
@@ -66,6 +68,24 @@ public static class AvailabilityDeclarations
             gates,
             provided);
     }
+
+    static void ReportUnreadableGates(ArtifactCatalog catalog, ScreenplayDiagnostics diagnostics)
+    {
+        // Every type, because an abstract read model exposes queries too.
+        foreach (var type in catalog.Types)
+        {
+            foreach (var attribute in AvailabilityReader.Unreadable(type))
+            {
+                diagnostics.Warning(
+                    ScreenplayDiagnosticCodes.AvailabilityNotRepresentable,
+                    $"The gate '{attribute}' puts on '{type.ToDisplayString()}' is left out: the attribute composes its gate in code, which cannot be read.",
+                    LocationOf(type));
+            }
+        }
+    }
+
+    static string LocationOf(INamedTypeSymbol type) =>
+        type.Locations.FirstOrDefault(_ => _.IsInSource)?.SourceTree?.FilePath ?? type.Name;
 
     static List<string> Scope(INamedTypeSymbol type) =>
         type.ContainingNamespace.IsGlobalNamespace ? [] : [.. type.ContainingNamespace.ToDisplayString().Split('.')];

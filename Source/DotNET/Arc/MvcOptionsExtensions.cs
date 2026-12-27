@@ -21,6 +21,7 @@ public static class MvcOptionsExtensions
     /// <returns><see cref="MvcOptions"/> for building continuation.</returns>
     public static MvcOptions AddCQRS(this MvcOptions options)
     {
+        options.Filters.Add<RejectedCredentialFilter>();
         options.Filters.Add<ScopeCeilingFilter>();
         options.Filters.Add<CommandActionFilter>();
         options.Filters.Add<QueryActionFilter>();
