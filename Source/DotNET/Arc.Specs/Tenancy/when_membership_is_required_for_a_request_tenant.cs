@@ -82,7 +82,7 @@ public class when_membership_is_required_for_a_request_tenant
         request.Headers.Add("Accept", "text/event-stream, application/json");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        response.StatusCode.ShouldEqual(HttpStatusCode.Forbidden);
         (response.Content.Headers.ContentType?.MediaType).ShouldEqual("application/json");
         response.Headers.Contains("X-Accel-Buffering").ShouldBeFalse();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
