@@ -27,6 +27,10 @@ Commands using `[LookUpBy<TKeyProvider>]` now fail authorization before running 
 
 Set `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers` to `true` in Arc 25 and test commands that use a custom provider, including background and anonymous paths. Implement `IAcceptsAnyCaller` on a provider that intentionally handles these callers. To restore the previous behavior for all providers in Arc 26, set the option to `false`.
 
+## Rebuild packages that use the authorization options
+
+`ArcOptions.RequireAuthenticationByDefault` and `CommandOptions.RefuseUnidentifiedKeyProviderCallers` changed from `bool?` to `bool`. Remove assignments of `null` to use the default, or assign an explicit `true` or `false`. Rebuild packages that read or write either property against Arc 26.
+
 ## Removed members
 
 | Old name | Replacement |

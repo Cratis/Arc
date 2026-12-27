@@ -166,7 +166,7 @@ This distinguishes a registered provider returning missing required state or an 
 
 ## Supply a principal for authorization
 
-Without a chosen caller, the scenario disables `RequireAuthenticationByDefault` so undeclared commands can run without signing anyone in. Choosing a caller, including an unauthenticated caller, uses the production default. A setting you configure through `Services` wins in either case. Explicit authorization declarations always apply.
+Without a chosen caller, the scenario disables `RequireAuthenticationByDefault` so undeclared commands can run without signing anyone in. Choosing a caller, including an unauthenticated caller, uses the production default. A setting you configure through `Services` wins in either case. Explicit authorization declarations always apply. Registering only an `ICurrentPrincipalOverride` does not count as choosing a caller.
 
 Configure the caller before the first `Execute` or `Validate` call. All three helpers return the scenario for fluent setup:
 

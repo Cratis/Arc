@@ -16,7 +16,7 @@ Use attributes from `Cratis.Arc.Authorization`:
 | `[Roles("Admin", "Manager")]` | The same OR-role check; derives from Arc's `AuthorizeAttribute`. |
 | `[Authorize(Policy = "ActiveSubscription")]` | Requires authentication by default and the named policy to succeed asynchronously. An explicitly opted-in policy may evaluate guests. |
 | `[AllowAnonymous]` | Explicitly allows anonymous access. |
-| No authorization attribute | No pipeline authentication or role requirement unless a fallback evaluator supplies one. HTTP endpoints and hub subscriptions also apply the host's default authorization. |
+| No authorization attribute | The pipeline requires an authenticated caller by default. Application fallback requirements also apply. HTTP endpoints and hub subscriptions also apply the host's default authorization. |
 
 Every authorization attribute on a declaration must pass. For example, stacked role and policy attributes require both the role check and the policy to succeed, even though the roles listed within one attribute are alternatives.
 

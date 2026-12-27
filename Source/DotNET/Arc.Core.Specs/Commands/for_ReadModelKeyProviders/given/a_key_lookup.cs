@@ -21,14 +21,15 @@ public class a_key_lookup : Specification
 
     void Establish() => _logger = new();
 
-    protected Outcome Resolve<TProvider>(ClaimsPrincipal caller, bool refuseUnidentifiedCallers = true)
+    protected Outcome Resolve<TProvider>(ClaimsPrincipal caller, bool? refuseUnidentifiedCallers = null)
         where TProvider : class, IReadModelKeyProvider, new()
     {
         using var frame = AuthorizationCommandIdentity.Enter(caller);
         object? key = null;
-        var exception = Catch.Exception(() => key = ReadModelKeyProviders.Resolve(
-            new LookUpByAttribute<TProvider>(),
-            new(typeof(object), typeof(TheCommand), caller, _logger, refuseUnidentifiedCallers)));
+        var request = refuseUnidentifiedCallers is { } refuse
+            ? new ReadModelKeyProviderRequest(typeof(object), typeof(TheCommand), caller, _logger, refuse)
+            : new ReadModelKeyProviderRequest(typeof(object), typeof(TheCommand), caller, _logger);
+        var exception = Catch.Exception(() => key = ReadModelKeyProviders.Resolve(new LookUpByAttribute<TProvider>(), request));
 
         return new(key, exception);
     }

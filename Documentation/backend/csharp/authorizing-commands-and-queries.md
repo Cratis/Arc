@@ -63,7 +63,7 @@ Review these defaults before deploying:
 
 | Area | Default | Effect |
 | --- | --- | --- |
-| Commands and queries without an authorization attribute | Authenticated caller required | The Arc pipelines refuse unauthenticated callers unless the endpoint has an explicit declaration or an application fallback supplies its own requirements. |
+| Commands and queries without an authorization attribute | Authenticated caller required | Arc requires sign-in by default. Application fallback requirements add to Arc’s baseline; they do not replace it. |
 | Read protection | `On` from Arc 23 when `<CratisReadProtection>` is unset | Supported read-model parameters are read fresh and guarded; unsupported protected reads are refused. See [read protection](./chronicle/consistency/index.md). |
 | `Cratis:Arc:Query:AllowedWebSocketOrigins` | Not set | WebSockets accept the application’s own origin and requests without `Origin`. In Development, they also accept loopback origins. |
 | `Cratis:Arc:TrustForwardedIdentityHeaders` | `false` | `AddCratis()` authenticates nobody. This one is closed. |
