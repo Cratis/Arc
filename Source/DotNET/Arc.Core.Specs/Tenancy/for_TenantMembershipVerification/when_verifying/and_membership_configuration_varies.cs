@@ -95,7 +95,7 @@ public class and_membership_configuration_varies
 
     sealed class Membership(bool allows) : ITenantMembership
     {
-        public bool IsMember(ClaimsPrincipal principal, TenantId tenant) => allows;
+        public bool IsMember(ClaimsPrincipal principal, TenantId tenantId) => allows;
     }
 
     sealed class CustomResolver : ITenantIdResolver
