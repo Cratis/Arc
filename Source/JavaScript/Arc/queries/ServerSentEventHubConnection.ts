@@ -298,8 +298,11 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         }
 
         this._policy.cancel();
-        // A stream the browser has closed can be replaced before its error is raised.
-        this.retireEventSource();
+        // A stream the browser has closed can be replaced before its error is raised. Its timers must not outlive it.
+        // Closing it again is not needed, and could run application code that disposes or subscribes.
+        this._proof.end();
+        this._keepAlive.stop();
+        this.clearConnectTimeout();
         const url = this.buildEventSourceUrl();
 
         this._connectionId = undefined;

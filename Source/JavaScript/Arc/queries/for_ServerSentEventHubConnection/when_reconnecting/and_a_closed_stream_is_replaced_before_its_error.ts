@@ -28,5 +28,6 @@ describe('when a closed stream is replaced before its error is raised', given(a_
     });
 
     it('should open a new stream', () => context.eventSources.length.should.equal(2));
+    it('should not close the closed stream again', () => context.eventSources[0].close.called.should.be.false);
     it('should not let the closed stream start the reconnect policy over', () => context.policy.reset.called.should.be.false);
 }));
