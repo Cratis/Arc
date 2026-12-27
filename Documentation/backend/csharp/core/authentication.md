@@ -9,11 +9,13 @@ In a lightweight `Cratis.Arc.Core` service, authentication handlers establish wh
 
 Arc discovers `IAuthenticationHandler` implementations through `IInstancesOf<IAuthenticationHandler>` and tries them sequentially:
 
-1. `AuthenticationResult.Anonymous` means this handler does not apply; try the next one.
+1. `AuthenticationResult.Anonymous` means the request carries no credential for this handler; try the next one.
 2. `AuthenticationResult.Succeeded(principal)` stops the sequence and supplies the request principal.
-3. `AuthenticationResult.Failed(reason)` stops the sequence without authenticating.
+3. `AuthenticationResult.Failed(reason)` means the handler rejected a credential. It stops the sequence without authenticating.
 
-Do not depend on a particular discovery order or assume individual dependency-injection registrations define that order. If mechanisms overlap, make their applicability unambiguous. An earlier success means later handlers cannot veto it.
+Return `Failed` for a rejected credential on every endpoint, also one that allows anonymous access. Arc decides from the endpoint whether the request may continue; `Anonymous` would hide the rejection from that decision.
+
+Do not depend on a particular discovery order or assume individual dependency-injection registrations define that order. If mechanisms overlap, make their applicability unambiguous. An earlier success decides who the caller is; a later handler cannot replace that identity. For the commands and queries described in [Endpoint enforcement and limits](#endpoint-enforcement-and-limits), Arc still asks the remaining handlers, and refuses the request if one of them rejects a credential.
 
 ```mermaid
 flowchart LR
@@ -151,7 +153,9 @@ In the ASP.NET Core package, the corresponding registration is `builder.Services
 
 ## Endpoint enforcement and limits
 
-The lightweight authentication middleware places a successful principal on `IHttpRequestContext.User`. With handlers present, an endpoint that does not allow anonymous access returns HTTP 401 if authentication fails. If its metadata specifies `Roles`, an authenticated caller without any listed role receives 403. An endpoint with `AllowAnonymous = true` proceeds even when credentials fail and bypasses the role check.
+The lightweight authentication middleware places a successful principal on `IHttpRequestContext.User`. With handlers present, an endpoint that does not allow anonymous access returns HTTP 401 if authentication fails. If its metadata specifies `Roles`, an authenticated caller without any listed role receives 403. An endpoint with `AllowAnonymous = true` bypasses the role check and normally proceeds even when credentials fail.
+
+Commands and queries whose outcome depends on the caller are the exception: those with an authorization requirement, including a policy that also evaluates guests, and those with a `[CallerIdentity]` parameter. When a handler rejects a credential, Arc answers HTTP 401 for them, even if the endpoint allows anonymous access or another handler authenticated the caller. An anonymous command or query that only reads the current principal in its own code is not covered. Shared observable query connections report the refusal differently; see [Authorization and exposure](../queries/observable-query-demultiplexer.md#authorization-and-exposure).
 
 With no handlers, the middleware proceeds without authenticating unless the endpoint metadata sets `RequireAuthentication = true`. For that endpoint it throws `AuthenticationRequiredWithoutHandlers` (`Cratis.Arc.Http`) instead. Without that property, metadata alone does not protect against a missing authentication setup.
 
@@ -159,7 +163,7 @@ Anonymous access means credentials are not required, not that an identity is unw
 
 Discovery endpoints have a different default: they are anonymous only in Development, or when `ArcOptions.Introspection.RequireAuthentication` is explicitly `false`. Elsewhere they require authentication and remain unmapped with a warning if the host cannot authenticate.
 
-If your handler should do no work on anonymous endpoints, implement `AppliesToAnonymousEndpoints => false`. Arc skips the handler entirely there, including its rejection logging, and continues to the next handler. The interface defaults to `true`; opting out never skips a protected endpoint or a request without endpoint metadata.
+If your handler should do no work on anonymous endpoints, implement `AppliesToAnonymousEndpoints => false`. Arc skips the handler entirely there, including its rejection logging, and continues to the next handler. The interface defaults to `true`; opting out never skips a protected endpoint or a request without endpoint metadata. Do not opt out a handler whose rejection must refuse a command or query that a policy opens to guests, because Arc does not ask it there.
 
 In an `IAuthenticationHandler` implementation:
 
