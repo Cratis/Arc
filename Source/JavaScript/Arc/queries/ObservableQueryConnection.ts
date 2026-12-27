@@ -3,6 +3,7 @@
 
 import { Globals } from '../Globals.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
+import { ConnectionProof } from './ConnectionProof.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
@@ -28,6 +29,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
     private _connectionStartTime?: number;
     private _open?: () => void;
     private readonly _abandoned = new AbandonedConnection(() => this.startOver());
+    private readonly _proof: ConnectionProof;
 
     /**
      * Initializes a new instance of the {@link ObservableQueryConnection<TDataType>} class.
@@ -38,6 +40,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
      */
     constructor(url: URL, private readonly _microservice: string, pingIntervalMs: number = 10000, private readonly _reconnectPolicy: IReconnectPolicy = new ReconnectPolicy()) {
         this._pingIntervalMs = pingIntervalMs;
+        this._proof = new ConnectionProof(_reconnectPolicy);
         const secure = url.protocol?.indexOf('https') === 0 || false;
 
         this._url = `${secure ? 'wss' : 'ws'}://${url.host}${url.pathname}${url.search}`;
@@ -98,6 +101,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
             // A socket that fails raises both an error and a close. Together they are one lost connection.
             const reconnect = () => {
                 isLost = true;
+                this._proof.end();
                 this.stopPinging();
                 if (!this._reconnectPolicy.schedule(connectSocket, url)) {
                     this._abandoned.abandon(new Map([[url, { callback: dataReceived }]]));
@@ -107,7 +111,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
             socket.onopen = () => {
                 if (this._disconnected || !isActive()) return;
                 console.log(`Connection for '${url}' established`);
-                this._reconnectPolicy.reset();
+                this._proof.begin();
                 this._connectionStartTime = Date.now();
                 this.startPinging();
             };
@@ -147,6 +151,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         console.log(`Disconnecting '${this._url}'`);
         this._disconnected = true;
         this._abandoned.clear();
+        this._proof.end();
         this._reconnectPolicy.cancel();
         this.stopPinging();
         this._socket?.close();
@@ -157,6 +162,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
     /** Connecting again replaces the current socket and any attempt to recover it. */
     private retireCurrent() {
         this._abandoned.clear();
+        this._proof.end();
         this._reconnectPolicy.cancel();
         this.stopPinging();
         const socket = this._socket;
@@ -225,6 +231,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
         if (result?.isValid === false) {
             this.disconnect();
         }
+        this._proof.consider(result);
         dataReceived(result);
     }
 
@@ -238,6 +245,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
     private handleUnauthorized(result: QueryResult<TDataType>, dataReceived: DataReceived<TDataType>) {
         console.warn(`Connection for '${this._url}' was ended by the server - no longer authorized`);
         this._unauthorized = true;
+        this._proof.end();
         this.stopPinging();
         this._reconnectPolicy.cancel();
         dataReceived(result);

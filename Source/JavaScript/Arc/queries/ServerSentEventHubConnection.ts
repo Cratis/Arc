@@ -13,6 +13,7 @@ import type { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 import { QueryResult } from './QueryResult.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
+import { ConnectionProof } from './ConnectionProof.js';
 import { PageCacheSuspension } from './PageCacheSuspension.js';
 import {
     type HubMessage,
@@ -86,6 +87,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     private _initialSubscriptionRetriedAfterFailure = false;
     private _initialSubscriptionPermanentlyRefused = false;
     private readonly _keepAlive: HubConnectionKeepAlive;
+    private readonly _proof: ConnectionProof;
     private readonly _abandoned = new AbandonedConnection(() => this.ensureConnected());
     private readonly _pageCache = new PageCacheSuspension(() => this.suspend(), () => this.resume());
 
@@ -125,6 +127,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         //
         // The interval below is only the starting assumption; the server advertises its real
         // cadence on the Connected message and {@link handleConnected} reconfigures from it.
+        this._proof = new ConnectionProof(_policy);
         this._keepAlive = new HubConnectionKeepAlive(
             keepAliveIntervalMs,
             () => {
@@ -227,6 +230,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
     }
 
     private detachAndCloseEventSource(): void {
+        this._proof.end();
         const eventSource = this._eventSource;
         if (!eventSource) return;
 
@@ -304,7 +308,6 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         eventSource.onopen = () => {
             if (!this.isActiveSource(eventSource)) return;
             console.log('SSE hub connection established', url);
-            this._policy.reset();
             this._keepAlive.start();
             this.startConnectTimeout(eventSource, url);
         };
@@ -490,6 +493,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
         // Connected message arrived — cancel the connect timeout.
         this.clearConnectTimeout();
+        this._proof.begin();
 
         this.applyServerKeepAliveInterval(message.keepAliveIntervalMs);
 
@@ -571,6 +575,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         } else if (!sub.unavailableRetry.accepts(result)) {
             return;
         }
+        this._proof.consider(result);
         sub.callback(result);
     }
 
@@ -681,6 +686,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
             const retry = { ...subscription, revision: this.getNextRevision() };
             this._subscriptions.set(queryId, retry);
             if (retryOnNewStream) {
+                // The server answered and asked for a retry, which has its own back-off. It is not a lost connection.
+                this._policy.reset();
                 this.reconnect();
             } else {
                 this.sendSubscribe(queryId, retry);

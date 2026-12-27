@@ -42,8 +42,8 @@ describe(
             (msg.revision ?? 0).should.be.greaterThan(0);
         });
 
-        it('should reset the reconnect policy on successful open', () => {
-            (context.policy.reset as sinon.SinonStub).calledOnce.should.be.true;
+        it('should not reset the reconnect policy because the socket opened', () => {
+            (context.policy.reset as sinon.SinonStub).called.should.be.false;
         });
 
         function getSentMessage(index: number): {

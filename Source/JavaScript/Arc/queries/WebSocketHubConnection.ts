@@ -9,6 +9,7 @@ import type { IReconnectPolicy } from './IReconnectPolicy.js';
 import { ReconnectPolicy } from './ReconnectPolicy.js';
 import { QueryResult } from './QueryResult.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
+import { ConnectionProof } from './ConnectionProof.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -103,6 +104,7 @@ export class WebSocketHubConnection {
     private _reconnectPending = false;
     private _subscriptionsReleased = false;
     private _releaseTimer?: ReturnType<typeof setTimeout>;
+    private readonly _proof: ConnectionProof;
     private readonly _abandoned = new AbandonedConnection(() => this.ensureConnected());
 
     /**
@@ -118,6 +120,7 @@ export class WebSocketHubConnection {
         pingIntervalMs: number = 10000,
         private readonly _policy: IReconnectPolicy = new ReconnectPolicy(),
     ) {
+        this._proof = new ConnectionProof(_policy);
         this._keepAlive = new HubConnectionKeepAlive(pingIntervalMs, () => {
             if (this._socket?.readyState === WebSocket.OPEN) {
                 this._lastPingSentTime = Date.now();
@@ -321,7 +324,7 @@ export class WebSocketHubConnection {
     private handleSocketOpened(socket: WebSocket, url: string): void {
         console.log('Hub connection established', url);
         this.cancelPendingReconnect();
-        this._policy.reset();
+        this._proof.begin();
         this._keepAlive.start();
 
         // A capable server announces itself with a Connected message straight after accepting the socket. Sending
@@ -338,6 +341,7 @@ export class WebSocketHubConnection {
 
     private handleSocketClosed(url: string): void {
         console.log('Hub connection closed', url);
+        this._proof.end();
         this._socket = undefined;
         this._supportsSubscriptionRevisions = false;
         this._supportsUnavailable = false;
@@ -365,6 +369,7 @@ export class WebSocketHubConnection {
     }
 
     private detachAndCloseSocket(socket: WebSocket): void {
+        this._proof.end();
         socket.onopen = null;
         socket.onclose = null;
         socket.onerror = null;
@@ -469,6 +474,7 @@ export class WebSocketHubConnection {
         const result = message.payload as QueryResult<any>;
         if (!sub.unavailableRetry.accepts(result)) return;
         if (result?.isValid === false) this._subscriptions.delete(message.queryId);
+        this._proof.consider(result);
         sub.callback(result);
     }
 
