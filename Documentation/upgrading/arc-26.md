@@ -31,6 +31,12 @@ Set `Cratis:Arc:Command:RefuseUnidentifiedKeyProviderCallers` to `true` in Arc 2
 
 `ArcOptions.RequireAuthenticationByDefault` and `CommandOptions.RefuseUnidentifiedKeyProviderCallers` changed from `bool?` to `bool`. Remove assignments of `null` to use the default, or assign an explicit `true` or `false`. Rebuild packages that read or write either property against Arc 26.
 
+## Keep Cratis.Arc.Availability on the same version
+
+Another package can bring in an Arc 25 version of `Cratis.Arc.Availability`. `Cratis.Choreography` built against Arc 25 does this. The build still succeeds, but the availability gate in that version reads attributes that Arc 26 removed and fails with a `TypeLoadException` when it runs.
+
+If your application uses the availability gate, add a direct reference to `Cratis.Arc.Availability` with the same version as your other Arc packages.
+
 ## Removed members
 
 | Old name | Replacement |
