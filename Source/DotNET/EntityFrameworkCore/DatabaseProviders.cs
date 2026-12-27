@@ -12,7 +12,9 @@ namespace Cratis.Arc.EntityFrameworkCore;
 /// </summary>
 public static class DatabaseProviders
 {
-    // The drivers are named as text, because this package references none of them.
+    /// <summary>
+    /// The connection types of the drivers, named as text because this package references none of them.
+    /// </summary>
     static readonly (string Connection, DatabaseType Type)[] _driverConnections =
     [
         ("Microsoft.Data.SqlClient.SqlConnection", DatabaseType.SqlServer),

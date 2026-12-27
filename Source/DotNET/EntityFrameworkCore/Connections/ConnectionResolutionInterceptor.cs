@@ -77,7 +77,10 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
         return Task.CompletedTask;
     }
 
-    // The context knows its database, so a provider nobody registered is named here rather than reported as unsupported.
+    /// <summary>
+    /// Fails with the missing provider named. The context knows its database, while the connection alone could only be reported as unsupported.
+    /// </summary>
+    /// <param name="eventData">The event data of the connection being opened.</param>
     static void EnsureProviderFor(ConnectionEventData? eventData) =>
         DatabaseProviders.ForProviderName(eventData?.Context?.Database.ProviderName);
 
