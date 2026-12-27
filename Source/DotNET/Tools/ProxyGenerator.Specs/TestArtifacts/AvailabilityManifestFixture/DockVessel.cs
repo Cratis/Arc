@@ -17,16 +17,3 @@ public class DockVessel
     {
     }
 }
-
-/// <summary>The Plus audience.</summary>
-public class Plus : Audience;
-
-/// <summary>The Preview audience.</summary>
-public class Preview : Audience;
-
-/// <summary>The Paid availability block.</summary>
-public class Paid : AvailabilityBlock
-{
-    /// <inheritdoc/>
-    protected override IReadOnlyList<AvailabilityTerm> Lines => [];
-}
