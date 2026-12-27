@@ -87,6 +87,8 @@ public static class ReadOnlyDbContextExtensions
     public static IServiceCollection AddReadOnlyDbContextWithConnectionString<TDbContext>(this IServiceCollection services, string connectionString, Action<IServiceProvider, DbContextOptionsBuilder>? optionsAction = default)
         where TDbContext : BaseDbContext
     {
+        DatabaseProviderValidation.Add(services, typeof(TDbContext), connectionString);
+
         services.AddReadOnlyDbContext<TDbContext>((serviceProvider, builder) =>
         {
             builder.UseDatabaseFromConnectionString(connectionString);

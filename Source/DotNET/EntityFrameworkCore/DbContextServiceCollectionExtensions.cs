@@ -38,6 +38,7 @@ public static class DbContextServiceCollectionExtensions
         services.TryAddSingleton<IEntityTypeRegistrar, EntityTypeRegistrar>();
 
         services.AddReadModelOverlays();
+        DatabaseProviderValidation.Add(services, typeof(TDbContext), connectionString);
 
         services.AddPooledDbContextFactory<TDbContext>((serviceProvider, options) =>
         {
