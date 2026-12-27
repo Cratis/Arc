@@ -5,7 +5,7 @@ description: Configure how Cratis Arc names MongoDB collections and BSON fields,
 
 Cratis Arc uses a naming policy to choose MongoDB collection names and field names in BSON, MongoDB's document format. Set the policy before writing data so reads and writes use the same names. Changing it later does not rename stored fields or collections; plan that change as a data migration.
 
-The naming policy applies to the whole process. When several hosts run in one process, set the same policy on all of them: each host you configure replaces the policy of the hosts before it, and a host that sets none replaces it with the default. If that changes names, Arc logs a warning with examples when the host starts. Types that MongoDB has already mapped keep their old field names.
+The first naming policy configured applies to the whole process, including the default policy if that host sets none. A later host that sets none uses it. A later host whose policy gives the same names starts and uses the first host's policy instance. A later host whose policy gives different names fails to start with `MongoDBNamingPolicyConflict`, and this includes configuring MongoDB a second time for the same host. Arc compares a few sample names and the collection and public property names of the read models it finds, and skips a name a policy cannot give. The check therefore does not catch every conflict, so set the same policy on every host in a process.
 
 The examples extend the [configured host](./getting-started.md). Import `Cratis.Serialization` for naming policies and `Cratis.Arc.MongoDB` for builder customization. Custom policy excerpts focus on the MongoDB transformations; they are not complete programs.
 

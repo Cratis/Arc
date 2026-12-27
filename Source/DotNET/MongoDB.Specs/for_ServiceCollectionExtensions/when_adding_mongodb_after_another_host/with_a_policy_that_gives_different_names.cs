@@ -7,14 +7,13 @@ namespace Cratis.Arc.MongoDB.for_ServiceCollectionExtensions.when_adding_mongodb
 
 public class with_a_policy_that_gives_different_names : given.an_earlier_host
 {
-    INamingPolicy _policy;
+    Type _conflictType;
+    Exception? _failure;
 
-    void Establish() => _policy = new CamelCaseNamingPolicy();
+    void Establish() => _conflictType = GetIsolatedType(typeof(MongoDBNamingPolicyConflict));
 
-    async Task Because() => await StartNamingPolicyWarnings(AddCratisMongoDB(_policy));
+    void Because() => _failure = Catch.Exception(() => AddCratisMongoDB(new CamelCaseNamingPolicy()));
 
-    [Fact] void should_still_use_the_new_policy() => NamingPolicy.ShouldBeSame(_policy);
-    [Fact] void should_warn_once() => _warnings.Count.ShouldEqual(1);
-    [Fact] void should_name_the_replaced_policy() => _warnings[0].ShouldContain(typeof(DefaultNamingPolicy).FullName!);
-    [Fact] void should_name_the_new_policy() => _warnings[0].ShouldContain(typeof(CamelCaseNamingPolicy).FullName!);
+    [Fact] void should_refuse_the_host() => (_failure?.GetType()).ShouldEqual(_conflictType);
+    [Fact] void should_keep_the_earlier_hosts_policy() => NamingPolicy.ShouldBeSame(_earlierPolicy);
 }
