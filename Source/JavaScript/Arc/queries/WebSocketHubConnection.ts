@@ -243,7 +243,9 @@ export class WebSocketHubConnection {
         this._disconnected = true;
         this._keepAlive.stop();
         this._policy.cancel();
-        if (this._abandoned.clear()) this._policy.reset();
+        // The next subscriber starts afresh, and does not inherit the attempts made for the ones that left.
+        this._abandoned.clear();
+        this._policy.reset();
         this._reconnectPending = false;
         this.resetSubscriptionRelease();
         const socket = this._socket;

@@ -221,7 +221,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._pendingSubscriptions.clear();
         this._pageCache.stop();
         this._policy.cancel();
-        if (this._abandoned.clear()) this._policy.reset();
+        // The next subscriber starts afresh, and does not inherit the attempts made for the ones that left.
+        this._abandoned.clear();
+        this._policy.reset();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
@@ -267,7 +269,9 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._disconnected = true;
         this._pageCache.stop();
         this._policy.cancel();
-        if (this._abandoned.clear()) this._policy.reset();
+        // The next subscriber starts afresh, and does not inherit the attempts made for the ones that left.
+        this._abandoned.clear();
+        this._policy.reset();
         this._keepAlive.stop();
         this.clearConnectTimeout();
         this.detachAndCloseEventSource();
@@ -294,6 +298,8 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         }
 
         this._policy.cancel();
+        // A stream the browser has closed can be replaced before its error is raised.
+        this.retireEventSource();
         const url = this.buildEventSourceUrl();
 
         this._connectionId = undefined;

@@ -152,6 +152,8 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
         console.warn(`SSE: stream for '${url}' was lost`);
         this._eventSource = undefined;
         eventSource.close();
+        // Closing the stream can run application code that disconnects or connects again.
+        if (this._disconnected || this._eventSource || this._pageCache.isSuspended) return;
         if (!this._reconnectPolicy.schedule(() => this._open?.(), url)) {
             this._abandoned.abandon(new Map([[url, { callback: dataReceived }]]));
         }
