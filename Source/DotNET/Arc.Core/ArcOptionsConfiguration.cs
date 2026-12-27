@@ -35,8 +35,7 @@ internal static class ArcOptionsConfiguration
                 _ => (configuration["Switching:RehearsalRoles"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 0,
                 $"{configuration.Path}:Switching:RehearsalRoles was removed. Declare who may select each rehearsal with AvailableFor or Authorize instead.");
 
-        string[] slots = ["Connection", "Identity"];
-        foreach (var slot in slots)
+        foreach (var slot in (string[])["Connection", "Identity"])
         {
             var http = configuration.GetSection($"ConnectionResolution:{slot}:Http");
             var authentication = http.GetSection("Authentication");
