@@ -38,10 +38,11 @@ Frames `01`–`05` retain the tutorial's flow. Frame `06` depends on the stored 
 
 ## What changes, and what doesn't
 
-Change the command first. Instead of inserting a document, `Handle()` returns the fact that an author was registered:
+Change the command first. Instead of inserting a document, `Handle()` returns the fact that an author was registered. These examples retain `[AllowAnonymous]` so the tutorial still runs without sign-in. If you already added sign-in, keep your authorization declarations instead:
 
 ```csharp
 [Command]
+[AllowAnonymous]
 public record RegisterAuthor(AuthorId Id, AuthorName Name)
 {
     public AuthorRegistered Handle() => new(Name);   // returns the fact, doesn't write
@@ -66,6 +67,7 @@ Next, let a projection fill the read model. `[FromEvent<AuthorRegistered>]` maps
 
 ```csharp
 [ReadModel]
+[AllowAnonymous]
 [FromEvent<AuthorRegistered>]
 public record Author(AuthorId Id, AuthorName Name)
 {

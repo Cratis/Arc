@@ -11,7 +11,9 @@ Use a Cratis Arc command to register an author and a query to read the saved aut
 
 Complete [Set up a standalone Arc backend](./index.md) first, then continue in the same `Library/` project. Use the **EF Core** tabs for the default SQLite setup, or **MongoDB** if you chose that alternative. Create each file once, using only your chosen database's version.
 
-Keep the setup's `GlobalUsings.cs`: `Cratis.Concepts` supplies `ConceptAs<T>`, `Cratis.Arc.Commands.ModelBound` supplies `[Command]`, `Cratis.Arc.Queries.ModelBound` supplies `[ReadModel]`, and `System.Reactive.Subjects` supplies `ISubject<T>`. The EF Core examples also use the setup's `Cratis.Arc.EntityFrameworkCore` and `Microsoft.EntityFrameworkCore` imports; the MongoDB examples use `MongoDB.Driver`. You do not need the `Cratis` integration meta-package.
+Keep the setup's `GlobalUsings.cs`: `Cratis.Concepts` supplies `ConceptAs<T>`, `Cratis.Arc.Authorization` supplies `[AllowAnonymous]`, `Cratis.Arc.Commands.ModelBound` supplies `[Command]`, `Cratis.Arc.Queries.ModelBound` supplies `[ReadModel]`, and `System.Reactive.Subjects` supplies `ISubject<T>`. The EF Core examples also use the setup's `Cratis.Arc.EntityFrameworkCore` and `Microsoft.EntityFrameworkCore` imports; the MongoDB examples use `MongoDB.Driver`. You do not need the `Cratis` integration meta-package.
+
+Arc requires a signed-in caller by default. This tutorial has no sign-in yet, so declare `RegisterAuthor` and `Author` public with `[AllowAnonymous]`; remove it from both when you add sign-in.
 
 ```mermaid
 flowchart LR
@@ -57,6 +59,7 @@ Create `src/Authors/RegisterAuthor.cs` using your storage branch:
 namespace Library.Authors;
 
 [Command]
+[AllowAnonymous]
 public record RegisterAuthor(AuthorId Id, AuthorName Name)
 {
     public async Task Handle(LibraryDbContext db)
@@ -74,6 +77,7 @@ public record RegisterAuthor(AuthorId Id, AuthorName Name)
 namespace Library.Authors;
 
 [Command]
+[AllowAnonymous]
 public record RegisterAuthor(AuthorId Id, AuthorName Name)
 {
     public Task Handle(IMongoCollection<Author> authors) =>
@@ -101,6 +105,7 @@ Create `src/Authors/Author.cs` using the same branch. The EF Core tab also suppl
 namespace Library.Authors;
 
 [ReadModel]
+[AllowAnonymous]
 public record Author(AuthorId Id, AuthorName Name)
 {
     public static ISubject<IEnumerable<Author>> AllAuthors(LibraryDbContext db) =>
@@ -126,6 +131,7 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : Base
 namespace Library.Authors;
 
 [ReadModel]
+[AllowAnonymous]
 public record Author(AuthorId Id, AuthorName Name)
 {
     public static ISubject<IEnumerable<Author>> AllAuthors(IMongoCollection<Author> authors) =>

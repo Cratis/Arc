@@ -29,6 +29,8 @@ The document-store examples and host excerpts below have C#, Kotlin, Java, and T
 
 These excerpts show registering an author and listing authors live in MongoDB. For a runnable project, use [standalone .NET setup](./backend/csharp/getting-started/index.md) and its [backend checkpoint](/arc/backend/csharp/getting-started/your-first-command/), [Kotlin setup](/arc/backend/kotlin/get-started/), [Java setup](/arc/backend/kotlin/get-started/java/), or [TypeScript setup](/arc/backend/typescript/getting-started/) for domain declarations, host, database configuration, and replica-set bootstrap. The explanation here does not replace those prerequisites.
 
+The runnable C# tutorial starts without sign-in, so the command and query types below are declared public. Remove `[AllowAnonymous]` when you add sign-in.
+
 Start with the document the screen needs to read. Declare it as a read model so Arc can expose its query methods. Here the query returns a live stream:
 
 <ArcBackendTabs snippet="arc-without-event-sourcing/author-read-model" />

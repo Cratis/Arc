@@ -1,5 +1,6 @@
 ```csharp
 [Command]
+[AllowAnonymous]
 public record AddBook(AuthorId AuthorId, BookId BookId, BookTitle Title)
 {
     public async Task Handle(LibraryDbContext db)

@@ -15,7 +15,7 @@ Use the application setup from the [standalone MongoDB book lesson](/arc/tutoria
 
 ## Do it
 
-Keep the book's own `Id` and add `AuthorId` to record which author it belongs to. The query receives that author identifier and uses it as its filter:
+Keep the book's own `Id` and add `AuthorId` to record which author it belongs to. Keep the read model's existing authorization declaration, including `[AllowAnonymous]` if you are still running the C# tutorial without sign-in. The query receives the author identifier and uses it as its filter:
 
 <ArcBackendTabs snippet="scenarios/query-related-data/books-for-author" />
 

@@ -25,6 +25,8 @@ Use the C# walkthrough's baseline for this first run: NuGet Arc **22.156.2**, np
 
 Keep both Arc npm packages on the version used by your generated proxies and within Components' peer range (`>=20.3.1 <23`). A second Arc runtime copy can make generated classes fail the type-check because their base classes have private members. See [Components setup](/components/getting-started/) for other installation options, or [Without Components](#without-components) to use Arc's built-in fields.
 
+The backend tutorial declares `RegisterAuthor` and `Author` public so this screen can run without sign-in. Replace those declarations when you [add authorization](/arc/tutorial/authorization/).
+
 Before adding the screen, check that `src/Authors/RegisterAuthor.ts` and `src/Authors/Author.ts` exist. The C# setup enables `CratisProxiesUseSourceFileAsOutputFile`, which groups `AllAuthors` with `Author`; the imports below use that layout. If you use an existing frontend in a different directory, make sure the configured proxy output is available to it and adjust those imports. Regenerate with a Debug build after changing a backend contract.
 
 Without source-file grouping, `AllAuthors` has its own file and the import becomes `./Authors/AllAuthors`. There is no generated `Bindings` startup file to import; mounting `<Arc>` initializes the bindings.

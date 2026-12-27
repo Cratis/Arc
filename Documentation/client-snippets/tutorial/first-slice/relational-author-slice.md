@@ -1,5 +1,6 @@
 ```csharp
 [Command]
+[AllowAnonymous]
 public record RegisterAuthor(AuthorId Id, AuthorName Name)
 {
     public async Task Handle(LibraryDbContext db)
@@ -10,6 +11,7 @@ public record RegisterAuthor(AuthorId Id, AuthorName Name)
 }
 
 [ReadModel]
+[AllowAnonymous]
 public record Author(AuthorId Id, AuthorName Name)
 {
     public static ISubject<IEnumerable<Author>> AllAuthors(LibraryDbContext db) =>

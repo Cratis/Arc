@@ -24,7 +24,7 @@ fragments below show their corresponding handler contracts.
 | Give the caller several pieces of data | one response data transfer object (DTO) containing those values |
 | Combine a response with server-side work | a tuple containing one ordinary response and operations or other server-handled values |
 
-Replace the handler with a name check followed by an insert. If the name already exists, give the caller a validation message associated with the name field:
+Replace only the handler, keeping the command’s existing authorization declaration. The new handler checks the name and then inserts the author. If the name already exists, give the caller a validation message associated with the name field:
 
 <ArcBackendTabs snippet="scenarios/return-a-result-or-error/handle-result" />
 
