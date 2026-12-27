@@ -36,6 +36,5 @@ public static class DatabaseExtensions
     /// Sets the <see cref="INamingPolicy"/>.
     /// </summary>
     /// <param name="namingPolicy">The <see cref="INamingPolicy"/>.</param>
-    /// <returns>The policy it replaced, or <see langword="null"/> if none was set.</returns>
-    internal static INamingPolicy? SetNamingPolicy(INamingPolicy namingPolicy) => Interlocked.Exchange(ref _namingPolicy, namingPolicy);
+    internal static void SetNamingPolicy(INamingPolicy namingPolicy) => _namingPolicy = namingPolicy;
 }

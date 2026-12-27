@@ -15,10 +15,10 @@ static class NamingPolicyDifferences
     static readonly string[] _samplePropertyNames = ["SampleProperty", "Id", "UserId", "XMLName"];
 
     /// <summary>
-    /// Finds the collection and field names that change when one naming policy replaces another.
+    /// Finds the collection and field names that two naming policies give differently.
     /// </summary>
-    /// <param name="previous">The policy that was replaced.</param>
-    /// <param name="current">The policy that replaced it.</param>
+    /// <param name="previous">The policy the process uses.</param>
+    /// <param name="current">The policy to compare with it.</param>
     /// <param name="readModelTypes">The read models to compare names for, in addition to sample names.</param>
     /// <returns>A description of each difference, computed as it is enumerated.</returns>
     /// <remarks>
@@ -52,7 +52,7 @@ static class NamingPolicyDifferences
         }
         catch (Exception)
         {
-            // The comparison only feeds a warning, so a name a policy cannot give must not stop the host.
+            // A policy does not have to name everything, so a name it cannot give is not a conflict.
             return null;
         }
     }

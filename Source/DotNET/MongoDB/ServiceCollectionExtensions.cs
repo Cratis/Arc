@@ -7,11 +7,9 @@ using Cratis.Arc.MongoDB;
 using Cratis.Arc.MongoDB.Overlays;
 using Cratis.Arc.MongoDB.Sinks;
 using Cratis.Metrics;
+using Cratis.Serialization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 
@@ -35,6 +33,7 @@ public static class ServiceCollectionExtensions
     /// <param name="configureMongoDB">The optional callback for configuring <see cref="IMongoDBBuilder"/>.</param>
     /// <param name="mongoDBConfigSectionPath">Optional string for the <see cref="MongoDBOptions"/> config section path.</param>
     /// <returns><see cref="IServiceCollection"/> for building continuation.</returns>
+    /// <exception cref="MongoDBNamingPolicyConflict">The naming policy gives different names from the one the process uses.</exception>
     public static IServiceCollection AddCratisMongoDB(
         this IServiceCollection services,
         Action<MongoDBOptions>? configureOptions = default,
@@ -43,11 +42,11 @@ public static class ServiceCollectionExtensions
     {
         var mongoDBBuilder = CreateMongoDBBuilder(configureMongoDB);
 
-        ConfigureNamingPolicy(services, mongoDBBuilder);
-        MongoDBDefaults.Initialize(mongoDBBuilder);
+        var namingPolicy = MongoDBDefaults.InitializeAndGetNamingPolicy(mongoDBBuilder);
         AddServices(
             services,
             mongoDBBuilder,
+            namingPolicy,
             mongoDBConfigSectionPath ?? ConfigurationPath.Combine(DefaultSectionPaths),
             configureOptions);
         return services;
@@ -70,30 +69,10 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    static void ConfigureNamingPolicy(IServiceCollection services, MongoDBBuilder mongoDBBuilder)
-    {
-        if (mongoDBBuilder.NamingPolicy is not { } current)
-        {
-            return;
-        }
-
-        var previous = DatabaseExtensions.SetNamingPolicy(current);
-
-        // Configuring MongoDB again for the same host replaces that host's own policy, so no other host is affected.
-        if (previous is null || Equals(previous, current) || services.Any(_ => !_.IsKeyedService && ReferenceEquals(_.ImplementationInstance, previous)))
-        {
-            return;
-        }
-
-        services.AddSingleton<IHostedService>(sp => new NamingPolicyChangeWarning(
-            previous,
-            current,
-            sp.GetService<ILogger<NamingPolicyChangeWarning>>() ?? NullLogger<NamingPolicyChangeWarning>.Instance));
-    }
-
     static void AddServices(
         IServiceCollection services,
         MongoDBBuilder mongoDBBuilder,
+        INamingPolicy? namingPolicy,
         string? mongoDBConfigSectionPath = null,
         Action<MongoDBOptions>? configureOptions = default)
     {
@@ -113,9 +92,9 @@ public static class ServiceCollectionExtensions
             return new Meter<IMongoClient>(meter);
         });
 
-        if (mongoDBBuilder.NamingPolicy is not null)
+        if (namingPolicy is not null)
         {
-            services.AddSingleton(mongoDBBuilder.NamingPolicy);
+            services.AddSingleton(namingPolicy);
         }
 
         services.AddSingleton(typeof(IMongoServerResolver), mongoDBBuilder.ServerResolverType);

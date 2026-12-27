@@ -5,10 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cratis.Arc.Queries.ModelBound;
+using Cratis.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver;
 
 namespace Cratis.Arc.MongoDB;
 
@@ -17,20 +20,40 @@ namespace Cratis.Arc.MongoDB;
 /// </summary>
 public static class MongoDBDefaults
 {
+    const int MaxNamingDifferences = 5;
+
     static readonly OneTimeInitialization _initialization = new();
+    static INamingPolicy? _namingPolicy;
 
     /// <summary>
     /// Initializes the MongoDB defaults.
     /// </summary>
     /// <param name="builder">An instance of a <see cref="IMongoDBBuilder"/> used for configuring the defaults.</param>
     /// <remarks>
-    /// Runs once per process. If it fails, the failure is thrown, and every later call throws
+    /// The first naming policy is bound to the process. A later builder that keeps its default naming policy uses it.
+    /// Registration runs once per process. If it fails, the failure is thrown, and every later call throws
     /// <see cref="MongoDBDefaultsInitializationFailed"/> rather than letting a host run without the defaults.
     /// </remarks>
     /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
     /// <exception cref="MongoDBDefaultsInitializationReentered">The call came from inside the initialization, such as from a class map or convention pack provider.</exception>
-    public static void Initialize(IMongoDBBuilder builder) => _initialization.Run(() =>
+    /// <exception cref="MongoDBNamingPolicyConflict">The naming policy gives different names from the one the process uses.</exception>
+    public static void Initialize(IMongoDBBuilder builder) => InitializeAndGetNamingPolicy(builder);
+
+    /// <summary>
+    /// Initializes the MongoDB defaults and gets the naming policy the builder's host uses.
+    /// </summary>
+    /// <param name="builder">The <see cref="IMongoDBBuilder"/> used for configuring the defaults.</param>
+    /// <returns>The naming policy of the process, or <see langword="null"/> if none has been configured.</returns>
+    /// <exception cref="MongoDBDefaultsInitializationFailed">An earlier call in this process failed.</exception>
+    /// <exception cref="MongoDBDefaultsInitializationReentered">The call came from inside the initialization.</exception>
+    /// <exception cref="MongoDBNamingPolicyConflict">The naming policy gives different names from the one the process uses.</exception>
+    internal static INamingPolicy? InitializeAndGetNamingPolicy(IMongoDBBuilder builder)
+    {
+        _initialization.Run(() =>
         {
+            // Bound before anything is registered, because class maps freeze their field names as they are built.
+            BindNamingPolicy(builder);
+
             var conventionPackFilters = builder
                 .ConventionPackFilters
                 .Select(_ => (Activator.CreateInstance(_) as ICanFilterMongoDBConventionPacksForType)!)
@@ -85,6 +108,9 @@ public static class MongoDBDefaults
             RegisterClassMaps(builder);
         });
 
+        return BindNamingPolicy(builder);
+    }
+
     /// <summary>
     /// Registers the class maps of an <see cref="IMongoDBBuilder"/>.
     /// </summary>
@@ -111,6 +137,42 @@ public static class MongoDBDefaults
             .GetMethod(nameof(RegisterReferenceClassMap), BindingFlags.Static | BindingFlags.NonPublic)!
             .MakeGenericMethod(mappedType)
             .Invoke(null, [classMapProvider]);
+
+    static INamingPolicy? BindNamingPolicy(IMongoDBBuilder builder)
+    {
+        var requested = builder.NamingPolicy;
+        if (requested is null)
+        {
+            return _namingPolicy;
+        }
+
+        // Concurrent hosts get the same winner, and a refused host changes nothing.
+        var bound = Interlocked.CompareExchange(ref _namingPolicy, requested, null) ?? requested;
+
+        // A default is not a request, so a builder that keeps it adopts whatever the process uses.
+        if (builder is not MongoDBBuilder { HasExplicitNamingPolicy: false })
+        {
+            ThrowIfNamesDiffer(bound, requested);
+        }
+
+        DatabaseExtensions.SetNamingPolicy(bound);
+        return bound;
+    }
+
+    static void ThrowIfNamesDiffer(INamingPolicy bound, INamingPolicy requested)
+    {
+        if (Equals(bound, requested))
+        {
+            return;
+        }
+
+        var readModelTypes = MongoDBReadModelForCommandResolver.DiscoverReadModelTypes(TypesServiceCollectionExtensions.CurrentTypeUniverse().All);
+        var differences = NamingPolicyDifferences.Find(bound, requested, readModelTypes).Take(MaxNamingDifferences).ToArray();
+        if (differences.Length > 0)
+        {
+            throw new MongoDBNamingPolicyConflict(bound.GetType(), requested.GetType(), differences);
+        }
+    }
 
     static void RegisterDerivedTypeDiscriminatorConventions()
     {

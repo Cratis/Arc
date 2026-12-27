@@ -50,6 +50,16 @@ If you bind Arc under a custom section, use that section instead of `Cratis:Arc`
 
 If your `net11.0` application uses `Cratis.Arc.OpenApi`, update any explicit `Microsoft.AspNetCore.OpenApi` reference to 11.x. Custom transformers must use `IDictionary<string, IOpenApiMediaType>` for request and response content. To change the schema, replace the entry with an `OpenApiMediaType` that has the new schema, because `IOpenApiMediaType.Schema` is read-only. Applications targeting `net10.0` are unaffected.
 
+## MongoDB naming policy conflicts
+
+Arc 26 refuses to start a host whose MongoDB naming policy gives different names from the policy the process already uses. Arc 25 logged a warning and changed the names for every host. The first configured host sets the policy, including the default policy if it sets none. `AddCratisMongoDB`, `UseCratisMongoDB`, `WithMongoDB` and `MongoDBDefaults.Initialize` throw `MongoDBNamingPolicyConflict`:
+
+```text
+MongoDB naming policy '<requested policy type>' gives different names from '<process policy type>', which this process already uses. Examples: <up to five differences>. Set the same naming policy, with the same settings, on every host in the process.
+```
+
+Set the same naming policy, with the same settings, on every host in the process, or run hosts that need different names in separate processes. This also applies to test suites that start several hosts, and to a second MongoDB configuration call for one host after a call that bound the default policy. A later host that sets no policy uses the process policy. The comparison covers sample names and the read models Arc finds, so it does not catch every conflict. See [Configure MongoDB collection and field names](../backend/csharp/mongodb/naming-policies.md).
+
 ## HTTP connection resolution
 
 Arc 26 uses its own transport for HTTP connection resolution and built-in OAuth client credentials token requests. Both endpoints require HTTPS and refuse redirects.
