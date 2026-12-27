@@ -70,6 +70,11 @@ public static class AvailabilitySources
                 public static ConditionTerm operator |(ConditionTerm left, ConditionTerm right) => left;
             }
 
+            public interface IAvailabilityAttribute
+            {
+                AvailabilityTerm Term { get; }
+            }
+
             public sealed class ContextOperand
             {
                 public ConditionTerm IsTrue() => null!;
@@ -116,21 +121,33 @@ public static class AvailabilitySources
             }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
-            public sealed class AvailableForAttribute<TAudience> : System.Attribute
-                where TAudience : Audience;
+            public sealed class AvailableForAttribute<TAudience> : System.Attribute, IAvailabilityAttribute
+                where TAudience : Audience
+            {
+                public AvailabilityTerm Term => null!;
+            }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
-            public sealed class AvailableForAttribute<TAudience1, TAudience2> : System.Attribute
+            public sealed class AvailableForAttribute<TAudience1, TAudience2> : System.Attribute, IAvailabilityAttribute
                 where TAudience1 : Audience
-                where TAudience2 : Audience;
+                where TAudience2 : Audience
+            {
+                public AvailabilityTerm Term => null!;
+            }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
-            public sealed class AvailableAttribute<TBlock> : System.Attribute
-                where TBlock : AvailabilityBlock;
+            public sealed class AvailableAttribute<TBlock> : System.Attribute, IAvailabilityAttribute
+                where TBlock : AvailabilityBlock
+            {
+                public AvailabilityTerm Term => null!;
+            }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
-            public sealed class AvailableWhenAttribute<TCondition> : System.Attribute
-                where TCondition : IAvailabilityCondition;
+            public sealed class AvailableWhenAttribute<TCondition> : System.Attribute, IAvailabilityAttribute
+                where TCondition : IAvailabilityCondition
+            {
+                public AvailabilityTerm Term => null!;
+            }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
             public sealed class ProvideContextAttribute<TReadModel>(string query, string key) : System.Attribute

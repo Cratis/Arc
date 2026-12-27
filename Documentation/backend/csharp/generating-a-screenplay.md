@@ -1294,6 +1294,7 @@ The generator reports `SP0080` and states nothing for what it cannot say faithfu
 - an audience or availability name that is not an identifier;
 - a block whose `Lines` is not one expression of `For<T>()`, `Not<T>()`, `With<T>()` and `When` terms, and a line that mixes forms beneath a `|`;
 - a gate registered in code with `Gate`, which is composed with an expression at run time;
+- a gate from an attribute of your own that implements `IAvailabilityAttribute`, on a command, a read model or a scope marker, because the attribute composes it in code;
 - a value that the host, an expression or code provides, because the language needs a type for it and the code does not state one;
 - a value resolved by a query that is not exactly one keyed snapshot query of the application, or that returns a collection;
 - a value keyed by something other than a command or query input, or declared at a scope the generator cannot read.

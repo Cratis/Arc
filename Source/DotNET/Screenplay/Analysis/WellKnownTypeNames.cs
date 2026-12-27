@@ -36,6 +36,9 @@ public static class WellKnownTypeNames
     /// <summary>The generic attribute gating a part with a condition class.</summary>
     public const string AvailableWhenAttribute = "Cratis.Arc.Availability.AvailableWhenAttribute`1";
 
+    /// <summary>The interface every attribute that gates a part implements, also the ones an application writes itself.</summary>
+    public const string AvailabilityAttribute = "Cratis.Arc.Availability.IAvailabilityAttribute";
+
     /// <summary>The generic attribute providing a read model as a context value.</summary>
     public const string ProvideContextAttribute = "Cratis.Arc.Availability.ProvideContextAttribute`1";
 
