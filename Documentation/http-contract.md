@@ -166,6 +166,8 @@ no event name and no `id:` field.
 
 ### Direct WebSocket
 
+Browser WebSocket upgrades must come from the application’s own origin or a configured origin. Development also allows loopback origins when the allowlist is unset. Requests without `Origin` are unaffected. A refused browser origin receives `403` before the upgrade.
+
 A WebSocket upgrade on the same route carries a message envelope with a string `type` of
 `Data`, `Ping`, or `Pong`. A `Data` message carries the query result envelope in `data`;
 `Ping` and `Pong` carry a Unix-millisecond `timestamp`.

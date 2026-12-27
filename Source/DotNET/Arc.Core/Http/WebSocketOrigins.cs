@@ -1,6 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+
 namespace Cratis.Arc.Http;
 
 /// <summary>
@@ -22,25 +25,38 @@ internal static class WebSocketOrigins
     internal static bool TryNormalize(string? value, out string normalized)
     {
         normalized = string.Empty;
-        if (string.IsNullOrWhiteSpace(value) || value.Any(c => char.IsWhiteSpace(c) || c == ','))
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
-            !string.IsNullOrEmpty(uri.UserInfo) ||
-            !string.IsNullOrEmpty(uri.Query) ||
-            !string.IsNullOrEmpty(uri.Fragment) ||
-            (uri.AbsolutePath.Length > 0 && uri.AbsolutePath != "/") ||
-            value.EndsWith('?') ||
-            value.EndsWith('#'))
+        if (!TryParse(value, out var uri))
         {
             return false;
         }
 
         normalized = $"{uri.Scheme}://{uri.IdnHost.ToLowerInvariant()}:{uri.Port}";
         return true;
+    }
+
+    /// <summary>
+    /// Determines whether an HTTP or HTTPS origin uses a loopback host.
+    /// </summary>
+    /// <param name="origin">The value of the <c>Origin</c> header, if present.</param>
+    /// <returns>True for localhost or a loopback IP address; otherwise false.</returns>
+    internal static bool IsLoopback(string? origin) =>
+        origin is not null && !origin.Contains('@') && TryParse(origin, out var uri) &&
+        (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+         (IPAddress.TryParse(uri.Host, out var address) &&
+          (address.Equals(IPAddress.IPv6Loopback) || (uri.HostNameType == UriHostNameType.IPv4 && IPAddress.IsLoopback(address)))));
+
+    static bool TryParse(string? value, [NotNullWhen(true)] out Uri? uri)
+    {
+        uri = null;
+        return !string.IsNullOrWhiteSpace(value) && !value.Any(c => char.IsWhiteSpace(c) || c == ',') &&
+            Uri.TryCreate(value, UriKind.Absolute, out uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            string.IsNullOrEmpty(uri.Query) &&
+            string.IsNullOrEmpty(uri.Fragment) &&
+            (uri.AbsolutePath.Length == 0 || uri.AbsolutePath == "/") &&
+            !value.EndsWith('?') &&
+            !value.EndsWith('#');
     }
 
     /// <summary>

@@ -57,12 +57,15 @@ public class when_connecting_to_a_controller_query_through_the_aspnet_host
         (await host.Connects(Path, Trusted)).ShouldBeTrue();
     }
 
-    [Fact]
-    public async Task should_upgrade_when_nothing_is_configured()
+    [Theory]
+    [InlineData(Other, false)]
+    [InlineData(an_origin_probe_host.Same, true)]
+    public async Task should_only_upgrade_for_the_same_browser_origin_by_default(string origin, bool connects)
     {
         await using var host = await an_origin_probe_host.Start(null, true);
 
-        (await host.Connects(Path, Other)).ShouldBeTrue();
+        (await host.Connects(Path, origin)).ShouldEqual(connects);
+        host.Probe.Queries.ShouldEqual(connects ? 1 : 0);
     }
 
     [Fact]

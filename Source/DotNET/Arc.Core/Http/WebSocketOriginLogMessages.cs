@@ -10,6 +10,6 @@ namespace Cratis.Arc.Http;
 /// </summary>
 internal static partial class WebSocketOriginLogMessages
 {
-    [LoggerMessage(LogLevel.Warning, "Refused WebSocket connection to {Path} from origin '{Origin}'. Add the origin to Cratis:Arc:Query:AllowedWebSocketOrigins to accept it")]
+    [LoggerMessage(LogLevel.Warning, "Refused WebSocket connection to {Path} from origin '{Origin}'. Add the origin to Cratis:Arc:Query:AllowedWebSocketOrigins to accept it. If a proxy terminates TLS or rewrites the host, configure trusted forwarded headers")]
     internal static partial void RefusedWebSocketOrigin(this ILogger logger, string path, string origin);
 }
