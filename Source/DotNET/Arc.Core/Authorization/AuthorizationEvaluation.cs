@@ -38,6 +38,24 @@ public class AuthorizationEvaluation(
         IsAuthorized(target, resource, services, legacyVerdict, evaluator, cancellationToken);
 
     /// <summary>
+    /// Checks roles and reports a refusal by Arc's default authentication requirement.
+    /// </summary>
+    /// <param name="prepared">The prepared authorization and selected principal.</param>
+    /// <param name="services">The executing scope.</param>
+    /// <returns>Whether the caller meets the role and authentication requirements.</returns>
+    internal static bool MeetsTypeRequirements(PreparedAuthorization prepared, IServiceProvider services)
+    {
+        var meetsRequirements = AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
+        if (!meetsRequirements && !prepared.Declaration.IsExplicit && prepared.Declaration.Requirements.Count > 0 &&
+            !prepared.EvaluatesAnonymous && prepared.SelectedPrincipal?.Identity?.IsAuthenticated != true)
+        {
+            UndeclaredAuthorizationWarnings.WarnWhenRefused(services, prepared.Target);
+        }
+
+        return meetsRequirements;
+    }
+
+    /// <summary>
     /// Resolves schemes before identity-bound command values and execution scopes are created, but does not evaluate resource policies yet.
     /// </summary>
     /// <param name="target">The protected member.</param>
@@ -131,24 +149,6 @@ public class AuthorizationEvaluation(
 
         cancellationToken.ThrowIfCancellationRequested();
         return prepared.Declaration.RequiresAsynchronousEvaluation || LegacyVerdict(check.Target, check.LegacyEvaluator);
-    }
-
-    /// <summary>
-    /// Checks roles and reports a refusal by Arc's default authentication requirement.
-    /// </summary>
-    /// <param name="prepared">The prepared authorization and selected principal.</param>
-    /// <param name="services">The executing scope.</param>
-    /// <returns>Whether the caller meets the role and authentication requirements.</returns>
-    internal static bool MeetsTypeRequirements(PreparedAuthorization prepared, IServiceProvider services)
-    {
-        var meetsRequirements = AuthorizationEvaluator.CheckRoles(prepared.Declaration, prepared.SelectedPrincipal, prepared.EvaluatesAnonymous);
-        if (!meetsRequirements && !prepared.Declaration.IsExplicit && prepared.Declaration.Requirements.Count > 0 &&
-            !prepared.EvaluatesAnonymous && prepared.SelectedPrincipal?.Identity?.IsAuthenticated != true)
-        {
-            UndeclaredAuthorizationWarnings.WarnWhenRefused(services, prepared.Target);
-        }
-
-        return meetsRequirements;
     }
 
     static void PublishVerdict(PreparedAuthorizationRequest request, PolicyCertification? certification)
