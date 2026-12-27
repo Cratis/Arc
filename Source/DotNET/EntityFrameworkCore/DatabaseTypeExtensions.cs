@@ -70,13 +70,8 @@ public static class DatabaseTypeExtensions
     /// <param name="providerName">The provider name to get the database type from.</param>
     /// <returns>The database type.</returns>
     /// <exception cref="UnsupportedDatabaseType">Thrown if the provider name is not supported.</exception>
-    public static DatabaseType GetDatabaseTypeFromProvider(this string? providerName) => providerName switch
-    {
-        "Microsoft.EntityFrameworkCore.Sqlite" => DatabaseType.Sqlite,
-        "Microsoft.EntityFrameworkCore.SqlServer" => DatabaseType.SqlServer,
-        "Npgsql.EntityFrameworkCore.PostgreSQL" => DatabaseType.PostgreSql,
-        _ => throw new UnsupportedDatabaseType()
-    };
+    public static DatabaseType GetDatabaseTypeFromProvider(this string? providerName) =>
+        providerName.TryGetDatabaseTypeFromProvider(out var type) ? type : throw new UnsupportedDatabaseType();
 
     /// <summary>
     /// Ensures that any paths specified in the connection string exist.
@@ -120,6 +115,24 @@ public static class DatabaseTypeExtensions
         }
 
         return builder;
+    }
+
+    /// <summary>
+    /// Tries to get the database type from the provider name.
+    /// </summary>
+    /// <param name="providerName">The provider name to get the database type from.</param>
+    /// <param name="type">The database type, or <see cref="DatabaseType.Unknown"/> when the provider is not supported.</param>
+    /// <returns>True if the provider is supported, false if not.</returns>
+    internal static bool TryGetDatabaseTypeFromProvider(this string? providerName, out DatabaseType type)
+    {
+        type = providerName switch
+        {
+            "Microsoft.EntityFrameworkCore.Sqlite" => DatabaseType.Sqlite,
+            "Microsoft.EntityFrameworkCore.SqlServer" => DatabaseType.SqlServer,
+            "Npgsql.EntityFrameworkCore.PostgreSQL" => DatabaseType.PostgreSql,
+            _ => DatabaseType.Unknown
+        };
+        return type != DatabaseType.Unknown;
     }
 
     static bool IsSqlServerConnectionString(string connectionString)

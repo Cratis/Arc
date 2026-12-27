@@ -24,7 +24,7 @@ public static class ColumnExtensions
     /// <returns>Operation builder for the column.</returns>
     public static OperationBuilder<AddColumnOperation> StringColumn(this ColumnsBuilder cb, MigrationBuilder mb, int? maxLength = null, bool nullable = true, string? defaultValue = null)
     {
-        var type = ColumnTypeMappings.GetStringType(mb.GetDatabaseType(), maxLength);
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.String(maxLength);
         return cb.Column<string>(type, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -40,7 +40,7 @@ public static class ColumnExtensions
     public static OperationBuilder<AddColumnOperation> NumberColumn<T>(this ColumnsBuilder cb, MigrationBuilder mb, bool nullable = true, object? defaultValue = null)
         where T : INumber<T>
     {
-        var sqlType = ColumnTypeMappings.GetNumberType<T>(mb.GetDatabaseType());
+        var sqlType = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Number(typeof(T));
         return cb.Column<T>(sqlType, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -54,7 +54,7 @@ public static class ColumnExtensions
     /// <returns>Operation builder for the column.</returns>
     public static OperationBuilder<AddColumnOperation> BoolColumn(this ColumnsBuilder cb, MigrationBuilder mb, bool nullable = true, bool defaultValue = false)
     {
-        var type = ColumnTypeMappings.GetBoolType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Bool;
         return cb.Column<bool>(type, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -66,7 +66,7 @@ public static class ColumnExtensions
     /// <returns>Operation builder for the column.</returns>
     public static OperationBuilder<AddColumnOperation> AutoIncrementColumn(this ColumnsBuilder cb, MigrationBuilder mb)
     {
-        var (type, annotationKey, annotationValue) = ColumnTypeMappings.GetAutoIncrementInfo(mb.GetDatabaseType());
+        var (type, annotationKey, annotationValue) = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.AutoIncrement;
         return cb.Column<int>(type, nullable: false).Annotation(annotationKey, annotationValue);
     }
 
@@ -80,7 +80,7 @@ public static class ColumnExtensions
 #pragma warning disable CA1720 // Identifier contains type name
     public static OperationBuilder<AddColumnOperation> GuidColumn(this ColumnsBuilder cb, MigrationBuilder mb, bool nullable = true)
     {
-        var type = ColumnTypeMappings.GetGuidType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Guid;
         return cb.Column<Guid>(type, nullable: nullable);
     }
 #pragma warning restore CA1720 // Identifier contains type name
@@ -94,7 +94,7 @@ public static class ColumnExtensions
     /// <returns>Operation builder for the column.</returns>
     public static OperationBuilder<AddColumnOperation> DateTimeOffsetColumn(this ColumnsBuilder cb, MigrationBuilder mb, bool nullable = true)
     {
-        var type = ColumnTypeMappings.GetDateTimeOffsetType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.DateTimeOffset;
         return cb.Column<DateTimeOffset>(type, nullable: nullable);
     }
 }

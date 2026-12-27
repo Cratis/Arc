@@ -6,9 +6,7 @@ using System.Runtime.CompilerServices;
 using Cratis.Arc.Connections;
 using Cratis.Arc.Tenancy;
 using Cratis.DependencyInjection;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Npgsql;
 
 namespace Cratis.Arc.EntityFrameworkCore.Connections;
 
@@ -33,16 +31,6 @@ namespace Cratis.Arc.EntityFrameworkCore.Connections;
 [IgnoreConvention]
 public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver, ITenantIdAccessor tenantIdAccessor) : DbConnectionInterceptor
 {
-    /// <summary>
-    /// SQL Server error number for a failed login.
-    /// </summary>
-    public const int SqlServerLoginFailed = 18456;
-
-    /// <summary>
-    /// PostgreSQL SQL states for failed authentication: invalid authorization specification and invalid password.
-    /// </summary>
-    public static readonly IReadOnlyCollection<string> PostgreSqlAuthenticationFailed = ["28000", "28P01"];
-
     readonly ConditionalWeakTable<DbConnection, string> _configured = [];
 
     /// <summary>
@@ -53,8 +41,7 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
     public static bool IsAuthenticationFailure(Exception? exception) => exception switch
     {
         null => false,
-        SqlException sql => sql.Errors.Cast<SqlError>().Any(_ => _.Number == SqlServerLoginFailed),
-        PostgresException postgres => PostgreSqlAuthenticationFailed.Contains(postgres.SqlState),
+        DbException database when DatabaseProviders.All.Any(_ => _.IsAuthenticationFailure(database)) => true,
         _ => IsAuthenticationFailure(exception.InnerException)
     };
 
@@ -63,6 +50,7 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
     {
         // EF Core opens synchronously here, so the resolution is waited for. It is cached, so this only waits when the
         // cache is empty or expired.
+        EnsureProviderFor(eventData);
         Apply(connection, resolver.Resolve(RequestFor(connection)).GetAwaiter().GetResult());
         return result;
     }
@@ -70,6 +58,7 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
     /// <inheritdoc/>
     public override async ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
     {
+        EnsureProviderFor(eventData);
         Apply(connection, await resolver.Resolve(RequestFor(connection), cancellationToken));
         return result;
     }
@@ -84,6 +73,10 @@ public class ConnectionResolutionInterceptor(ICachingConnectionResolver resolver
         InvalidateOnAuthenticationFailure(connection, eventData.Exception);
         return Task.CompletedTask;
     }
+
+    // The context knows its database, so a provider nobody registered is named here rather than reported as unsupported.
+    static void EnsureProviderFor(ConnectionEventData? eventData) =>
+        DatabaseProviders.ForProviderName(eventData?.Context?.Database.ProviderName);
 
     ConnectionRequest RequestFor(DbConnection connection) =>
         ConnectionRequest.ForTenant(connection.GetConnectionStorage(), ConnectionPurposeScope.Current, ConnectionTenantScope.Current ?? tenantIdAccessor.Current);

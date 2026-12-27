@@ -34,7 +34,7 @@ public static class AddColumnExtensions
         string? defaultValue = null,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetStringType(mb.GetDatabaseType(), maxLength);
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.String(maxLength);
         return mb.AddColumn<string>(name, table, type: type, schema: schema, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -58,7 +58,7 @@ public static class AddColumnExtensions
         string? schema = null)
         where T : INumber<T>
     {
-        var sqlType = ColumnTypeMappings.GetNumberType<T>(mb.GetDatabaseType());
+        var sqlType = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Number(typeof(T));
         return mb.AddColumn<T>(name, table, type: sqlType, schema: schema, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -80,7 +80,7 @@ public static class AddColumnExtensions
         bool defaultValue = false,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetBoolType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Bool;
         return mb.AddColumn<bool>(name, table, type: type, schema: schema, nullable: nullable, defaultValue: defaultValue);
     }
 
@@ -98,7 +98,7 @@ public static class AddColumnExtensions
         string table,
         string? schema = null)
     {
-        var (type, annotationKey, annotationValue) = ColumnTypeMappings.GetAutoIncrementInfo(mb.GetDatabaseType());
+        var (type, annotationKey, annotationValue) = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.AutoIncrement;
         return mb.AddColumn<int>(name, table, type: type, schema: schema, nullable: false)
             .Annotation(annotationKey, annotationValue);
     }
@@ -120,7 +120,7 @@ public static class AddColumnExtensions
         bool nullable = true,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetGuidType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Guid;
         return mb.AddColumn<Guid>(name, table, type: type, schema: schema, nullable: nullable);
     }
 #pragma warning restore CA1720 // Identifier contains type name
@@ -141,7 +141,7 @@ public static class AddColumnExtensions
         bool nullable = true,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetDateTimeOffsetType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.DateTimeOffset;
         return mb.AddColumn<DateTimeOffset>(name, table, type: type, schema: schema, nullable: nullable);
     }
 
@@ -161,7 +161,7 @@ public static class AddColumnExtensions
         bool nullable = true,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetPointType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Point;
         return mb.AddColumn<Point>(name, table, type: type, schema: schema, nullable: nullable);
     }
 
@@ -181,7 +181,7 @@ public static class AddColumnExtensions
         bool nullable = true,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetLineStringType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.LineString;
         return mb.AddColumn<LineString>(name, table, type: type, schema: schema, nullable: nullable);
     }
 
@@ -201,7 +201,7 @@ public static class AddColumnExtensions
         bool nullable = true,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetPolygonType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Polygon;
         return mb.AddColumn<Polygon>(name, table, type: type, schema: schema, nullable: nullable);
     }
 }

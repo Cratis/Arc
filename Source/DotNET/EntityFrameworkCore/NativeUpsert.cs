@@ -30,8 +30,8 @@ internal static class NativeUpsert
         var context = dbSet.GetService<ICurrentDbContext>().Context;
         var entityType = dbSet.EntityType;
         var keys = entityType.FindPrimaryKey()?.Properties ?? throw new EntityDoesNotHavePrimaryKey(typeof(TEntity));
-        var sqlServer = context.Database.IsSqlServer();
-        if ((!sqlServer && !context.Database.IsNpgsql() && !context.Database.IsSqlite()) || !CanUseNative(dbSet.Entry(item), sqlServer))
+        var provider = DatabaseProviders.ForProviderName(context.Database.ProviderName);
+        if (provider is null || !CanUseNative(dbSet.Entry(item), provider))
         {
             return false;
         }
@@ -45,9 +45,7 @@ internal static class NativeUpsert
             .Select(_ => helper.DelimitIdentifier(_.GetColumnName(table)!)).ToArray();
         var parameters = properties.Select((_, index) => helper.GenerateParameterName($"p{index}")).ToArray();
         var tableName = helper.DelimitIdentifier(table.Name, table.Schema);
-        var sql = sqlServer
-            ? Merge(tableName, columns, keyColumns, updates, parameters)
-            : OnConflict(tableName, columns, keyColumns, updates, parameters);
+        var sql = provider.UpsertSql(new(tableName, columns, keyColumns, updates, parameters));
         await using var command = context.Database.GetDbConnection().CreateCommand();
         var entry = dbSet.Entry(item);
         var values = properties.Select((property, index) => property.GetRelationalTypeMapping()
@@ -56,7 +54,7 @@ internal static class NativeUpsert
         return true;
     }
 
-    static bool CanUseNative(EntityEntry entry, bool sqlServer)
+    static bool CanUseNative(EntityEntry entry, IDatabaseProvider provider)
     {
         var entityType = entry.Metadata;
         if (!entry.IsKeySet || entityType.BaseType is not null || entityType.GetDerivedTypes().Any() ||
@@ -68,25 +66,8 @@ internal static class NativeUpsert
         }
 
         return entityType.GetProperties().All(property =>
-            !(sqlServer && SqlServerPropertyExtensions.GetValueGenerationStrategy(property) == SqlServerValueGenerationStrategy.IdentityColumn) &&
+            !provider.IsIdentity(property) &&
             !(property.ValueGenerated != ValueGenerated.Never && property.GetBeforeSaveBehavior() == PropertySaveBehavior.Save &&
               Equals(entry.Property(property.Name).CurrentValue, property.Sentinel)));
-    }
-
-    static string OnConflict(string table, string[] columns, string[] keys, string[] updates, string[] parameters)
-    {
-        var action = updates.Length == 0
-            ? "DO NOTHING"
-            : $"DO UPDATE SET {string.Join(", ", updates.Select(_ => $"{_} = excluded.{_}"))}";
-        return $"INSERT INTO {table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", parameters)}) ON CONFLICT ({string.Join(", ", keys)}) {action};";
-    }
-
-    static string Merge(string table, string[] columns, string[] keys, string[] updates, string[] parameters)
-    {
-        var match = string.Join(" AND ", keys.Select(_ => $"target.{_} = source.{_}"));
-        var update = updates.Length == 0
-            ? string.Empty
-            : $" WHEN MATCHED THEN UPDATE SET {string.Join(", ", updates.Select(_ => $"target.{_} = source.{_}"))}";
-        return $"MERGE INTO {table} WITH (HOLDLOCK) AS target USING (VALUES ({string.Join(", ", parameters)})) AS source ({string.Join(", ", columns)}) ON {match}{update} WHEN NOT MATCHED THEN INSERT ({string.Join(", ", columns)}) VALUES ({string.Join(", ", columns.Select(_ => $"source.{_}"))});";
     }
 }

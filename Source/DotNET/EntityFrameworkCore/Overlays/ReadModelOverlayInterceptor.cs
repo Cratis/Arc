@@ -101,18 +101,14 @@ public partial class ReadModelOverlayInterceptor(IReadModelOverlays overlays, IE
         TablesWhere(
             command,
             names,
-            list => databaseType == DatabaseType.Sqlite
-                ? $"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ({list})"
-                : $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ({list})",
+            DatabaseProviders.For(databaseType).TablesSql,
             cancellationToken);
 
     static Task<HashSet<string>> TablesWithCompositeKeys(DbCommand command, DatabaseType databaseType, IReadOnlyCollection<string> names, CancellationToken cancellationToken) =>
         TablesWhere(
             command,
             names,
-            list => databaseType == DatabaseType.Sqlite
-                ? $"SELECT m.name FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS c WHERE m.type = 'table' AND c.name = '{OverlaySql.CompositeKeyColumn}' AND m.name IN ({list})"
-                : $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE COLUMN_NAME = '{OverlaySql.CompositeKeyColumn}' AND TABLE_NAME IN ({list})",
+            list => DatabaseProviders.For(databaseType).TablesWithColumnSql(OverlaySql.CompositeKeyColumn, list),
             cancellationToken);
 
     static OverlayRemovedKey? RemovedKeyFor(OverlayTable table, string key, bool matchesCompositeKeys, Func<string, string> stringLiteral)

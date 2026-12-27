@@ -31,7 +31,7 @@ public static class JsonColumnMigrationExtensions
     /// <returns>Operation builder for the column.</returns>
     public static OperationBuilder<AddColumnOperation> JsonColumn<TProperty>(this ColumnsBuilder cb, MigrationBuilder mb)
     {
-        var type = ColumnTypeMappings.GetJsonType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Json;
         return cb.Column<TProperty>(type, nullable: false).Annotation(CratisColumnTypeAnnotation, JsonColumnType);
     }
 
@@ -50,7 +50,7 @@ public static class JsonColumnMigrationExtensions
         string table,
         string? schema = null)
     {
-        var type = ColumnTypeMappings.GetJsonType(mb.GetDatabaseType());
+        var type = DatabaseProviders.For(mb.GetDatabaseType()).ColumnTypes.Json;
         return mb.AddColumn<TProperty>(name, table, type: type, schema: schema, nullable: false)
             .Annotation(CratisColumnTypeAnnotation, JsonColumnType);
     }

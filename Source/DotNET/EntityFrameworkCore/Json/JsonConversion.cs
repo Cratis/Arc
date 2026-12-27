@@ -134,17 +134,9 @@ public static class JsonConversion
             propertyBuilder.HasConversion(converter);
             propertyBuilder.Metadata.SetValueConverter(converter);
             propertyBuilder.Metadata.SetValueComparer(comparer);
-            switch (databaseType)
+            if (databaseType != DatabaseType.Unknown)
             {
-                case DatabaseType.Sqlite:
-                    propertyBuilder.HasColumnType("TEXT");
-                    break;
-                case DatabaseType.SqlServer:
-                    propertyBuilder.HasColumnType("nvarchar(max)");
-                    break;
-                case DatabaseType.PostgreSql:
-                    propertyBuilder.HasColumnType("jsonb");
-                    break;
+                propertyBuilder.HasColumnType(DatabaseProviders.For(databaseType).ColumnTypes.JsonProperty);
             }
         }
     }

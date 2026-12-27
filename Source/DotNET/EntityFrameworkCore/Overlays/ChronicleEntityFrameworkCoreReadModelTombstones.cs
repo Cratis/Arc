@@ -5,10 +5,7 @@ using System.Data.Common;
 using Cratis.Arc.Rehearsals.ReadModels;
 using Cratis.Arc.Tenancy;
 using Cratis.DependencyInjection;
-using Microsoft.Data.SqlClient;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace Cratis.Arc.EntityFrameworkCore.Overlays;
 
@@ -42,12 +39,6 @@ public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<Ent
     /// </summary>
     public const string NamespacePlaceholder = ChronicleTombstoneLocation.NamespacePlaceholder;
 
-    const string PostgreSqlUnknownDatabase = "3D000";
-    const string PostgreSqlUnknownTable = "42P01";
-    const int SqlServerCannotOpenDatabase = 4060;
-    const int SqlServerUnknownObject = 208;
-    const int SqliteError = 1;
-
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<string>> GetRemoved(DbConnection readModels, ReadModelOverlayLayer layer, string table, CancellationToken cancellationToken = default)
     {
@@ -72,14 +63,7 @@ public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<Ent
         }
     }
 
-    static bool IsMissing(DbException exception) => exception switch
-    {
-        PostgresException postgres => string.Equals(postgres.SqlState, PostgreSqlUnknownDatabase, StringComparison.Ordinal) ||
-                                      string.Equals(postgres.SqlState, PostgreSqlUnknownTable, StringComparison.Ordinal),
-        SqlException sql => sql.Errors.Cast<SqlError>().Any(_ => _.Number is SqlServerCannotOpenDatabase or SqlServerUnknownObject),
-        SqliteException sqlite => sqlite.SqliteErrorCode == SqliteError && sqlite.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase),
-        _ => false
-    };
+    static bool IsMissing(DbException exception) => DatabaseProviders.All.Any(_ => _.IsMissingDatabaseOrTable(exception));
 
     static void AddParameter(DbCommand command, string name, string value)
     {
@@ -94,14 +78,14 @@ public class ChronicleEntityFrameworkCoreReadModelTombstones(IOptionsMonitor<Ent
         var tenant = tenants.Current;
         var connectionString = ChronicleTombstoneLocation.ConnectionStringFor(template, tenant.IsDefault ? "Default" : tenant.Value, layer);
         var databaseType = connectionString.GetDatabaseType();
+        var provider = DatabaseProviders.For(databaseType);
         await using var connection = DbProviderFactories.GetFactory(readModels)?.CreateConnection() ?? throw new UnsupportedDatabaseType();
         connection.ConnectionString = connectionString;
         await connection.OpenAsync(cancellationToken);
 
-        var (open, close) = databaseType == DatabaseType.SqlServer ? ('[', ']') : ('"', '"');
         var tombstones = ChronicleTombstoneLocation.TableFor(layer, databaseType);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {open}Key{close} FROM {open}{tombstones}{close} WHERE {open}Suffix{close} = @suffix AND {open}Container{close} = @container";
+        command.CommandText = $"SELECT {provider.DelimitIdentifier("Key")} FROM {provider.DelimitIdentifier(tombstones)} WHERE {provider.DelimitIdentifier("Suffix")} = @suffix AND {provider.DelimitIdentifier("Container")} = @container";
         AddParameter(command, "@suffix", layer.Suffix);
         AddParameter(command, "@container", table);
 

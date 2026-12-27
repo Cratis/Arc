@@ -287,6 +287,9 @@ public static class DbSetObserveExtensions
         var dbContext = dbSet.GetDbContext();
         var dbContextType = dbContext.GetType();
         var databaseType = dbContext.Database.GetDatabaseType();
+
+        // Fail here when no provider is registered; creating the notifier below falls back to in-process changes instead.
+        DatabaseProviders.For(databaseType);
         var connectionString = dbContext.Database.GetConnectionString()
             ?? throw new InvalidOperationException("Connection string is not available from the DbContext.");
 

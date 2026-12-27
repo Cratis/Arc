@@ -44,7 +44,7 @@ public static class PropertyExtensions
             return propertyBuilder.AsConcept(databaseType);
         }
 
-        if (databaseType == DatabaseType.Sqlite)
+        if (DatabaseProviders.StoresGuidAsText(databaseType))
         {
             propertyBuilder.HasConversion(_guidValueConverter);
         }
@@ -104,7 +104,7 @@ public static class PropertyExtensions
         var converterType = typeof(ConceptAsValueConverter<,>).MakeGenericType(propertyType, conceptValueType);
         var comparerType = typeof(ConceptAsValueComparer<,>).MakeGenericType(propertyType, conceptValueType);
 
-        if (conceptValueType == typeof(Guid) && databaseType == DatabaseType.Sqlite)
+        if (conceptValueType == typeof(Guid) && DatabaseProviders.StoresGuidAsText(databaseType))
         {
             converterType = typeof(GuidConceptAsValueConverter<,>).MakeGenericType(propertyType, conceptValueType);
         }
