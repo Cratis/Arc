@@ -27,6 +27,7 @@ public sealed class PackageGraphFixture : IDisposable
         new("Cratis.Arc.Core", "Arc.Core/Arc.Core.csproj"),
         new("Cratis.Arc", "Arc/Arc.csproj"),
         new("Cratis.Arc.Chronicle", "Chronicle/Chronicle.csproj"),
+        new("Cratis.Arc.EntityFrameworkCore", "EntityFrameworkCore/EntityFrameworkCore.csproj"),
         new("Cratis.Arc.PersonalAccessTokens", "PersonalAccessTokens/PersonalAccessTokens.csproj"),
         new("Cratis.Arc.PersonalAccessTokens.Chronicle", "PersonalAccessTokens.Chronicle/PersonalAccessTokens.Chronicle.csproj"),
         new("Cratis.Arc.Swagger", "Swagger/Swagger.csproj"),

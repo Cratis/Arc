@@ -160,6 +160,22 @@ public class when_inspecting_packed_packages(PackageGraphFixture fixture) : Spec
         }
     }
 
+    /// <summary>
+    /// Verifies that the shared Entity Framework Core package brings no database driver to its consumers.
+    /// </summary>
+    [Fact]
+    public void should_not_depend_on_a_database_driver_from_the_shared_entity_framework_core_package()
+    {
+        const string packageId = "Cratis.Arc.EntityFrameworkCore";
+        string[] driverPrefixes = ["Npgsql", "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.SqlServer", "Microsoft.Data."];
+
+        // Proves both framework groups were read, so the absence below is not vacuous.
+        AssertDependencyGroups(packageId, "Microsoft.EntityFrameworkCore.Relational", _runtimeFrameworks);
+        _fixture.Packages[packageId].Dependencies
+            .Where(dependency => driverPrefixes.Any(prefix => dependency.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            .ShouldBeEmpty();
+    }
+
     void AssertAnalyzerDependency(string packageId, string dependencyId, IReadOnlyCollection<string> expectedFrameworks)
     {
         foreach (var dependency in AssertDependencyGroups(packageId, dependencyId, expectedFrameworks))

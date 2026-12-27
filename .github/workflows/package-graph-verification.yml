@@ -77,6 +77,7 @@ jobs:
         run: |
           dotnet build Source/DotNET/Cratis/Cratis.csproj --configuration Release
           dotnet build Source/DotNET/Cratis.CodeAnalysis/Cratis.CodeAnalysis.csproj --configuration Release
+          dotnet build Source/DotNET/EntityFrameworkCore/EntityFrameworkCore.csproj --configuration Release
           dotnet build Source/DotNET/Arc.Core.Generators.Integration/Specs/PackageGraph.Integration.csproj --configuration Release --framework net11.0
 
       - name: Verify packed consumers and code-fix hosts
