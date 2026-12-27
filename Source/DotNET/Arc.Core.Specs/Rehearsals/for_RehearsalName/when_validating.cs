@@ -19,6 +19,8 @@ public class when_validating
     [InlineData("Production", false)]
     [InlineData("production", false)]
     [InlineData("MAIN", false)]
+    [InlineData("Staging\n", false)]
+    [InlineData("Production\n", false)]
     public void should_accept_only_names_that_can_name_a_rehearsal(string? name, bool valid) => RehearsalName.IsValid(name).ShouldEqual(valid);
 
     [Fact]
