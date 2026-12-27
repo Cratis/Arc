@@ -30,10 +30,12 @@ public class with_a_controller_command : Specification
         _document = JsonNode.Parse(await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1));
     }
 
-    [Fact]
-    void should_describe_the_json_success_and_error_responses_with_the_command_result()
+    [Theory]
+    [InlineData("/controller/command")]
+    [InlineData("/controller/command-with-response")]
+    void should_describe_the_json_success_and_error_responses_with_the_command_result(string path)
     {
-        var responses = _document!["paths"]!["/controller/command"]!["post"]!["responses"]!;
+        var responses = _document!["paths"]![path]!["post"]!["responses"]!;
         string[] statusCodes = ["200", "400", "403", "500"];
         statusCodes.Where(statusCode => DescribesCommandResult(responses[statusCode])).ToArray().ShouldEqual(statusCodes);
     }

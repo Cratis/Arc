@@ -42,7 +42,7 @@ While this project provides the same functionality as the Swagger project, it us
 - **Swagger**: Uses `Swashbuckle.AspNetCore` with `ISchemaFilter` and `IOperationFilter` (synchronous)
 - **OpenApi**: Uses `Microsoft.AspNetCore.OpenApi` with `IOpenApiSchemaTransformer` and `IOpenApiOperationTransformer` (async)
 
-Both packages use the same `Microsoft.OpenApi` types for representing OpenAPI schemas and operations.
+Both packages represent OpenAPI schemas and operations with `Microsoft.OpenApi` types. On `net11.0` both use version 3.x. On `net10.0`, OpenApi uses 2.x and Swagger uses 3.x.
 
 ## Requirements
 

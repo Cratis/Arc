@@ -19,7 +19,7 @@ Analyzers are 60-85% of compile time, so the affected-project helper and the ana
 ### Compatibility
 
 - Shipped frameworks, full analyzers, warnings as errors and all frameworks in CI are unchanged: both opt-ins default off and never apply to Release.
-- Projects that pin their own framework (net10.0-only OpenApi, OpenApi.Specs and the two build tools) keep it when the property is set. Forcing net11.0 on them fails with NETSDK1005, so graphs containing them are built without the property.
+- Projects that pin their own framework (the net10.0-only binding parity harness and build tools) keep it when the property is set. Forcing net11.0 on them fails with NETSDK1005, so graphs containing them are built without the property.
 
 ### Restore once, build once, run prebuilt tests (not pursued)
 
