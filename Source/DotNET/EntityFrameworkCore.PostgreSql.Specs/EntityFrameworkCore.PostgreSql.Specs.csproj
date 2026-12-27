@@ -10,6 +10,7 @@
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
         <PackageReference Include="Testcontainers.PostgreSql" />
         <ProjectReference Include="../EntityFrameworkCore/EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="../EntityFrameworkCore.PostgreSql/EntityFrameworkCore.PostgreSql.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../EntityFrameworkCore.Specs/for_DbSetExtensions/Model/*.cs" Link="for_DbSetExtensions/Model/%(Filename)%(Extension)" />

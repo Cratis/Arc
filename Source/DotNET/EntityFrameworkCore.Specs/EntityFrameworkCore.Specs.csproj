@@ -11,5 +11,8 @@
         <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
         <ProjectReference Include="../EntityFrameworkCore/EntityFrameworkCore.csproj"/>
         <ProjectReference Include="../Arc.Core/Arc.Core.csproj"/>
+        <ProjectReference Include="../EntityFrameworkCore.Sqlite/EntityFrameworkCore.Sqlite.csproj"/>
+        <ProjectReference Include="../EntityFrameworkCore.SqlServer/EntityFrameworkCore.SqlServer.csproj"/>
+        <ProjectReference Include="../EntityFrameworkCore.PostgreSql/EntityFrameworkCore.PostgreSql.csproj"/>
     </ItemGroup>
 </Project>
