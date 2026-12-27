@@ -12,6 +12,7 @@ public class when_starting_with_removed_settings : Specification
 {
     [Theory]
     [InlineData("Cratis:Arc", "Introspection:TrustForwardedIdentityHeaders", "true", "Cratis:Arc:TrustForwardedIdentityHeaders")]
+    [InlineData("Cratis:Arc", "Introspection:TrustForwardedIdentityHeaders", "yes", "Cratis:Arc:TrustForwardedIdentityHeaders")]
     [InlineData("Custom:Arc", "Tenancy:DevelopmentTenantId", "some-tenant", "Custom:Arc:Tenancy:FixedTenantId")]
     [InlineData("Cratis:Arc", "Switching:RehearsalRoles", "RehearsalOperator", "Authorize")]
     [InlineData("Cratis:Arc", "ConnectionResolution:Connection:Http:StrictTransport", "false", "Cratis:Arc:ConnectionResolution:Connection:Http:AllowLoopbackHttp")]

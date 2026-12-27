@@ -89,7 +89,9 @@ public static class EntityFrameworkCoreArcBuilderExtensions
         options.ConnectionString = section.GetValue(nameof(EntityFrameworkCoreOptions.ConnectionString), options.ConnectionString);
         options.AutoDiscoverDbContexts = section.GetValue(nameof(EntityFrameworkCoreOptions.AutoDiscoverDbContexts), options.AutoDiscoverDbContexts);
         options.ReadModelTombstonesConnectionString = section.GetValue(nameof(EntityFrameworkCoreOptions.ReadModelTombstonesConnectionString), options.ReadModelTombstonesConnectionString) ?? string.Empty;
-        section.GetSection(nameof(EntityFrameworkCoreOptions.ConnectionResolution)).Bind(options.ConnectionResolution);
+        var connectionResolution = section.GetSection(nameof(EntityFrameworkCoreOptions.ConnectionResolution));
+        ConnectionResolutionOptionsValidation<EntityFrameworkCoreOptions>.EnsureValid(connectionResolution);
+        connectionResolution.Bind(options.ConnectionResolution);
     }
 
     static void AddConnectionResolution(IServiceCollection services, ConnectionResolutionOptions options)
