@@ -48,7 +48,7 @@ If you bind Arc under a custom section, use that section instead of `Cratis:Arc`
 
 ## MongoDB naming policy conflicts
 
-Arc 26 refuses to start a host whose MongoDB naming policy gives different names from the policy the process already uses. Arc 25 logged a warning and changed the names for every host. The first configured host sets the policy, including the default policy if it sets none. `AddCratisMongoDB`, `UseCratisMongoDB`, `WithMongoDB` and `MongoDBDefaults.Initialize` throw `MongoDBNamingPolicyConflict`:
+Arc 26 refuses to start a host whose MongoDB naming policy gives different names from the policy the process already uses. Arc 25 logged a warning and changed the names for every host. The first configured host sets the policy, including the default policy if it sets none. `AddCratisMongoDB`, `UseCratisMongoDB`, `WithMongoDB` and `MongoDBDefaults.Initialize` throw `MongoDBNamingPolicyConflict`. On an `IHostBuilder`, `AddCratisMongoDB` throws when the host is built:
 
 ```text
 MongoDB naming policy '<requested policy type>' gives different names from '<process policy type>', which this process already uses. Examples: <up to five differences>. Set the same naming policy, with the same settings, on every host in the process.
