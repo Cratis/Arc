@@ -46,6 +46,7 @@ public class a_postgresql_schema_observe_context(PostgreSqlFixture fixture) : Sp
         services.AddLogging(builder => builder
             .SetMinimumLevel(LogLevel.Warning)
             .AddConsole());
+        services.AddPostgreSqlDatabaseProvider();
         services.AddEntityFrameworkCoreObservation();
 
         _queryContextManager = Substitute.For<IQueryContextManager>();

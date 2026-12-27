@@ -47,6 +47,8 @@ public class accounts_in_sql_server(SqlServerFixture fixture) : Specification
         await Execute(ConnectionStringFor(_rehearsalDatabase), "CREATE TABLE [BranchTombstones] ([Suffix] nvarchar(64) NOT NULL, [Container] nvarchar(200) NOT NULL, [KeyHash] nvarchar(64) NOT NULL, [Key] nvarchar(max) NOT NULL)");
         await Execute(ConnectionStringFor(_rehearsalDatabase), $"INSERT INTO [BranchTombstones] VALUES (N'staging', N'Accounts', N'hash', N'{Ids.Charlie}'), (N'staging', N'Positions', N'hash', N'{RemovedPosition}')");
 
+        DatabaseProviders.Register(new SqlServerDatabaseProvider());
+
         var overlays = Substitute.For<IReadModelOverlays>();
         overlays.Current.Returns(ReadModelOverlay.ForRehearsal(new RehearsalName("Staging")));
         var options = Substitute.For<IOptionsMonitor<EntityFrameworkCoreOptions>>();

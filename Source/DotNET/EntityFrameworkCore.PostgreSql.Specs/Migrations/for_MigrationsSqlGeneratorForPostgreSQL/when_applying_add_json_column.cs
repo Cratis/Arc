@@ -14,6 +14,7 @@ public class when_applying_add_json_column(PostgreSqlFixture fixture) : Specific
 
     void Establish()
     {
+        DatabaseProviders.Register(new PostgreSqlDatabaseProvider());
         var connectionString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
         {
             Database = $"json_migration_{Guid.NewGuid():N}"

@@ -22,7 +22,7 @@ public class when_getting_providers : Specification
         _unknown = Catch.Exception(() => DatabaseProviders.For(DatabaseType.Unknown));
     }
 
-    [Fact] void should_resolve_the_three_built_in_providers_by_default() => _resolved.ShouldEqual(new[] { DatabaseType.Sqlite, DatabaseType.SqlServer, DatabaseType.PostgreSql });
+    [Fact] void should_resolve_the_registered_providers() => _resolved.ShouldEqual(new[] { DatabaseType.Sqlite, DatabaseType.SqlServer, DatabaseType.PostgreSql });
     [Fact] void should_configure_the_options_builder_for_the_provider() => _builder.Options.Extensions.ShouldNotBeEmpty();
     [Fact] void should_refuse_an_unknown_database_type() => _unknown.ShouldBeOfExactType<UnsupportedDatabaseType>();
 }

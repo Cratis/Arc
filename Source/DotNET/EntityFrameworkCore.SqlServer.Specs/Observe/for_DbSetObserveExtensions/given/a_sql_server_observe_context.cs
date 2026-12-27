@@ -48,6 +48,7 @@ public class a_sql_server_observe_context(SqlServerFixture fixture) : Specificat
         var services = new ServiceCollection();
         services.AddLogging(builder => builder
             .SetMinimumLevel(LogLevel.None));
+        services.AddSqlServerDatabaseProvider();
         services.AddEntityFrameworkCoreObservation();
 
         // Use a mocked QueryContextManager that returns the _queryContext field

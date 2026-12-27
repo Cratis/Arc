@@ -28,6 +28,8 @@ public class accounts_in_postgresql(PostgreSqlFixture fixture) : Specification
         Execute(_connectionString, $"INSERT INTO \"Accounts\" VALUES ('{Ids.Alpha}', 'Alpha', 150), ('{Ids.Bravo}', 'Bravo', 200), ('{Ids.Charlie}', 'Charlie', 300), ('{Ids.Echo}', 'Echo', 120)");
         Execute(_connectionString, $"INSERT INTO \"Accounts~staging\" VALUES ('{Ids.Bravo}', 'Bravo', 10), ('{Ids.Delta}', 'Delta', 500)");
 
+        DatabaseProviders.Register(new PostgreSqlDatabaseProvider());
+
         var overlays = Substitute.For<IReadModelOverlays>();
         overlays.Current.Returns(ReadModelOverlay.ForRehearsal(new RehearsalName("Staging")));
         var tombstones = Substitute.For<IEntityFrameworkCoreReadModelTombstones>();

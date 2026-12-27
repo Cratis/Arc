@@ -50,6 +50,7 @@ public class a_postgresql_observe_context(PostgreSqlFixture fixture) : Specifica
         services.AddLogging(builder => builder
             .SetMinimumLevel(LogLevel.Warning)
             .AddConsole());
+        services.AddPostgreSqlDatabaseProvider();
         services.AddEntityFrameworkCoreObservation();
 
         // Use a mocked QueryContextManager that returns the _queryContext field

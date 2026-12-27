@@ -87,7 +87,7 @@ public sealed class SqlServerDatabaseProvider : IDatabaseProvider
 
     /// <inheritdoc/>
     public bool IsIdentity(IProperty property) =>
-        SqlServerPropertyExtensions.GetValueGenerationStrategy(property) == SqlServerValueGenerationStrategy.IdentityColumn;
+        property.GetValueGenerationStrategy() == SqlServerValueGenerationStrategy.IdentityColumn;
 
     /// <inheritdoc/>
     public string UpsertSql(UpsertStatement statement)

@@ -15,6 +15,7 @@ public class an_upsert_database(PostgreSqlFixture fixture) : Specification
 
     async Task Establish()
     {
+        DatabaseProviders.Register(new PostgreSqlDatabaseProvider());
         _options = new DbContextOptionsBuilder<UpsertDbContext>().UseNpgsql(new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Database = $"upsert_{Guid.NewGuid():N}" }.ConnectionString).Options;
         _context = new UpsertDbContext(_options);
         await _context.Database.EnsureCreatedAsync();

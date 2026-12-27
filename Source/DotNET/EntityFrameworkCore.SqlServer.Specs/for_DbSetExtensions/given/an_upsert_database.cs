@@ -15,6 +15,7 @@ public class an_upsert_database(SqlServerFixture fixture) : Specification
 
     async Task Establish()
     {
+        DatabaseProviders.Register(new SqlServerDatabaseProvider());
         _options = new DbContextOptionsBuilder<UpsertDbContext>().UseSqlServer(new SqlConnectionStringBuilder(fixture.ConnectionString) { InitialCatalog = $"upsert_{Guid.NewGuid():N}" }.ConnectionString).Options;
         _context = new UpsertDbContext(_options);
         await _context.Database.EnsureCreatedAsync();
