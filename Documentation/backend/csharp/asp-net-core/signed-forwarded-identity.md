@@ -21,7 +21,13 @@ Use TLS and restrict backend ingress. A shared-key verifier can also forge ident
 
 ## Authentication and request policy
 
-A rejected forwarded credential is not an unconditional HTTP veto. Existing handler/scheme ordering and endpoint policy still apply. An earlier successful native authentication retains its own identity without forwarded augmentation. Anonymous endpoints remain accessible without promotion from invalid forwarding. A protected endpoint without successful authentication returns 401; a valid signed identity lacking a required role receives 403. Signature validity grants no additional roles.
+What a rejected forwarded credential does depends on the operation:
+
+- **Commands and queries whose outcome depends on the caller** return 401, even when another handler or scheme authenticated the request. These are the ones with an authorization requirement, including a policy that also evaluates guests, and the ones with a `[CallerIdentity]` parameter. On ASP.NET Core, Arc asks the default authentication scheme and the schemes the operation's authorization names.
+- **Other operations that allow anonymous access** remain accessible, and the invalid forwarding establishes no identity. If native authentication succeeded, the caller keeps that identity without forwarded augmentation.
+- **A protected endpoint without successful authentication** returns 401.
+
+Shared observable query connections report the refusal differently; see [Authorization and exposure](../queries/observable-query-demultiplexer.md#authorization-and-exposure). A valid signed identity lacking a required role receives 403. Signature validity grants no additional roles.
 
 On-behalf forwarding still requires the separate enabled RS256 assertion and actor checks. When both features are enabled, both envelopes must validate. Successful complete authentication is cached for an unchanged request only, including the attached actor. Reentry does not consume either replay token again. Mutating consumed input or relevant configuration invalidates reuse; a different request cannot reuse the success. Returned principals and actors are independent copies. Authorization is not cached.
 
