@@ -172,11 +172,68 @@ For a portable scoped policy, use [Core named policies](../core/authorization.md
 
 ### Authentication scheme selection
 
-An attribute's `AuthenticationSchemes`, together with schemes contributed by its policy, selects the identities used for authentication, role checks, and policy evaluation. Register every scheme before startup. Arc calls ASP.NET Core's authentication service for each named scheme and combines the authenticated identities from successful schemes. One failed scheme does not cancel another's success. If none authenticates, Arc denies access without falling back to the default principal.
+An attribute's `AuthenticationSchemes`, together with schemes contributed by its policy, selects the identities used for authentication, role checks, and policy evaluation. Register every scheme before startup. Arc calls ASP.NET Core's authentication service for each named scheme and combines the authenticated identities from successful schemes. If none authenticates, Arc denies access without falling back to the default principal.
+
+When an operation requires authorization or uses the caller's identity, Arc also checks these schemes for a rejected credential: the default scheme, every scheme the operation or its policy names, and every scheme in `FallbackPolicy` when that policy governs the endpoint. If one of them fails, Arc responds with HTTP 401, even if another scheme accepted the request. A scheme that finds no credential of its own must return `NoResult`, not `Fail`.
 
 Arc runs a scheme-selected command or query in a fresh execution service scope. During execution, `ICurrentPrincipalAccessor` and `IHttpContextAccessor.HttpContext.User` expose the selected identity. The HTTP accessor supplies an operation-local native context: selected `User` and `RequestServices` do not replace those on the shared connection, while unrelated request features still come from the live request. Arc restores the prior request services, principal, and tenant cache afterward.
 
 If you register an HTTP accessor before adding Arc, Arc decorates it and retains its ordinary no-scheme behavior. Replacing the registration after adding Arc prevents safe scheme-selected execution, so Arc rejects that execution instead of mutating a shared request. The built-in ASP.NET request adapter also keeps `User` and `RequestServices` operation-local. A custom `IHttpRequestContext` that shares a native request should implement `IAuthorizationRequestContext` for the same isolation.
+
+#### Accept bearer tokens from several issuers
+
+Each JWT bearer handler fails a token from an issuer it does not know. An operation whose policy names two of them therefore refuses every token, because one handler always fails. Register one [policy scheme](https://learn.microsoft.com/aspnet/core/security/authentication/policyschemes) that sends each token to the right handler:
+
+```csharp
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+const string issuerA = "https://a.example.com/";
+const string issuerB = "https://b.example.com/";
+
+builder.Services
+    .AddAuthentication("BearerTokens")
+    .AddJwtBearer("IssuerA", options =>
+    {
+        options.Authority = issuerA;
+        options.Audience = "my-api";
+    })
+    .AddJwtBearer("IssuerB", options =>
+    {
+        options.Authority = issuerB;
+        options.Audience = "my-api";
+    })
+    .AddPolicyScheme("BearerTokens", displayName: null, options =>
+        options.ForwardDefaultSelector = context =>
+            ReadIssuer(context.Request.Headers.Authorization.ToString()) == issuerB ? "IssuerB" : "IssuerA");
+
+builder.Services.AddAuthorizationBuilder()
+    .SetDefaultPolicy(new AuthorizationPolicyBuilder("BearerTokens")
+        .RequireAuthenticatedUser()
+        .Build());
+
+static string? ReadIssuer(string authorization)
+{
+    if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+    {
+        return null;
+    }
+
+    try
+    {
+        return new JsonWebToken(authorization["Bearer ".Length..].Trim()).Issuer;
+    }
+    catch (ArgumentException)
+    {
+        // Not a readable JWT. The handler that gets it refuses it.
+        return null;
+    }
+}
+```
+
+- Make the policy scheme the default scheme, and name only that scheme in policies and `AuthenticationSchemes`. Arc asks the default scheme too, so a JWT handler as the default would still fail the other issuer's tokens.
+- The selector only reads the issuer to choose a handler. The chosen handler still validates the signature, issuer, audience and lifetime.
+- Send anything the selector does not recognize to a handler that refuses it, as the example does with `IssuerA`.
 
 ### Calling scheme-selected operations from server code
 
