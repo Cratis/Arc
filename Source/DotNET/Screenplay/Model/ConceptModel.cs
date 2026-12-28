@@ -78,4 +78,9 @@ public record ConceptModel(
     /// Gets the analyzed unmarked uses affected by member-level personal-data promotion.
     /// </summary>
     internal IReadOnlyList<string> UnmarkedPiiUses { get; init; } = [];
+
+    /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
 }

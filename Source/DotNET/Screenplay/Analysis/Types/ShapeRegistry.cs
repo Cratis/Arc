@@ -114,6 +114,6 @@ public class ShapeRegistry
             return;
         }
 
-        _shapes[name] = new(name, properties);
+        _shapes[name] = new(name, properties) { DeclaredAt = SourceOrigin.Of(type) };
     }
 }

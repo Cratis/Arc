@@ -126,6 +126,7 @@ public class QueryReader(TypeRegistry types, ScreenplayDiagnostics diagnostics)
             AuthorizationReader.Read(method, declaring, IsReadModel(declaring) ? AnonymousPolicies : null),
             QueryReturnTypes.IsObservable(method.ReturnType))
         {
+            DeclaredAt = SourceOrigin.Of(method),
             ReturnTypeFullName = FullNameOfWhatItReturns(method),
             Description = Documentation.SummaryOf(method),
             Availability = AvailabilityReader.Read(declaring),

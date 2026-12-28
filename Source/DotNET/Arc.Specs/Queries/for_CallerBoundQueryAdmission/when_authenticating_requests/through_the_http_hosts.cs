@@ -36,7 +36,7 @@ using MvcAuthorize = Microsoft.AspNetCore.Authorization.AuthorizeAttribute;
 namespace Cratis.Arc.Queries.for_CallerBoundQueryAdmission.when_authenticating_requests;
 
 [Collection("UsesCurrentDirectory")]
-public class through_the_http_hosts
+public partial class through_the_http_hosts
 {
     const string _route = "/spec/caller-bound";
     const string _anonymousRoute = "/spec/ordinary-anonymous";

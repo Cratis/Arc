@@ -49,13 +49,29 @@ public partial class ProjectionSyntaxBuilder(IScreenplayNaming naming, Screenpla
         }
 
         return new(
-            GetName(projection, readModel),
+            GetName(projection, readModel, naming),
             readModel.Length <= 1 ? null : readModel,
             GetSequence(projection),
             ProjectionBlockConverter.ToAutoMapMode(projection.AutoMap),
             null,
             blocks,
             SourceLocation.Start);
+    }
+
+    /// <summary>
+    /// Gets the name of the projection from its identifier, falling back to the read model.
+    /// </summary>
+    /// <param name="projection">The projection to name.</param>
+    /// <param name="readModel">The sanitized name of the read model the projection builds.</param>
+    /// <param name="naming">The naming used for name conversion.</param>
+    /// <returns>The projection name.</returns>
+    internal static string GetName(ProjectionModel projection, string readModel, IScreenplayNaming naming)
+    {
+        var identifier = projection.Identifier ?? string.Empty;
+        var lastSegment = identifier[(identifier.LastIndexOf('.') + 1)..];
+        var name = naming.ToDeclarationName(lastSegment);
+
+        return name.Length <= 1 ? readModel : name;
     }
 
     /// <summary>
@@ -80,19 +96,4 @@ public partial class ProjectionSyntaxBuilder(IScreenplayNaming naming, Screenpla
     /// <returns>The compiled regular expression.</returns>
     [GeneratedRegex(@"^[A-Za-z_]\w*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Identifier();
-
-    /// <summary>
-    /// Gets the name of the projection from its identifier, falling back to the read model.
-    /// </summary>
-    /// <param name="projection">The projection to name.</param>
-    /// <param name="readModel">The sanitized name of the read model the projection builds.</param>
-    /// <returns>The projection name.</returns>
-    string GetName(ProjectionModel projection, string readModel)
-    {
-        var identifier = projection.Identifier ?? string.Empty;
-        var lastSegment = identifier[(identifier.LastIndexOf('.') + 1)..];
-        var name = naming.ToDeclarationName(lastSegment);
-
-        return name.Length <= 1 ? readModel : name;
-    }
 }

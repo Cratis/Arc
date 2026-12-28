@@ -43,6 +43,11 @@ public record ProjectionModel(
     }
 
     /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
+
+    /// <summary>
     /// Deconstructs the projection into the members it had before it could be filtered to an event source, so existing deconstruction keeps compiling.
     /// </summary>
     /// <param name="identifier">The identifier of the projection.</param>

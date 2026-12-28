@@ -109,6 +109,7 @@ public class CommandReader(
             paths.Relative(type.SourceFilePath()),
             EventSourceReader.Read(type, Models))
         {
+            DeclaredAt = SourceOrigin.Of(type),
             Identifier = identifier,
             Availability = AvailabilityReader.Read(type),
             Authoring = authoring,

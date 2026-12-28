@@ -13,4 +13,10 @@ namespace Cratis.Arc.Screenplay.Model;
 /// holds - the lines of an approved timesheet, the milestones of an onboarding - is referred to by name from the
 /// property carrying it, and this is the declaration that name resolves to.
 /// </remarks>
-public record TypeModel(string Name, IEnumerable<PropertyModel> Properties);
+public record TypeModel(string Name, IEnumerable<PropertyModel> Properties)
+{
+    /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
+}

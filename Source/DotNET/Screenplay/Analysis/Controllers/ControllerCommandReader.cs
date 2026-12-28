@@ -48,7 +48,10 @@ public class ControllerCommandReader(
             shape is null ? [] : validators.For(shape),
             produces.ReadController(controller, method, body, location),
             shape is null ? null : ConcurrencyReader.Read(shape),
-            paths.Relative(method.SourceFilePath() ?? controller.SourceFilePath()));
+            paths.Relative(method.SourceFilePath() ?? controller.SourceFilePath()))
+        {
+            DeclaredAt = SourceOrigin.Of(method)
+        };
     }
 
     /// <summary>

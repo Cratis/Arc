@@ -45,6 +45,9 @@ public class ModelBoundProjectionReader(ScreenplayDiagnostics diagnostics)
             attribute?.GetArgument(1) as string ?? EventLogSequence,
             readModel.HasAttribute(ModelBoundNames.NoAutoMap) ? ProjectionAutoMapMode.Disabled : ProjectionAutoMapMode.Enabled,
             readModel.HasAttribute(ModelBoundNames.FromAll),
-            scope);
+            scope)
+        {
+            DeclaredAt = SourceOrigin.Of(readModel)
+        };
     }
 }

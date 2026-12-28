@@ -18,4 +18,7 @@ public record ScreenplayEmission(
 {
     /// <summary>Gets the analyzed read intent carried only by generated emissions.</summary>
     internal Verification.GeneratedCommandReads? CommandReads { get; init; }
+
+    /// <summary>Gets the module and features holding the slices of each namespace.</summary>
+    internal IReadOnlyDictionary<string, string[]>? Containers { get; init; }
 }
