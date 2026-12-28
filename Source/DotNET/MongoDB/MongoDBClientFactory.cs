@@ -42,6 +42,7 @@ public class MongoDBClientFactory(
     readonly AuthenticationFailureListeners _failureListeners = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
+    readonly SharedMongoDBClients? _sharedClients;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MongoDBClientFactory"/> class with additive MongoDB metering.
@@ -73,6 +74,23 @@ public class MongoDBClientFactory(
         ILogger<MongoDBClientFactory> logger,
         Func<MongoClientSettings, IMongoClient> createClient) : this(serverResolver, meter, options, logger) => _createClient = createClient;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MongoDBClientFactory"/> class whose shared clients have an owner.
+    /// </summary>
+    /// <param name="serverResolver">The server resolver.</param>
+    /// <param name="meter">The legacy client meter.</param>
+    /// <param name="options">The MongoDB options.</param>
+    /// <param name="logger">The factory logger.</param>
+    /// <param name="alignedMeter">The meter for dotted instruments.</param>
+    /// <param name="sharedClients">The owner that closes the shared clients.</param>
+    internal MongoDBClientFactory(
+        IMongoServerResolver serverResolver,
+        IMeter<IMongoClient> meter,
+        IOptions<MongoDBOptions> options,
+        ILogger<MongoDBClientFactory> logger,
+        IMeter<MongoDBClientFactory> alignedMeter,
+        SharedMongoDBClients sharedClients) : this(serverResolver, meter, options, logger, alignedMeter) => _sharedClients = sharedClients;
+
     /// <inheritdoc/>
     public IMongoClient Create() => Create(serverResolver.Resolve());
 
@@ -86,8 +104,10 @@ public class MongoDBClientFactory(
     /// <see cref="MongoDBConnectionResolutionHooks"/> that asks for a shared client is told when a connection of that
     /// client fails to authenticate.
     /// </remarks>
+    /// <exception cref="ObjectDisposedException">The service provider that owns the shared clients is disposed.</exception>
     public IMongoClient Create(MongoClientSettings settings)
     {
+        _sharedClients?.ThrowIfDisposed();
         var identity = MongoClientIdentity.From(settings);
 
         // Every scope sharing the client must hear about a failed authentication, not just the one that created it.
@@ -112,7 +132,7 @@ public class MongoDBClientFactory(
     public IMongoClient CreateOwned(MongoClientSettings settings)
     {
         var client = CreateNativeClient(settings, MongoServerKey.Format(settings.Servers), null);
-        var handle = new MongoClientHandle(client, () => DisposeOwnedClient(client));
+        var handle = new MongoClientHandle(client, () => DisposeNativeClient(client));
         try
         {
             return options.Value.EnableResilience ? WrapWithResilience(handle, leaveOpen: false) : handle;
@@ -121,6 +141,28 @@ public class MongoDBClientFactory(
         {
             handle.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Closes a native client together with its cluster.
+    /// </summary>
+    /// <param name="client">The native client.</param>
+    internal static void DisposeNativeClient(IMongoClient client)
+    {
+        var cluster = (client as MongoClient)?.Cluster;
+        try
+        {
+            client.Dispose();
+        }
+        finally
+        {
+            // The driver retains clusters after disposing clients. The per-client configurator makes this
+            // cluster unique, so removing it also releases the pool and event subscriptions.
+            if (cluster is not null)
+            {
+                ClusterRegistry.Instance.UnregisterAndDisposeCluster(cluster);
+            }
         }
     }
 
@@ -159,27 +201,11 @@ public class MongoDBClientFactory(
             interceptors);
     }
 
-    static void DisposeOwnedClient(IMongoClient client)
-    {
-        var cluster = (client as MongoClient)?.Cluster;
-        try
-        {
-            client.Dispose();
-        }
-        finally
-        {
-            // The driver retains clusters after disposing clients. The per-client configurator makes this
-            // cluster unique, so removing it also releases the pool and event subscriptions.
-            if (cluster is not null)
-            {
-                ClusterRegistry.Instance.UnregisterAndDisposeCluster(cluster);
-            }
-        }
-    }
-
     IMongoClient CreateImplementation(MongoClientSettings settings, MongoClientIdentity identity)
     {
-        var client = CreateNativeClient(settings, identity.Servers, identity);
+        var client = _sharedClients is null
+            ? CreateNativeClient(settings, identity.Servers, identity)
+            : _sharedClients.Create(() => CreateNativeClient(settings, identity.Servers, identity));
         return options.Value.EnableResilience ? WrapWithResilience(client, leaveOpen: true) : new SharedMongoClient(client);
     }
 

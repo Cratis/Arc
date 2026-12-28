@@ -120,7 +120,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(typeof(IMongoServerResolver), mongoDBBuilder.ServerResolverType);
         services.AddSingleton(typeof(IMongoDatabaseNameResolver), mongoDBBuilder.DatabaseNameResolverType);
-        services.TryAddSingleton<MongoDBClientFactory>();
+        AddClientFactory(services);
         services.AddSingleton<IMongoDBClientFactory>(sp => sp.GetRequiredService<MongoDBClientFactory>());
         services.TryAddSingleton<IMongoDBOwnedClientFactory>(sp => sp.GetRequiredService<MongoDBClientFactory>());
         services.AddMongoDBWatcher();
@@ -171,6 +171,31 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddReadModelsForCommand(new MongoDBReadModelForCommandResolver(readModelTypes));
+    }
+
+    static void AddClientFactory(IServiceCollection services)
+    {
+        services.TryAddSingleton<SharedMongoDBClients>();
+
+        // Self bindings can register the factory by type before this runs, which would leave its shared clients without
+        // an owner. A factory registered as an instance or with a delegate is the application's own and stays.
+        var byType = services.FirstOrDefault(_ =>
+            !_.IsKeyedService &&
+            _.Lifetime == ServiceLifetime.Singleton &&
+            _.ServiceType == typeof(MongoDBClientFactory) &&
+            _.ImplementationType == typeof(MongoDBClientFactory));
+        if (byType is not null)
+        {
+            services.Remove(byType);
+        }
+
+        services.TryAddSingleton(sp => new MongoDBClientFactory(
+            sp.GetRequiredService<IMongoServerResolver>(),
+            sp.GetRequiredKeyedService<IMeter<IMongoClient>>(Internals.MeterName),
+            sp.GetRequiredService<IOptions<MongoDBOptions>>(),
+            sp.GetRequiredService<ILogger<MongoDBClientFactory>>(),
+            sp.GetRequiredService<IMeter<MongoDBClientFactory>>(),
+            sp.GetRequiredService<SharedMongoDBClients>()));
     }
 
     static MongoDBBuilder CreateMongoDBBuilder(Action<MongoDBBuilder>? configure)
