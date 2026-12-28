@@ -29,6 +29,26 @@ public class from_stage_declared_scalar_command_routes : a_generated_document
     }
 
     [Theory]
+    [InlineData("Input", "Ledger")]
+    [InlineData("UUID", "UUIDs")]
+    public void should_recover_the_command_route_of_an_integer_or_uuid_input(string name, string stream)
+    {
+        Generate(_options, Sources());
+        var command = AssertRoute(name, stream);
+        var key = command.Properties.Single(property => property.Name == "key");
+        Target(command.Route!.StreamId).ShouldEqual(key.Id);
+    }
+
+    [Fact]
+    public void should_leave_no_unreadable_route_in_the_rendered_application()
+    {
+        Generate(_options, Sources());
+        AssertDocument();
+        Result.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldNotContain(ScreenplayDiagnosticCodes.EventSourceNotRepresentable);
+        Result.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldNotContain(ScreenplayDiagnosticCodes.UnreadableCommandRoute);
+    }
+
+    [Theory]
     [InlineData("Positive", 9007199254740991L)]
     [InlineData("Negative", -9007199254740991L)]
     [InlineData("PositiveAdjacent", 9007199254740990L)]
@@ -45,6 +65,8 @@ public class from_stage_declared_scalar_command_routes : a_generated_document
     [InlineData("Guarded", "TryText(Text, out var streamIdPart0)", "TryText(Text.Trim(), out var streamIdPart0)")]
     [InlineData("Guarded", "ValidationResult.Error(Text.Length == 0 ?", "ValidationResult.Error(Text.Length == 1 ?")]
     [InlineData("Guarded", "new EventForEventSourceId(Id, new Recorded(\"other\"))", "new EventForEventSourceId(Text, new Recorded(\"other\"))")]
+    [InlineData("Input", "TryInteger(Key.Value, out var streamIdPart0)", "TryInteger(Key.Value + 1, out var streamIdPart0)")]
+    [InlineData("UUID", "StreamIds.Uuid(Key)", "StreamIds.Uuid(Guid.Empty)")]
     [InlineData("Positive", "\"9007199254740991\"", "\"09007199254740991\"")]
     [InlineData("Positive", "\"9007199254740991\"", "\"9007199254740992\"")]
     [InlineData("Positive", "\"9007199254740991\"", "\"+9007199254740991\"")]
