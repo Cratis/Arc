@@ -125,13 +125,12 @@ internal sealed class StageScalarCommandRoutes(SemanticModels models, TypeRegist
     }
 
     CommandRouteModel? CompleteRoute(CommandRouteModel declared, INamedTypeSymbol definition, INamedTypeSymbol command, Envelope envelope) =>
-        envelope.Success is not null ? ReadCheckedText(declared, definition, command, envelope) : ReadIntegerLiteral(declared, envelope.Key);
+        ReadInput(declared, definition, command, envelope) ?? (envelope.Success is null ? ReadIntegerLiteral(declared, envelope.Key) : null);
 
-    CommandRouteModel? ReadCheckedText(CommandRouteModel declared, INamedTypeSymbol definition, INamedTypeSymbol command, Envelope envelope)
+    CommandRouteModel? ReadInput(CommandRouteModel declared, INamedTypeSymbol definition, INamedTypeSymbol command, Envelope envelope)
     {
         var input = new StageScalarStreamIds(envelope.Model, command, envelope.Success).ReadKey(envelope.Key, definition);
-        return input is { Type.SpecialType: SpecialType.System_String } && types.Resolve(input.Type) == declared.StreamIdType
-            ? declared with { StreamId = input.Name } : null;
+        return input is not null && types.Resolve(input.Type) == declared.StreamIdType ? declared with { StreamId = input.Name } : null;
     }
 
     CommandRouteModel? ReadIntegerLiteral(CommandRouteModel declared, ExpressionSyntax key) =>
