@@ -102,7 +102,31 @@ public partial class through_the_http_hosts
         (status, string.Join(',', probe.Callers)).ShouldEqual((expectedStatus, expectedCallers));
     }
 
-    static WebApplication BuildIssuerSelectingHost(JwtExecutionProbe probe)
+    [Theory]
+    [InlineData(JwtOperation.Command, _issuerA)]
+    [InlineData(JwtOperation.Command, _issuerB)]
+    [InlineData(JwtOperation.Query, _issuerA)]
+    [InlineData(JwtOperation.Query, _issuerB)]
+    [InlineData(JwtOperation.Mvc, _issuerA)]
+    [InlineData(JwtOperation.Mvc, _issuerB)]
+    [InlineData(JwtOperation.WebSocket, _issuerA)]
+    [InlineData(JwtOperation.WebSocket, _issuerB)]
+    public async Task should_refuse_a_valid_token_when_the_policy_names_the_handlers_of_both_issuers(JwtOperation operation, string issuer)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        var probe = new JwtExecutionProbe();
+        await using var host = BuildIssuerSelectingHost(probe, _issuerA, _issuerB);
+        await host.StartAsync(timeout.Token);
+        using var client = CreateClient(host);
+        client.DefaultRequestHeaders.Add("Authorization", $"Bearer {IssueJwt(issuer, issuer == _issuerA ? _keyA : _keyB, "caller")}");
+
+        var status = await InvokeJwtOperation(host, client, operation, timeout.Token);
+
+        (status, string.Join(',', probe.Callers)).ShouldEqual((HttpStatusCode.Unauthorized, string.Empty));
+    }
+
+    static WebApplication BuildIssuerSelectingHost(JwtExecutionProbe probe, params string[] policySchemes)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -117,7 +141,7 @@ public partial class through_the_http_hosts
             .AddJwtBearer(_issuerA, options => ConfigureJwt(options, _issuerA, _keyA))
             .AddJwtBearer(_issuerB, options => ConfigureJwt(options, _issuerB, _keyB));
         builder.Services.AddAuthorizationBuilder()
-            .SetDefaultPolicy(new AuthorizationPolicyBuilder(_issuerSelector).RequireAuthenticatedUser().Build());
+            .SetDefaultPolicy(new AuthorizationPolicyBuilder(policySchemes.Length > 0 ? policySchemes : [_issuerSelector]).RequireAuthenticatedUser().Build());
         RegisterJwtArtifacts(builder.Services, probe);
 
         var app = builder.Build();
