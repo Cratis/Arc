@@ -42,7 +42,7 @@ public interface IMongoDBWatcher
     /// <remarks>
     /// The stream is opened with the database's own client, so a database that did not come from the application's
     /// configured client is watched on the deployment it lives on. Every subscription to the same database on the same
-    /// deployment shares one change stream.
+    /// deployment shares one change stream, unless the clients keep separate connections to it.
     /// </remarks>
     IObservable<ChangeStreamDocument<BsonDocument>> GetChanges(IMongoDatabase database);
 }

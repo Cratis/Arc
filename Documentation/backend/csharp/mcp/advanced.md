@@ -148,7 +148,7 @@ Scopes decide which tools a credential may use. For a decision scopes cannot exp
 public class PlanAuthorizer(IPlans plans) : IMcpToolAuthorizer
 {
     public async ValueTask<bool> IsAllowed(McpToolAuthorization authorization) =>
-        await plans.Includes(authorization.Caller.Tenant, authorization.Tool.Name);
+        authorization.Caller.Tenant is { } tenant && await plans.Includes(tenant, authorization.Tool.Name);
 }
 ```
 
