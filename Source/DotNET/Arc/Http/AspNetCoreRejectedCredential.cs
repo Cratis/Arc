@@ -28,28 +28,8 @@ internal static class AspNetCoreRejectedCredential
             return false;
         }
 
-        if (context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null)
-        {
-            return true;
-        }
-
-        var authentication = context.RequestServices.GetService<IAuthenticationService>();
-        if (authentication is null)
-        {
-            return false;
-        }
-
-        // PolicyEvaluator aggregates successes and discards failures. Check the individual schemes without replacing User.
-        foreach (var scheme in await SelectSchemes(context.RequestServices, target, policy, policyProvider))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (await SchemeRejectedCredential(context, authentication, scheme))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var schemes = await SelectSchemes(context.RequestServices, target, policy, policyProvider);
+        return await Evaluate(context, schemes, cancellationToken);
     }
 
     /// <summary>Checks only the schemes selected by an MVC authorization policy.</summary>
@@ -58,30 +38,81 @@ internal static class AspNetCoreRejectedCredential
     /// <returns>Whether a selected scheme rejected a presented credential.</returns>
     internal static async Task<bool> IsPresentForPolicy(HttpContext context, AuthorizationPolicy policy)
     {
+        if (policy.AuthenticationSchemes.Count > 0)
+        {
+            return await Evaluate(context, policy.AuthenticationSchemes, context.RequestAborted);
+        }
+
+        var provider = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
+        var scheme = provider is null ? null : await provider.GetDefaultAuthenticateSchemeAsync();
+        return scheme is not null && await Evaluate(context, [scheme.Name], context.RequestAborted);
+    }
+
+    static async Task<bool> Evaluate(HttpContext context, IEnumerable<string> schemes, CancellationToken cancellationToken)
+    {
         var authentication = context.RequestServices.GetService<IAuthenticationService>();
         if (authentication is null)
         {
             return false;
         }
 
-        if (policy.AuthenticationSchemes.Count == 0)
+        if (CapabilityProductSchemes.HasVerifiedRawPat(context))
         {
-            context.RequestAborted.ThrowIfCancellationRequested();
-            if (!CapabilityProductSchemes.HasVerifiedRawPat(context) &&
-                context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null)
-            {
-                return true;
-            }
-
-            var provider = context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>();
-            var scheme = await provider.GetDefaultAuthenticateSchemeAsync();
-            return scheme is not null && await SchemeRejectedCredential(context, authentication, scheme.Name);
+            return await RejectsBesidePat(context, authentication, schemes, cancellationToken);
         }
 
-        foreach (var scheme in policy.AuthenticationSchemes)
+        // ASP.NET Core stores successful results only and combines successful scheme principals.
+        // Check the individual outcomes without replacing User.
+        var accepted = new List<AcceptedScheme>();
+        var rejected = new List<string>();
+        var threw = false;
+        foreach (var scheme in schemes)
         {
-            context.RequestAborted.ThrowIfCancellationRequested();
-            if (await SchemeRejectedCredential(context, authentication, scheme))
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await Ask(context, authentication, scheme);
+            if (result is { Succeeded: true, Ticket: { } ticket })
+            {
+                accepted.Add(new(scheme, ticket.AuthenticationScheme));
+            }
+            else if (result is null || result.Failure is not null)
+            {
+                rejected.Add(scheme);
+                threw |= result is null;
+            }
+        }
+
+        if (rejected.Count == 0)
+        {
+            return false;
+        }
+
+        if (threw || accepted.Count == 0 || AuthenticationRetry.PresentationOn(context) is not { } presentation)
+        {
+            return true;
+        }
+
+        return await RejectsBesideBearer(context, accepted, rejected, presentation, cancellationToken);
+    }
+
+    static async Task<AuthenticateResult?> Ask(HttpContext context, IAuthenticationService authentication, string scheme)
+    {
+        try
+        {
+            return await authentication.AuthenticateAsync(context, scheme);
+        }
+        catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
+        {
+            return null;
+        }
+    }
+
+    static async Task<bool> RejectsBesidePat(HttpContext context, IAuthenticationService authentication, IEnumerable<string> schemes, CancellationToken cancellationToken)
+    {
+        foreach (var scheme in schemes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await Ask(context, authentication, scheme) is not { Failure: null } &&
+                await CapabilityProductSchemes.RejectsAnotherCredential(context, scheme))
             {
                 return true;
             }
@@ -90,21 +121,41 @@ internal static class AspNetCoreRejectedCredential
         return false;
     }
 
-    static async Task<bool> SchemeRejectedCredential(HttpContext context, IAuthenticationService authentication, string scheme)
+    static async Task<bool> RejectsBesideBearer(
+        HttpContext context,
+        List<AcceptedScheme> accepted,
+        List<string> rejected,
+        BearerPresentation presentation,
+        CancellationToken cancellationToken)
     {
-        try
+        var acceptedBearer = false;
+        foreach (var scheme in accepted)
         {
-            if ((await authentication.AuthenticateAsync(context, scheme)).Failure is null)
+            cancellationToken.ThrowIfCancellationRequested();
+            var retry = await AuthenticationRetry.WithoutBearer(context, scheme.Name, presentation);
+            if (retry is null)
             {
-                return false;
+                return true;
             }
-        }
-        catch (Exception exception) when (RejectedCredential.CanRefuse(exception))
-        {
-            // A scheme that throws rejected the request, unless only the verified PAT made it do so.
+
+            acceptedBearer |= !retry.Succeeded || retry.Ticket?.AuthenticationScheme != scheme.TicketScheme;
         }
 
-        return await CapabilityProductSchemes.RejectsAnotherCredential(context, scheme);
+        if (!acceptedBearer)
+        {
+            return true;
+        }
+
+        foreach (var scheme in rejected)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await AuthenticationRetry.WithoutBearer(context, scheme, presentation) is not { Failure: null })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static async Task<HashSet<string>> SelectSchemes(
@@ -162,4 +213,6 @@ internal static class AspNetCoreRejectedCredential
 
     static Task<AuthorizationPolicy?> NamedPolicy(string? name, IAuthorizationPolicyProvider? provider) =>
         provider is null || string.IsNullOrEmpty(name) ? Task.FromResult<AuthorizationPolicy?>(null) : provider.GetPolicyAsync(name);
+
+    readonly record struct AcceptedScheme(string Name, string TicketScheme);
 }

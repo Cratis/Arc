@@ -116,6 +116,12 @@ public class AspNetCoreEndpointMapper(IEndpointRouteBuilder endpoints, string? g
         var servesEveryEndpointGroup = metadata?.ServesEveryEndpointGroup == true;
         Delegate requestHandler = async (HttpContext httpContext) =>
         {
+            if (metadata?.CheckCredentialsAtSubscription == true && httpContext.Items is not CapabilityRequestItems)
+            {
+                // Subscriptions on one connection can write Items while a credential retry copies them.
+                httpContext.Items = new CapabilityRequestItems(httpContext.Items);
+            }
+
             var context = new AspNetCoreHttpRequestContext(httpContext);
             if (servesEveryEndpointGroup)
             {
