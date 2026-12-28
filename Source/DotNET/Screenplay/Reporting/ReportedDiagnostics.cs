@@ -17,8 +17,9 @@ internal static class ReportedDiagnostics
     /// Converts the diagnostics of a run.
     /// </summary>
     /// <param name="run">The run.</param>
+    /// <param name="declarations">The source authority used for portable positions.</param>
     /// <returns>The diagnostics with the stage that reported each.</returns>
-    public static IEnumerable<PrintedDocumentDiagnostic> From(ScreenplayGenerationRun run)
+    public static IEnumerable<PrintedDocumentDiagnostic> From(ScreenplayGenerationRun run, SourceDeclarations declarations)
     {
         var analyzed = run.Analysis.Diagnostics.ToHashSet();
         var emitted = run.Emission.Diagnostics.ToHashSet();
@@ -30,7 +31,8 @@ internal static class ReportedDiagnostics
                 Code = diagnostic.Code,
                 Severity = SeverityOf(diagnostic.Severity),
                 Outcome = DiagnosticOutcomes.For(diagnostic.Code),
-                Message = PortableMessage(diagnostic.Message)
+                Message = PortableMessage(diagnostic.Message),
+                Source = declarations.DiagnosticRangeOf(diagnostic.Location)
             },
             Stage = StageOf(diagnostic, analyzed, emitted)
         });

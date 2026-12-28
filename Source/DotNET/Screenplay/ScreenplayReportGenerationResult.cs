@@ -26,11 +26,12 @@ public record ScreenplayReportGenerationResult(ScreenplayGenerationResult Genera
     public IReadOnlyList<AdapterContributionAdmissionDiagnostic> AdmissionDiagnostics { get; init; } = [];
 
     /// <summary>
-    /// Gets the declarations Arc could not contribute as facts, including reactors, which have no fact in this report.
+    /// Gets the model's artifact and specification declarations that have no fact, and unsupported declarations such as captures and policies.
     /// </summary>
     /// <remarks>
-    /// There is one entry per omission, even when admission or reporting fails. This does not include declarations
-    /// that contributed a fact but could not be linked to the printed document.
+    /// There is one entry per omission, even when admission or reporting fails. Some unsupported declarations,
+    /// such as graph projections, are listed only when emitted. This does not include declarations that contributed
+    /// a fact but could not be linked to the printed document, or container headings and in-body directives.
     /// </remarks>
     public IReadOnlyList<ScreenplayReportOmission> OmittedDeclarations { get; init; } = [];
 }

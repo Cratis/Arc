@@ -12,4 +12,5 @@ namespace Cratis.Arc.Screenplay.Reporting;
 /// <param name="Kind">The kind of artifact it is.</param>
 /// <param name="Name">The name the model gives it.</param>
 /// <param name="DeclaredAt">Where it was recovered from.</param>
-internal sealed record ModelDeclaration(ArtifactKind Kind, string Name, SourceOrigin DeclaredAt);
+/// <param name="IsPublication">Whether this is an outbound publication rather than an ordinary projection.</param>
+internal sealed record ModelDeclaration(ArtifactKind Kind, string Name, SourceOrigin DeclaredAt, bool IsPublication = false);

@@ -172,6 +172,7 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
         return new(name, [], action, [expectedEvent], [])
         {
             Publication = shape.TypeName,
+            PublicationTarget = SourceOrigin.Of(models.SourceOf(delivery.Handler.ContainingType)),
             DeclaredAt = SourceOrigin.Of(context.Type)
         };
     }

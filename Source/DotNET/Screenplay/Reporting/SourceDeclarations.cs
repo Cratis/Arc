@@ -1,12 +1,14 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Text;
 using Cratis.Arc.Screenplay.Analysis.Specifications;
 using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.Arc.Screenplay.Reporting;
 
@@ -43,8 +45,8 @@ internal sealed class SourceDeclarations(IReadOnlyList<DotNetProjectCompilation>
     /// Gets the identity of the command or read model a specification runs.
     /// </summary>
     /// <param name="specification">Where the specification was recovered from.</param>
-    /// <returns>The kind and target type, or <see langword="null"/> when not uniquely recovered.</returns>
-    public (ArtifactKind Kind, ITypeSymbol Symbol)? TargetOf(SourceOrigin specification)
+    /// <returns>The kind and target identity, or <see langword="null"/> when not uniquely recovered.</returns>
+    public (ArtifactKind Kind, string Identity, AssemblyIdentity Assembly)? TargetOf(SourceOrigin specification)
     {
         if (ProjectOf(specification) is not { } project || SymbolOf(specification, project) is not INamedTypeSymbol type)
         {
@@ -52,11 +54,10 @@ internal sealed class SourceDeclarations(IReadOnlyList<DotNetProjectCompilation>
         }
 
         var steps = SpecificationMembers.StepsOf(type);
-
         return (SpecificationMembers.CommandOf(steps), SpecificationMembers.ReadModelOf(steps)) switch
         {
-            ({ } command, null) => (ArtifactKind.Command, command),
-            (null, { } readModel) => (ArtifactKind.ReadModel, readModel),
+            ({ } command, null) => TargetIdentity(ArtifactKind.Command, command),
+            (null, { } readModel) => TargetIdentity(ArtifactKind.ReadModel, readModel),
             _ => null
         };
     }
@@ -65,11 +66,36 @@ internal sealed class SourceDeclarations(IReadOnlyList<DotNetProjectCompilation>
     /// Determines whether a declaration is the target type, including when referenced from another compilation.
     /// </summary>
     /// <param name="origin">Where the candidate was declared.</param>
-    /// <param name="target">The exact target type of the specification.</param>
+    /// <param name="identity">The documentation ID of the target type.</param>
+    /// <param name="assembly">The assembly declaring the target type.</param>
     /// <returns>Whether the candidate matches the target's declaration identity and assembly.</returns>
-    public bool Matches(SourceOrigin origin, ITypeSymbol target) =>
-        origin.Identity is { } identity && identity == target.GetDocumentationCommentId() &&
-        ProjectOf(origin) is { } project && project.Compilation.Assembly.Identity.Equals(target.ContainingAssembly?.Identity);
+    public bool Matches(SourceOrigin origin, string identity, AssemblyIdentity assembly) =>
+        origin.Identity == identity && ProjectOf(origin) is { } project && project.Compilation.Assembly.Identity.Equals(assembly);
+
+    /// <summary>
+    /// Maps a diagnostic's authored file and line to a portable line anchor. Other location text is not a position.
+    /// </summary>
+    /// <param name="location">The generator's diagnostic location.</param>
+    /// <returns>The source position, when it identifies one authored source line.</returns>
+    public SourceRange? DiagnosticRangeOf(string? location)
+    {
+        if (location is null || LineAnchor(location) is not { } anchor)
+        {
+            return null;
+        }
+
+        var sources = projects.SelectMany(project => project.AuthoredSyntaxTrees
+            .Where(tree => tree.FilePath == anchor.Path).Select(tree => (Project: project, Tree: tree)));
+        if (sources.Take(2).ToArray() is not [var source])
+        {
+            return null;
+        }
+
+        var lines = source.Tree.GetText().Lines;
+        return anchor.Line <= lines.Count
+            ? RangeFor(Location.Create(source.Tree, new TextSpan(lines[anchor.Line - 1].Start, 0)), source.Project)
+            : null;
+    }
 
     /// <summary>
     /// Gets the source range of a declaration.
@@ -82,10 +108,7 @@ internal sealed class SourceDeclarations(IReadOnlyList<DotNetProjectCompilation>
     /// </remarks>
     public SourceRange? RangeOf(SourceOrigin origin)
     {
-        if (ProjectOf(origin) is not { } project ||
-            project.SourceContext?.Files.ContainsKey(origin.Tree!) == false ||
-            DotNetSource.RangeForProject(Location.Create(origin.Tree!, origin.Span), project) is not { } range ||
-            !IsPortable(range.Path))
+        if (ProjectOf(origin) is not { } project || RangeFor(Location.Create(origin.Tree!, origin.Span), project) is not { } range)
         {
             return null;
         }
@@ -94,6 +117,30 @@ internal sealed class SourceDeclarations(IReadOnlyList<DotNetProjectCompilation>
 
         return range;
     }
+
+    static (ArtifactKind Kind, string Identity, AssemblyIdentity Assembly)? TargetIdentity(ArtifactKind kind, ITypeSymbol target) =>
+        target.ContainingAssembly is { } assembly && target.GetDocumentationCommentId() is { } identity
+            ? (kind, identity, assembly.Identity)
+            : null;
+
+    static (string Path, int Line)? LineAnchor(string location)
+    {
+        var separator = location.LastIndexOf(':');
+        if (separator < 1 || !int.TryParse(location.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var line))
+        {
+            return null;
+        }
+
+        return line > 0 ? (location[..separator], line) : null;
+    }
+
+    static SourceRange? RangeFor(Location location, DotNetProjectCompilation project) =>
+        project.SourceContext?.Files.ContainsKey(location.SourceTree!) != false &&
+        DotNetSource.RangeForProject(location, project) is { } range && IsPortable(range.Path) && HasPortableFileIdentity(range)
+            ? range
+            : null;
+
+    static bool HasPortableFileIdentity(SourceRange range) => range.FileIdentity is null || IsPortable(range.FileIdentity.Path);
 
     static bool IsPortable(string path) =>
         path == path.Trim() &&

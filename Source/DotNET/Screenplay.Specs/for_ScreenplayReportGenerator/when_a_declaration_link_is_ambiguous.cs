@@ -13,9 +13,10 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayReportGenerator;
 public class when_a_declaration_link_is_ambiguous : Specification
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void should_not_link_either_claim_when_the_address_is_ambiguous(bool twoPrintedDeclarations)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void should_not_link_either_claim_when_the_address_is_ambiguous(bool twoPrintedDeclarations, bool claimWithoutSource)
     {
         var project = ReportProjects.For(Analyzed.Compile(RenderedEnumCommandSources.Sources()));
         var run = new ScreenplayGenerator().Run([project], new());
@@ -31,7 +32,11 @@ public class when_a_declaration_link_is_ambiguous : Specification
             {
                 Slices = run.EmittedModel.Slices.Select(item => item != slice ? item : item with
                 {
-                    Commands = item.Commands.Select(command => command with { Name = "RecordStatus" })
+                    Commands = item.Commands.Select(command => command.Name == "RecordStatus" ? command : command with
+                    {
+                        Name = "RecordStatus",
+                        DeclaredAt = claimWithoutSource ? default : command.DeclaredAt
+                    })
                 })
             }
         };

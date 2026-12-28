@@ -200,12 +200,12 @@ static void WriteWithReport(IReadOnlyList<DotNetProjectCompilation> projects, Sc
 
 The report can be missing even when the document is there. `Report` is null when the facts were not admitted, and `AdmissionDiagnostics` says why. When reporting itself was refused, `Report.Refusals` says why.
 
-Set `SourceContext` on each `DotNetProjectCompilation` to get file paths in the report. The report JSON contains no absolute paths. If a diagnostic message may contain a file path, the report replaces it with a reference to the generation diagnostics, which keep the original text.
+Set `SourceContext` on each `DotNetProjectCompilation` to get file paths in the report. The report JSON contains no absolute paths. If a diagnostic message may contain a file path, the report replaces it with a reference to the generation diagnostics, which keep the original text. Messages in `Report.Presentation` can quote source text.
 
 The report does not trace everything:
 
-- `OmittedDeclarations` lists the declarations that have no fact in the report, with a reason. Reactors are always listed there, and so is a specification without exactly one certain target.
-- A fact that cannot be matched to one printed declaration stays `unresolved` in the report.
+- `OmittedDeclarations` lists the model's artifact and specification declarations that have no fact, with a reason. Publications contribute projection facts when their source is known. Reactors, captures, constraints, screens and policies are unsupported, as are declarations such as graph projections and event sources when emitted. Container headings and in-body directives are not listed.
+- A fact that cannot be matched to one printed declaration stays `unresolved` in the report. Facts for specification rows folded into a case table stay unresolved because the rows no longer have individual printed declarations.
 
 The report uses preview schema `0.5`, which may change between minor versions of Screenplay.Generation.
 

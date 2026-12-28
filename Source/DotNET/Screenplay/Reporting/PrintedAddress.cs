@@ -91,5 +91,5 @@ internal sealed record PrintedAddress(string Kind, string Container, string Name
             .Concat(slice.Queries.Select(_ => Of(ArtifactKind.Query, container, _.Name)))
             .Concat((slice.ReadModels ?? []).Select(_ => Of(ArtifactKind.ReadModel, container, _.Name)))
             .Concat(slice.Projections.Select(_ => Of(ArtifactKind.Projection, container, _.Name)))
-            .Concat(slice.Specifications.Select(_ => OfSpecification(container, _.Name)));
+            .Concat(slice.Specifications.Where(_ => !_.Cases.Any()).Select(_ => OfSpecification(container, _.Name)));
 }

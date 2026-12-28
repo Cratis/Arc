@@ -35,13 +35,11 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
         var recovered = artifacts.Select(RecoverArtifact)
             .Concat(model.Slices.SelectMany(slice => slice.Specifications.Select(specification => RecoverScenario(specification, slice, artifacts))))
             .ToArray();
-        var reactorOmissions = model.Slices.SelectMany(slice => slice.Reactors).Select(reactor =>
-            new ScreenplayReportOmission("reactor", reactor.Name, ScreenplayReportOmissionReason.UnsupportedDeclaration));
 
         return (
             recovered.Select(entry => entry.Fact).OfType<GenerationFact>()
                 .DistinctBy(fact => fact.Id).OrderBy(fact => fact.Id.Value, StringComparer.Ordinal).ToArray(),
-            Array.AsReadOnly(recovered.Select(entry => entry.Omission).OfType<ScreenplayReportOmission>().Concat(reactorOmissions).ToArray()));
+            recovered.Select(entry => entry.Omission).OfType<ScreenplayReportOmission>().ToArray());
     }
 
     /// <summary>
@@ -49,9 +47,10 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
     /// </summary>
     /// <param name="kind">The kind of the artifact.</param>
     /// <param name="origin">Where it was declared.</param>
+    /// <param name="isPublication">Whether it is a publication, which can share a declaring type with an ordinary projection.</param>
     /// <returns>The identity, or <see langword="null"/> when its declaration cannot be resolved.</returns>
-    public FactId? ArtifactId(ArtifactKind kind, SourceOrigin origin) =>
-        declarations.SubjectOf(origin) is { } subject ? IdOf(kind.ToString(), subject) : null;
+    public FactId? ArtifactId(ArtifactKind kind, SourceOrigin origin, bool isPublication = false) =>
+        declarations.SubjectOf(origin) is { } subject ? ArtifactId(kind, subject, isPublication) : null;
 
     /// <summary>
     /// Gets the identity of the fact about a specification.
@@ -60,6 +59,9 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
     /// <returns>The identity, or <see langword="null"/> when its declaration cannot be resolved.</returns>
     public FactId? ScenarioId(SpecificationModel specification) =>
         declarations.SubjectOf(specification.DeclaredAt) is { } subject ? ScenarioId(subject) : null;
+
+    static FactId ArtifactId(ArtifactKind kind, SubjectId subject, bool isPublication) =>
+        IdOf(isPublication ? "Projection:publication" : kind.ToString(), subject);
 
     static FactId ScenarioId(SubjectId subject) => IdOf("Specification", subject);
 
@@ -83,7 +85,7 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
 
         return new()
         {
-            Id = IdOf(declaration.Kind.ToString(), subject),
+            Id = ArtifactId(declaration.Kind, subject, declaration.IsPublication),
             Subject = subject,
             Evidence = EvidenceOf(range),
             Definition = new() { Key = new() { Subject = subject, Kind = declaration.Kind }, Name = declaration.Name, File = range?.Path }
@@ -123,6 +125,7 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
     /// <returns>The key of the artifact, or <see langword="null"/> when no single one is certain.</returns>
     ArtifactKey? TargetOf(SpecificationModel specification, SliceModel slice, IEnumerable<ModelDeclaration> artifacts) =>
         CandidatesFor(specification, slice, artifacts).Take(2).ToArray() is [var candidate] &&
+        (specification.Publication is null || candidate.IsPublication) &&
         declarations.SubjectOf(candidate.DeclaredAt) is { } subject
             ? new() { Subject = subject, Kind = candidate.Kind }
             : null;
@@ -132,9 +135,20 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
         {
             { Read: { } read } => slice.Queries.Where(query => query.Name == read.Query)
                 .Select(query => new ModelDeclaration(ArtifactKind.Query, query.Name, query.DeclaredAt)),
-            { Reactor: not null } or { Publication: not null } => [],
-            _ => declarations.TargetOf(specification.DeclaredAt) is { } target
-                ? artifacts.Where(artifact => artifact.Kind == target.Kind && declarations.Matches(artifact.DeclaredAt, target.Symbol))
-                : []
+            { Reactor: not null } => [],
+            { Publication: not null } => PublicationCandidates(specification.PublicationTarget, artifacts),
+            _ => TypedCandidates(specification.DeclaredAt, artifacts)
         };
+
+    IEnumerable<ModelDeclaration> TypedCandidates(SourceOrigin origin, IEnumerable<ModelDeclaration> artifacts) =>
+        declarations.TargetOf(origin) is { } target
+            ? artifacts.Where(artifact => artifact.Kind == target.Kind && declarations.Matches(artifact.DeclaredAt, target.Identity, target.Assembly))
+            : [];
+
+    // An ordinary projection on the same source type would have the same artifact key.
+    static IEnumerable<ModelDeclaration> PublicationCandidates(SourceOrigin origin, IEnumerable<ModelDeclaration> artifacts) =>
+        origin.Tree is null ? [] : artifacts.Where(artifact => artifact.Kind == ArtifactKind.Projection && IsAt(artifact.DeclaredAt, origin));
+
+    static bool IsAt(SourceOrigin candidate, SourceOrigin target) =>
+        candidate.Tree == target.Tree && candidate.Span == target.Span && candidate.Identity == target.Identity;
 }
