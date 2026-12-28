@@ -169,7 +169,11 @@ internal sealed class RenderedPublicationSpecification(SemanticModels models, Sc
 
         var action = new SpecificationStateModel(delivery.Source.Name, SpecificationStateKind.Event, Mappings(body.Inputs)) { For = body.EventSource.Literal };
         var expectedEvent = new SpecificationStateModel(target.Name, SpecificationStateKind.Event, Mappings(body.Outputs));
-        return new(name, [], action, [expectedEvent], []) { Publication = shape.TypeName };
+        return new(name, [], action, [expectedEvent], [])
+        {
+            Publication = shape.TypeName,
+            DeclaredAt = SourceOrigin.Of(context.Type)
+        };
     }
 
     string? MarkedValue(ScenarioContext context, Delivery delivery, INamedTypeSymbol target, ScenarioBody body)
