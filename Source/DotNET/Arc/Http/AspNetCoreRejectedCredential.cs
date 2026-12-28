@@ -58,7 +58,9 @@ internal static class AspNetCoreRejectedCredential
         return scheme is not null && await Evaluate(context, [scheme.Name], [scheme.Name], context.RequestAborted);
     }
 
-    // ASP.NET Core stores only successful results. A failure comes from the application, and which credential it judged is unknown.
+    /// <summary>Checks for a failure stored by the application, because ASP.NET Core stores only successful results.</summary>
+    /// <param name="context">The ASP.NET Core request context.</param>
+    /// <returns>Whether a failure is stored. It is unknown which credential was judged, so it is never excused.</returns>
     static bool ApplicationStoredFailure(HttpContext context) =>
         context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null;
 
