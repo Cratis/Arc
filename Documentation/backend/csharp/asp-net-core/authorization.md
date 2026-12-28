@@ -174,7 +174,7 @@ For a portable scoped policy, use [Core named policies](../core/authorization.md
 
 An attribute's `AuthenticationSchemes`, together with schemes contributed by its policy, selects the identities used for authentication, role checks, and policy evaluation. Register every scheme before startup. Arc calls ASP.NET Core's authentication service for each named scheme and combines the authenticated identities from successful schemes. If none authenticates, Arc denies access without falling back to the default principal.
 
-When an operation requires authorization or uses the caller's identity, Arc also checks the default scheme and every scheme the operation names for a rejected credential. If one of them fails, Arc responds with HTTP 401, even if another scheme accepted the request. A scheme that finds no credential of its own must return `NoResult`, not `Fail`.
+When an operation requires authorization or uses the caller's identity, Arc also checks these schemes for a rejected credential: the default scheme, every scheme the operation or its policy names, and every scheme in `FallbackPolicy` when that policy governs the endpoint. If one of them fails, Arc responds with HTTP 401, even if another scheme accepted the request. A scheme that finds no credential of its own must return `NoResult`, not `Fail`.
 
 Arc runs a scheme-selected command or query in a fresh execution service scope. During execution, `ICurrentPrincipalAccessor` and `IHttpContextAccessor.HttpContext.User` expose the selected identity. The HTTP accessor supplies an operation-local native context: selected `User` and `RequestServices` do not replace those on the shared connection, while unrelated request features still come from the live request. Arc restores the prior request services, principal, and tenant cache afterward.
 
@@ -182,7 +182,7 @@ If you register an HTTP accessor before adding Arc, Arc decorates it and retains
 
 #### Accept bearer tokens from several issuers
 
-Each JWT bearer handler fails a token from an issuer it does not know. A policy that names two of them therefore refuses every token, because one handler always fails. Register one [policy scheme](https://learn.microsoft.com/aspnet/core/security/authentication/policyschemes) that sends each token to the right handler:
+Each JWT bearer handler fails a token from an issuer it does not know. An operation whose policy names two of them therefore refuses every token, because one handler always fails. Register one [policy scheme](https://learn.microsoft.com/aspnet/core/security/authentication/policyschemes) that sends each token to the right handler:
 
 ```csharp
 using Microsoft.AspNetCore.Authorization;

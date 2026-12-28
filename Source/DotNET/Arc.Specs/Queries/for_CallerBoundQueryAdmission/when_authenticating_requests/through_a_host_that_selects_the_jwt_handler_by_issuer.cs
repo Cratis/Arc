@@ -140,8 +140,15 @@ public partial class through_the_http_hosts
             .AddPolicyScheme(_issuerSelector, null, options => options.ForwardDefaultSelector = SelectSchemeByIssuer)
             .AddJwtBearer(_issuerA, options => ConfigureJwt(options, _issuerA, _keyA))
             .AddJwtBearer(_issuerB, options => ConfigureJwt(options, _issuerB, _keyB));
-        builder.Services.AddAuthorizationBuilder()
-            .SetDefaultPolicy(new AuthorizationPolicyBuilder(policySchemes.Length > 0 ? policySchemes : [_issuerSelector]).RequireAuthenticatedUser().Build());
+        var authorization = builder.Services.AddAuthorizationBuilder()
+            .SetDefaultPolicy(new AuthorizationPolicyBuilder(_issuerSelector).RequireAuthenticatedUser().Build());
+        if (policySchemes.Length > 0)
+        {
+            // MVC takes schemes from the default policy, Arc's model-bound operations from the fallback policy.
+            var policy = new AuthorizationPolicyBuilder(policySchemes).RequireAuthenticatedUser().Build();
+            authorization.SetDefaultPolicy(policy).SetFallbackPolicy(policy);
+        }
+
         RegisterJwtArtifacts(builder.Services, probe);
 
         var app = builder.Build();
