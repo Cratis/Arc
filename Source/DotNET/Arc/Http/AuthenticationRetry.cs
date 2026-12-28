@@ -55,6 +55,7 @@ internal static class AuthenticationRetry
     /// <returns>The retry result, or null when it could not be determined.</returns>
     internal static async Task<AuthenticateResult?> WithoutBearer(HttpContext context, string scheme, BearerPresentation presentation)
     {
+        long? bodyPosition = null;
         try
         {
             if (IsRetry(context))
@@ -62,6 +63,7 @@ internal static class AuthenticationRetry
                 return null;
             }
 
+            bodyPosition = KeepBody(context);
             await using var scope = context.RequestServices.CreateAsyncScope();
             var features = CopyFeatures(context, out var resetOpenIddict);
             var retry = Create(context, scope.ServiceProvider, presentation, features);
@@ -77,6 +79,26 @@ internal static class AuthenticationRetry
         {
             return null;
         }
+        finally
+        {
+            if (bodyPosition is { } position)
+            {
+                context.Request.Body.Position = position;
+            }
+        }
+    }
+
+    static long? KeepBody(HttpContext context)
+    {
+        // Without a bearer, a scheme can look for a token in the form. The operation must still get the whole body.
+        // A started response belongs to a connection, which overlapping operations share.
+        if (context.Response.HasStarted || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false })
+        {
+            return null;
+        }
+
+        context.Request.EnableBuffering();
+        return context.Request.Body.Position;
     }
 
     static FeatureCollection CopyFeatures(HttpContext context, out bool resetOpenIddict)
