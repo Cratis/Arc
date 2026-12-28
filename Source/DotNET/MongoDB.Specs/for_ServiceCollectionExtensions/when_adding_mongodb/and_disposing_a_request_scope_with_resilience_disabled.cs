@@ -17,6 +17,7 @@ public class and_disposing_a_request_scope_with_resilience_disabled : for_MongoD
     IMongoClient _first;
     IMongoClient _second;
     long _result;
+    int _disposalsAfterRequestScopes;
     Type _connectionsType;
 
     async Task Because()
@@ -57,12 +58,18 @@ public class and_disposing_a_request_scope_with_resilience_disabled : for_MongoD
             var database = scope.ServiceProvider.GetRequiredService<IMongoDatabase>();
             _result = await database.GetCollection<for_MongoDBClientFactory.given.Document>("docs").CountDocumentsAsync(FilterDefinition<for_MongoDBClientFactory.given.Document>.Empty);
         }
+
+        // The provider closes the shared client when it is disposed at the end of this method, so count before that.
+        _disposalsAfterRequestScopes = NativeDisposals();
     }
 
     [Fact] void should_use_the_disabled_path() => _second.ShouldBeOfExactType<SharedMongoClient>();
     [Fact] void should_use_the_real_connections() => _connectionsType.ShouldEqual(typeof(MongoDBConnections));
     [Fact] void should_reuse_the_cached_root_client() => _second.ShouldBeSame(_first);
-    [Fact] void should_not_dispose_the_native_client() => _native.DidNotReceive().Dispose();
+    [Fact] void should_not_dispose_the_native_client_with_a_request_scope() => _disposalsAfterRequestScopes.ShouldEqual(0);
+    [Fact] void should_dispose_the_native_client_once_with_the_service_provider() => NativeDisposals().ShouldEqual(1);
     [Fact] void should_allow_the_second_scope_to_use_the_collection() => _result.ShouldEqual(42L);
     [Fact] void should_reach_the_native_collection() => _nativeCollection.Received(1).CountDocumentsAsync(Arg.Any<FilterDefinition<for_MongoDBClientFactory.given.Document>>(), Arg.Any<CountOptions>(), Arg.Any<CancellationToken>());
+
+    int NativeDisposals() => _native.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(IDisposable.Dispose));
 }
