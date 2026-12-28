@@ -50,7 +50,7 @@ internal sealed class SharedMongoDBClients(ILogger<MongoDBClientFactory> logger)
         var closing = clients.Select(client => Task.Run(() => Close(client))).ToArray();
         if (!Task.WaitAll(closing, CloseTimeout))
         {
-            logger.ClosingSharedClientsTimedOut(closing.Count(_ => !_.IsCompleted), CloseTimeout);
+            Report(() => logger.ClosingSharedClientsTimedOut(closing.Count(_ => !_.IsCompleted), CloseTimeout));
         }
     }
 
@@ -62,14 +62,22 @@ internal sealed class SharedMongoDBClients(ILogger<MongoDBClientFactory> logger)
     /// <exception cref="ObjectDisposedException">The clients are closed.</exception>
     internal IMongoClient Create(Func<IMongoClient> createClient)
     {
-        // Creating inside the lock prevents a client from being created after disposal, when nothing would close it.
+        ThrowIfDisposed();
+
+        // Created outside the lock: the application's cluster event subscribers run here and must not hold up disposal.
+        var client = createClient();
         lock (_lock)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(MongoDBClientFactory));
-            var client = createClient();
-            _clients.Add(client);
-            return client;
+            if (!_disposed)
+            {
+                _clients.Add(client);
+                return client;
+            }
         }
+
+        // Disposed while the client was created, so nothing else would close it.
+        Close(client);
+        throw new ObjectDisposedException(typeof(MongoDBClientFactory).FullName);
     }
 
     /// <summary>
@@ -77,6 +85,18 @@ internal sealed class SharedMongoDBClients(ILogger<MongoDBClientFactory> logger)
     /// </summary>
     /// <exception cref="ObjectDisposedException">The clients are closed.</exception>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), typeof(MongoDBClientFactory));
+
+    static void Report(Action log)
+    {
+        try
+        {
+            log();
+        }
+        catch
+        {
+            // A logging provider can already be shut down. That must not stop the service provider from being disposed.
+        }
+    }
 
     void Close(IMongoClient client)
     {
@@ -86,7 +106,7 @@ internal sealed class SharedMongoDBClients(ILogger<MongoDBClientFactory> logger)
         }
         catch (Exception ex)
         {
-            logger.ClosingSharedClientFailed(ex);
+            Report(() => logger.ClosingSharedClientFailed(ex));
         }
     }
 }
