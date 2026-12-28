@@ -29,7 +29,7 @@ internal static class AspNetCoreRejectedCredential
         }
 
         var schemes = await SelectSchemes(context.RequestServices, target, policy, policyProvider);
-        return await Evaluate(context, schemes, cancellationToken);
+        return await Evaluate(context, schemes.All, schemes.Identity, cancellationToken);
     }
 
     /// <summary>Checks only the schemes selected by an MVC authorization policy.</summary>
@@ -40,15 +40,15 @@ internal static class AspNetCoreRejectedCredential
     {
         if (policy.AuthenticationSchemes.Count > 0)
         {
-            return await Evaluate(context, policy.AuthenticationSchemes, context.RequestAborted);
+            return await Evaluate(context, policy.AuthenticationSchemes, policy.AuthenticationSchemes, context.RequestAborted);
         }
 
         var provider = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
         var scheme = provider is null ? null : await provider.GetDefaultAuthenticateSchemeAsync();
-        return scheme is not null && await Evaluate(context, [scheme.Name], context.RequestAborted);
+        return scheme is not null && await Evaluate(context, [scheme.Name], [scheme.Name], context.RequestAborted);
     }
 
-    static async Task<bool> Evaluate(HttpContext context, IEnumerable<string> schemes, CancellationToken cancellationToken)
+    static async Task<bool> Evaluate(HttpContext context, IEnumerable<string> schemes, IReadOnlyCollection<string> identitySchemes, CancellationToken cancellationToken)
     {
         var authentication = context.RequestServices.GetService<IAuthenticationService>();
         if (authentication is null)
@@ -72,7 +72,11 @@ internal static class AspNetCoreRejectedCredential
             var result = await Ask(context, authentication, scheme);
             if (result is { Succeeded: true, Ticket: { } ticket })
             {
-                accepted.Add(new(scheme, ticket.AuthenticationScheme));
+                // A scheme that does not supply the operation's identity cannot excuse one that does.
+                if (identitySchemes.Contains(scheme))
+                {
+                    accepted.Add(new(scheme, ticket.AuthenticationScheme));
+                }
             }
             else if (result is null || result.Failure is not null)
             {
@@ -158,30 +162,31 @@ internal static class AspNetCoreRejectedCredential
         return false;
     }
 
-    static async Task<HashSet<string>> SelectSchemes(
+    static async Task<SelectedSchemes> SelectSchemes(
         IServiceProvider services,
         MemberInfo? target,
         AuthorizationPolicy? policy,
         IAuthorizationPolicyProvider? policyProvider)
     {
-        var schemes = new HashSet<string>(StringComparer.Ordinal);
+        // The operation's own schemes supply its identity, then the endpoint policy's, then the default.
         var schemeProvider = services.GetService<IAuthenticationSchemeProvider>();
-        if (schemeProvider is not null && await schemeProvider.GetDefaultAuthenticateSchemeAsync() is { } defaultScheme)
+        var defaultScheme = schemeProvider is null ? null : await schemeProvider.GetDefaultAuthenticateSchemeAsync();
+        HashSet<string> identity = defaultScheme is null ? [] : [defaultScheme.Name];
+        var all = new HashSet<string>(identity, StringComparer.Ordinal);
+        if (policy?.AuthenticationSchemes.Count > 0)
         {
-            schemes.Add(defaultScheme.Name);
+            identity = [.. policy.AuthenticationSchemes];
+            all.UnionWith(identity);
         }
 
-        if (policy is not null)
-        {
-            schemes.UnionWith(policy.AuthenticationSchemes);
-        }
-
+        var operation = new HashSet<string>(StringComparer.Ordinal);
         if (target is not null)
         {
-            await AddArcSchemes(services, target, schemes, policyProvider);
+            await AddArcSchemes(services, target, operation, policyProvider);
         }
 
-        return schemes;
+        all.UnionWith(operation);
+        return new(all, operation.Count > 0 ? operation : identity);
     }
 
     static Task<AuthorizationPolicy?> EndpointPolicy(Endpoint? endpoint, IAuthorizationPolicyProvider? provider) =>
@@ -213,6 +218,8 @@ internal static class AspNetCoreRejectedCredential
 
     static Task<AuthorizationPolicy?> NamedPolicy(string? name, IAuthorizationPolicyProvider? provider) =>
         provider is null || string.IsNullOrEmpty(name) ? Task.FromResult<AuthorizationPolicy?>(null) : provider.GetPolicyAsync(name);
+
+    readonly record struct SelectedSchemes(HashSet<string> All, HashSet<string> Identity);
 
     readonly record struct AcceptedScheme(string Name, string TicketScheme);
 }
