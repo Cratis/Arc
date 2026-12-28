@@ -9,7 +9,7 @@ This page exposes one command and one query as MCP tools, authorizes a client wi
 
 - An Arc application with [capability hosting](../capability-hosting.md) and a verified caller installation. This page uses the [PAT installation](../asp-net-core/personal-access-token-adapters.md#compose-browser-issuance-and-pat-callers), which needs the three PAT adapters (`IPatAuthority`, `IPatRecoveryEpoch`, `IPatPolicy`) registered. For local development you can use the [development adapters](#local-development-adapters) instead.
 - A way to issue a PAT to a signed-in person. Arc does not provide an issuance endpoint; `IPersonalAccessTokens.Issue` is what your own endpoint calls.
-- The `Cratis.Arc.Mcp` package referenced by the host.
+- The `Cratis.Arc.Mcp` and `Cratis.Arc.PersonalAccessTokens` packages referenced by the host.
 
 ## 1. Mark a command and a query
 
