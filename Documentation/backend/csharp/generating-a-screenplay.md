@@ -161,6 +161,54 @@ Paths stay readable because they are written relative to the directory all the p
 
 Compilations are sorted by assembly name before analysis, with the first source path breaking ties, so host enumeration order does not determine the document order. If two projects declare the same artifact name in one slice, the generator keeps the first and reports `SP0037`.
 
+### Get a report with the document
+
+A custom host can also get a generation report: a JSON document that traces declarations in the `.play` file to their source and lists what the generator could not represent. Use `ScreenplayReportGenerator` with the same projects and options:
+
+```csharp
+using Cratis.Arc.Screenplay;
+using Cratis.Screenplay.Generation.DotNet;
+
+static void WriteWithReport(IReadOnlyList<DotNetProjectCompilation> projects, ScreenplayOptions options)
+{
+    var result = new ScreenplayReportGenerator().Generate(projects, options);
+    File.WriteAllText("Library.play", result.Generation.Source);
+
+    foreach (var diagnostic in result.AdmissionDiagnostics)
+    {
+        Console.Error.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
+    }
+
+    foreach (var refusal in result.Report?.Refusals ?? [])
+    {
+        Console.Error.WriteLine($"{refusal.Code}: {refusal.Message}");
+    }
+
+    foreach (var omission in result.OmittedDeclarations)
+    {
+        Console.Error.WriteLine($"{omission.Kind} {omission.Name}: {omission.Reason}");
+    }
+
+    if (result.Report?.Report is not null)
+    {
+        File.WriteAllBytes("Library.report.json", [.. result.Report.CanonicalBytes]);
+    }
+}
+```
+
+`result.Generation` is what `ScreenplayGenerator` returns for the same input: the same text, model and diagnostics. The report comes from the same run.
+
+The report can be missing even when the document is there. `Report` is null when the facts were not admitted, and `AdmissionDiagnostics` says why. When reporting itself was refused, `Report.Refusals` says why.
+
+Set `SourceContext` on each `DotNetProjectCompilation` to get file paths in the report. The report JSON contains no absolute paths. If a diagnostic message may contain a file path, the report replaces it with a reference to the generation diagnostics, which keep the original text.
+
+The report does not trace everything:
+
+- `OmittedDeclarations` lists the declarations that have no fact in the report, with a reason. Reactors are always listed there, and so is a specification without exactly one certain target.
+- A fact that cannot be matched to one printed declaration stays `unresolved` in the report.
+
+The report uses preview schema `0.5`, which may change between minor versions of Screenplay.Generation.
+
 ## Inline events and destinations
 
 An event used by exactly one production site can appear as `produces event <Name>` inside its command. The generator counts production sites across every analyzed project, including reactors and other application code but excluding specification fixtures and `nameof` references. Runtime-typed appends and projects outside the analyzed set are not counted. Values whose event type is only known at runtime are not counted. It only inlines a local generation-one event in the same slice when the command has a required scalar identifier, the production is unconditional, and every payload member has a supported mapping. Tombstones, compensations, unsupported shapes, and payload copies of the identifier stay standalone.
