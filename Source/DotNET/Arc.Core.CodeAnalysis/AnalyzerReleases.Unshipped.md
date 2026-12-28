@@ -34,3 +34,6 @@ ARC0030|Arc|Info|Composite key requires accessor registration
 ARC0031|Arc|Info|Command key properties are read through reflection
 ARC0033|Arc|Disabled|Specification file is not completely wrapped in a Debug guard (disabled by default)
 ARC0034|Arc|Disabled|Command or query does not declare an explicit authorization decision (disabled by default)
+ARC0035|Arc|Warning|Service locator used in a slice
+ARC0036|Arc|Warning|Handler has too many dependencies
+ARC0037|Arc|Warning|HTTP request type used in a slice
