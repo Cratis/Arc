@@ -29,4 +29,10 @@ internal sealed record ScreenplayGenerationRun(
 
     /// <summary>Gets the text handed out, empty when the document was refused.</summary>
     public string Source => IsRefused ? string.Empty : Emission.Source;
+
+    /// <summary>
+    /// Gets the generation result handed to the caller.
+    /// </summary>
+    /// <returns>The <see cref="ScreenplayGenerationResult"/>.</returns>
+    public ScreenplayGenerationResult ToResult() => new(Source, Analysis.Model, Diagnostics) { Verification = Verification };
 }

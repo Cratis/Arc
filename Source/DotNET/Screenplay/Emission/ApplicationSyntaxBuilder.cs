@@ -45,6 +45,9 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
     /// <summary>Gets the model after emission admission and version-cap decisions.</summary>
     internal ApplicationModel? EmittedModel { get; private set; }
 
+    /// <summary>Gets the module and features holding the slices of each namespace.</summary>
+    internal IReadOnlyDictionary<string, string[]>? Containers { get; private set; }
+
     /// <summary>
     /// Builds the document.
     /// </summary>
@@ -235,6 +238,7 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
         }
 
         var builder = new SliceTreeBuilder(naming) { Diagnostics = diagnostics };
+        Containers = builder.Containers;
         var segmentsToSkip = options.SegmentsToSkip ?? 0;
 
         return options.ModulesFromNamespaceRoots

@@ -47,7 +47,8 @@ public class ScreenplayEmitter(IScreenplayPrinter printer, IScreenplayNaming nam
 
         return new(printer.Print(application), application, diagnostics.All)
         {
-            CommandReads = new Verification.GeneratedCommandReads(builder.EmittedModel!, resolved, naming)
+            CommandReads = new Verification.GeneratedCommandReads(builder.EmittedModel!, resolved, naming),
+            Containers = builder.Containers
         };
     }
 }

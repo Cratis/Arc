@@ -53,16 +53,21 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
     /// the same answer. Emitting resolves too, because a host can emit a model without ever generating, but options
     /// that are resolved answer with themselves and nothing is resolved twice on the way through.
     /// </remarks>
-    public ScreenplayGenerationResult Generate(IReadOnlyList<Compilation> compilations, ScreenplayOptions options)
-    {
-        var run = Run(compilations, options);
-
-        return new(run.Source, run.Analysis.Model, run.Diagnostics) { Verification = run.Verification };
-    }
+    public ScreenplayGenerationResult Generate(IReadOnlyList<Compilation> compilations, ScreenplayOptions options) =>
+        Run(compilations, options).ToResult();
 
     /// <inheritdoc/>
     public ScreenplayGenerationResult Generate(IReadOnlyList<DotNetProjectCompilation> projects, ScreenplayOptions options) =>
-        Generate([.. projects.Select(_ => _.Compilation)], options with
+        Run(projects, options).ToResult();
+
+    /// <summary>
+    /// Runs generation from the supplied projects and keeps everything it went through.
+    /// </summary>
+    /// <param name="projects">The projects to read.</param>
+    /// <param name="options">The generation options.</param>
+    /// <returns>The <see cref="ScreenplayGenerationRun"/>.</returns>
+    internal ScreenplayGenerationRun Run(IReadOnlyList<DotNetProjectCompilation> projects, ScreenplayOptions options) =>
+        Run([.. projects.Select(_ => _.Compilation)], options with
         {
             DeclarationCompilations = projects.Where(project => project.Role == DotNetProjectRole.Application)
                 .Select(project => project.Compilation).ToHashSet()

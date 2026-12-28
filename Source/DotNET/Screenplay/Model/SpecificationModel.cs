@@ -84,4 +84,7 @@ public record SpecificationModel(
     /// Gets why an attempted caller setup could not be stated exactly.
     /// </summary>
     internal string? CallerFailure { get; init; }
+
+    /// <summary>Gets where the specification was declared, when it was recovered from authored source.</summary>
+    internal SourceOrigin DeclaredAt { get; init; }
 }
