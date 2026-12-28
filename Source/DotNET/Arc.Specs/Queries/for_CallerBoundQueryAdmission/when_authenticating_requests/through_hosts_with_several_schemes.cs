@@ -66,7 +66,8 @@ public partial class through_the_http_hosts
         WebSocket = 3,
         SsePost = 4,
         SseGet = 5,
-        Mvc = 6
+        Mvc = 6,
+        MvcForm = 7
     }
 
     public enum JwtPresentation
@@ -89,7 +90,8 @@ public partial class through_the_http_hosts
         SingleUseHeader = 15,
         CookieAndRefusedCaller = 16,
         StoredFailure = 17,
-        HttpAccessor = 18
+        HttpAccessor = 18,
+        OpenIddictWithoutSelector = 19
     }
 
     [Theory]
@@ -155,6 +157,10 @@ public partial class through_the_http_hosts
     [InlineData(JwtOperation.Mvc)]
     public async Task should_refuse_a_failure_that_the_application_stored(JwtOperation operation) =>
         (await RequestWithSeveralSchemes(operation, JwtPresentation.StoredFailure)).ShouldEqual((HttpStatusCode.Unauthorized, string.Empty));
+
+    [Fact]
+    public async Task should_give_the_operation_the_form_when_a_scheme_looks_for_a_token_in_it() =>
+        (await RequestWithSeveralSchemes(JwtOperation.MvcForm, JwtPresentation.OpenIddictWithoutSelector)).ShouldEqual((HttpStatusCode.OK, $"{_jwtCaller},submitted"));
 
     [Fact]
     public async Task should_admit_overlapping_subscriptions_when_another_subscription_writes_request_items()
@@ -271,7 +277,7 @@ public partial class through_the_http_hosts
             builder.Services.AddSingleton<IClaimsTransformation, RefuseTokenCallers>();
         }
 
-        if (presentation is JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer)
+        if (presentation is JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer or JwtPresentation.OpenIddictWithoutSelector)
         {
             authentication.AddBearerToken(_identityBearer);
             var configuration = new OpenIddictConfiguration { Issuer = new Uri(_jwtB) };
@@ -314,6 +320,7 @@ public partial class through_the_http_hosts
     static string[] JwtPolicySchemes(JwtPresentation presentation, bool reverse, bool defaultSchemeA) => presentation switch
     {
         JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer => [_selector, _identityBearer],
+        JwtPresentation.OpenIddictWithoutSelector => [_openIddict, _identityBearer],
         JwtPresentation.Selector or JwtPresentation.SelectorWithCookie => [_selector, _jwtA],
         JwtPresentation.StoredFailure => [],
         JwtPresentation.SingleUseHeader => [_singleUse, _jwtA],
@@ -451,6 +458,7 @@ public partial class through_the_http_hosts
                     JwtOperation.Command => await client.PostAsJsonAsync(_jwtCommand + query, new { }, cancellation),
                     JwtOperation.CallerQuery => await client.GetAsync(_jwtCallerQuery + query, cancellation),
                     JwtOperation.Mvc => await client.GetAsync(_jwtMvc + query, cancellation),
+                    JwtOperation.MvcForm => await client.PostAsync(_jwtMvc + query, new FormUrlEncodedContent([new("value", "submitted")]), cancellation),
                     _ => await client.GetAsync(_jwtQuery + query, cancellation)
                 })
                 {
@@ -547,6 +555,13 @@ public partial class through_the_http_hosts
     {
         [HttpGet, MvcAuthorize(Policy = _jwtPolicy)]
         public IActionResult Get() => Ok(probe.Record(User.FindFirst("sub")?.Value));
+
+        [HttpPost, MvcAuthorize(Policy = _jwtPolicy)]
+        public IActionResult Post([FromForm] string? value)
+        {
+            probe.Record(User.FindFirst("sub")?.Value);
+            return Ok(probe.Record(value));
+        }
     }
 
     sealed class SingleUse
