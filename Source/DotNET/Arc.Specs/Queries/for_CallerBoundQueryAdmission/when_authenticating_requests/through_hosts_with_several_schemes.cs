@@ -81,7 +81,8 @@ public partial class through_the_http_hosts
         Selector = 10,
         SelectorWithCookie = 11,
         OpenIddict = 12,
-        IdentityBearer = 13
+        IdentityBearer = 13,
+        DefaultSchemeToken = 14
     }
 
     [Theory]
@@ -106,7 +107,15 @@ public partial class through_the_http_hosts
     [InlineData(JwtOperation.Command)]
     [InlineData(JwtOperation.Query)]
     public async Task should_admit_a_bearer_for_the_operation_scheme_when_the_default_scheme_rejects_it(JwtOperation operation) =>
-        (await RequestWithSeveralSchemes(operation, JwtPresentation.Header, defaultRejects: true)).ShouldEqual((HttpStatusCode.OK, _jwtCaller));
+        (await RequestWithSeveralSchemes(operation, JwtPresentation.Header, defaultSchemeA: true)).ShouldEqual((HttpStatusCode.OK, _jwtCaller));
+
+    [Theory]
+    [InlineData(JwtOperation.Command)]
+    [InlineData(JwtOperation.Query)]
+    [InlineData(JwtOperation.CallerQuery)]
+    [InlineData(JwtOperation.Mvc)]
+    public async Task should_refuse_a_bearer_when_only_the_default_scheme_accepts_it(JwtOperation operation) =>
+        (await RequestWithSeveralSchemes(operation, JwtPresentation.DefaultSchemeToken, defaultSchemeA: true)).ShouldEqual((HttpStatusCode.Unauthorized, string.Empty));
 
     [Theory]
     [InlineData(JwtPresentation.Query)]
@@ -137,7 +146,7 @@ public partial class through_the_http_hosts
         var cancellation = timeout.Token;
         var probe = new JwtExecutionProbe();
         var overlap = new RetryOverlap();
-        await using var host = BuildJwtHost(probe, JwtPresentation.Header, reverse: false, defaultRejects: false, overlap);
+        await using var host = BuildJwtHost(probe, JwtPresentation.Header, reverse: false, defaultSchemeA: false, overlap);
         await host.StartAsync(cancellation);
         var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         var uri = new UriBuilder(address) { Scheme = "ws", Path = ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute }.Uri;
@@ -182,12 +191,12 @@ public partial class through_the_http_hosts
     }
 
     static async Task<(HttpStatusCode, string)> RequestWithSeveralSchemes(
-        JwtOperation operation, JwtPresentation presentation, bool reverse = false, bool defaultRejects = false)
+        JwtOperation operation, JwtPresentation presentation, bool reverse = false, bool defaultSchemeA = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(global::Xunit.TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var probe = new JwtExecutionProbe();
-        await using var host = BuildJwtHost(probe, presentation, reverse, defaultRejects);
+        await using var host = BuildJwtHost(probe, presentation, reverse, defaultSchemeA);
         await host.StartAsync(timeout.Token);
         var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var client = new HttpClient { BaseAddress = new Uri(address) };
@@ -198,7 +207,7 @@ public partial class through_the_http_hosts
         return (status, string.Join(',', probe.Callers));
     }
 
-    static WebApplication BuildJwtHost(JwtExecutionProbe probe, JwtPresentation presentation, bool reverse, bool defaultRejects, RetryOverlap? overlap = null)
+    static WebApplication BuildJwtHost(JwtExecutionProbe probe, JwtPresentation presentation, bool reverse, bool defaultSchemeA, RetryOverlap? overlap = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -210,7 +219,7 @@ public partial class through_the_http_hosts
         });
         var authentication = builder.Services.AddAuthentication(options =>
         {
-            if (defaultRejects)
+            if (defaultSchemeA)
             {
                 options.DefaultAuthenticateScheme = _jwtA;
             }
@@ -225,10 +234,10 @@ public partial class through_the_http_hosts
             .AddPolicyScheme(_selector, null, options => options.ForwardDefaultSelector = context =>
             context.Request.Headers.Authorization.Count > 0 ?
                 presentation is JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer ? _openIddict : _jwtB : _cookies);
-        var schemes = JwtPolicySchemes(presentation, reverse, defaultRejects);
+        var schemes = JwtPolicySchemes(presentation, reverse, defaultSchemeA);
         var authorization = builder.Services.AddAuthorizationBuilder()
             .AddPolicy(_jwtPolicy, policy => policy.AddAuthenticationSchemes(schemes).RequireAuthenticatedUser());
-        if (!defaultRejects)
+        if (!defaultSchemeA)
         {
             authorization.SetFallbackPolicy(new AuthorizationPolicyBuilder(presentation == JwtPresentation.Throwing ? [_jwtB] : schemes)
                 .RequireAuthenticatedUser().Build());
@@ -265,12 +274,12 @@ public partial class through_the_http_hosts
         return app;
     }
 
-    static string[] JwtPolicySchemes(JwtPresentation presentation, bool reverse, bool defaultRejects) => presentation switch
+    static string[] JwtPolicySchemes(JwtPresentation presentation, bool reverse, bool defaultSchemeA) => presentation switch
     {
         JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer => [_selector, _identityBearer],
         JwtPresentation.Selector or JwtPresentation.SelectorWithCookie => [_selector, _jwtA],
         JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection => [_cookies, _jwtA, _jwtB],
-        _ when defaultRejects => [_jwtB],
+        _ when defaultSchemeA => [_jwtB],
         _ when reverse => [_jwtB, _jwtA],
         _ => [_jwtA, _jwtB]
     };
@@ -329,6 +338,7 @@ public partial class through_the_http_hosts
         var value = presentation switch
         {
             JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.RejectedBearer => IssueJwt("https://other.example/", _keyB),
+            JwtPresentation.DefaultSchemeToken => IssueJwt(_jwtA, _keyA),
             JwtPresentation.IdentityBearer => services.GetRequiredService<IOptionsMonitor<BearerTokenOptions>>().Get(_identityBearer)
                 .BearerTokenProtector.Protect(JwtTicket(_identityBearer)),
             _ => IssueJwt(_jwtB, _keyB)
