@@ -31,7 +31,7 @@ internal static class AuthenticationRetry
     /// <param name="services">The isolated service scope.</param>
     /// <returns>The request without the Authorization header.</returns>
     internal static DefaultHttpContext WithoutAuthorization(HttpContext context, IServiceProvider services) =>
-        Create(context, services, BearerPresentation.Authorization, new FeatureCollection(context.Features));
+        Create(context, services, BearerPresentation.Authorization, new FeatureCollection(context.Features), context.Request.Body);
 
     /// <summary>Finds a single, unambiguous bearer presentation.</summary>
     /// <param name="context">The original request context.</param>
@@ -48,14 +48,13 @@ internal static class AuthenticationRetry
         };
     }
 
-    /// <summary>Reauthenticates a scheme against an isolated request lacking the bearer presentation.</summary>
+    /// <summary>Asks a scheme again on an isolated request, with every credential or without the bearer.</summary>
     /// <param name="context">The original request context.</param>
     /// <param name="scheme">The selected scheme name.</param>
-    /// <param name="presentation">The sole bearer presentation.</param>
-    /// <returns>The retry result, or null when it could not be determined.</returns>
-    internal static async Task<AuthenticateResult?> WithoutBearer(HttpContext context, string scheme, BearerPresentation presentation)
+    /// <param name="removed">The sole bearer presentation to leave out, or null to keep it.</param>
+    /// <returns>The result, or null when it could not be determined.</returns>
+    internal static async Task<AuthenticateResult?> Ask(HttpContext context, string scheme, BearerPresentation? removed)
     {
-        long? bodyPosition = null;
         try
         {
             if (IsRetry(context))
@@ -63,10 +62,11 @@ internal static class AuthenticationRetry
                 return null;
             }
 
-            bodyPosition = KeepBody(context);
+            // Without a bearer, a scheme can look for a token in the form.
+            using var body = new OperationBody(context);
             await using var scope = context.RequestServices.CreateAsyncScope();
             var features = CopyFeatures(context, out var resetOpenIddict);
-            var retry = Create(context, scope.ServiceProvider, presentation, features);
+            var retry = Create(context, scope.ServiceProvider, removed, features, body.Isolated);
             using var accessible = (scope.ServiceProvider.GetService<IHttpContextAccessor>() as OperationHttpContextAccessor)?.Begin(retry);
             if (resetOpenIddict && !await InitializeOpenIddict(retry))
             {
@@ -79,26 +79,6 @@ internal static class AuthenticationRetry
         {
             return null;
         }
-        finally
-        {
-            if (bodyPosition is { } position)
-            {
-                context.Request.Body.Position = position;
-            }
-        }
-    }
-
-    static long? KeepBody(HttpContext context)
-    {
-        // Without a bearer, a scheme can look for a token in the form. The operation must still get the whole body.
-        // A started response belongs to a connection, which overlapping operations share.
-        if (context.Response.HasStarted || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false })
-        {
-            return null;
-        }
-
-        context.Request.EnableBuffering();
-        return context.Request.Body.Position;
     }
 
     static FeatureCollection CopyFeatures(HttpContext context, out bool resetOpenIddict)
@@ -166,10 +146,10 @@ internal static class AuthenticationRetry
         return delimiter < 0 ? target : target[..delimiter] + WithoutAccessToken(target[delimiter..]);
     }
 
-    static DefaultHttpContext Create(HttpContext context, IServiceProvider services, BearerPresentation presentation, FeatureCollection features)
+    static DefaultHttpContext Create(HttpContext context, IServiceProvider services, BearerPresentation? removed, FeatureCollection features, Stream body)
     {
         var original = context.Features.Get<IHttpRequestFeature>()!;
-        var removeQuery = presentation == BearerPresentation.Query;
+        var removeQuery = removed == BearerPresentation.Query;
         features.Set<IHttpRequestFeature>(new HttpRequestFeature
         {
             Protocol = original.Protocol,
@@ -179,8 +159,8 @@ internal static class AuthenticationRetry
             Path = original.Path,
             QueryString = removeQuery ? WithoutAccessToken(original.QueryString) : original.QueryString,
             RawTarget = removeQuery ? WithoutRawAccessToken(original.RawTarget) : original.RawTarget,
-            Headers = CopyHeaders(original.Headers, removeAuthorization: !removeQuery),
-            Body = original.Body
+            Headers = CopyHeaders(original.Headers, removeAuthorization: removed == BearerPresentation.Authorization),
+            Body = body
         });
         features.Set<IHttpResponseFeature>(new HttpResponseFeature());
         features.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(Stream.Null));

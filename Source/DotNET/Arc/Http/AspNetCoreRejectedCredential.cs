@@ -80,7 +80,7 @@ internal static class AspNetCoreRejectedCredential
         // ASP.NET Core combines the principals of successful schemes and discards failures.
         // Check the individual outcomes without replacing User.
         var accepted = new List<AcceptedScheme>();
-        var rejected = new List<string>();
+        var rejected = new List<RejectingScheme>();
         var threw = false;
         foreach (var scheme in schemes)
         {
@@ -91,12 +91,12 @@ internal static class AspNetCoreRejectedCredential
                 // A scheme that does not supply the operation's identity cannot excuse one that does.
                 if (identitySchemes.Contains(scheme) && ticket.Principal.Identities.Any(identity => identity.IsAuthenticated))
                 {
-                    accepted.Add(new(scheme, ticket.AuthenticationScheme));
+                    accepted.Add(new(scheme, ticket));
                 }
             }
             else if (result is null || result.Failure is not null)
             {
-                rejected.Add(scheme);
+                rejected.Add(new(scheme, result?.Failure?.GetType()));
                 threw |= result is null;
             }
         }
@@ -144,22 +144,30 @@ internal static class AspNetCoreRejectedCredential
     static async Task<bool> RejectsBesideBearer(
         HttpContext context,
         List<AcceptedScheme> accepted,
-        List<string> rejected,
+        List<RejectingScheme> rejected,
         BearerPresentation presentation,
         CancellationToken cancellationToken)
     {
+        // Each scheme is asked twice in isolation, so that the bearer is all that differs between the answers.
+        // The first answer must repeat the live one. Otherwise the scheme depends on something the isolated request lacks.
         var acceptedBearer = false;
         foreach (var scheme in accepted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var retry = await AuthenticationRetry.WithoutBearer(context, scheme.Name, presentation);
+            if (await AuthenticationRetry.Ask(context, scheme.Name, removed: null) is not { Succeeded: true, Ticket: { } repeated } ||
+                !IsSameCaller(repeated, scheme.Ticket))
+            {
+                return true;
+            }
+
+            var retry = await AuthenticationRetry.Ask(context, scheme.Name, presentation);
             if (retry is not { Failure: null })
             {
                 // The scheme judged something other than the bearer, for example a header that is valid only once.
                 return true;
             }
 
-            acceptedBearer |= !retry.Succeeded || retry.Ticket?.AuthenticationScheme != scheme.TicketScheme;
+            acceptedBearer |= !retry.Succeeded || retry.Ticket?.AuthenticationScheme != scheme.Ticket.AuthenticationScheme;
         }
 
         if (!acceptedBearer)
@@ -170,7 +178,9 @@ internal static class AspNetCoreRejectedCredential
         foreach (var scheme in rejected)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await AuthenticationRetry.WithoutBearer(context, scheme, presentation) is not { Failure: null })
+            var repeated = await AuthenticationRetry.Ask(context, scheme.Name, removed: null);
+            if (repeated?.Failure is null || repeated.Failure.GetType() != scheme.Failure ||
+                await AuthenticationRetry.Ask(context, scheme.Name, presentation) is not { Failure: null })
             {
                 return true;
             }
@@ -178,6 +188,14 @@ internal static class AspNetCoreRejectedCredential
 
         return false;
     }
+
+    static bool IsSameCaller(AuthenticationTicket repeated, AuthenticationTicket live) =>
+        repeated.AuthenticationScheme == live.AuthenticationScheme &&
+        AuthenticatedClaims(repeated).SetEquals(AuthenticatedClaims(live));
+
+    static HashSet<(string? AuthenticationType, string Type, string Value)> AuthenticatedClaims(AuthenticationTicket ticket) =>
+        [.. ticket.Principal.Identities.Where(identity => identity.IsAuthenticated)
+            .SelectMany(identity => identity.Claims.Select(claim => (identity.AuthenticationType, claim.Type, claim.Value)))];
 
     static async Task<SelectedSchemes> SelectSchemes(
         IServiceProvider services,
@@ -238,5 +256,7 @@ internal static class AspNetCoreRejectedCredential
 
     readonly record struct SelectedSchemes(HashSet<string> All, HashSet<string> Identity);
 
-    readonly record struct AcceptedScheme(string Name, string TicketScheme);
+    readonly record struct AcceptedScheme(string Name, AuthenticationTicket Ticket);
+
+    readonly record struct RejectingScheme(string Name, Type? Failure);
 }
