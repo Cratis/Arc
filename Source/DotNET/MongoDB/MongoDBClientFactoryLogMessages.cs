@@ -30,4 +30,7 @@ internal static partial class MongoDBClientFactoryLogMessages
 
     [LoggerMessage(LogLevel.Warning, "A scope sharing a MongoDB client failed to handle an authentication failure")]
     internal static partial void AuthenticationFailureListenerFailed(this ILogger<MongoDBClientFactory> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Failed to close a shared MongoDB client while disposing the client factory")]
+    internal static partial void DisposingSharedClientFailed(this ILogger<MongoDBClientFactory> logger, Exception exception);
 }

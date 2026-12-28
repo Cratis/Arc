@@ -20,6 +20,7 @@ namespace Cratis.Arc.MongoDB;
 /// Creates shared and caller-owned MongoDB clients.
 /// </summary>
 /// <remarks>
+/// Disposing the factory closes the shared clients it created. Caller-owned clients stay open until their owner disposes them.
 /// Initializes a new instance of the <see cref="MongoDBClientFactory"/> class.
 /// </remarks>
 /// <param name="serverResolver"><see cref="IMongoServerResolver"/> for resolving the server.</param>
@@ -31,7 +32,7 @@ public class MongoDBClientFactory(
     IMongoServerResolver serverResolver,
     [FromKeyedServices(Internals.MeterName)] IMeter<IMongoClient> meter,
     IOptions<MongoDBOptions> options,
-    ILogger<MongoDBClientFactory> logger) : IMongoDBClientFactory, IMongoDBOwnedClientFactory
+    ILogger<MongoDBClientFactory> logger) : IMongoDBClientFactory, IMongoDBOwnedClientFactory, IDisposable
 {
     static readonly Lazy<ProxyGenerator> _proxyGenerator = new(static () => new());
 
@@ -39,9 +40,12 @@ public class MongoDBClientFactory(
     readonly Func<MongoClientSettings, IMongoClient> _createClient = settings => new MongoClient(settings);
 #pragma warning restore CA2000 // Dispose objects before losing scope
     readonly ConcurrentDictionary<MongoClientIdentity, IMongoClient> _clients = new();
+    readonly List<IMongoClient> _nativeSharedClients = [];
+    readonly Lock _lifetime = new();
     readonly AuthenticationFailureListeners _failureListeners = new();
     readonly ConcurrentDictionary<string, Lazy<MongoDBClientInstrumentation>> _instrumentation = new();
     readonly IMeter<MongoDBClientFactory>? _alignedMeter;
+    volatile bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MongoDBClientFactory"/> class with additive MongoDB metering.
@@ -86,8 +90,10 @@ public class MongoDBClientFactory(
     /// <see cref="MongoDBConnectionResolutionHooks"/> that asks for a shared client is told when a connection of that
     /// client fails to authenticate.
     /// </remarks>
+    /// <exception cref="ObjectDisposedException">The factory is disposed.</exception>
     public IMongoClient Create(MongoClientSettings settings)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var identity = MongoClientIdentity.From(settings);
 
         // Every scope sharing the client must hear about a failed authentication, not just the one that created it.
@@ -96,10 +102,21 @@ public class MongoDBClientFactory(
             _failureListeners.Register(identity, hooks);
         }
 
-        return _clients.GetOrAdd(
-            identity,
-            static (identity, state) => state.Factory.CreateImplementation(state.Settings, identity),
-            (Factory: this, Settings: settings));
+        if (_clients.TryGetValue(identity, out var existing))
+        {
+            return existing;
+        }
+
+        // Creating under the lock means a client is never created twice and discarded, nor created after disposal: the
+        // driver would keep the cluster of either for the lifetime of the process.
+        lock (_lifetime)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _clients.GetOrAdd(
+                identity,
+                static (identity, state) => state.Factory.CreateImplementation(state.Settings, identity),
+                (Factory: this, Settings: settings));
+        }
     }
 
     /// <inheritdoc/>
@@ -112,7 +129,7 @@ public class MongoDBClientFactory(
     public IMongoClient CreateOwned(MongoClientSettings settings)
     {
         var client = CreateNativeClient(settings, MongoServerKey.Format(settings.Servers), null);
-        var handle = new MongoClientHandle(client, () => DisposeOwnedClient(client));
+        var handle = new MongoClientHandle(client, () => DisposeNativeClient(client));
         try
         {
             return options.Value.EnableResilience ? WrapWithResilience(handle, leaveOpen: false) : handle;
@@ -121,6 +138,36 @@ public class MongoDBClientFactory(
         {
             handle.Dispose();
             throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        IMongoClient[] clients;
+        lock (_lifetime)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            clients = [.. _nativeSharedClients];
+            _nativeSharedClients.Clear();
+            _clients.Clear();
+        }
+
+        foreach (var client in clients)
+        {
+            try
+            {
+                DisposeNativeClient(client);
+            }
+            catch (Exception ex)
+            {
+                logger.DisposingSharedClientFailed(ex);
+            }
         }
     }
 
@@ -159,7 +206,7 @@ public class MongoDBClientFactory(
             interceptors);
     }
 
-    static void DisposeOwnedClient(IMongoClient client)
+    static void DisposeNativeClient(IMongoClient client)
     {
         var cluster = (client as MongoClient)?.Cluster;
         try
@@ -180,6 +227,7 @@ public class MongoDBClientFactory(
     IMongoClient CreateImplementation(MongoClientSettings settings, MongoClientIdentity identity)
     {
         var client = CreateNativeClient(settings, identity.Servers, identity);
+        _nativeSharedClients.Add(client);
         return options.Value.EnableResilience ? WrapWithResilience(client, leaveOpen: true) : new SharedMongoClient(client);
     }
 
