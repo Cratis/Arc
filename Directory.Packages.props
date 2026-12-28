@@ -24,9 +24,9 @@
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" Condition="'$(MSBuildProjectName)' == 'Arc.Specs'" />
     <PackageVersion Update="Microsoft.Bcl.Cryptography" Version="11.0.1" Condition="'$(MSBuildProjectName)' == 'Arc.Specs' AND '$(TargetFramework)' == 'net11.0'" />
     <!-- Cratis -->
-    <PackageVersion Include="Cratis.Chronicle" Version="19.279.0" />
-    <PackageVersion Include="Cratis.Chronicle.AspNetCore" Version="19.279.0" />
-    <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.279.0" />
+    <PackageVersion Include="Cratis.Chronicle" Version="19.279.2" />
+    <PackageVersion Include="Cratis.Chronicle.AspNetCore" Version="19.279.2" />
+    <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.279.2" />
     <PackageVersion Include="Cratis.Fundamentals" Version="7.39.2" />
     <PackageVersion Include="Cratis.Metrics.Roslyn" Version="7.39.2" />
     <PackageVersion Include="Cratis.Screenplay" Version="7.33.0" />
