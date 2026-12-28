@@ -55,6 +55,27 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
     /// </remarks>
     public ScreenplayGenerationResult Generate(IReadOnlyList<Compilation> compilations, ScreenplayOptions options)
     {
+        var run = Run(compilations, options);
+
+        return new(run.Source, run.Analysis.Model, run.Diagnostics) { Verification = run.Verification };
+    }
+
+    /// <inheritdoc/>
+    public ScreenplayGenerationResult Generate(IReadOnlyList<DotNetProjectCompilation> projects, ScreenplayOptions options) =>
+        Generate([.. projects.Select(_ => _.Compilation)], options with
+        {
+            DeclarationCompilations = projects.Where(project => project.Role == DotNetProjectRole.Application)
+                .Select(project => project.Compilation).ToHashSet()
+        });
+
+    /// <summary>
+    /// Runs one generation and keeps everything it went through.
+    /// </summary>
+    /// <param name="compilations">The compilations of the application.</param>
+    /// <param name="options">The generation options.</param>
+    /// <returns>The <see cref="ScreenplayGenerationRun"/>.</returns>
+    internal ScreenplayGenerationRun Run(IReadOnlyList<Compilation> compilations, ScreenplayOptions options)
+    {
         var ordered = AnalyzedCompilations.Ordered(compilations);
         var resolved = options.WithDefaults(AnalyzedCompilations.NameOf(ordered));
         var analysis = analyzer.Analyze(ordered, resolved);
@@ -62,7 +83,7 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
         var reported = analysis.Diagnostics.Concat(candidate.Diagnostics);
         if (reported.Any(AnonymousPolicyAdmission.IsRefusal))
         {
-            return new(string.Empty, analysis.Model, AnonymousPolicyAdmission.DistinctRefusals(reported));
+            return new(analysis, candidate, analysis.Model, AnonymousPolicyAdmission.DistinctRefusals(reported)) { IsRefused = true };
         }
 
         var admitted = new ProtectedReadAdmission(emitter, _verifier).Admit(analysis.Model, resolved, candidate);
@@ -75,17 +96,10 @@ public class ScreenplayGenerator(IApplicationModelAnalyzer analyzer, IScreenplay
         diagnostics.AddRange(admitted.Diagnostics);
         diagnostics.AddRange(productions.Diagnostics);
         var verification = ReportDocumentThatDoesNotCompile(emission, analysis.Diagnostics, diagnostics, resolved, productions.Verification);
+        var emitted = productions.Model ?? admitted.Model ?? analysis.Model;
 
-        return new(emission.Source, analysis.Model, diagnostics.All) { Verification = verification };
+        return new(analysis, emission, emitted, diagnostics.All) { Verification = verification };
     }
-
-    /// <inheritdoc/>
-    public ScreenplayGenerationResult Generate(IReadOnlyList<DotNetProjectCompilation> projects, ScreenplayOptions options) =>
-        Generate([.. projects.Select(_ => _.Compilation)], options with
-        {
-            DeclarationCompilations = projects.Where(project => project.Role == DotNetProjectRole.Application)
-                .Select(project => project.Compilation).ToHashSet()
-        });
 
     /// <summary>
     /// Reads the printed document back and reports syntax and unexpected semantic binding errors.

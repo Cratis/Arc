@@ -36,6 +36,7 @@ public class ReadModelReader(SourcePaths paths, ReadModelCatalog catalog)
 
         catalog.Declare(fullName, new(named, new(named.Name, [])
         {
+            DeclaredAt = Model.SourceOrigin.Of(named),
             Namespace = named.Namespace(),
             FullName = fullName,
             Description = Documentation.SummaryOf(named),

@@ -65,7 +65,10 @@ public class PublicationReader(SemanticModels models)
                 [],
                 [],
                 [],
-                []));
+                []))
+        {
+            DeclaredAt = SourceOrigin.Of(reactor)
+        };
 
     static bool IsPlainText(string text) =>
         text.Length > 0 &&

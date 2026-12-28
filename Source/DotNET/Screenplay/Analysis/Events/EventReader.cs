@@ -55,6 +55,7 @@ public class EventReader(PropertyReader properties, ScreenplayDiagnostics diagno
 
         return new(type.Name, properties.Read(type), Tags.Of(type))
         {
+            DeclaredAt = SourceOrigin.Of(type),
             Description = Documentation.SummaryOf(type),
             Documentation = documentation,
             Id = !string.IsNullOrWhiteSpace(id) && !string.Equals(id, type.Name, StringComparison.Ordinal) ? id : null,

@@ -34,4 +34,9 @@ public record ReadModelModel(string Name, IEnumerable<PropertyModel> Properties)
     /// Gets the repository relative path of the file declaring the read model, when one can be written portably.
     /// </summary>
     public string? File { get; init; }
+
+    /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
 }
