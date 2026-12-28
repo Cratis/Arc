@@ -106,7 +106,7 @@ builder.AddCratisArc(configureBuilder: arc => arc.WithMongoDB(
     configureOptions: options => options.EnableResilience = false));
 ```
 
-With resilience disabled, you receive native exceptions and cancellation, the driver owns retries, and Arc adds no concurrency limit. Database and collection objects come directly from the driver. In either mode, disposing the root client does not dispose the process-shared client; disposing a request scope cannot invalidate later scopes. The shared clients close when the application's service provider is disposed; requesting a client after that throws `ObjectDisposedException`. Derived clients returned by `WithReadConcern`, `WithReadPreference` or `WithWriteConcern` retain native driver behavior and ownership.
+With resilience disabled, you receive native exceptions and cancellation, the driver owns retries, and Arc adds no concurrency limit. Database and collection objects come directly from the driver. In either mode, disposing the root client does not dispose the process-shared client; disposing a request scope cannot invalidate later scopes. The shared clients close when the application's service provider is disposed; requesting a shared client after that throws `ObjectDisposedException`. Closing waits at most five seconds, so a server that has stopped answering does not hold up shutdown. A client you construct yourself from the settings of a shared client uses the same connections and closes with it; use a caller-owned client when it must live longer. Derived clients returned by `WithReadConcern`, `WithReadPreference` or `WithWriteConcern` retain native driver behavior and ownership.
 
 ## Caller-owned clients
 
