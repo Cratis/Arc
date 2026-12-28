@@ -15,10 +15,10 @@ namespace Cratis.Arc.AspNetCore.Http;
 /// <summary>Builds an isolated request for comparing authentication with and without one bearer presentation.</summary>
 internal static class AuthenticationRetry
 {
-    const string _accessToken = "access_token";
-    const string _openIddictAssembly = "OpenIddict.Validation.AspNetCore";
-    const string _openIddictFeature = _openIddictAssembly + ".OpenIddictValidationAspNetCoreFeature";
-    const string _openIddictHandler = _openIddictAssembly + ".OpenIddictValidationAspNetCoreHandler";
+    const string AccessToken = "access_token";
+    const string OpenIddictAssembly = "OpenIddict.Validation.AspNetCore";
+    const string OpenIddictFeature = OpenIddictAssembly + ".OpenIddictValidationAspNetCoreFeature";
+    const string OpenIddictHandler = OpenIddictAssembly + ".OpenIddictValidationAspNetCoreHandler";
 
     /// <summary>Checks whether the request is already an isolated retry.</summary>
     /// <param name="context">The request context.</param>
@@ -38,7 +38,7 @@ internal static class AuthenticationRetry
     internal static BearerPresentation? PresentationOn(HttpContext context)
     {
         var header = context.Request.Headers.Authorization;
-        var query = context.Request.Query[_accessToken];
+        var query = context.Request.Query[AccessToken];
         return (header.Count, query.Count) switch
         {
             (1, 0) when header[0] is { } value && value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && !value.Contains(',') => BearerPresentation.Authorization,
@@ -84,7 +84,7 @@ internal static class AuthenticationRetry
         resetOpenIddict = false;
         foreach (var (featureType, feature) in context.Features)
         {
-            if (IsOpenIddictType(featureType, _openIddictFeature))
+            if (IsOpenIddictType(featureType, OpenIddictFeature))
             {
                 resetOpenIddict = true;
             }
@@ -105,7 +105,7 @@ internal static class AuthenticationRetry
         var handlers = retry.RequestServices.GetRequiredService<IAuthenticationHandlerProvider>();
         foreach (var candidate in await provider.GetRequestHandlerSchemesAsync())
         {
-            if (IsOpenIddictType(candidate.HandlerType, _openIddictHandler))
+            if (IsOpenIddictType(candidate.HandlerType, OpenIddictHandler))
             {
                 return await handlers.GetHandlerAsync(retry, candidate.Name) is IAuthenticationRequestHandler handler && !await handler.HandleRequestAsync();
             }
@@ -114,7 +114,7 @@ internal static class AuthenticationRetry
         return false;
     }
 
-    static bool IsOpenIddictType(Type type, string fullName) => type.FullName == fullName && type.Assembly.GetName().Name == _openIddictAssembly;
+    static bool IsOpenIddictType(Type type, string fullName) => type.FullName == fullName && type.Assembly.GetName().Name == OpenIddictAssembly;
 
     static string WithoutAccessToken(string query)
     {
@@ -133,7 +133,7 @@ internal static class AuthenticationRetry
     static bool IsAccessToken(string field)
     {
         var parameters = new QueryStringEnumerable("?" + field).GetEnumerator();
-        return parameters.MoveNext() && parameters.Current.DecodeName().Span.Equals(_accessToken, StringComparison.OrdinalIgnoreCase);
+        return parameters.MoveNext() && parameters.Current.DecodeName().Span.Equals(AccessToken, StringComparison.OrdinalIgnoreCase);
     }
 
     static string WithoutRawAccessToken(string target)
