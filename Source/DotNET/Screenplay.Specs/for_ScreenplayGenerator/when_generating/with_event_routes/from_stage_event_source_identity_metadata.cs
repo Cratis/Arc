@@ -79,7 +79,8 @@ public class from_stage_event_source_identity_metadata : a_generated_document
         source.Streams.Single(stream => stream.Name == "Ledger").StreamIdType.ShouldEqual(
             SemanticTypeReference.ForConcept(application.Concepts.Single(concept => concept.Name == "Key").Id));
         var commands = application.Modules.SelectMany(module => module.Features).SelectMany(CommandsIn).ToDictionary(command => command.Name);
-        commands["Input"].Produces.Single().Route.ShouldNotBeNull();
+        commands["Input"].Route.ShouldNotBeNull();
+        commands["Input"].Produces.Single().Route.ShouldBeNull();
         commands["Negative"].Produces.Any(production => production.Route is not null).ShouldBeFalse();
     }
 

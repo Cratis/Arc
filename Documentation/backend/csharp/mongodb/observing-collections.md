@@ -34,7 +34,7 @@ Calling `Observe()` starts the observation without waiting for its first subscri
 
 ## How observations share a change stream
 
-The [`IMongoDBWatcher`](./change-stream-watcher.md) singleton owns the shared streams within the process. It groups observations by database name, client server settings and credentials, so separate credentials or deployments do not share a stream. It uses the collection's own client, including for a collection supplied by another library. The extension methods use this watcher automatically; you do not need to inject it.
+The [`IMongoDBWatcher`](./change-stream-watcher.md) singleton owns the shared streams within the process. It groups observations by database name, client server settings and credentials, so separate credentials or deployments do not share a stream. Clients that keep separate connections to one deployment, such as [caller-owned clients](./getting-started.md#caller-owned-clients) or the clients of two hosts in one process, also have a stream each, so closing one client does not stop observations on another. It uses the collection's own client, including for a collection supplied by another library. The extension methods use this watcher automatically; you do not need to inject it.
 
 The stream covers the whole database. Each `Observe()`, `ObserveSingle()` and `ObserveById()` call handles changes for its own collection in order, then determines how those changes affect its result.
 
