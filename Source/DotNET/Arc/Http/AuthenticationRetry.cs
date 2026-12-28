@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Authorization;
 using Cratis.Arc.Http;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -64,6 +65,7 @@ internal static class AuthenticationRetry
             await using var scope = context.RequestServices.CreateAsyncScope();
             var features = CopyFeatures(context, out var resetOpenIddict);
             var retry = Create(context, scope.ServiceProvider, presentation, features);
+            using var accessible = (scope.ServiceProvider.GetService<IHttpContextAccessor>() as OperationHttpContextAccessor)?.Begin(retry);
             if (resetOpenIddict && !await InitializeOpenIddict(retry))
             {
                 return null;

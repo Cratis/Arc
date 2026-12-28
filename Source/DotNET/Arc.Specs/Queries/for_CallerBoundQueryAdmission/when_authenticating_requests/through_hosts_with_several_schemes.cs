@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Cratis.Arc.Authorization;
 using Cratis.Arc.Commands;
@@ -29,6 +30,7 @@ using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -45,6 +47,7 @@ public partial class through_the_http_hosts
     const string _jwtPolicy = "multi-jwt";
     const string _selector = "selector";
     const string _identityBearer = "identity-token";
+    const string _singleUse = "single-use";
     const string _jwtCaller = "token-caller";
     const string _jwtCommand = "/spec/jwt-command";
     const string _jwtQuery = "/spec/jwt-query";
@@ -82,7 +85,11 @@ public partial class through_the_http_hosts
         SelectorWithCookie = 11,
         OpenIddict = 12,
         IdentityBearer = 13,
-        DefaultSchemeToken = 14
+        DefaultSchemeToken = 14,
+        SingleUseHeader = 15,
+        CookieAndRefusedCaller = 16,
+        StoredFailure = 17,
+        HttpAccessor = 18
     }
 
     [Theory]
@@ -123,6 +130,7 @@ public partial class through_the_http_hosts
     [InlineData(JwtPresentation.SelectorWithCookie)]
     [InlineData(JwtPresentation.OpenIddict)]
     [InlineData(JwtPresentation.IdentityBearer)]
+    [InlineData(JwtPresentation.HttpAccessor)]
     public async Task should_admit_the_only_accepted_bearer(JwtPresentation presentation) =>
         (await RequestWithSeveralSchemes(JwtOperation.Query, presentation)).ShouldEqual((HttpStatusCode.OK, _jwtCaller));
 
@@ -135,8 +143,18 @@ public partial class through_the_http_hosts
     [InlineData(JwtPresentation.HeaderAndQuery)]
     [InlineData(JwtPresentation.RejectedCookieToken)]
     [InlineData(JwtPresentation.Throwing)]
+    [InlineData(JwtPresentation.SingleUseHeader)]
+    [InlineData(JwtPresentation.CookieAndRefusedCaller)]
     public async Task should_refuse_a_separate_rejected_credential_or_an_ambiguous_presentation(JwtPresentation presentation) =>
         (await RequestWithSeveralSchemes(JwtOperation.Query, presentation)).ShouldEqual((HttpStatusCode.Unauthorized, string.Empty));
+
+    [Theory]
+    [InlineData(JwtOperation.Command)]
+    [InlineData(JwtOperation.Query)]
+    [InlineData(JwtOperation.CallerQuery)]
+    [InlineData(JwtOperation.Mvc)]
+    public async Task should_refuse_a_failure_that_the_application_stored(JwtOperation operation) =>
+        (await RequestWithSeveralSchemes(operation, JwtPresentation.StoredFailure)).ShouldEqual((HttpStatusCode.Unauthorized, string.Empty));
 
     [Fact]
     public async Task should_admit_overlapping_subscriptions_when_another_subscription_writes_request_items()
@@ -223,7 +241,7 @@ public partial class through_the_http_hosts
             {
                 options.DefaultAuthenticateScheme = _jwtA;
             }
-            else if (presentation == JwtPresentation.Throwing)
+            else if (presentation is JwtPresentation.Throwing or JwtPresentation.StoredFailure)
             {
                 options.DefaultAuthenticateScheme = _jwtB;
             }
@@ -241,6 +259,16 @@ public partial class through_the_http_hosts
         {
             authorization.SetFallbackPolicy(new AuthorizationPolicyBuilder(presentation == JwtPresentation.Throwing ? [_jwtB] : schemes)
                 .RequireAuthenticatedUser().Build());
+        }
+
+        if (presentation == JwtPresentation.SingleUseHeader)
+        {
+            builder.Services.AddSingleton<SingleUse>();
+            authentication.AddScheme<AuthenticationSchemeOptions, SingleUseHandler>(_singleUse, null);
+        }
+        else if (presentation == JwtPresentation.CookieAndRefusedCaller)
+        {
+            builder.Services.AddSingleton<IClaimsTransformation, RefuseTokenCallers>();
         }
 
         if (presentation is JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer)
@@ -269,6 +297,15 @@ public partial class through_the_http_hosts
 
         app.UseAuthentication();
         app.UseAuthorization();
+        if (presentation == JwtPresentation.StoredFailure)
+        {
+            app.Use((context, next) =>
+            {
+                context.Features.Set<IAuthenticateResultFeature>(new FailureFromApplication());
+                return next(context);
+            });
+        }
+
         app.UseCratisArc();
         app.MapControllers();
         return app;
@@ -278,7 +315,9 @@ public partial class through_the_http_hosts
     {
         JwtPresentation.OpenIddict or JwtPresentation.IdentityBearer => [_selector, _identityBearer],
         JwtPresentation.Selector or JwtPresentation.SelectorWithCookie => [_selector, _jwtA],
-        JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection => [_cookies, _jwtA, _jwtB],
+        JwtPresentation.StoredFailure => [],
+        JwtPresentation.SingleUseHeader => [_singleUse, _jwtA],
+        JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.CookieAndRefusedCaller => [_cookies, _jwtA, _jwtB],
         _ when defaultSchemeA => [_jwtB],
         _ when reverse => [_jwtB, _jwtA],
         _ => [_jwtA, _jwtB]
@@ -299,6 +338,12 @@ public partial class through_the_http_hosts
             OnMessageReceived = async message =>
             {
                 var request = message.Request;
+                if (presentation == JwtPresentation.HttpAccessor &&
+                    !ReferenceEquals(message.HttpContext.RequestServices.GetRequiredService<IHttpContextAccessor>().HttpContext, message.HttpContext))
+                {
+                    throw new InvalidOperationException();
+                }
+
                 if (issuer == _jwtA && presentation == JwtPresentation.Throwing)
                 {
                     throw new InvalidOperationException();
@@ -337,13 +382,13 @@ public partial class through_the_http_hosts
     {
         var value = presentation switch
         {
-            JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.RejectedBearer => IssueJwt("https://other.example/", _keyB),
+            JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.RejectedBearer or JwtPresentation.SingleUseHeader => IssueJwt("https://other.example/", _keyB),
             JwtPresentation.DefaultSchemeToken => IssueJwt(_jwtA, _keyA),
             JwtPresentation.IdentityBearer => services.GetRequiredService<IOptionsMonitor<BearerTokenOptions>>().Get(_identityBearer)
                 .BearerTokenProtector.Protect(JwtTicket(_identityBearer)),
             _ => IssueJwt(_jwtB, _keyB)
         };
-        if (presentation is JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.SelectorWithCookie)
+        if (presentation is JwtPresentation.CookieAndRejectedBearer or JwtPresentation.CookieAndOneRejection or JwtPresentation.SelectorWithCookie or JwtPresentation.CookieAndRefusedCaller)
         {
             var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(_cookies).TicketDataFormat.Protect(JwtTicket(_cookies));
             client.DefaultRequestHeaders.Add("Cookie", $"spec-session={cookie}");
@@ -502,6 +547,33 @@ public partial class through_the_http_hosts
     {
         [HttpGet, MvcAuthorize(Policy = _jwtPolicy)]
         public IActionResult Get() => Ok(probe.Record(User.FindFirst("sub")?.Value));
+    }
+
+    sealed class SingleUse
+    {
+        int _uses;
+
+        internal bool IsFirst() => Interlocked.Increment(ref _uses) == 1;
+    }
+
+    sealed class SingleUseHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, SingleUse singleUse)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync() => Task.FromResult(singleUse.IsFirst()
+            ? AuthenticateResult.Success(JwtTicket(Scheme.Name))
+            : AuthenticateResult.Fail("Already used."));
+    }
+
+    sealed class RefuseTokenCallers : IClaimsTransformation
+    {
+        public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal) =>
+            Task.FromResult(principal.HasClaim("iss", _jwtB) ? new ClaimsPrincipal(new ClaimsIdentity()) : principal);
+    }
+
+    sealed class FailureFromApplication : IAuthenticateResultFeature
+    {
+        public AuthenticateResult? AuthenticateResult { get; set; } = AuthenticateResult.Fail("Refused by the application.");
     }
 
     sealed class RetryOverlap

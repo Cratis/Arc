@@ -28,6 +28,11 @@ internal static class AspNetCoreRejectedCredential
             return false;
         }
 
+        if (ApplicationStoredFailure(context))
+        {
+            return true;
+        }
+
         var schemes = await SelectSchemes(context.RequestServices, target, policy, policyProvider);
         return await Evaluate(context, schemes.All, schemes.Identity, cancellationToken);
     }
@@ -43,10 +48,19 @@ internal static class AspNetCoreRejectedCredential
             return await Evaluate(context, policy.AuthenticationSchemes, policy.AuthenticationSchemes, context.RequestAborted);
         }
 
+        if (!CapabilityProductSchemes.HasVerifiedRawPat(context) && ApplicationStoredFailure(context))
+        {
+            return true;
+        }
+
         var provider = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
         var scheme = provider is null ? null : await provider.GetDefaultAuthenticateSchemeAsync();
         return scheme is not null && await Evaluate(context, [scheme.Name], [scheme.Name], context.RequestAborted);
     }
+
+    // ASP.NET Core stores only successful results. A failure comes from the application, and which credential it judged is unknown.
+    static bool ApplicationStoredFailure(HttpContext context) =>
+        context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Failure is not null;
 
     static async Task<bool> Evaluate(HttpContext context, IEnumerable<string> schemes, IReadOnlyCollection<string> identitySchemes, CancellationToken cancellationToken)
     {
@@ -61,7 +75,7 @@ internal static class AspNetCoreRejectedCredential
             return await RejectsBesidePat(context, authentication, schemes, cancellationToken);
         }
 
-        // ASP.NET Core stores successful results only and combines successful scheme principals.
+        // ASP.NET Core combines the principals of successful schemes and discards failures.
         // Check the individual outcomes without replacing User.
         var accepted = new List<AcceptedScheme>();
         var rejected = new List<string>();
@@ -73,7 +87,7 @@ internal static class AspNetCoreRejectedCredential
             if (result is { Succeeded: true, Ticket: { } ticket })
             {
                 // A scheme that does not supply the operation's identity cannot excuse one that does.
-                if (identitySchemes.Contains(scheme))
+                if (identitySchemes.Contains(scheme) && ticket.Principal.Identities.Any(identity => identity.IsAuthenticated))
                 {
                     accepted.Add(new(scheme, ticket.AuthenticationScheme));
                 }
@@ -137,8 +151,9 @@ internal static class AspNetCoreRejectedCredential
         {
             cancellationToken.ThrowIfCancellationRequested();
             var retry = await AuthenticationRetry.WithoutBearer(context, scheme.Name, presentation);
-            if (retry is null)
+            if (retry is not { Failure: null })
             {
+                // The scheme judged something other than the bearer, for example a header that is valid only once.
                 return true;
             }
 

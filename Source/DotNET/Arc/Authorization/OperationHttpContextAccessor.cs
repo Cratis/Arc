@@ -60,6 +60,11 @@ internal sealed class OperationHttpContextAccessor(IHttpContextAccessor inner) :
         return BeginFrame(new DefaultHttpContext(features));
     }
 
+    /// <summary>Exposes an isolated request, so that code using the accessor cannot reach the live one.</summary>
+    /// <param name="isolated">The isolated request.</param>
+    /// <returns>The operation-local HTTP scope.</returns>
+    internal IDisposable Begin(HttpContext isolated) => BeginFrame(isolated);
+
     /// <summary>Hides a disposed or unrelated native request from a background emission.</summary>
     /// <returns>The operation-local HTTP scope.</returns>
     internal IDisposable Suppress() => BeginFrame(null);
