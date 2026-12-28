@@ -74,6 +74,18 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
         Source = range
     };
 
+    /// <summary>
+    /// Finds the publications declared at an origin.
+    /// </summary>
+    /// <param name="origin">Where the publication was declared.</param>
+    /// <param name="artifacts">Every artifact of the model.</param>
+    /// <returns>The matching projections, which can include an ordinary projection on the same source type because it has the same artifact key.</returns>
+    static IEnumerable<ModelDeclaration> PublicationCandidates(SourceOrigin origin, IEnumerable<ModelDeclaration> artifacts) =>
+        origin.Tree is null ? [] : artifacts.Where(artifact => artifact.Kind == ArtifactKind.Projection && IsAt(artifact.DeclaredAt, origin));
+
+    static bool IsAt(SourceOrigin candidate, SourceOrigin target) =>
+        candidate.Tree == target.Tree && candidate.Span == target.Span && candidate.Identity == target.Identity;
+
     (GenerationFact? Fact, ScreenplayReportOmission? Omission) RecoverArtifact(ModelDeclaration declaration) =>
         declarations.SubjectOf(declaration.DeclaredAt) is { } subject
             ? (Artifact(declaration, subject), null)
@@ -144,11 +156,4 @@ internal sealed class ScreenplayFacts(SourceDeclarations declarations)
         declarations.TargetOf(origin) is { } target
             ? artifacts.Where(artifact => artifact.Kind == target.Kind && declarations.Matches(artifact.DeclaredAt, target.Identity, target.Assembly))
             : [];
-
-    // An ordinary projection on the same source type would have the same artifact key.
-    static IEnumerable<ModelDeclaration> PublicationCandidates(SourceOrigin origin, IEnumerable<ModelDeclaration> artifacts) =>
-        origin.Tree is null ? [] : artifacts.Where(artifact => artifact.Kind == ArtifactKind.Projection && IsAt(artifact.DeclaredAt, origin));
-
-    static bool IsAt(SourceOrigin candidate, SourceOrigin target) =>
-        candidate.Tree == target.Tree && candidate.Span == target.Span && candidate.Identity == target.Identity;
 }
