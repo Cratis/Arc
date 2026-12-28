@@ -172,7 +172,9 @@ For a portable scoped policy, use [Core named policies](../core/authorization.md
 
 ### Authentication scheme selection
 
-An attribute's `AuthenticationSchemes`, together with schemes contributed by its policy, selects the identities used for authentication, role checks, and policy evaluation. Register every scheme before startup. Arc calls ASP.NET Core's authentication service for each named scheme and combines the authenticated identities from successful schemes. One failed scheme does not cancel another's success. If none authenticates, Arc denies access without falling back to the default principal.
+An attribute's `AuthenticationSchemes`, together with schemes contributed by its policy, selects the identities used for authentication, role checks, and policy evaluation. Register every scheme before startup. Arc calls ASP.NET Core's authentication service for each named scheme and combines the authenticated identities from successful schemes. If none authenticates, Arc denies access without falling back to the default principal.
+
+When Arc checks for rejected credentials, one scheme can reject a bearer token that another applicable scheme accepts. That rejection does not block the request if Arc can establish that both schemes judged the same token. A separate rejected credential still blocks the request, and a scheme that caches its result outside the request can still cause a refusal. As an alternative, configure one [ASP.NET Core policy scheme](https://learn.microsoft.com/aspnet/core/security/authentication/policyschemes) to select the handler and have the policy name only that scheme.
 
 Arc runs a scheme-selected command or query in a fresh execution service scope. During execution, `ICurrentPrincipalAccessor` and `IHttpContextAccessor.HttpContext.User` expose the selected identity. The HTTP accessor supplies an operation-local native context: selected `User` and `RequestServices` do not replace those on the shared connection, while unrelated request features still come from the live request. Arc restores the prior request services, principal, and tenant cache afterward.
 
