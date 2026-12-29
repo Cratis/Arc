@@ -37,7 +37,7 @@ public class a_command_giving_an_event_exact_text : a_read_model_document
             }
             """);
 
-        Says($"note = {literal}").ShouldBeTrue();
+        Says($"note String = {literal}").ShouldBeTrue();
         CompilationFindings.ShouldBeEmpty();
     }
 }
