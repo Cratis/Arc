@@ -138,6 +138,12 @@ internal class GeneratedParameterReader(SemanticModels models, TypeRegistry type
     /// <returns>The wrapper's generated identity, or null when unproven.</returns>
     public string? WrapperIdentifier(ExpressionSyntax returned, SyntaxNode body, SemanticModel model, IReadOnlyList<PropertyModel> generated)
     {
+        if (returned is BaseObjectCreationExpressionSyntax scoped && model.GetTypeInfo(scoped).Type.Is(ReturnedEventList.ConcurrencyEvents) &&
+            ReturnedEventList.Read(body, model) is { } list)
+        {
+            return ListIdentifier(list, body, model, generated);
+        }
+
         if (returned is not BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [var destination, ..] } wrapper ||
             !model.GetTypeInfo(wrapper).Type.Is(EventWrapperType.MetadataName))
         {
