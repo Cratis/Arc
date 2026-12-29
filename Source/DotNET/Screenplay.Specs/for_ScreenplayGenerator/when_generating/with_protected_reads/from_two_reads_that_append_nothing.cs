@@ -23,7 +23,7 @@ public class from_two_reads_that_append_nothing : a_protected_document
         }
         """;
 
-    void Because() => Generate(Library("""
+    const string MergeCommand = """
         [Command, ReadProtection(ReadProtectionMode.On)]
         public record Merge(string Id, string Lookup)
         {
@@ -34,7 +34,9 @@ public class from_two_reads_that_append_nothing : a_protected_document
                 return Decision.FromT0([]);
             }
         }
-        """, Current + Other, EmptyDecision));
+        """;
+
+    void Because() => Generate(Library(MergeCommand, Current + Other, EmptyDecision));
 
     [Fact]
     void should_state_both_reads_without_a_handler()

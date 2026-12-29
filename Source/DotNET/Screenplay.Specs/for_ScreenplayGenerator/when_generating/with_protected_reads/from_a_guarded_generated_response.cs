@@ -7,7 +7,7 @@ namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_generating.with_pro
 
 public class from_a_guarded_generated_response : a_protected_document
 {
-    void Because() => Generate(Library("""
+    const string AllocateReceiptCommand = """
         public record Receipt(Guid Value) : Cratis.Concepts.ConceptAs<Guid>(Value), Cratis.Concepts.IGeneratable<Receipt>
         {
             public static Receipt New() => new(Guid.NewGuid());
@@ -22,7 +22,9 @@ public class from_a_guarded_generated_response : a_protected_document
                 return OneOf.OneOf<Receipt, ValidationResult>.FromT0(receipt);
             }
         }
-        """, Current));
+        """;
+
+    void Because() => Generate(Library(AllocateReceiptCommand, Current));
 
     [Fact]
     void should_state_the_generated_response_without_a_handler()
