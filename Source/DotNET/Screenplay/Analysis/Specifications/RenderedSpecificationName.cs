@@ -40,7 +40,7 @@ internal static class RenderedSpecificationName
         // The command half of the same authored scenario is rendered without the ending and keeps the name.
         var authored = type.Name[..^Queried.Length];
         return !authored.Contains('_') || TypesBelow(SliceOf(type)).Any(candidate => candidate.Name == authored && IsRendered(candidate))
-            ? null
+            ? Unique(type, type.Name)
             : Unique(type, authored);
     }
 
