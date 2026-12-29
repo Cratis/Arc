@@ -352,11 +352,11 @@ static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ARC0036_TooManyHandlerDependencies = new(
         id: "ARC0036",
         title: "Handler has too many dependencies",
-        messageFormat: "{0} '{1}' has {2} parameters (maximum is {3}); split the slice by the question each part answers",
+        messageFormat: "{0} '{1}' has {2} dependencies (maximum is {3}); split the slice by the question each part answers",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A command Handle method, a read model query method or a reactor constructor takes at most six parameters, not counting a CancellationToken and parameters with a default value. More means the slice answers more than one question.");
+        description: "A command Handle method, a read model query method or a reactor constructor takes at most six dependencies. Parameters that carry data are not counted: generated values, value types, strings, records (concepts included) and collections of these. Neither are a CancellationToken and parameters with a default value. More means the slice answers more than one question.");
 
     /// <summary>
     /// ARC0037: HTTP request types used in a slice.
