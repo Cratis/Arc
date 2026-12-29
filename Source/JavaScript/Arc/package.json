@@ -165,7 +165,7 @@
     "dependencies": {
         "@cratis/fundamentals": "^7.39.2",
         "get-tsconfig": "^4.14.8",
-        "intl-messageformat": "^10.7.18",
+        "intl-messageformat": "^13.0.0",
         "jsonc-parser": "^3.3.1",
         "rxjs": "^7.8.2",
         "semver": "^7.8.6"
