@@ -44,7 +44,7 @@ Multiple subscriptions share that EventSource, the browser API for receiving SSE
 
 ### Single-request SSE subscriptions
 
-With a stream per subscription, each hub SSE subscription opens a stream of its own instead of sharing the `queryConnectionCount` pool. `Globals.querySingleRequestSubscribe` decides it: undefined (the default) opens one when the page was served over HTTP/2 or HTTP/3 and queries go to the page's own origin, `true` always does, `false` never does. It does not apply to direct mode, WebSocket, or polling.
+With a stream per subscription, each hub SSE subscription opens a stream of its own instead of sharing the `queryConnectionCount` pool. `Globals.querySingleRequestSubscribe` decides it: undefined (the default) opens one when the page was served over HTTP/2 or HTTP/3 (or over HTTPS, when the browser does not report the protocol) and queries go to the page's own origin, `true` always does, `false` never does. It does not apply to direct mode, WebSocket, or polling.
 
 Arc opens the stream with `POST /.cratis/queries/sse`, the subscription in the JSON body and the subscription's headers (including `httpHeadersCallback` headers and `Accept-Language`) on the request. The answer is the stream, so the subscription lives on whichever instance served it and needs no instance affinity. Close it to unsubscribe. When the stream is lost, before or after `Connected`, Arc sends the same POST again with the reconnect policy, and it reaches whichever instance answers. A 401 or 403 is reported to the subscriber as unauthorized and is not retried. A server that answers 404 or 405 does not have the endpoint; Arc then uses the GET below for that hub.
 

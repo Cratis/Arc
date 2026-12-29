@@ -65,7 +65,8 @@ export interface IGlobals {
      * Whether a hub SSE subscription opens a stream of its own, with the subscription in the request that opens it, so it never
      * depends on which server instance a later request reaches. True always does, false always shares the pooled stream and
      * subscribes by control POSTs. Undefined (the default) does when the page was served over HTTP/2 or HTTP/3 and queries go to
-     * the page's own origin, because over HTTP/1.1 a stream per subscription would use up the browser's connections.
+     * the page's own origin, because over HTTP/1.1 a stream per subscription would use up the browser's connections. A browser that
+     * does not report the protocol counts as HTTP/2 on a page served over HTTPS.
      */
     querySingleRequestSubscribe?: boolean;
     /**
