@@ -82,16 +82,12 @@ public class CommandIdentifierReader(SemanticModels models, ScreenplayDiagnostic
         return null;
     }
 
-    static bool HasKeyAttribute(IPropertySymbol property) =>
-        property.GetAttributes().Any(attribute => attribute.AttributeClass.Is(Key)) ||
-        property.ContainingType.InstanceConstructors
-            .SelectMany(constructor => constructor.Parameters)
-            .Any(parameter =>
-                parameter.Name == property.Name &&
-                SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type) &&
-                parameter.GetAttributes().Any(attribute => attribute.AttributeClass.Is(Key)));
-
-    static bool IsEventSourceId(ITypeSymbol type)
+    /// <summary>
+    /// Determines whether a type is an event source identity, or derives from one.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>True when it is.</returns>
+    internal static bool IsEventSourceId(ITypeSymbol type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
@@ -104,7 +100,12 @@ public class CommandIdentifierReader(SemanticModels models, ScreenplayDiagnostic
         return false;
     }
 
-    static bool IsRequiredScalar(ITypeSymbol type)
+    /// <summary>
+    /// Determines whether a type is a single value that is always present.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>True when it is.</returns>
+    internal static bool IsRequiredScalar(ITypeSymbol type)
     {
         var optional = false;
         var collection = false;
@@ -115,4 +116,13 @@ public class CommandIdentifierReader(SemanticModels models, ScreenplayDiagnostic
             (scalar.TypeKind == TypeKind.Enum || (scalar is INamedTypeSymbol named &&
                 ScreenplayPrimitiveTypes.TryResolve(named.FullMetadataName(), out _)));
     }
+
+    static bool HasKeyAttribute(IPropertySymbol property) =>
+        property.GetAttributes().Any(attribute => attribute.AttributeClass.Is(Key)) ||
+        property.ContainingType.InstanceConstructors
+            .SelectMany(constructor => constructor.Parameters)
+            .Any(parameter =>
+                parameter.Name == property.Name &&
+                SymbolEqualityComparer.Default.Equals(parameter.Type, property.Type) &&
+                parameter.GetAttributes().Any(attribute => attribute.AttributeClass.Is(Key)));
 }

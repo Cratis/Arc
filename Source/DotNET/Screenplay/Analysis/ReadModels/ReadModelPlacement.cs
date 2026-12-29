@@ -122,7 +122,9 @@ public static class ReadModelPlacement
                 placed[slice] = declared;
             }
 
-            declared.Add(shape with { Properties = [.. properties.Read(type)] });
+            var held = properties.Read(type);
+            var isQueried = ordered.Exists(_ => _.Queries.Any(query => Answers(query, shape)));
+            declared.Add(shape with { Properties = [.. isQueried ? held : UnqueriedReadModelKey.Mark(type, held)] });
         }
 
         var declaredNames = placed.Values.SelectMany(readModels => readModels).Select(readModel => readModel.FullName).ToHashSet(StringComparer.Ordinal);
