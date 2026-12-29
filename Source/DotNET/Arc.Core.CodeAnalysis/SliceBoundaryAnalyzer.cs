@@ -175,13 +175,38 @@ public class SliceBoundaryAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            var count = member.Parameters.Count(parameter => !parameter.HasExplicitDefaultValue && parameter.Type.ToDisplayString() != "System.Threading.CancellationToken");
+            var count = member.Parameters.Count(IsDependency);
             if (count > MaximumDependencies)
             {
                 context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.ARC0036_TooManyHandlerDependencies, location, role, member.Name == ".ctor" ? type.Name : member.Name, count, MaximumDependencies));
             }
         }
     }
+
+    static bool IsDependency(IParameterSymbol parameter) =>
+        !parameter.HasExplicitDefaultValue &&
+        !IsData(parameter.Type) &&
+        !parameter.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "Cratis.Arc.Commands.ModelBound.GeneratedValueAttribute");
+
+    /// <summary>
+    /// Checks for a type that carries data. The registered services are not known here, but a value type (a CancellationToken included),
+    /// a string and a record, which every concept is, are never services.
+    /// </summary>
+    /// <param name="type">The type of a parameter.</param>
+    /// <returns>True if the type carries data, false if it can be a service.</returns>
+    static bool IsData(ITypeSymbol type) =>
+        type.IsValueType ||
+        type.IsRecord ||
+        type.SpecialType == SpecialType.System_String ||
+        type switch
+        {
+            IArrayTypeSymbol array => IsData(array.ElementType),
+            INamedTypeSymbol { IsGenericType: true } collection when IsCollection(collection) => collection.TypeArguments.All(IsData),
+            _ => false
+        };
+
+    static bool IsCollection(INamedTypeSymbol type) =>
+        type.ContainingNamespace.ToDisplayString().StartsWith("System.Collections.", StringComparison.Ordinal);
 
     static bool IsInSlice(SyntaxNode node, SyntaxNodeAnalysisContext context)
     {
