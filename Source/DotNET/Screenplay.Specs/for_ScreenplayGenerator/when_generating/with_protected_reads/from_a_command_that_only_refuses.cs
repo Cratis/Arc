@@ -21,6 +21,10 @@ public class from_a_command_that_only_refuses : a_protected_document
         }
         """;
 
+    internal const string EmptyDecision = """
+        using Decision = global::OneOf.OneOf<global::System.Collections.Generic.IEnumerable<global::Cratis.Chronicle.EventSequences.EventForEventSourceId>, global::Cratis.Arc.Validation.ValidationResult>;
+        """;
+
     const string Command = """
         [global::Cratis.Arc.Commands.ReadProtectionAttribute(global::Cratis.Arc.Commands.ReadProtectionMode.On)]
         [Command]
@@ -33,10 +37,6 @@ public class from_a_command_that_only_refuses : a_protected_document
                 return Decision.FromT0([]);
             }
         }
-        """;
-
-    internal const string EmptyDecision = """
-        using Decision = global::OneOf.OneOf<global::System.Collections.Generic.IEnumerable<global::Cratis.Chronicle.EventSequences.EventForEventSourceId>, global::Cratis.Arc.Validation.ValidationResult>;
         """;
 
     [Fact]

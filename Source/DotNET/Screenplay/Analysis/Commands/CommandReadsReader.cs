@@ -62,6 +62,9 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
     }
 
     /// <summary>Proves the handler's read-model dependencies are all represented and include a protected read.</summary>
+    /// <param name="handler">The handler declaring the dependencies.</param>
+    /// <param name="reads">The recovered read dependencies.</param>
+    /// <returns>Whether all the handler's reads are represented and at least one is protected.</returns>
     internal static bool HasGuardedReads(IMethodSymbol handler, IReadOnlyList<CommandReadModel> reads) =>
         reads.Any(read => read.Protected) && handler.Parameters.Where(parameter => ReadType(parameter.Type) is not null)
             .All(parameter => reads.Any(read => read.Alias == parameter.Name));

@@ -127,6 +127,9 @@ public static class AuthoringDeclarations
     }
 
     /// <summary>Restores code handlers when admission could not keep all of their reads and requirements.</summary>
+    /// <param name="analyzed">The model before admission.</param>
+    /// <param name="admitted">The model after admission.</param>
+    /// <returns>The admitted model with guarded handlers restored where necessary.</returns>
     internal static ApplicationModel RetainGuardedHandlers(ApplicationModel analyzed, ApplicationModel admitted)
     {
         var guarded = analyzed.Slices.SelectMany(slice => slice.Commands.Where(command => command.HasNoFactBehavior)

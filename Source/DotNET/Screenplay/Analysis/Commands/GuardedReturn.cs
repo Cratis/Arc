@@ -12,6 +12,11 @@ internal static class GuardedReturn
     const string ValidationResult = "Cratis.Arc.Validation.ValidationResult";
 
     /// <summary>Reads the success expression only when every preceding statement is a represented rejection.</summary>
+    /// <param name="handler">The handler declaring the result type.</param>
+    /// <param name="body">The handler body.</param>
+    /// <param name="model">The semantic model of the handler.</param>
+    /// <param name="consumedGuards">The guards already represented in the model.</param>
+    /// <returns>The proven success expression, or null.</returns>
     internal static ExpressionSyntax? Read(IMethodSymbol handler, SyntaxNode body, SemanticModel model, IReadOnlySet<SyntaxNode> consumedGuards) =>
         body is BlockSyntax { Statements.Count: > 1 } block &&
         block.Statements.Take(block.Statements.Count - 1).All(statement =>
@@ -19,6 +24,10 @@ internal static class GuardedReturn
             ? Success(handler, block, model) : null;
 
     /// <summary>Determines whether the last statement returns the exact empty event collection.</summary>
+    /// <param name="handler">The handler declaring the result type.</param>
+    /// <param name="body">The handler body.</param>
+    /// <param name="model">The semantic model of the handler.</param>
+    /// <returns>Whether the success value is the empty collection of event wrappers.</returns>
     internal static bool ReturnsNoEvents(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
         Success(handler, body, model) is CollectionExpressionSyntax { Elements.Count: 0 } &&
         handler.ReturnType is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol enumerable, _] } &&
@@ -26,16 +35,24 @@ internal static class GuardedReturn
         enumerable.TypeArguments is [var item] && item.Is(EventWrapperType.MetadataName);
 
     /// <summary>Determines whether the rejection has no arguments other than its constant message.</summary>
+    /// <param name="guard">The leading guard to inspect.</param>
+    /// <param name="handler">The handler declaring the result type.</param>
+    /// <param name="model">The semantic model of the handler.</param>
+    /// <returns>Whether the guard returns the exact validation-error result.</returns>
     internal static bool IsRejection(IfStatementSyntax guard, IMethodSymbol handler, SemanticModel model)
     {
         var returned = guard.Statement is BlockSyntax { Statements: [ReturnStatementSyntax error] } ? error : guard.Statement as ReturnStatementSyntax;
 
-        return returned?.Expression is InvocationExpressionSyntax factory &&
+        return IsSupportedCondition(guard.Condition, model) && returned?.Expression is InvocationExpressionSyntax factory &&
             FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call &&
             Argument(call) is { } message && model.GetConstantValue(message) is { HasValue: true, Value: string } &&
             model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Error" } method &&
             method.ContainingType.Is(ValidationResult) && method.ContainingAssembly.Name == "Cratis.Arc.Core";
     }
+
+    // Stage uses a null pattern for absence. An overloaded equality could make a null comparison reject for other reasons.
+    static bool IsSupportedCondition(ExpressionSyntax condition, SemanticModel model) =>
+        ProtectedReadGuards.AbsenceOf(condition, model) is null || MappingSourceReader.Unwrap(condition) is IsPatternExpressionSyntax;
 
     static ExpressionSyntax? Success(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
         body is BlockSyntax { Statements: [.., ReturnStatementSyntax { Expression: InvocationExpressionSyntax factory }] }

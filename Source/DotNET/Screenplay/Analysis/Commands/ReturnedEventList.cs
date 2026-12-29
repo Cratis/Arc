@@ -100,7 +100,8 @@ internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
                     { NameColon: null, RefKindKeyword.RawKind: 0, Expression: IdentifierNameSyntax },
                     { NameColon: null, RefKindKeyword.RawKind: 0, Expression: ObjectCreationExpressionSyntax { Initializer: null } }
                 ]
-            } || ExplicitEventDestination.Read(wrapper, model) is not { } item)
+            } || ExplicitEventDestination.Read(wrapper, model) is not { } item ||
+            model.GetTypeInfo(item.Event).Type is not { } eventType || !EventReader.IsEvent(eventType) || !InlineProductionShape.IsSupported(item.Event, model))
         {
             return false;
         }

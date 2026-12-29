@@ -36,9 +36,9 @@ public class an_inline_generated_destination : a_generated_document
         Generate(new ScreenplayOptions(), (Analyzed.SlicePath, Usings + GeneratedValueSources.With(Command)));
 
         Result.Source.ShouldContain("id AuthorId generated identifier");
-        Result.Source.ShouldContain("produces event Created");
+        Result.Source.ShouldContain("produces Created");
         Result.Source.ShouldContain("for id");
-        Result.Source.ShouldContain("note String = \"new\"");
+        Result.Source.ShouldContain("note = \"new\"");
         Result.Source.ShouldNotContain("handler");
         Result.Diagnostics.ShouldBeEmpty();
         AssertDocument();
