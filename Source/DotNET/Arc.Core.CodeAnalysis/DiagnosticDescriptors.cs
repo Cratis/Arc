@@ -334,5 +334,41 @@ static class DiagnosticDescriptors
         isEnabledByDefault: false,
         description: "Applications that want every model-bound command and exposed read-model query method to state its authorization intent can require an explicit [Authorize] (including [Roles]) or [AllowAnonymous] declaration on the member or its type. This is a declaration policy only: Arc's runtime fallback authorization baselines remain supported, and this check is opt-in via 'dotnet_diagnostic.ARC0034.severity'.");
 
+    /// <summary>
+    /// ARC0035: Service locator used in a slice.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARC0035_NoServiceLocatorInSlice = new(
+        id: "ARC0035",
+        title: "Service locator used in a slice",
+        messageFormat: "'{0}' is a service locator; declare the services this slice needs as parameters instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A command, read model, reactor, reducer or projection must state what it depends on. Resolving services from IServiceProvider or IServiceScopeFactory (GetService, GetRequiredService, CreateScope) hides the dependencies and makes the slice impossible to specify with its collaborators.");
+
+    /// <summary>
+    /// ARC0036: A handler has too many dependencies.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARC0036_TooManyHandlerDependencies = new(
+        id: "ARC0036",
+        title: "Handler has too many dependencies",
+        messageFormat: "{0} '{1}' has {2} parameters (maximum is {3}); split the slice by the question each part answers",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A command Handle method, a read model query method or a reactor constructor takes at most six parameters, not counting a CancellationToken and parameters with a default value. More means the slice answers more than one question.");
+
+    /// <summary>
+    /// ARC0037: HTTP request types used in a slice.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ARC0037_NoHttpRequestInSlice = new(
+        id: "ARC0037",
+        title: "HTTP request type used in a slice",
+        messageFormat: "'{0}' ties the slice to the HTTP request; take the tenant, identity and values from Arc instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A command, read model, reactor, reducer or projection runs in a context where Arc has already set the tenant and the identity. Reading IHttpContextAccessor, HttpContext, HttpRequest or IHeaderDictionary brings back resolving the tenant from a header.");
+
     const string Category = "Arc";
 }

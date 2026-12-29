@@ -50,4 +50,9 @@ public record CommandModel(
 
     /// <summary>Gets whether the source proves the handler is empty or response-only.</summary>
     public bool HasNoFactBehavior { get; init; }
+
+    /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
 }

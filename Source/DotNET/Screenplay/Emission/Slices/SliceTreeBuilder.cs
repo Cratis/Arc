@@ -19,6 +19,9 @@ public class SliceTreeBuilder(IScreenplayNaming naming)
     /// </summary>
     public ScreenplayDiagnostics Diagnostics { get; init; } = new();
 
+    /// <summary>Gets the module and features each namespace was placed under while building.</summary>
+    internal Dictionary<string, string[]> Containers { get; } = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Builds the module holding every slice, nesting features after the namespace segments of each slice.
     /// </summary>
@@ -67,6 +70,7 @@ public class SliceTreeBuilder(IScreenplayNaming naming)
         {
             var path = GetFeaturePath(placed.Namespace, moduleName, segmentsToSkip);
             root.Resolve(path).Slices.Add(placed.Slice);
+            Containers[placed.Namespace] = [moduleName, .. path];
         }
 
         var features = root.BuildChildren();

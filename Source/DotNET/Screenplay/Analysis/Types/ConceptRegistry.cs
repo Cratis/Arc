@@ -251,6 +251,7 @@ public class ConceptRegistry
 
         return new(name, ScreenplayPrimitive.Enum, pii, members.Select(member => member.Name).ToList(), [])
         {
+            DeclaredAt = SourceOrigin.Of(type),
             EnumNumbers = members.Select(member => EnumConstants.Normalize(member.ConstantValue)!.Value).ToList()
         };
     }
@@ -267,7 +268,7 @@ public class ConceptRegistry
             ? Enumeration(type.Name, backing, false)
             : ValueConcept(type, backing);
 
-        return _classification.Read(type, concept);
+        return _classification.Read(type, concept) with { DeclaredAt = SourceOrigin.Of(type) };
     }
 
     /// <summary>

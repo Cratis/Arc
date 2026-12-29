@@ -40,4 +40,9 @@ public record EventModel(string Name, IEnumerable<PropertyModel> Properties, IEn
     /// Gets whether the analyzed declaration is local, generation one, and neither tombstone nor compensation.
     /// </summary>
     public bool CanInline { get; init; }
+
+    /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
 }

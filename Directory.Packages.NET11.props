@@ -16,7 +16,7 @@
         <PackageVersion Update="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
         <PackageVersion Update="Microsoft.Extensions.Telemetry" Version="11.0.1" />
         <PackageVersion Update="Microsoft.Extensions.Resilience" Version="11.0.1" />
-        <PackageVersion Update="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+        <PackageVersion Update="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
         <!-- On net11.0, Microsoft.AspNetCore.OpenApi uses Microsoft.OpenApi 3.x. -->
         <PackageVersion Update="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
         <PackageVersion Update="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
@@ -25,6 +25,6 @@
         <PackageVersion Update="System.Text.Json" Version="11.0.1" />
         <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="11.0.0" />
         <PackageVersion Update="System.Security.Cryptography.Xml" Version="11.0.0" />
-        <PackageVersion Update="System.Formats.Asn1" Version="11.0.0" />
+        <PackageVersion Update="System.Formats.Asn1" Version="11.0.1" />
     </ItemGroup>
 </Project>

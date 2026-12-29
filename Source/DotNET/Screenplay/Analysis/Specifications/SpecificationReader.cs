@@ -124,7 +124,8 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
                 AssertsResponse = draft.AssertsResponse,
                 Returns = draft.Returns,
                 Caller = caller.Caller,
-                CallerFailure = caller.Reason
+                CallerFailure = caller.Reason,
+                DeclaredAt = SourceOrigin.Of(type)
             },
             draft);
         if (draft.Unreadable is { } pinFailure)

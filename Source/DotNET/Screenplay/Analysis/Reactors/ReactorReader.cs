@@ -105,6 +105,7 @@ public class ReactorReader(SemanticModels models, SourcePaths paths)
             paths.Relative(type.SourceFilePath()),
             eventSource)
         {
+            DeclaredAt = SourceOrigin.Of(type),
             Reactions = ObservesTheEventLog(type)
                 ? new ReactionReader(models) { Constraints = _constraintCoverage ??= ConstraintCoverage.Read(Definitions, models) }.Read(type, handlers, routesAppends) : [],
             RefusalHandlingHandlers = [.. handlers.Where(HandlesACommandOutcome).Select(_ => _.Parameters[0].Type.Name).Distinct(StringComparer.Ordinal)],

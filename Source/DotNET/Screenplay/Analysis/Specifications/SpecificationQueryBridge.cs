@@ -52,7 +52,11 @@ internal sealed class SpecificationQueryBridge(
                 return Refused(type, failure);
             }
 
-            read = (hostedSlice, new(SpecificationPlacement.NameOf(type, hostedSlice), [], null, [], []) { Read = query });
+            read = (hostedSlice, new(SpecificationPlacement.NameOf(type, hostedSlice), [], null, [], [])
+            {
+                Read = query,
+                DeclaredAt = SourceOrigin.Of(type)
+            });
             return true;
         }
 
@@ -78,7 +82,8 @@ internal sealed class SpecificationQueryBridge(
     static SpecificationModel Specification(string name, SpecificationQueryEvidence evidence) =>
         new(name, [], null, [], [])
         {
-            Read = new(evidence.Query.Name, [.. evidence.Arguments], [.. evidence.Result])
+            Read = new(evidence.Query.Name, [.. evidence.Arguments], [.. evidence.Result]),
+            DeclaredAt = SourceOrigin.Of(evidence.SourceType)
         };
 
     static bool InFormalOrder(IEnumerable<string> declared, IReadOnlyList<PropertyMappingModel> stated) =>

@@ -75,7 +75,10 @@ public class FluentProjectionReader(SemanticModels models, ScreenplayDiagnostics
             scope.Sequence ?? attribute?.GetArgument(1) as string ?? EventLogSequence,
             scope.AutoMap,
             scope.SubscribesToAllEvents,
-            scope.ToModel());
+            scope.ToModel())
+        {
+            DeclaredAt = SourceOrigin.Of(type)
+        };
     }
 
     /// <summary>

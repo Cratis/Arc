@@ -29,13 +29,15 @@ Claude Desktop can connect to a remote server through the `mcp-remote` bridge:
         "mcp-remote",
         "https://notes.example.test:<capabilityPort>/mcp",
         "--header",
-        "Authorization: Bearer ${PAT}"
+        "Authorization:${AUTH_HEADER}"
       ],
-      "env": { "PAT": "<your token>" }
+      "env": { "AUTH_HEADER": "Bearer <your token>" }
     }
   }
 }
 ```
+
+Keep the header argument free of spaces, as shown. Claude Desktop on Windows does not escape spaces in arguments, so the value with a space belongs in the environment variable.
 
 ### Visual Studio Code
 

@@ -120,7 +120,11 @@ public class ReactorSpecificationReader(SemanticModels models, ScreenplayDiagnos
 
         var order = reaction!.Produces.Select(_ => _.EventName).ToList();
         var then = draft.Then.OrderBy(_ => order.IndexOf(_.Name)).ToList();
-        var specification = new SpecificationModel(name, [.. draft.Given], draft.When, then, []) { Reactor = reactor.Name };
+        var specification = new SpecificationModel(name, [.. draft.Given], draft.When, then, [])
+        {
+            Reactor = reactor.Name,
+            DeclaredAt = SourceOrigin.Of(type)
+        };
         SpecificationEvidence.Register(
             specification,
             new(

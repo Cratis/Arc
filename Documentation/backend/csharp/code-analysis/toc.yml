@@ -36,3 +36,9 @@
   href: ARC0033.md
 - name: ARC0034 - Command or query does not declare an explicit authorization decision
   href: ARC0034.md
+- name: ARC0035 - Service locator used in a slice
+  href: ARC0035.md
+- name: ARC0036 - Handler has too many dependencies
+  href: ARC0036.md
+- name: ARC0037 - HTTP request type used in a slice
+  href: ARC0037.md

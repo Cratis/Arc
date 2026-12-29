@@ -87,6 +87,11 @@ public record ReactorModel(
     internal string? MetadataLocation { get; init; }
 
     /// <summary>
+    /// Gets where the source declares it.
+    /// </summary>
+    internal SourceOrigin DeclaredAt { get; init; }
+
+    /// <summary>
     /// Deconstructs the reactor into the members it had before it could be filtered to an event source, so existing deconstruction keeps compiling.
     /// </summary>
     /// <param name="name">The name of the reactor.</param>

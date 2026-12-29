@@ -81,7 +81,10 @@ public class ReducerReader(ScreenplayDiagnostics diagnostics)
             ProjectionAutoMapMode.Enabled,
             false,
             ProjectionScopeModel.Empty with { From = [.. observed.Select(_ => new ProjectionFromModel([_], null, null, EmptyMap()))] },
-            EventSourceReader.ReadObserved(type, Models));
+            EventSourceReader.ReadObserved(type, Models))
+        {
+            DeclaredAt = SourceOrigin.Of(type)
+        };
     }
 
     /// <summary>
