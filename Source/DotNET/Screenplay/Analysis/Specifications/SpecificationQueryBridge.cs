@@ -140,8 +140,8 @@ internal sealed class SpecificationQueryBridge(
     /// <param name="source">The value the scenario states.</param>
     /// <returns><see langword="true"/> when nothing about the value would be changed on its way into the document.</returns>
     /// <remarks>
-    /// Text is written as a document string literal, which collapses whitespace and cannot hold a double quote or a
-    /// backslash. A value that would be changed is not sanitized into a different one; the scenario is left out.
+    /// Only plain text on one line is accepted, without surrounding or repeated whitespace, double quotes or
+    /// backslashes. A scenario stating any other text is left out rather than stated with a different value.
     /// </remarks>
     bool IsExact(MappingSourceModel source) => source switch
     {
