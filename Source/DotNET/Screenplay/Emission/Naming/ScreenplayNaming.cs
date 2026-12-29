@@ -97,9 +97,8 @@ public class ScreenplayNaming : IScreenplayNaming
     /// <param name="value">The value to reduce.</param>
     /// <returns>The value on one line.</returns>
     /// <remarks>
-    /// The language is line based and the printer never escapes, so a line break inside a string literal ends the
-    /// construct halfway through and everything after it is read as a new declaration - a document that does not
-    /// compile. Every run of whitespace, control character included, therefore becomes a single space.
+    /// Descriptions, messages and paths read as one line, so every run of whitespace, control character included,
+    /// becomes a single space. A value is not prose and never goes through here; see <see cref="Expressions.LiteralConverter"/>.
     /// </remarks>
     static string OnOneLine(string value)
     {

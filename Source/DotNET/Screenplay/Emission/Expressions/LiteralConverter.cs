@@ -16,6 +16,10 @@ namespace Cratis.Arc.Screenplay.Emission.Expressions;
 /// Every number is converted to a <see cref="double"/> first. The printer formats anything else with the current
 /// culture, which emits a comma as the decimal separator on most of the world's machines and produces a document
 /// that no longer parses.
+/// <para>
+/// Text is handed over exactly as the source states it. The printer escapes quotes, backslashes, line breaks and tabs,
+/// and a value that is tidied up is a different value.
+/// </para>
 /// </remarks>
 public static class LiteralConverter
 {
@@ -50,7 +54,7 @@ public static class LiteralConverter
         // A concept declares its members in lower camel case and a value referring to one is a string matching that
         // form exactly, so the member goes through the same conversion the declaration was written with.
         EnumValue member => naming.ToStringLiteral(naming.ToPropertyName(member.Member)) ?? string.Empty,
-        string text => naming.ToStringLiteral(text) ?? string.Empty,
+        string text => text,
         _ when IsNumeric(value) => System.Convert.ToDouble(value, CultureInfo.InvariantCulture),
         _ => naming.ToStringLiteral(value.ToString()) ?? string.Empty
     };
