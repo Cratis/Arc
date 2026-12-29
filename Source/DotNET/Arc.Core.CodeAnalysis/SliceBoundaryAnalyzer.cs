@@ -188,7 +188,12 @@ public class SliceBoundaryAnalyzer : DiagnosticAnalyzer
         !IsData(parameter.Type) &&
         !parameter.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "Cratis.Arc.Commands.ModelBound.GeneratedValueAttribute");
 
-    // The registered services are not known here. A value type (a CancellationToken included), a string and a record, which every concept is, carry data and are never services.
+    /// <summary>
+    /// Checks for a type that carries data. The registered services are not known here, but a value type (a CancellationToken included),
+    /// a string and a record, which every concept is, are never services.
+    /// </summary>
+    /// <param name="type">The type of a parameter.</param>
+    /// <returns>True if the type carries data, false if it can be a service.</returns>
     static bool IsData(ITypeSymbol type) =>
         type.IsValueType ||
         type.IsRecord ||
