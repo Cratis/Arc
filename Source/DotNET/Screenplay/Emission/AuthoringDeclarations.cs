@@ -114,7 +114,7 @@ public static class AuthoringDeclarations
             return false;
         }).ToList();
 
-        return command with
+        return RetainGuardedHandler(command, command with
         {
             Produces = PruneReadProductions(command, unavailable, new(application, diagnostics, location)),
             Authoring = authoring with
@@ -123,6 +123,47 @@ public static class AuthoringDeclarations
                 Requirements = authoring.Requirements.Where(requirement => !ReferencesRead(requirement.Condition, unavailable)).ToList(),
                 Operations = operations
             }
+        });
+    }
+
+    /// <summary>Restores code handlers when admission could not keep all of their reads and requirements.</summary>
+    internal static ApplicationModel RetainGuardedHandlers(ApplicationModel analyzed, ApplicationModel admitted)
+    {
+        var guarded = analyzed.Slices.SelectMany(slice => slice.Commands.Where(command => command.HasNoFactBehavior)
+            .Select(command => (Slice: slice, Command: command))).ToLookup(entry => CommandOrigin(entry.Slice, entry.Command), entry => entry.Command);
+        return admitted with
+        {
+            Slices = admitted.Slices.Select(slice => slice with
+            {
+                Commands = slice.Commands.Select(command => guarded[CommandOrigin(slice, command)].Aggregate(command, (kept, original) => RetainGuardedHandler(original, kept))).ToList()
+            }).ToList()
+        };
+    }
+
+    static (string Namespace, string Slice, string Command, string? Identity, string? Path, int Position) CommandOrigin(SliceModel slice, CommandModel command) =>
+        (slice.Namespace, slice.Name, command.Name, command.DeclaredAt.Identity, command.DeclaredAt.Tree?.FilePath, command.DeclaredAt.Span.Start);
+
+    static CommandModel RetainGuardedHandler(CommandModel original, CommandModel retained)
+    {
+        if (!original.HasNoFactBehavior || original.Authoring is not { } before ||
+            (before.Reads.All(read => retained.Authoring?.Reads.Any(kept =>
+                kept.Name == read.Name && kept.Alias == read.Alias && kept.Key == read.Key && kept.Protected == read.Protected) == true) &&
+             before.Requirements.All(requirement => retained.Authoring?.Requirements.Contains(requirement) == true)))
+        {
+            return retained;
+        }
+
+        var aliases = before.Reads.Select(read => read.Alias).ToHashSet(StringComparer.Ordinal);
+        return retained with
+        {
+            HasNoFactBehavior = false,
+            Authoring = retained.Authoring is { } authoring ? authoring with
+            {
+                Response = null,
+                ResponseFields = [],
+                Requirements = authoring.Requirements.Where(requirement =>
+                    !requirement.FromRenderedReadGuard || ReferencesRead(requirement.Condition, aliases)).ToList()
+            } : null
         };
     }
 

@@ -1,0 +1,52 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Cratis.Arc.Screenplay.Analysis.Commands;
+
+/// <summary>Recognizes a Stage-rendered success return following rejection guards already stated by the model.</summary>
+internal static class GuardedReturn
+{
+    const string ValidationResult = "Cratis.Arc.Validation.ValidationResult";
+
+    /// <summary>Reads the success expression only when every preceding statement is a represented rejection.</summary>
+    internal static ExpressionSyntax? Read(IMethodSymbol handler, SyntaxNode body, SemanticModel model, IReadOnlySet<SyntaxNode> consumedGuards) =>
+        body is BlockSyntax { Statements.Count: > 1 } block &&
+        block.Statements.Take(block.Statements.Count - 1).All(statement =>
+            statement is IfStatementSyntax { Else: null } guard && consumedGuards.Contains(guard) && IsRejection(guard, handler, model))
+            ? Success(handler, block, model) : null;
+
+    /// <summary>Determines whether the last statement returns the exact empty event collection.</summary>
+    internal static bool ReturnsNoEvents(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
+        Success(handler, body, model) is CollectionExpressionSyntax { Elements.Count: 0 } &&
+        handler.ReturnType is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol enumerable, _] } &&
+        enumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
+        enumerable.TypeArguments is [var item] && item.Is(EventWrapperType.MetadataName);
+
+    /// <summary>Determines whether the rejection has no arguments other than its constant message.</summary>
+    internal static bool IsRejection(IfStatementSyntax guard, IMethodSymbol handler, SemanticModel model)
+    {
+        var returned = guard.Statement is BlockSyntax { Statements: [ReturnStatementSyntax error] } ? error : guard.Statement as ReturnStatementSyntax;
+
+        return returned?.Expression is InvocationExpressionSyntax factory &&
+            FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call &&
+            Argument(call) is { } message && model.GetConstantValue(message) is { HasValue: true, Value: string } &&
+            model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Error" } method &&
+            method.ContainingType.Is(ValidationResult) && method.ContainingAssembly.Name == "Cratis.Arc.Core";
+    }
+
+    static ExpressionSyntax? Success(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
+        body is BlockSyntax { Statements: [.., ReturnStatementSyntax { Expression: InvocationExpressionSyntax factory }] }
+            ? FactoryArgument(handler, factory, model, "FromT0") : null;
+
+    static ExpressionSyntax? FactoryArgument(IMethodSymbol handler, InvocationExpressionSyntax call, SemanticModel model, string name) =>
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true } method && method.Name == name &&
+        method.ContainingType is { TypeArguments: [_, var error] } union && union.OriginalDefinition.Is("OneOf.OneOf`2") &&
+        method.ContainingAssembly.Name == "OneOf" && error.Is(ValidationResult) && error.ContainingAssembly.Name == "Cratis.Arc.Core" &&
+        SymbolEqualityComparer.Default.Equals(union, handler.ReturnType) ? Argument(call) : null;
+
+    static ExpressionSyntax? Argument(InvocationExpressionSyntax call) =>
+        call.ArgumentList.Arguments is [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: var argument }] ? argument : null;
+}
