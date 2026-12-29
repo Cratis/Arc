@@ -3,8 +3,11 @@
 
 namespace Cratis.Arc.Screenplay.for_ScreenplayGenerator.when_recovering_rendered_specifications;
 
+[PerFactSpecificationLifecycle]
 public class with_unproven_hoisted_values : given.a_scenario_with_hoisted_values
 {
+    const string Pii = "Cratis.Chronicle.Compliance.GDPR.PII";
+
     [Theory]
     [InlineData(ReferenceField, "static readonly Guid _reference = Guid.NewGuid();")]
     [InlineData(ReferenceField, "static Guid _reference = Guid.Parse(\"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\");")]
@@ -27,12 +30,38 @@ public class with_unproven_hoisted_values : given.a_scenario_with_hoisted_values
     }
 
     [Fact]
-    void should_not_disclose_a_marked_value()
+    void should_leave_out_marked_text_when_marked_values_are_left_out()
     {
-        Common = Common.Replace(NameConcept, "[Cratis.Chronicle.Compliance.GDPR.PII] " + NameConcept, StringComparison.Ordinal);
+        MarkedValues = MarkedScenarioValues.LeaveOut;
+        Common = Common.Replace(NameConcept, $"[{Pii}] {NameConcept}", StringComparison.Ordinal);
         GenerateScenario();
+        AssertWithheld("Summer trip");
+    }
+
+    [Theory]
+    [InlineData("[EventType]\npublic record TripBooked(BookingName Name, Guid Reference", "[EventType]\npublic record TripBooked(BookingName Name, [" + Pii + "] Guid Reference")]
+    [InlineData("public record Book(BookingId Id, BookingName Name, Guid Reference", "public record Book(BookingId Id, BookingName Name, [" + Pii + "] Guid Reference")]
+    public void should_leave_out_a_marked_uuid(string declaration, string marked)
+    {
+        MarkedValues = MarkedScenarioValues.LeaveOut;
+        Slice.ShouldContain(declaration);
+        Slice = Slice.Replace(declaration, marked, StringComparison.Ordinal);
+        GenerateScenario();
+        AssertWithheld("9b1deb4d");
+    }
+
+    [Fact]
+    void should_leave_out_a_marked_event_uuid_without_a_setting()
+    {
+        Slice = Slice.Replace("TripBooked(BookingName Name, Guid Reference", $"TripBooked(BookingName Name, [{Pii}] Guid Reference", StringComparison.Ordinal);
+        GenerateScenario();
+        AssertWithheld("9b1deb4d");
+    }
+
+    void AssertWithheld(string value)
+    {
         IsUnread.ShouldBeTrue();
-        Result.Source.ShouldNotContain("Summer trip");
-        Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("Summer trip", StringComparison.Ordinal)).ShouldBeFalse();
+        Result.Source.ShouldNotContain(value);
+        Result.Diagnostics.Any(diagnostic => diagnostic.Message.Contains(value, StringComparison.Ordinal)).ShouldBeFalse();
     }
 }

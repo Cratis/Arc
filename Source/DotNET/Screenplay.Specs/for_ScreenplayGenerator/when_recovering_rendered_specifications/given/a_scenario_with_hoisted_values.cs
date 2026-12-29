@@ -50,25 +50,7 @@ public class a_scenario_with_hoisted_values : for_ScreenplayGenerator.given.a_ge
         public record BookingId(Guid Value) : EventSourceId<Guid>(Value);
         """ + $"\n{NameConcept}\n";
 
-    protected SpecificationModel? Specification;
-
-    protected void GenerateScenario()
-    {
-        Generate(
-            new ScreenplayOptions { Domain = "Bookings", Module = "Bookings", SegmentsToSkip = 1, AuthoringOnlyConstructs = true },
-            [
-                ("Library/Common/Types.cs", Common),
-                ("Library/Trips/Booking/Book/Book.cs", Slice),
-                ("Library/Trips/Booking/Book/when_a_trip_is_booked.cs", Scenario),
-                ("Library/Support.cs", RenderedEnumCommandSources.Support),
-                (IntegrationTesting.Path, IntegrationTesting.Source)
-            ]);
-        Specification = Result.Model.Slices.SelectMany(slice => slice.Specifications).SingleOrDefault();
-    }
-
-    protected bool IsUnread => Specification is null && Result.Diagnostics.Any(diagnostic => diagnostic.Code == "SP0039");
-
-    const string Slice = """
+    protected string Slice = """
         using System.Collections.Generic;
         using Bookings.Common;
 
@@ -83,4 +65,23 @@ public class a_scenario_with_hoisted_values : for_ScreenplayGenerator.given.a_ge
         [EventType]
         public record TripBooked(BookingName Name, Guid Reference, DateOnly Starts, DateTimeOffset Due, IEnumerable<string> Tags);
         """;
+
+    protected MarkedScenarioValues? MarkedValues;
+    protected SpecificationModel? Specification;
+
+    protected void GenerateScenario()
+    {
+        Generate(
+            new ScreenplayOptions { Domain = "Bookings", Module = "Bookings", SegmentsToSkip = 1, AuthoringOnlyConstructs = true, MarkedScenarioValues = MarkedValues },
+            [
+                ("Library/Common/Types.cs", Common),
+                ("Library/Trips/Booking/Book/Book.cs", Slice),
+                ("Library/Trips/Booking/Book/when_a_trip_is_booked.cs", Scenario),
+                ("Library/Support.cs", RenderedEnumCommandSources.Support),
+                (IntegrationTesting.Path, IntegrationTesting.Source)
+            ]);
+        Specification = Result.Model.Slices.SelectMany(slice => slice.Specifications).SingleOrDefault();
+    }
+
+    protected bool IsUnread => Specification is null && Result.Diagnostics.Any(diagnostic => diagnostic.Code == "SP0039");
 }

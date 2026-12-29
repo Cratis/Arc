@@ -250,7 +250,7 @@ static class SpecificationEventPredicateValues
     /// <param name="models">The models of every analyzed project.</param>
     /// <returns>True when the comparison compares the values.</returns>
     static bool ComparesExactly(BinaryExpressionSyntax equality, ExpressionSyntax member, ITypeSymbol type, SemanticModel model, SemanticModels models) =>
-        model.GetOperation(equality) is IBinaryOperation { OperatorMethod: { Name: "op_Equality", Parameters: [var left, var right] } method } &&
+        model.GetOperation(equality) is IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals, OperatorMethod: { Parameters: [var left, var right] } method } &&
         SymbolEqualityComparer.Default.Equals(method.ContainingType, type) &&
         SymbolEqualityComparer.Default.Equals(left.Type, type) &&
         SymbolEqualityComparer.Default.Equals(right.Type, type) &&
