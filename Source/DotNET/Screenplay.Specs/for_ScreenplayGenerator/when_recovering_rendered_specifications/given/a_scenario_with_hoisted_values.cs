@@ -16,6 +16,7 @@ public class a_scenario_with_hoisted_values : for_ScreenplayGenerator.given.a_ge
     protected const string NameConcept = "public record BookingName(string Value) : ConceptAs<string>(Value);";
 
     protected string Scenario = """
+        using System.Collections.Generic;
         using System.Globalization;
         using System.Linq;
         using Bookings.Common;
