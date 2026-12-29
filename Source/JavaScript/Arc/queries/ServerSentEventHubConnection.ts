@@ -15,7 +15,6 @@ import { QueryResult } from './QueryResult.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
 import { ConnectionProof } from './ConnectionProof.js';
 import { PageCacheSuspension } from './PageCacheSuspension.js';
-import { FetchEventSource, type FetchEventSourceRequest } from './FetchEventSource.js';
 import {
     type HubMessage,
     HubMessageType,
@@ -25,33 +24,6 @@ import {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 type SseHubMessage = HubMessage & { supportsSingleRequestSubscribe?: boolean };
-
-/** What the hub reads its messages from: the browser's EventSource, or a {@link FetchEventSource} that carries a body. */
-type HubStream = Pick<EventSource, 'readyState' | 'close'> & {
-    onopen: ((event: Event) => unknown) | null;
-    onmessage: ((event: MessageEvent) => unknown) | null;
-    onerror: ((event: Event) => unknown) | null;
-    readonly status?: number;
-};
-
-/** Settings of a hub that opens one stream per subscription. */
-export type SseHubOptions = ObservableQueryRequestOptions & {
-    /**
-     * Whether the subscription may travel in the URL of a GET, which carries no headers of its own. Only used when the
-     * stream cannot be opened by a POST: a custom event source factory is configured, or the server does not take the POST.
-     */
-    readonly allowsUrlSubscription?: boolean;
-};
-
-/** The statuses that say a server has no POST stream, which servers before it answer with. */
-const POST_STREAM_UNSUPPORTED = new Set([404, 405, 501]);
-
-/** The statuses that say the caller may not open the stream at all. */
-const STREAM_REFUSED = new Set([401, 403]);
-
-function canStreamFetch(): boolean {
-    return typeof fetch === 'function' && typeof ReadableStream === 'function' && typeof TextDecoder === 'function';
-}
 
 // Kestrel's 8,192-byte limit covers the whole request line and headers, so leave generous room for them.
 const MAX_INITIAL_SUBSCRIPTION_BYTES = 4 * 1024;
@@ -98,8 +70,7 @@ interface SubscribeTarget {
  * 5. When EventSource closes, server cleans up all subscriptions for this connection.
  */
 export class ServerSentEventHubConnection implements IObservableQueryHubConnection {
-    private _eventSource?: HubStream;
-    private _postStreamUnsupported = false;
+    private _eventSource?: EventSource;
     private _connectionId?: string;
     private _disconnected = false;
     private _subscriptions: Map<string, ActiveSubscription> = new Map();
@@ -142,7 +113,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         private readonly _connectTimeoutMs: number = 15000,
         private readonly _policy: IReconnectPolicy = new ReconnectPolicy(),
         private readonly _getHeaders: GetHttpHeaders = () => buildHttpHeaders(globalTransportDefaults, undefined, { 'Content-Type': 'application/json' }),
-        private readonly _options?: SseHubOptions,
+        private readonly _options?: ObservableQueryRequestOptions,
     ) {
         // SSE is server→client only: the client cannot send pings. Instead we watch for
         // inactivity — if the server stops sending messages (including its own keep-alive
@@ -338,14 +309,10 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         this._supportsUnavailable = false;
         this._supportsSubscriptionRevisions = false;
         this._usingSingleRequestSubscribe = false;
-        const posted = this.postedSubscription();
-        const initialSubscription = posted ? undefined : this.encodeInitialSubscription();
+        const initialSubscription = this.encodeInitialSubscription();
         this._openedWithInitialSubscription = initialSubscription !== undefined;
-        const eventSource: HubStream = posted
-            ? new FetchEventSource(url, posted)
-            : this.createEventSource(initialSubscription ? `${url}&subscribe=${initialSubscription}` : url);
+        const eventSource = this.createEventSource(initialSubscription ? `${url}&subscribe=${initialSubscription}` : url);
         this._eventSource = eventSource;
-        const sentSubscription = posted !== undefined || initialSubscription !== undefined;
 
         eventSource.onopen = () => {
             if (!this.isActiveSource(eventSource)) return;
@@ -357,57 +324,17 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         eventSource.onmessage = (event: MessageEvent) => {
             if (!this.isActiveSource(eventSource)) return;
             this._keepAlive.recordActivity();
-            this.handleMessage(event.data as string, sentSubscription);
+            this.handleMessage(event.data as string, initialSubscription !== undefined);
         };
 
         eventSource.onerror = () => {
             if (!this.isActiveSource(eventSource)) return;
             console.warn('SSE hub connection error', url);
-            if (posted && !this._connectionId && this.refusedPostedStream(eventSource.status)) return;
             this.reconnect();
         };
     }
 
-    /**
-     * The request that opens a stream carrying its one subscription in the body. The subscription then lives on the instance that
-     * serves the stream, so no later request has to reach that instance, and a header or a large argument changes nothing.
-     * @returns {FetchEventSourceRequest | undefined} The request, or undefined when the stream is opened by a GET.
-     */
-    private postedSubscription(): FetchEventSourceRequest | undefined {
-        if (this._postStreamUnsupported || this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
-        if (this._options.eventSourceFactory || !canStreamFetch()) return undefined;
-        const [queryId, subscription] = this._subscriptions.entries().next().value!;
-        if (subscription.unavailableRetry.pending) return undefined;
-        return {
-            method: 'POST',
-            headers: (subscription.getHeaders ?? this._getHeaders)(),
-            body: JSON.stringify({ queryId, request: subscription.request, revision: subscription.revision }),
-        };
-    }
-
-    /**
-     * Decides what a POST stream that failed before Connected means. A server that does not know the POST answers it like any
-     * unknown route, and the hub falls back to the GET for the rest of its life. A refused caller is told, and nothing is retried.
-     * Anything else, a lost connection or an instance that went away, is retried with the same POST.
-     * @param {number | undefined} status The status of the response, if one arrived.
-     * @returns {boolean} True when the failure was handled; false when the stream should be retried.
-     */
-    private refusedPostedStream(status?: number): boolean {
-        if (status !== undefined && POST_STREAM_UNSUPPORTED.has(status)) {
-            this._postStreamUnsupported = true;
-            return false;
-        }
-
-        if (status === undefined || !STREAM_REFUSED.has(status)) return false;
-        const [queryId, subscription] = this._subscriptions.entries().next().value ?? [];
-        this.retireEventSource();
-        if (queryId === undefined || subscription === undefined) return true;
-        // No Connected message arrived, so the refusal carries no revision.
-        this.handleUnauthorized({ type: HubMessageType.Unauthorized, queryId });
-        return true;
-    }
-
-    private createEventSource(url: string): HubStream {
+    private createEventSource(url: string): EventSource {
         const factory = (this._options ?? Globals).eventSourceFactory;
         return factory ? factory(url) : new EventSource(url);
     }
@@ -430,7 +357,6 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
 
     private encodeInitialSubscription(): string | undefined {
         if (this._initialSubscriptionRefused || this._subscriptions.size !== 1 || !this._options?.querySingleRequestSubscribe) return undefined;
-        if (this._options.allowsUrlSubscription === false) return undefined;
         const [queryId, { request, revision, unavailableRetry }] = this._subscriptions.entries().next().value!;
         if (unavailableRetry.pending) return undefined;
 
@@ -450,17 +376,17 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
         return url;
     }
 
-    private isActiveSource(eventSource: HubStream): boolean {
+    private isActiveSource(eventSource: EventSource): boolean {
         return !this._disconnected && this._eventSource === eventSource;
     }
 
     /**
      * If the server does not send a Connected message within the timeout, the
      * connection is broken. Close and retry via the reconnect policy.
-     * @param {HubStream} eventSource The source the timeout guards.
+     * @param {EventSource} eventSource The source the timeout guards.
      * @param {string} url The URL used for diagnostics.
      */
-    private startConnectTimeout(eventSource: HubStream, url: string): void {
+    private startConnectTimeout(eventSource: EventSource, url: string): void {
         this.clearConnectTimeout();
         this._connectTimeoutTimer = setTimeout(() => {
             if (this.isActiveSource(eventSource) && !this._connectionId) {

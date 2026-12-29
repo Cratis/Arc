@@ -61,13 +61,7 @@ export interface IGlobals {
      * Defaults to false (use the centralized hub).
      */
     queryDirectMode: boolean;
-    /**
-     * Whether a hub SSE subscription opens a stream of its own, with the subscription in the request that opens it, so it never
-     * depends on which server instance a later request reaches. True always does, false always shares the pooled stream and
-     * subscribes by control POSTs. Undefined (the default) does when the page was served over HTTP/2 or HTTP/3 and queries go to
-     * the page's own origin, because over HTTP/1.1 a stream per subscription would use up the browser's connections. A browser that
-     * does not report the protocol counts as HTTP/2 on a page served over HTTPS.
-     */
+    /** Opt in to opening a hub SSE stream per subscription. Defaults to false. */
     querySingleRequestSubscribe?: boolean;
     /**
      * Controls how observable query updates are transferred and exposed.
@@ -127,6 +121,7 @@ export const Globals: IGlobals = {
     queryHttpMethod: QueryHttpMethod.Get,
     queryConnectionCount: 1,
     queryDirectMode: false,
+    querySingleRequestSubscribe: false,
     observableQueryTransferMode: ObservableQueryTransferMode.Delta,
     httpHeadersCallback: () => ({}),
     queryCacheRetentionMs: 30_000,
