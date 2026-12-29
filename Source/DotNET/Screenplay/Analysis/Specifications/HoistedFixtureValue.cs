@@ -1,0 +1,76 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Cratis.Arc.Screenplay.Analysis.Specifications;
+
+/// <summary>
+/// Follows a fixture value from its use to the single initializer of the static readonly field naming it.
+/// </summary>
+internal static class HoistedFixtureValue
+{
+    /// <summary>Finds the initializer a use states, or keeps the use.</summary>
+    /// <param name="use">The authored use.</param>
+    /// <param name="expected">The type receiving the value.</param>
+    /// <param name="model">The semantic model of the use.</param>
+    /// <returns>The initializer, or the original use when the field does not prove one.</returns>
+    /// <remarks>
+    /// Enumerations are left to <see cref="RenderedEnumInitializer"/>, which only reads them in a proved scenario.
+    /// </remarks>
+    internal static ExpressionSyntax Of(ExpressionSyntax use, ITypeSymbol expected, SemanticModel model)
+    {
+        var name = use;
+        while (name is ParenthesizedExpressionSyntax parenthesized)
+        {
+            name = parenthesized.Expression;
+        }
+
+        if (name is not IdentifierNameSyntax ||
+            Required(expected).TypeKind == TypeKind.Enum ||
+            model.GetSymbolInfo(name).Symbol is not IFieldSymbol { IsStatic: true, IsReadOnly: true } field ||
+            model.GetEnclosingSymbol(name.SpanStart)?.ContainingType is not { } fixture ||
+            RenderedFieldInitializer.Read(field, fixture, model.Compilation) is not { } initializer ||
+            initializer.SyntaxTree != use.SyntaxTree ||
+            (CollectionElements.ElementOf(field.Type) is not null && !IsOnlyStated(field, fixture, model)))
+        {
+            return use;
+        }
+
+        return initializer;
+    }
+
+    /// <summary>Gets the type a present value of an optional type has.</summary>
+    /// <param name="type">The declared type.</param>
+    /// <returns>The type without its optionality.</returns>
+    internal static ITypeSymbol Required(ITypeSymbol type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var underlying] }
+            ? underlying
+            : type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+
+    /// <summary>
+    /// Proves nothing changes the elements of a collection, which a readonly field does not prevent.
+    /// </summary>
+    /// <param name="field">The field holding the collection.</param>
+    /// <param name="fixture">The type declaring the field.</param>
+    /// <param name="model">The semantic model of the use.</param>
+    /// <returns>True when every use constructs a value from the collection or compares it.</returns>
+    static bool IsOnlyStated(IFieldSymbol field, INamedTypeSymbol fixture, SemanticModel model) =>
+        field.DeclaredAccessibility == Accessibility.Private &&
+        fixture.DeclaringSyntaxReferences.All(reference =>
+        {
+            var root = reference.GetSyntax();
+            var declaring = root.SyntaxTree == model.SyntaxTree ? model : model.Compilation.GetSemanticModel(root.SyntaxTree);
+            return root.DescendantNodes().OfType<IdentifierNameSyntax>()
+                .Where(name => name.Identifier.ValueText == field.Name && SymbolEqualityComparer.Default.Equals(declaring.GetSymbolInfo(name).Symbol, field))
+                .All(IsStated);
+        });
+
+    static bool IsStated(IdentifierNameSyntax name) => name.Parent is ArgumentSyntax { Parent.Parent: var receiver } && receiver switch
+    {
+        BaseObjectCreationExpressionSyntax => true,
+        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SequenceEqual" } } => true,
+        _ => false
+    };
+}

@@ -87,14 +87,14 @@ static class SpecificationReadModelOutcomeValues
                     }
 
                     if (DotNetInvocations.ArgumentForParameter(invocation, method!, "expected", semanticModel)?.Expression is not { } expected ||
-                        semanticModel.GetConstantValue(expected) is not { HasValue: true } constant)
+                        semanticModel.GetConstantValue(HoistedFixtureValue.Of(expected, property!.Type, semanticModel)) is not { HasValue: true } constant)
                     {
                         reason = $"the read-model property '{property!.Name}' is not asserted with an exact constant";
                         return false;
                     }
 
                     var value = constant.Value;
-                    if (EnumConstants.IsEnumeration(property!.Type))
+                    if (EnumConstants.IsEnumeration(property.Type))
                     {
                         if (!EnumConstants.TryResolve(property.Type, constant.Value, out var enumeration))
                         {

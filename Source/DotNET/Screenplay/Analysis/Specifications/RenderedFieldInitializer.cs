@@ -27,7 +27,11 @@ internal static class RenderedFieldInitializer
             return null;
         }
 
-        foreach (var tree in compilation.SyntaxTrees)
+        // Only the declaring type can write a private field, so no other source has to be searched for one.
+        var trees = field.DeclaredAccessibility == Accessibility.Private
+            ? fixture.DeclaringSyntaxReferences.Select(reference => reference.SyntaxTree).Distinct()
+            : compilation.SyntaxTrees;
+        foreach (var tree in trees)
         {
             var model = compilation.GetSemanticModel(tree);
             if (tree.GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>()
