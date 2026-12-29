@@ -131,12 +131,6 @@ Send both POSTs as `application/json`. The validated control requests return 400
 
 `?query=...` on the SSE GET does **not** subscribe. On reconnect, wait for the new `Connected` ID and re-create desired subscriptions. Connection state is server-process-local; route the GET and its control POSTs to the same instance in a multi-instance deployment.
 
-### SSE stream for one subscription
-
-`POST /.cratis/queries/sse` with `Content-Type: application/json` and the subscribe POST body without `connectionId` (`queryId`, optional `revision`, and `request`) opens a stream that carries that subscription only. The subscription lives where the stream lives, so a deployment with several instances behind a load balancer needs no affinity: there is no later request that has to reach the same instance. It is always on, because a JSON POST is preflighted by browsers across origins. The request carries its own headers (tenant, `Accept-Language`, authorization) and the arguments travel in the body, so they are neither size-limited nor written to access logs as part of a URL.
-
-A body that is not JSON is refused with 415, and a malformed body, a missing query name or an invalid revision with 400, before the stream opens. Otherwise the stream behaves as the single-request GET below: `Connected` advertises `supportsSingleRequestSubscribe: true` before any result, a denied query gets an `Unauthorized` frame and the stream closes, and closing the request unsubscribes. The TypeScript client opens hub SSE subscriptions this way when it opens a stream per subscription, and falls back to the GET when the server answers 404 or 405.
-
 ### Single-request SSE subscription
 
 This is opt-in on the server: set `Cratis:Arc:Query:SingleRequestSubscribe` to `true` (default `false`). A GET with credentials is not preflighted by browsers, so while it is off `?subscribe=` is refused with 400 and `Connected` does not advertise the capability. When on, a request whose `Origin` is not the application's own origin or listed in `AllowedWebSocketOrigins`, or that is `Sec-Fetch-Site: cross-site` without an `Origin`, is refused with 403 before any query runs.

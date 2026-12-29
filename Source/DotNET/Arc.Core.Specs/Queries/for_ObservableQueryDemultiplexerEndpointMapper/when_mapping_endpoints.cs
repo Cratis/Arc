@@ -35,10 +35,9 @@ public class when_mapping_endpoints : Specification
     void Because() => _mapper.MapObservableQueryDemultiplexerEndpoints(Substitute.For<IServiceProvider>());
 
     [Fact] void should_keep_all_routes_anonymous() => _metadata.TrueForAll(metadata => metadata.AllowAnonymous).ShouldBeTrue();
-    [Fact] void should_map_five_endpoints() => _mappedEndpoints.Count.ShouldEqual(5);
+    [Fact] void should_map_four_endpoints() => _mappedEndpoints.Count.ShouldEqual(4);
     [Fact] void should_map_websocket_get() => _mappedEndpoints.ShouldContain((ObservableQueryDemultiplexerEndpointMapper.WebSocketRoute, "GET"));
     [Fact] void should_map_sse_get() => _mappedEndpoints.ShouldContain((ObservableQueryDemultiplexerEndpointMapper.SseRoute, "GET"));
-    [Fact] void should_map_sse_stream_post() => _mappedEndpoints.ShouldContain((ObservableQueryDemultiplexerEndpointMapper.SseRoute, "POST"));
     [Fact] void should_map_sse_subscribe_post() => _mappedEndpoints.ShouldContain((ObservableQueryDemultiplexerEndpointMapper.SseSubscribeRoute, "POST"));
     [Fact] void should_map_sse_unsubscribe_post() => _mappedEndpoints.ShouldContain((ObservableQueryDemultiplexerEndpointMapper.SseUnsubscribeRoute, "POST"));
 }

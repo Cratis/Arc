@@ -3,8 +3,9 @@
 
 import sinon from 'sinon';
 import { given } from '../../../given.js';
+import type { ObservableQueryRequestOptions } from '../../../RequestDefaults.js';
 import { ServerSentEventHubConnection } from '../../ServerSentEventHubConnection.js';
-import { a_server_sent_event_hub_connection, singleRequestThroughEventSource } from '../given/a_server_sent_event_hub_connection.js';
+import { a_server_sent_event_hub_connection } from '../given/a_server_sent_event_hub_connection.js';
 
 describe('when an SSE connection is abandoned while a subscription waits to retry', given(a_server_sent_event_hub_connection, context => {
     let clock: sinon.SinonFakeTimers;
@@ -20,7 +21,7 @@ describe('when an SSE connection is abandoned while a subscription waits to retr
     beforeEach(() => {
         context.setup();
         clock = sinon.useFakeTimers();
-        const options = singleRequestThroughEventSource();
+        const options = { querySingleRequestSubscribe: true } as ObservableQueryRequestOptions;
         context.connection = new ServerSentEventHubConnection('/hub', '/subscribe', '/unsubscribe', '', undefined, undefined, context.policy, undefined, options);
         context.connection.subscribe('first', { queryName: 'Items' }, sinon.stub());
         connected();
