@@ -47,8 +47,8 @@ internal static class GuardedReturn
             FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call && IsConstantError(call, model);
     }
 
-    // Stage uses a null pattern for absence. An overloaded equality could make a null comparison reject for other reasons.
     static bool IsSupportedCondition(ExpressionSyntax condition, SemanticModel model) =>
+        // Stage uses a null pattern for absence. An overloaded equality could make a null comparison reject for other reasons.
         ProtectedReadGuards.AbsenceOf(condition, model) is null || MappingSourceReader.Unwrap(condition) is IsPatternExpressionSyntax;
 
     static ExpressionSyntax? Success(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
@@ -63,7 +63,7 @@ internal static class GuardedReturn
         union.TypeArguments is [_, var error] && IsValidationResult(error);
 
     static bool IsConstantError(InvocationExpressionSyntax call, SemanticModel model) =>
-        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Error" } method && IsValidationResult(method.ContainingType) &&
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true } method && string.Equals(method.Name, "Error", StringComparison.Ordinal) && IsValidationResult(method.ContainingType) &&
         Argument(call) is { } message && model.GetConstantValue(message) is { HasValue: true, Value: string };
 
     static bool IsValidationResult(ITypeSymbol type) => type.Is(ValidationResult) && type.ContainingAssembly.Name == "Cratis.Arc.Core";

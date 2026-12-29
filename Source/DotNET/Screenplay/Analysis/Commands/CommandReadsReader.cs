@@ -110,7 +110,7 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
         _ => null
     };
 
-    static bool MentionsRead(ReadGuard guard, IReadOnlySet<ISymbol> reads) =>
+    static bool MentionsRead(ReadGuard guard, HashSet<ISymbol> reads) =>
         guard.Statement.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(identifier => reads.Contains(guard.Model.GetSymbolInfo(identifier).Symbol!));
 
     static bool IsCommandPredicate(ReadGuard guard, INamedTypeSymbol command)
@@ -121,7 +121,7 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
         }
 
         var model = guard.Model;
-        var names = predicate.DescendantNodes().OfType<IdentifierNameSyntax>().Select(node => (Node: node, Symbol: model.GetSymbolInfo(node).Symbol)).ToArray();
+        var names = predicate.DescendantNodes().OfType<IdentifierNameSyntax>().Select(node => (Node: node, model.GetSymbolInfo(node).Symbol)).ToArray();
         return names.Any(name => name.Symbol is IPropertySymbol) && names.All(name => name.Symbol switch
         {
             IPropertySymbol { DeclaredAccessibility: Accessibility.Public } property =>
@@ -147,7 +147,7 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
     }
 
     static bool IsObjectEquals(IMethodSymbol method) =>
-        method is { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Object, Name: nameof(object.Equals) };
+        method is { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Object } && string.Equals(method.Name, nameof(object.Equals), StringComparison.Ordinal);
 
     IParameterSymbol[] Parameters(IMethodSymbol[] methods, IMethodSymbol[] providers, ReadScope scope)
     {
@@ -250,8 +250,7 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
         foreach (var method in methods.Where(method => method.Name == "Handle"))
         {
             var recovered = new List<(ReadGuard Guard, CommandRequirementModel Requirement, bool CommandOnly)>();
-            var guards = ProtectedReadGuards.Leading(method, models).Where(guard => !scope.Sources.ConsumedGuards.Contains(guard.Statement));
-            foreach (var guard in guards)
+            foreach (var guard in ProtectedReadGuards.Leading(method, models).Where(guard => !scope.Sources.ConsumedGuards.Contains(guard.Statement)))
             {
                 var mentionsRead = MentionsRead(guard, reads);
                 var commandOnly = !mentionsRead && reads.Any(read => SymbolEqualityComparer.Default.Equals(read.ContainingSymbol, method)) &&

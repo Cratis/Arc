@@ -86,20 +86,14 @@ internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
         if (envelope is not
             {
                 Initializer: null,
-                ArgumentList.Arguments:
-                [
-                    { NameColon: null, RefKindKeyword.RawKind: 0, Expression: CollectionExpressionSyntax { Elements: [ExpressionElementSyntax { Expression: ObjectCreationExpressionSyntax wrapper }] } },
-                    { NameColon: null, RefKindKeyword.RawKind: 0 }
-                ]
+                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: CollectionExpressionSyntax { Elements: [ExpressionElementSyntax { Expression: ObjectCreationExpressionSyntax wrapper }] } },
+                    { NameColon: null, RefKindKeyword.RawKind: 0 }]
             } ||
             wrapper is not
             {
                 Initializer: null,
-                ArgumentList.Arguments:
-                [
-                    { NameColon: null, RefKindKeyword.RawKind: 0, Expression: IdentifierNameSyntax },
-                    { NameColon: null, RefKindKeyword.RawKind: 0, Expression: ObjectCreationExpressionSyntax { Initializer: null } }
-                ]
+                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: IdentifierNameSyntax },
+                    { NameColon: null, RefKindKeyword.RawKind: 0, Expression: ObjectCreationExpressionSyntax { Initializer: null } }]
             } || ExplicitEventDestination.Read(wrapper, model) is not { } item ||
             model.GetTypeInfo(item.Event).Type is not { } eventType || !EventReader.IsEvent(eventType) || !InlineProductionShape.IsSupported(item.Event, model))
         {
