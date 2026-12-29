@@ -14,9 +14,28 @@ public class with_unproven_hoisted_values : given.a_scenario_with_hoisted_values
     [InlineData(NameField, NameField + " static when_a_trip_is_booked() { _name = new BookingName(\"Other\"); }")]
     [InlineData(TagsField, TagsField + " static when_a_trip_is_booked() { _tags[0] = \"snow\"; }")]
     [InlineData(TagsField, TagsField + " static when_a_trip_is_booked() { Array.Reverse(_tags); }")]
+    [InlineData(TagsField, TagsField + " static readonly Mutator _mutator = new(_tags); class Mutator { public Mutator(string[] tags) => tags[0] = \"snow\"; }")]
+    [InlineData("2026-06-01T12:00:00Z", "2026-06-01T12:00:00")]
     public void should_leave_the_scenario_out(string field, string replacement)
     {
         Scenario = Scenario.Replace(field, replacement, StringComparison.Ordinal);
+        GenerateScenario();
+        IsUnread.ShouldBeTrue();
+    }
+
+    [Fact]
+    void should_keep_a_folder_between_the_slice_and_the_scenario_in_the_name()
+    {
+        Scenario = Scenario.Replace("Book.when_a_trip_is_booked;", "Book.first.when_a_trip_is_booked;", StringComparison.Ordinal);
+        GenerateScenario();
+        Specification!.Name.Contains("first", StringComparison.OrdinalIgnoreCase).ShouldBeTrue();
+    }
+
+    [Fact]
+    void should_leave_out_a_number_the_field_rounds()
+    {
+        Slice = Slice.Replace("Guid Reference", "double Reference", StringComparison.Ordinal);
+        Scenario = Scenario.Replace(ReferenceField, "static readonly float _reference = 16777217;", StringComparison.Ordinal);
         GenerateScenario();
         IsUnread.ShouldBeTrue();
     }

@@ -61,6 +61,19 @@ internal static class RenderedSpecificationName
                 : name;
     }
 
+    /// <summary>Checks that the folder carrying the name of the scenario is directly in the slice.</summary>
+    /// <param name="type">The concrete scenario type.</param>
+    /// <param name="slice">The namespace of the slice the scenario specifies.</param>
+    /// <returns>True when no other folder is between them, which would be part of the name.</returns>
+    /// <remarks>The name is only proven to be unique directly in the slice.</remarks>
+    internal static bool IsDirectlyIn(INamedTypeSymbol type, string slice) => SliceOf(type)?.ToDisplayString() == slice;
+
+    /// <summary>Checks that a name joined from the folders below the slice holds only the folder and the scenario.</summary>
+    /// <param name="type">The concrete scenario type.</param>
+    /// <param name="placed">The name its placement gives the scenario.</param>
+    /// <returns>True when the folder carrying the name of the scenario is directly in the slice.</returns>
+    internal static bool IsPlacedDirectly(INamedTypeSymbol type, string placed) => placed == $"{type.Name}_{type.Name}";
+
     static INamespaceSymbol SliceOf(INamedTypeSymbol type) => type.ContainingNamespace.ContainingNamespace;
 
     static IEnumerable<INamedTypeSymbol> TypesBelow(INamespaceSymbol space) =>

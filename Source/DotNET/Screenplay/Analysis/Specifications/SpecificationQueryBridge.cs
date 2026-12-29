@@ -80,7 +80,7 @@ internal sealed class SpecificationQueryBridge(
     }
 
     static string NameOf(INamedTypeSymbol type, string slice) =>
-        RenderedSpecificationName.OfQuery(type) ?? SpecificationPlacement.NameOf(type, slice);
+        (RenderedSpecificationName.IsDirectlyIn(type, slice) ? RenderedSpecificationName.OfQuery(type) : null) ?? SpecificationPlacement.NameOf(type, slice);
 
     static SpecificationModel Specification(string name, SpecificationQueryEvidence evidence) =>
         new(name, [], null, [], [])

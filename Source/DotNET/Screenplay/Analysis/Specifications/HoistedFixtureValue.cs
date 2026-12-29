@@ -4,6 +4,7 @@
 using Cratis.Arc.Screenplay.Analysis.Types;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
@@ -34,6 +35,7 @@ internal static class HoistedFixtureValue
             model.GetEnclosingSymbol(name.SpanStart)?.ContainingType is not { } fixture ||
             RenderedFieldInitializer.Read(field, fixture, model.Compilation) is not { } initializer ||
             initializer.SyntaxTree != use.SyntaxTree ||
+            Rounds(field.Type, expected) ||
             (CollectionElements.ElementOf(field.Type) is not null && !IsOnlyStated(field, fixture, model)))
         {
             return use;
@@ -65,13 +67,22 @@ internal static class HoistedFixtureValue
             var declaring = root.SyntaxTree == model.SyntaxTree ? model : model.Compilation.GetSemanticModel(root.SyntaxTree);
             return root.DescendantNodes().OfType<IdentifierNameSyntax>()
                 .Where(name => name.Identifier.ValueText == field.Name && SymbolEqualityComparer.Default.Equals(declaring.GetSymbolInfo(name).Symbol, field))
-                .All(IsStated);
+                .All(name => IsStated(name, declaring));
         });
 
-    static bool IsStated(IdentifierNameSyntax name) => name.Parent is ArgumentSyntax { Parent.Parent: var receiver } && receiver switch
-    {
-        BaseObjectCreationExpressionSyntax => true,
-        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SequenceEqual" } } => true,
-        _ => false
-    };
+    static bool IsStated(IdentifierNameSyntax name, SemanticModel model) =>
+        name.Parent is ArgumentSyntax { Parent.Parent: BaseObjectCreationExpressionSyntax or InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SequenceEqual" } } } argument &&
+        model.GetOperation(argument) is IArgumentOperation { Parameter.Type: { } received } &&
+        IsReadOnly(received);
+
+    /// <summary>Checks that what receives a collection cannot change its elements, which an array or a list could.</summary>
+    static bool IsReadOnly(ITypeSymbol received) => received.OriginalDefinition.SpecialType is
+        SpecialType.System_Collections_Generic_IEnumerable_T or
+        SpecialType.System_Collections_Generic_IReadOnlyCollection_T or
+        SpecialType.System_Collections_Generic_IReadOnlyList_T;
+
+    /// <summary>Checks whether the field stored a rounded number, which its initializer does not show.</summary>
+    static bool Rounds(ITypeSymbol stored, ITypeSymbol expected) =>
+        Required(stored).SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal &&
+        !SymbolEqualityComparer.Default.Equals(Required(stored), Required(expected));
 }

@@ -370,9 +370,18 @@ public class MappingSourceReader(ScreenplayDiagnostics diagnostics)
 
         var valid = containingType == "System.DateOnly"
             ? DateOnly.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
-            : DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+            : DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) && StatesOffset(text);
         return valid ? text : null;
     }
+
+    /// <summary>
+    /// Checks that a time states its offset, because parsing one without it uses the offset of the machine.
+    /// </summary>
+    /// <param name="text">The text to parse.</param>
+    /// <returns>True when the text states an offset.</returns>
+    static bool StatesOffset(string text) =>
+        DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var time) &&
+        time.Kind != DateTimeKind.Unspecified;
 
     static bool IsExactScalarType(ITypeSymbol type) =>
         type.NullableAnnotation != NullableAnnotation.Annotated &&
