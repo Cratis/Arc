@@ -2,7 +2,7 @@
 
 Use `@cratis/arc/localization/catalog` for ICU message catalogs. Use `@cratis/arc/localization` for the locale store, literal-tree translations, and command feedback without loading ICU. Neither entry point depends on React.
 
-The ICU formatter is published as ES modules only. If your code loads `@cratis/arc/localization/catalog` with `require()`, the runtime must support requiring ES modules, as Node.js does from 20.19 and 22.12. Otherwise, load it with `import`. The other `@cratis/arc` entry points work with `require()` without this support, except `@cratis/arc/localization/build`.
+The ICU formatter is published as ES modules only. If your code loads `@cratis/arc/localization/catalog` with `require()`, the runtime must support requiring ES modules, as Node.js does by default from 20.19 and 22.12. On other runtimes, load it with `import`, or with `await import()` from CommonJS code. The same applies to `@cratis/arc.react/testing`, which loads the catalog. `@cratis/arc/localization/build` also uses the formatter and needs the newer Node.js versions listed for the tooling below. The other `@cratis/arc` entry points do not load it.
 
 ## Format command feedback with catalogs
 

@@ -145,6 +145,8 @@ The regional format controls dates and numbers independently of the UI language.
 
 Use `renderWithLocale` in a Vitest spec with `jsdom` and React Testing Library (`@testing-library/react` and `@testing-library/dom`). Each call creates its own Arc locale store. Await the render before asserting text: the helper loads the inline ICU `catalog` for the chosen UI language before mounting. Omit `formatLocale` if regional formatting should follow the UI language.
 
+`@cratis/arc.react/testing` loads the ICU formatter, which is published as ES modules only, even when you pass no `catalog`. A CommonJS spec can load it with `require()` only where the runtime supports requiring ES modules, as Node.js does by default from 20.19 and 22.12. On other runtimes, use `await import('@cratis/arc.react/testing')`.
+
 ```tsx
 // @vitest-environment jsdom
 import React from 'react';
