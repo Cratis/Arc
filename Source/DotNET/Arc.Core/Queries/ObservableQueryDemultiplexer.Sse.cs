@@ -22,10 +22,19 @@ public partial class ObservableQueryDemultiplexer
 
         logger.SseClientConnected(connectionId);
 
+        // A POST opens the stream with the subscription in its body. The subscription lives where the stream lives, so it never depends on
+        // which replica a later request reaches. It is always on: a JSON POST is preflighted across origins, unlike the GET below.
+        var opensWithBody = string.Equals(context.Method, "POST", StringComparison.OrdinalIgnoreCase);
         var singleRequestSubscribe = arcOptions.Value.Query.SingleRequestSubscribe;
         var hasInitialSubscription = context.Query.TryGetValue("subscribe", out var encoded);
-        if (hasInitialSubscription && !AllowsInitialSubscription(context, singleRequestSubscribe))
+        if (!opensWithBody && hasInitialSubscription && !AllowsInitialSubscription(context, singleRequestSubscribe))
         {
+            return;
+        }
+
+        if (opensWithBody && !IsJsonRequest(context))
+        {
+            context.SetStatusCode(415);
             return;
         }
 
@@ -36,7 +45,15 @@ public partial class ObservableQueryDemultiplexer
         }
 
         ObservableQuerySSESubscribeRequest? subscription = null;
-        if (hasInitialSubscription)
+        if (opensWithBody)
+        {
+            subscription = await ReadSseSubscriptionBody(context, connectionId);
+            if (subscription is null)
+            {
+                return;
+            }
+        }
+        else if (hasInitialSubscription)
         {
             subscription = ReadInitialSseSubscription(context, connectionId, encoded);
             if (subscription is null)
@@ -66,7 +83,7 @@ public partial class ObservableQueryDemultiplexer
             // Send the Connected message so the client knows its connection ID for POST requests, and the
             // keep-alive interval it should expect messages on.
             var connected = ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable);
-            connected.SupportsSingleRequestSubscribe = singleRequestSubscribe;
+            connected.SupportsSingleRequestSubscribe = singleRequestSubscribe || opensWithBody;
             var sent = await SendSseMessage(state, connected, linkedCts.Token);
 
             if (sent && subscription is not null)
@@ -174,6 +191,10 @@ public partial class ObservableQueryDemultiplexer
         && body.Request is not null
         && ObservableQuerySubscriptionRevision.IsValid(body.Revision);
 
+    static bool IsJsonRequest(IHttpRequestContext context) =>
+        context.Headers.TryGetValue("Content-Type", out var contentType) &&
+        contentType.Split(';')[0].Trim().Equals("application/json", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Cancels a <see cref="CancellationTokenSource"/> while tolerating it already having been disposed as the
     /// connection ended — cancelling a disposed source would otherwise throw <see cref="ObjectDisposedException"/>.
@@ -269,6 +290,35 @@ public partial class ObservableQueryDemultiplexer
         catch (Exception exception) when (exception is FormatException or JsonException)
         {
             // Invalid input is rejected without logging the payload or deserialization exception.
+        }
+
+        context.SetStatusCode(400);
+        return null;
+    }
+
+    async Task<ObservableQuerySSESubscribeRequest?> ReadSseSubscriptionBody(IHttpRequestContext context, string connectionId)
+    {
+        try
+        {
+            var initial = await context.ReadBodyAsJson(typeof(InitialSseSubscription), context.RequestAborted) as InitialSseSubscription;
+            if (initial is not null && !string.IsNullOrEmpty(initial.Request?.QueryName))
+            {
+                var body = new ObservableQuerySSESubscribeRequest(connectionId, initial.QueryId, initial.Request, initial.Revision);
+                if (IsValidSubscribeRequest(body))
+                {
+                    return body;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            // Invalid input is rejected without logging the payload or deserialization exception.
+        }
+        catch (Exception exception) when (
+            context.RequestAborted.IsCancellationRequested &&
+            exception is OperationCanceledException or IOException)
+        {
+            return null;
         }
 
         context.SetStatusCode(400);

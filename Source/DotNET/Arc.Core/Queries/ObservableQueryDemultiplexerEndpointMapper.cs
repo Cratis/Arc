@@ -42,6 +42,7 @@ public static class ObservableQueryDemultiplexerEndpointMapper
     {
         MapWebSocketEndpoint(mapper);
         MapSseEndpoint(mapper);
+        MapSseStreamEndpoint(mapper);
         MapSseSubscribeEndpoint(mapper);
         MapSseUnsubscribeEndpoint(mapper);
     }
@@ -93,6 +94,34 @@ public static class ObservableQueryDemultiplexerEndpointMapper
         };
 
         mapper.MapGet(
+            SseRoute,
+            async context =>
+            {
+                var hub = context.RequestServices.GetRequiredService<IObservableQueryDemultiplexer>();
+                await hub.HandleSSEConnection(context);
+            },
+            metadata);
+    }
+
+    static void MapSseStreamEndpoint(IEndpointMapper mapper)
+    {
+        const string endpointName = "ObservableQueryDemultiplexerSSEStream";
+        if (mapper.EndpointExists(endpointName))
+        {
+            return;
+        }
+
+        var metadata = new EndpointMetadata(
+            endpointName,
+            "Observable query demultiplexer — Server-Sent Events stream for one subscription. POST a JSON body with queryId, the subscription request and an optional revision; the response is the SSE stream that carries its results. The subscription lives on the instance that serves the stream, so no later request has to reach the same instance. Close the request to unsubscribe.",
+            ["Cratis Observable Query Demultiplexer"],
+            AllowAnonymous: true)
+        {
+            ServesEveryEndpointGroup = true,
+            CheckCredentialsAtSubscription = true
+        };
+
+        mapper.MapPost(
             SseRoute,
             async context =>
             {

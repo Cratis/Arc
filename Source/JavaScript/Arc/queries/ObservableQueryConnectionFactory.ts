@@ -15,7 +15,7 @@ import { IObservableQueryConnection } from './IObservableQueryConnection.js';
 import { ObservableQueryConnection } from './ObservableQueryConnection.js';
 import { QueryTransportMethod } from './QueryTransportMethod.js';
 import { ServerSentEventQueryConnection, SSE_HUB_ROUTE } from './ServerSentEventQueryConnection.js';
-import { ServerSentEventHubConnection } from './ServerSentEventHubConnection.js';
+import { ServerSentEventHubConnection, type SseHubOptions } from './ServerSentEventHubConnection.js';
 import { WebSocketHubConnection } from './WebSocketHubConnection.js';
 import { MultiplexedObservableQueryConnection, ObservableQueryMultiplexer, WS_HUB_ROUTE, getOrCreateMultiplexer } from './ObservableQueryMultiplexer.js';
 
@@ -147,7 +147,7 @@ const MAX_SAFE_SSE_CONNECTIONS = 4;
 
 function createMultiplexedConnection<TDataType>(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string): IObservableQueryConnection<TDataType> {
     const settings = descriptor.requestDefaults?.observableQuery ?? Globals;
-    const singleRequest = isSSE && (settings.querySingleRequestSubscribe ?? Globals.querySingleRequestSubscribe);
+    const singleRequest = isSSE && (settings.querySingleRequestSubscribe ?? Globals.querySingleRequestSubscribe ?? servedOverMultiplexedHttp(descriptor.origin));
     // A request that subscribes while opening its stream cannot share a physical connection.
     const multiplexer = singleRequest
         ? dedicatedSseMultiplexer(descriptor, settings, language)
@@ -167,12 +167,13 @@ function dedicatedSseMultiplexer(
     language?: string,
 ): ObservableQueryMultiplexer {
     const localized = !!(descriptor.requestDefaults ?? Globals).locale;
-    const options: ObservableQueryRequestOptions = {
+    const options: SseHubOptions = {
         ...settings,
+        querySingleRequestSubscribe: true,
         get eventSourceFactory() { return settings.eventSourceFactory; },
-        get querySingleRequestSubscribe() {
-            // The single GET can't carry control headers (for example a tenant selector), even through a custom
-            // event source factory, so any header supplied by callbacks keeps the control POST flow.
+        get allowsUrlSubscription() {
+            // A GET can't carry control headers (for example a tenant selector), even through a custom event source
+            // factory, so any header supplied by callbacks keeps the control POST flow when the stream can't be POSTed.
             const defaults = descriptor.requestDefaults ?? globalTransportDefaults;
             return Object.keys(buildHttpHeaders(
                 { httpHeadersCallback: defaults.httpHeadersCallback }, descriptor.httpHeadersCallback,
@@ -181,6 +182,27 @@ function dedicatedSseMultiplexer(
     };
     return new ObservableQueryMultiplexer(1, () => createSseHub(descriptor, localized, language, options),
         undefined, descriptor.requestDefaults?.observableQuery?.observableQueryTransferMode);
+}
+
+/**
+ * Tells whether the page reached its server over HTTP/2 or HTTP/3, where many streams share one connection. Over HTTP/1.1 a browser
+ * keeps about six connections per origin, and a stream for each subscription would use them all.
+ * @param {string} origin The origin queries are sent to; empty for the page's own.
+ * @returns {boolean} True when a stream per subscription is safe.
+ */
+export function servedOverMultiplexedHttp(origin: string): boolean {
+    if (typeof location === 'undefined' || typeof performance === 'undefined') return false;
+    if (origin && origin.length > 0) {
+        try {
+            if (new URL(origin, location.href).origin !== location.origin) return false;
+        } catch {
+            return false;
+        }
+    }
+
+    const [navigation] = (performance.getEntriesByType?.('navigation') ?? []) as PerformanceNavigationTiming[];
+    const protocol = navigation?.nextHopProtocol ?? '';
+    return protocol === 'h2' || protocol === 'h3' || protocol.startsWith('h3-');
 }
 
 function multiplexerFor(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string) {

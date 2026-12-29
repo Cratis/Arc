@@ -4,8 +4,19 @@
 import sinon from 'sinon';
 import { ServerSentEventHubConnection } from '../../ServerSentEventHubConnection.js';
 import { IReconnectPolicy, ReconnectCallback } from '../../IReconnectPolicy.js';
+import type { ObservableQueryRequestOptions } from '../../../RequestDefaults.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+/**
+ * Options for a stream per subscription opened through the fake EventSource. A factory can only open a GET, so the
+ * subscription travels in its URL instead of a POST body.
+ * @returns {ObservableQueryRequestOptions} The options.
+ */
+export const singleRequestThroughEventSource = (): ObservableQueryRequestOptions => ({
+    querySingleRequestSubscribe: true,
+    eventSourceFactory: (url: string) => new (globalThis as any).EventSource(url),
+} as ObservableQueryRequestOptions);
 
 export class a_server_sent_event_hub_connection {
     connection!: ServerSentEventHubConnection;

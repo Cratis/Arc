@@ -219,6 +219,20 @@ subscription the caller may not have terminates with an `Unauthorized` message f
 `queryId` without disturbing the connection's other subscriptions. An unknown SSE
 connection ID returns 404.
 
+#### SSE stream for one subscription
+
+`POST /.cratis/queries/sse` with `Content-Type: application/json` opens a stream for the one
+subscription in its body: the subscribe POST body without `connectionId` (`queryId`, optional
+`revision`, and `request`). The response is the SSE stream, so the subscription lives on the
+instance that serves it and no later request has to reach that instance. It needs no option and
+no instance affinity, it carries the request's own headers (tenant, `Accept-Language`,
+authorization), and its arguments are not limited in size or written to access logs as part of a
+URL. A body that is not JSON returns 415; a malformed body, a missing query name or an invalid
+revision returns 400. The frames are those of the GET below: `Connected` advertises
+`supportsSingleRequestSubscribe: true`, and a denied query gets an `Unauthorized` frame. Close the
+request to unsubscribe; send the same POST again to reconnect. A server without this endpoint
+answers 404 or 405.
+
 #### Single-request SSE subscribe
 
 `GET /.cratis/queries/sse?subscribe=<base64url(JSON)>` opens a stream and subscribes to
