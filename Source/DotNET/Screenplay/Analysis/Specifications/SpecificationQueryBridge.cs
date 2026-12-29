@@ -52,7 +52,7 @@ internal sealed class SpecificationQueryBridge(
                 return Refused(type, failure);
             }
 
-            read = (hostedSlice, new(SpecificationPlacement.NameOf(type, hostedSlice), [], null, [], [])
+            read = (hostedSlice, new(NameOf(type, hostedSlice), [], null, [], [])
             {
                 Read = query,
                 DeclaredAt = SourceOrigin.Of(type)
@@ -75,9 +75,12 @@ internal sealed class SpecificationQueryBridge(
             return Refused(type, "no namespace above it declares a slice for it to specify");
         }
 
-        read = (slice, Specification(SpecificationPlacement.NameOf(type, slice), evidence));
+        read = (slice, Specification(NameOf(type, slice), evidence));
         return true;
     }
+
+    static string NameOf(INamedTypeSymbol type, string slice) =>
+        RenderedSpecificationName.OfQuery(type) ?? SpecificationPlacement.NameOf(type, slice);
 
     static SpecificationModel Specification(string name, SpecificationQueryEvidence evidence) =>
         new(name, [], null, [], [])
