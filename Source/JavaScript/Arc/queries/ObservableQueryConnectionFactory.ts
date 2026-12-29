@@ -186,7 +186,8 @@ function dedicatedSseMultiplexer(
 
 /**
  * Tells whether the page reached its server over HTTP/2 or HTTP/3, where many streams share one connection. Over HTTP/1.1 a browser
- * keeps about six connections per origin, and a stream for each subscription would use them all.
+ * keeps about six connections per origin, and a stream for each subscription would use them all. When the browser does not report the
+ * protocol, a page served over HTTPS counts as HTTP/2.
  * @param {string} origin The origin queries are sent to; empty for the page's own.
  * @returns {boolean} True when a stream per subscription is safe.
  */
@@ -202,7 +203,11 @@ export function servedOverMultiplexedHttp(origin: string): boolean {
 
     const [navigation] = (performance.getEntriesByType?.('navigation') ?? []) as PerformanceNavigationTiming[];
     const protocol = navigation?.nextHopProtocol ?? '';
-    return protocol === 'h2' || protocol === 'h3' || protocol.startsWith('h3-');
+    if (protocol.length > 0) return protocol === 'h2' || protocol === 'h3' || protocol.startsWith('h3-');
+
+    // Some browsers (Safari among them) do not report the protocol. A page served over HTTPS is almost always served over HTTP/2 or
+    // HTTP/3, while a development server over plain HTTP is HTTP/1.1, where a stream per subscription would use up the connections.
+    return location.protocol === 'https:';
 }
 
 function multiplexerFor(descriptor: QueryConnectionDescriptor, isSSE: boolean, language?: string) {

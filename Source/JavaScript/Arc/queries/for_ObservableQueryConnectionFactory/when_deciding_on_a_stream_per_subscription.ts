@@ -29,7 +29,19 @@ describe('when deciding on a stream per subscription by how the page was served'
         expect(servedOverMultiplexedHttp('')).toBe(false);
     });
 
-    it('should share the pooled stream when it cannot tell', () => {
+    it('should open one for a page served over HTTPS by a browser that does not report the protocol', () => {
+        servedOver('');
+        expect(servedOverMultiplexedHttp('')).toBe(true);
+    });
+
+    it('should share the pooled stream for a page served over plain HTTP by a browser that does not report the protocol', () => {
+        vi.stubGlobal('location', new URL('http://localhost:9000/page'));
+        servedOver('');
+        expect(servedOverMultiplexedHttp('')).toBe(false);
+    });
+
+    it('should share the pooled stream for a page served over plain HTTP when it cannot tell', () => {
+        vi.stubGlobal('location', new URL('http://localhost:9000/page'));
         vi.spyOn(performance, 'getEntriesByType').mockReturnValue([]);
         expect(servedOverMultiplexedHttp('')).toBe(false);
     });
