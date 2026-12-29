@@ -38,7 +38,8 @@ class FakeEventSource {
     }
 }
 
-describe('when creating SSE hub subscriptions with single-request negotiation', given(a_descriptor, context => {
+// A custom event source factory can only open a GET, so these subscriptions travel in its URL rather than in a POST body.
+describe('when creating SSE hub subscriptions with single-request negotiation through an event source factory', given(a_descriptor, context => {
     let sources: FakeEventSource[];
     let descriptor: QueryConnectionDescriptor;
     let restoreGlobals: () => void;
@@ -68,7 +69,7 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         Globals.queryDirectMode = false;
         Globals.querySingleRequestSubscribe = true;
         Globals.queryConnectionCount = 1;
-        Globals.eventSourceFactory = undefined;
+        Globals.eventSourceFactory = url => createSource(url) as unknown as EventSource;
         descriptor = { ...context.descriptor };
         fetch.mockClear();
         vi.stubGlobal('fetch', fetch);
@@ -246,7 +247,7 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         connection.disconnect();
     });
 
-    it('should stay off by default even with a factory and no headers', () => {
+    it('should stay off when turned off even with a factory and no headers', () => {
         Globals.querySingleRequestSubscribe = false;
         Globals.eventSourceFactory = vi.fn((url: string) => createSource(url) as unknown as EventSource);
         const { connection } = subscribe();

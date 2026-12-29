@@ -82,11 +82,11 @@ Use `queryTransportMethod`, `queryDirectMode`, and `queryConnectionCount` to con
 
 For transport semantics, hub behavior, SSE limits, and pooling details, see [Observable Query Multiplexing](./observable-query-multiplexing.md).
 
-### Opt in to single-request SSE
+### One SSE stream per subscription
 
-Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in to one SSE hub stream per subscription. The setting defaults to `false`. It applies only to SSE with `queryDirectMode` off. Clients configured through `RequestDefaults` can set `observableQuery.querySingleRequestSubscribe` to override the global setting for that client. This is not an `<Arc>` prop.
+`Globals.querySingleRequestSubscribe` decides whether each SSE hub subscription opens a stream of its own, with the subscription in the request that opens it. Left undefined (the default), Arc does so when the page was served over HTTP/2 or HTTP/3 and queries go to the page's own origin, and otherwise shares the pooled stream. Set it to `true` or `false` before rendering to decide yourself. It applies only to SSE with `queryDirectMode` off. Clients configured through `RequestDefaults` can set `observableQuery.querySingleRequestSubscribe` to override the global setting for that client. This is not an `<Arc>` prop.
 
-Enable it for multi-replica deployments over HTTP/2. On HTTP/1.1, browsers typically limit each origin to six connections, so keep the shared hub for local HTTP Kestrel or proxies without browser-facing HTTP/2. See [Single-request SSE subscriptions](observable-query-multiplexing.md#single-request-sse-subscriptions) for credential and logging considerations.
+A stream per subscription is what a deployment with several instances behind a load balancer needs: no request has to reach the instance that holds a stream. On HTTP/1.1, browsers typically limit each origin to six connections, so keep the shared hub for local HTTP Kestrel or proxies without browser-facing HTTP/2. See [One stream per subscription](observable-query-multiplexing.md#single-request-sse-subscriptions) for how the stream is opened and what it falls back to.
 
 ## Custom EventSource Factory
 
