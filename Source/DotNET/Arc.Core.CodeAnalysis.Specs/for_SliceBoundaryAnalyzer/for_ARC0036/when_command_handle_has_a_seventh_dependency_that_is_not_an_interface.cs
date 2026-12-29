@@ -4,6 +4,8 @@
 using Microsoft.CodeAnalysis;
 using VerifyCS = Cratis.Arc.CodeAnalysis.Specs.Testing.AnalyzerVerifier<Cratis.Arc.CodeAnalysis.SliceBoundaryAnalyzer>;
 
+#pragma warning disable MA0136 // Compiler fixture behavior is independent of line endings.
+
 namespace Cratis.Arc.CodeAnalysis.for_SliceBoundaryAnalyzer.for_ARC0036;
 
 public class when_command_handle_has_a_seventh_dependency_that_is_not_an_interface
