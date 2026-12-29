@@ -2,6 +2,8 @@
 
 Use `@cratis/arc/localization/catalog` for ICU message catalogs. Use `@cratis/arc/localization` for the locale store, literal-tree translations, and command feedback without loading ICU. Neither entry point depends on React.
 
+The ICU formatter is published as ES modules only. If your code loads `@cratis/arc/localization/catalog` with `require()`, the runtime must support requiring ES modules, as Node.js does from 20.19 and 22.12. Otherwise, load it with `import`. The other `@cratis/arc` entry points work with `require()` without this support, except `@cratis/arc/localization/build`.
+
 ## Format command feedback with catalogs
 
 Create one catalog registry for the application root. A bare dictionary registers app English; tag entries can load partial catalogs on demand. Enable TypeScript `resolveJsonModule` to import the JSON directly.
