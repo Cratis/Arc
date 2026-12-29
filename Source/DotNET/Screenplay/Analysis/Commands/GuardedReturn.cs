@@ -47,9 +47,13 @@ internal static class GuardedReturn
             FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call && IsConstantError(call, model);
     }
 
-    static bool IsSupportedCondition(ExpressionSyntax condition, SemanticModel model) =>
+    static bool IsSupportedCondition(ExpressionSyntax condition, SemanticModel model)
+    {
         // Stage uses a null pattern for absence. An overloaded equality could make a null comparison reject for other reasons.
-        ProtectedReadGuards.AbsenceOf(condition, model) is null || MappingSourceReader.Unwrap(condition) is IsPatternExpressionSyntax;
+        var isNullPattern = MappingSourceReader.Unwrap(condition) is IsPatternExpressionSyntax;
+
+        return isNullPattern || ProtectedReadGuards.AbsenceOf(condition, model) is null;
+    }
 
     static ExpressionSyntax? Success(IMethodSymbol handler, SyntaxNode body, SemanticModel model) =>
         body is BlockSyntax { Statements: [.., ReturnStatementSyntax { Expression: InvocationExpressionSyntax factory }] }
