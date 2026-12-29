@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.Arc.Screenplay.Analysis.Commands;
 
-/// <summary>Proves the non-escaping list and BeforeFirst scope shape emitted by Stage.</summary>
+/// <summary>Proves the returned event collection and BeforeFirst scope shapes emitted by Stage.</summary>
 /// <param name="body">The complete handler body.</param>
 /// <param name="model">The semantic model binding all references.</param>
 internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
@@ -70,11 +70,38 @@ internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
             return false;
         }
         var envelope = envelopes.SingleOrDefault();
+        if (body.Statements.Count == 1 && returned is ObjectCreationExpressionSyntax inline && inline == envelope)
+        {
+            return ReadInline(inline);
+        }
         if (!IsDirectReturn(returned, envelope) || !ReadList(envelope?.ArgumentList?.Arguments.FirstOrDefault()?.Expression ?? returned))
         {
             return false;
         }
         return ReadContents() && HasValidScopes(envelope);
+    }
+
+    bool ReadInline(ObjectCreationExpressionSyntax envelope)
+    {
+        if (envelope is not
+            {
+                Initializer: null,
+                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: CollectionExpressionSyntax { Elements: [ExpressionElementSyntax { Expression: ObjectCreationExpressionSyntax wrapper }] } },
+                    { NameColon: null, RefKindKeyword.RawKind: 0 }]
+            } ||
+            wrapper is not
+            {
+                Initializer: null,
+                ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: IdentifierNameSyntax },
+                    { NameColon: null, RefKindKeyword.RawKind: 0, Expression: ObjectCreationExpressionSyntax { Initializer: null } }]
+            } || ExplicitEventDestination.Read(wrapper, model) is not { } item ||
+            model.GetTypeInfo(item.Event).Type is not { } eventType || !EventReader.IsEvent(eventType) || !InlineProductionShape.IsSupported(item.Event, model))
+        {
+            return false;
+        }
+
+        _events.Add(item);
+        return ReadIdentity() && HasScopes(envelope, inline: true);
     }
 
     BaseObjectCreationExpressionSyntax[] ReturnEnvelopes(ExpressionSyntax returned) => returned.DescendantNodesAndSelf()
@@ -196,7 +223,7 @@ internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
     bool HasOnlyKnownUses() => body.DescendantNodes().OfType<IdentifierNameSyntax>().All(identifier =>
         !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(identifier).Symbol, _list) || _uses.Contains(identifier));
 
-    bool HasScopes(BaseObjectCreationExpressionSyntax envelope)
+    bool HasScopes(BaseObjectCreationExpressionSyntax envelope, bool inline = false)
     {
         if (envelope.ArgumentList?.Arguments is not [_, var scopes] || scopes.Expression is not InvocationExpressionSyntax select)
         {
@@ -214,8 +241,22 @@ internal class ReturnedEventList(BlockSyntax body, SemanticModel model)
         {
             return false;
         }
-        return ScopePair(pair, model.GetDeclaredSymbol(lambda.Parameter)) && ScopeSources(distinct.ArgumentList.Arguments[0].Expression);
+        return ScopePair(pair, model.GetDeclaredSymbol(lambda.Parameter)) && (inline
+            ? InlineScopeSource(select, distinct, pair)
+            : ScopeSources(distinct.ArgumentList.Arguments[0].Expression));
     }
+
+    bool InlineScopeSource(InvocationExpressionSyntax select, InvocationExpressionSyntax distinct, BaseObjectCreationExpressionSyntax pair) =>
+        select.ArgumentList.Arguments is [{ NameColon: null, RefKindKeyword.RawKind: 0 }, { NameColon: null, RefKindKeyword.RawKind: 0 }] &&
+        distinct.ArgumentList.Arguments is [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: CollectionExpressionSyntax
+        {
+            Elements: [ExpressionElementSyntax { Expression: IdentifierNameSyntax destination }]
+        } }] &&
+        model.GetSymbolInfo(distinct).Symbol is IMethodSymbol { IsStatic: true, TypeArguments: [var sourceType] } &&
+        sourceType.Is("Cratis.Chronicle.Events.EventSourceId") &&
+        pair is { Initializer: null, ArgumentList.Arguments: [{ NameColon: null, RefKindKeyword.RawKind: 0 },
+            { NameColon: null, RefKindKeyword.RawKind: 0, Expression: BaseObjectCreationExpressionSyntax { Initializer: null } }] } &&
+        SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(destination).Symbol, _identity);
 
     bool ScopePair(BaseObjectCreationExpressionSyntax pair, ISymbol? parameter)
     {

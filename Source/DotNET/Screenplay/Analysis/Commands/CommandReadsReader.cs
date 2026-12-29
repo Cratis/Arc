@@ -6,6 +6,7 @@ using Cratis.Arc.Screenplay.Analysis.Types;
 using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.Arc.Screenplay.Analysis.Commands;
@@ -60,6 +61,14 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
         return (reads, requirements);
     }
 
+    /// <summary>Proves the handler's read-model dependencies are all represented and include a protected read.</summary>
+    /// <param name="handler">The handler declaring the dependencies.</param>
+    /// <param name="reads">The recovered read dependencies.</param>
+    /// <returns>Whether all the handler's reads are represented and at least one is protected.</returns>
+    internal static bool HasGuardedReads(IMethodSymbol handler, IReadOnlyList<CommandReadModel> reads) =>
+        reads.Any(read => read.Protected) && handler.Parameters.Where(parameter => ReadType(parameter.Type) is not null)
+            .All(parameter => reads.Any(read => read.Alias == parameter.Name));
+
     static bool IsProtected(IParameterSymbol parameter, ReadScope scope) => scope.Protection == CommandReadKeys.ProtectionOn &&
         !CommandAttributeSymbols.ResolveRead(ReadType(parameter.Type)!, (IMethodSymbol)parameter.ContainingSymbol, parameter).Advisory;
 
@@ -100,6 +109,45 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
         INamedTypeSymbol named when named.HasAttribute(WellKnownTypeNames.ReadModelAttribute) => named,
         _ => null
     };
+
+    static bool MentionsRead(ReadGuard guard, HashSet<ISymbol> reads) =>
+        guard.Statement.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(identifier => reads.Contains(guard.Model.GetSymbolInfo(identifier).Symbol!));
+
+    static bool IsCommandPredicate(ReadGuard guard, INamedTypeSymbol command)
+    {
+        if (guard.Statement.Condition is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression, Operand: ParenthesizedExpressionSyntax predicate })
+        {
+            return false;
+        }
+
+        var model = guard.Model;
+        var names = predicate.DescendantNodes().OfType<IdentifierNameSyntax>().Select(node => (Node: node, model.GetSymbolInfo(node).Symbol)).ToArray();
+        return names.Any(name => name.Symbol is IPropertySymbol) && names.All(name => name.Symbol switch
+        {
+            IPropertySymbol { DeclaredAccessibility: Accessibility.Public } property =>
+                SymbolEqualityComparer.Default.Equals(property.ContainingType, command) &&
+                ConditionReader.IsSnapshotProperty(name.Node.Parent is MemberAccessExpressionSyntax member && member.Name == name.Node ? member : name.Node, model),
+            IMethodSymbol method => IsObjectEquals(method),
+            INamedTypeSymbol or INamespaceSymbol => true,
+            _ => false
+        }) && predicate.DescendantNodes().OfType<InvocationExpressionSyntax>().All(call =>
+            model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsObjectEquals(method) &&
+            call.ArgumentList.Arguments is [{ NameColon: null, RefKindKeyword.RawKind: 0 }, { NameColon: null, RefKindKeyword.RawKind: 0 }]);
+    }
+
+    static bool CanStateCommandGuards(IMethodSymbol method, List<(ReadGuard Guard, CommandRequirementModel Requirement, bool CommandOnly)> recovered, ReadScope scope)
+    {
+        if (recovered.Find(entry => entry.CommandOnly).Guard is not { Statement.Parent: BlockSyntax body } guard)
+        {
+            return false;
+        }
+
+        var consumed = scope.Sources.ConsumedGuards.Concat(recovered.Select(entry => (SyntaxNode)entry.Guard.Statement)).ToHashSet();
+        return GuardedReturn.Read(method, body, guard.Model, consumed) is not null;
+    }
+
+    static bool IsObjectEquals(IMethodSymbol method) =>
+        method is { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Object } && string.Equals(method.Name, nameof(object.Equals), StringComparison.Ordinal);
 
     IParameterSymbol[] Parameters(IMethodSymbol[] methods, IMethodSymbol[] providers, ReadScope scope)
     {
@@ -199,20 +247,34 @@ public class CommandReadsReader(SemanticModels models, TypeRegistry types, Scree
 
     IEnumerable<CommandRequirementModel> HandleRequirements(IMethodSymbol[] methods, HashSet<ISymbol> reads, ReadScope scope)
     {
-        var guards = methods.Where(method => method.Name == "Handle").SelectMany(method => ProtectedReadGuards.Leading(method, models))
-            .Where(guard => !scope.Sources.ConsumedGuards.Contains(guard.Statement) &&
-                guard.Statement.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(identifier => reads.Contains(guard.Model.GetSymbolInfo(identifier).Symbol!)));
-        foreach (var guard in guards)
+        foreach (var method in methods.Where(method => method.Name == "Handle"))
         {
-            if (HandleRequirement(guard, scope, reads) is { } requirement)
+            var recovered = new List<(ReadGuard Guard, CommandRequirementModel Requirement, bool CommandOnly)>();
+            foreach (var guard in ProtectedReadGuards.Leading(method, models).Where(guard => !scope.Sources.ConsumedGuards.Contains(guard.Statement)))
+            {
+                var mentionsRead = MentionsRead(guard, reads);
+                var commandOnly = !mentionsRead && reads.Any(read => SymbolEqualityComparer.Default.Equals(read.ContainingSymbol, method)) &&
+                    guard.Statement.Parent is BlockSyntax body && GuardedReturn.ReturnsNoEvents(method, body, guard.Model) &&
+                    GuardedReturn.IsRejection(guard.Statement, method, guard.Model) && IsCommandPredicate(guard, scope.Command);
+                if ((mentionsRead || commandOnly) && HandleRequirement(guard, scope, reads) is { } requirement)
+                {
+                    recovered.Add((guard, requirement, commandOnly));
+                    if (!commandOnly)
+                    {
+                        scope.Sources.ConsumeGuard(guard.Statement);
+                    }
+                }
+                else if (mentionsRead)
+                {
+                    diagnostics.Information(ScreenplayDiagnosticCodes.UnprotectableCommandRead, $"A guard over a protected read ({(guard.Message is null ? "its message is computed" : $"'{guard.Message}'")}) is not a requirement the model states; it was left in code", scope.Location);
+                }
+            }
+
+            var admitCommandOnly = CanStateCommandGuards(method, recovered, scope);
+            foreach (var (guard, requirement, commandOnly) in recovered.Where(entry => !entry.CommandOnly || admitCommandOnly))
             {
                 scope.Sources.ConsumeGuard(guard.Statement);
-
-                yield return requirement;
-            }
-            else
-            {
-                diagnostics.Information(ScreenplayDiagnosticCodes.UnprotectableCommandRead, $"A guard over a protected read ({(guard.Message is null ? "its message is computed" : $"'{guard.Message}'")}) is not a requirement the model states; it was left in code", scope.Location);
+                yield return commandOnly ? requirement with { FromRenderedReadGuard = true } : requirement;
             }
         }
     }

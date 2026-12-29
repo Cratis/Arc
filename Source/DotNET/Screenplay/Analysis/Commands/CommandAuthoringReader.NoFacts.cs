@@ -96,6 +96,13 @@ public partial class CommandAuthoringReader
             return true;
         }
 
+        if (authoring is not null && CommandReadsReader.HasGuardedReads(handler, authoring.Reads) && models.For(body.SyntaxTree) is { } model &&
+            GuardedReturn.Read(handler, body, model, Sources.ConsumedGuards) is not null)
+        {
+            return GuardedReturn.ReturnsNoEvents(handler, body, model) ||
+                (!StatesNoResponse(authoring) && GuardedResponse(new(handler, body, model), Sources.ConsumedGuards) is not null);
+        }
+
         return authoring is not null && !CarriesEffects(handler, authoring, body) && (body is ExpressionSyntax || IsPureGeneratedBlock(body, authoring));
     }
 

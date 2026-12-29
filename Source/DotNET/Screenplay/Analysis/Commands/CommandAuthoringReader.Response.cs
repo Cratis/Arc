@@ -129,6 +129,12 @@ public partial class CommandAuthoringReader
             .Where(expression => !ReturnedProductionShape.IsEffect(model.GetTypeInfo(expression).ConvertedType ?? model.GetTypeInfo(expression).Type));
     }
 
+    ExpressionSyntax? GuardedResponse(HandlerBody body, IReadOnlySet<SyntaxNode> consumedGuards) =>
+        body.Handler.ReturnType is INamedTypeSymbol { TypeArguments: [var success, _] } &&
+        !IsAppendedEvent(success) && !MayCarryEvent(success, new(SymbolEqualityComparer.Default)) &&
+        !ContainsOperation(body.Handler.ReturnType) && GuardedReturn.Read(body.Handler, body.Body, body.Model, consumedGuards) is { } returned &&
+        !HasEventCarryingExpression(body.Body) ? returned : null;
+
     CommandAuthoringModel ReadResponse(ReadContext context, CommandAuthoringModel result)
     {
         var parts = ReadReturnedParts(context.Command, context.Returned!, context.Model, context.Location);
@@ -224,7 +230,8 @@ public partial class CommandAuthoringReader
 
     bool IsReadableResponseRecord(ReadContext context, ExpressionSyntax response, BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol record) =>
         record.FindBase(WellKnownTypeNames.ConceptAs) is null && HasIdentityType(creation, record, context.Model) &&
-        (response != context.Returned || SymbolEqualityComparer.Default.Equals(record, ResponseValueType(context.Handler.ReturnType)));
+        (response != context.Returned || SymbolEqualityComparer.Default.Equals(record, ResponseValueType(context.Handler.ReturnType)) ||
+            context.GuardedResponse == response);
 
     bool SupportsResponse(ITypeSymbol type)
     {

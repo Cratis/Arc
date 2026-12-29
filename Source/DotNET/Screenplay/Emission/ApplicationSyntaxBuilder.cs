@@ -62,6 +62,7 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
     /// </remarks>
     public ApplicationSyntax Build(ApplicationModel model, ScreenplayOptions options)
     {
+        var analyzedModel = model;
         var admitted = Admit(model, options);
         model = admitted.Model;
 
@@ -72,7 +73,9 @@ public class ApplicationSyntaxBuilder(IScreenplayNaming naming, ScreenplayDiagno
         var declaredTypes = new TypeSyntaxBuilder(naming, _types, diagnostics).Build(model.Types, concepts, model.Domain).ToList();
         var declaredReadModels = new ReadModelDeclarations(naming, _types, [.. concepts.Select(_ => _.Name), .. declaredTypes.Select(_ => _.Name)], diagnostics).Of(model.Slices);
         var originalModel = model;
-        model = EmittedModel = ExecutableGenerationFixtures.Apply(ReadModelReferences.Apply(model, declaredReadModels, diagnostics), concepts);
+        model = ReadModelReferences.Apply(model, declaredReadModels, diagnostics);
+        model = AuthoringDeclarations.RetainGuardedHandlers(analyzedModel, model);
+        model = EmittedModel = ExecutableGenerationFixtures.Apply(model, concepts);
         var routedOccurrences = new List<SpecificationStateModel>();
         var modules = BuildModules(new(model, options, domain, declaredReadModels, OmittedReferenceSlices(originalModel, model), routedOccurrences)).ToList();
         var provided = new ContextValueSyntaxBuilder(naming, _types, diagnostics).Place(model with { ContextValues = originalModel.ContextValues }, modules);

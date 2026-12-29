@@ -86,7 +86,9 @@ public partial class CommandAuthoringReader(SemanticModels models, TypeRegistry 
             return result;
         }
 
-        return ReadHandlerBody(new(command, single, location, parameters), result);
+        var guardedResponse = !HasProvide(command) && CommandReadsReader.HasGuardedReads(single.Handler, result.Reads)
+            ? GuardedResponse(single, Sources.ConsumedGuards) : null;
+        return ReadHandlerBody(new(command, single, location, parameters, guardedResponse), result);
     }
 
     /// <summary>Determines whether a type supplies an event source identity.</summary>
@@ -248,7 +250,7 @@ public partial class CommandAuthoringReader(SemanticModels models, TypeRegistry 
 
     sealed record HandlerBody(IMethodSymbol Handler, SyntaxNode Body, SemanticModel Model);
 
-    sealed class ReadContext(INamedTypeSymbol command, HandlerBody handlerBody, string location, GeneratedParameterReader parameters)
+    sealed class ReadContext(INamedTypeSymbol command, HandlerBody handlerBody, string location, GeneratedParameterReader parameters, ExpressionSyntax? guardedResponse)
     {
         public INamedTypeSymbol Command { get; } = command;
 
@@ -262,9 +264,12 @@ public partial class CommandAuthoringReader(SemanticModels models, TypeRegistry 
 
         public GeneratedParameterReader Parameters { get; } = parameters;
 
-        public ExpressionSyntax? Returned { get; } = ReturnedBy(handlerBody.Body);
+        public ExpressionSyntax? GuardedResponse { get; } = guardedResponse;
 
-        public bool ReadsStraightReturn { get; } = ReturnedBy(handlerBody.Body) is not null && IsStraight(handlerBody.Body, handlerBody.Model);
+        public ExpressionSyntax? Returned { get; } = guardedResponse ?? ReturnedBy(handlerBody.Body);
+
+        public bool ReadsStraightReturn { get; } = guardedResponse is not null ||
+            (ReturnedBy(handlerBody.Body) is not null && IsStraight(handlerBody.Body, handlerBody.Model));
 
         public List<PropertyModel> Generated { get; } = [];
 
