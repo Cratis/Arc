@@ -58,7 +58,7 @@ public class from_a_command_that_only_refuses : a_protected_document
     [InlineData("global::System.Console.WriteLine(current.Value); return Decision.FromT0([]);")]
     [InlineData("return Decision.FromT0([default!]);")]
     [InlineData("var events = global::System.Array.Empty<global::Cratis.Chronicle.EventSequences.EventForEventSourceId>(); return Decision.FromT0(events);")]
-    void should_keep_a_handler_when_other_behavior_is_not_proven(string ending)
+    public void should_keep_a_handler_when_other_behavior_is_not_proven(string ending)
     {
         Generate(Library(Command.Replace("return Decision.FromT0([]);", ending, StringComparison.Ordinal), Current, EmptyDecision));
 

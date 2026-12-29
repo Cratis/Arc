@@ -39,7 +39,7 @@ public class from_a_requirement_on_the_command_that_appends_nothing : a_protecte
     [Theory]
     [InlineData("object.Equals(Approved, true)", "Check(Approved)")]
     [InlineData("Error(\"Approval required.\")", "Error(Message())")]
-    void should_keep_the_handler_for_an_unreadable_guard(string original, string replacement)
+    public void should_keep_the_handler_for_an_unreadable_guard(string original, string replacement)
     {
         Generate(Library(Command.Replace(original, replacement, StringComparison.Ordinal), Current, EmptyDecision));
 

@@ -47,7 +47,7 @@ public class an_inline_generated_destination : a_generated_document
     [Theory]
     [InlineData("[id]", "[AuthorId.New()]")]
     [InlineData("global::Cratis.Chronicle.Events.EventSequenceNumber.BeforeFirst", "new global::Cratis.Chronicle.Events.EventSequenceNumber(1)")]
-    void should_keep_the_handler_when_the_scope_does_not_match(string original, string replacement)
+    public void should_keep_the_handler_when_the_scope_does_not_match(string original, string replacement)
     {
         var command = Command.Replace(original, replacement, StringComparison.Ordinal);
         Generate(new ScreenplayOptions(), (Analyzed.SlicePath, Usings + GeneratedValueSources.With(command)));

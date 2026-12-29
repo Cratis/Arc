@@ -132,7 +132,7 @@ public static class AuthoringDeclarations
     /// <returns>The admitted model with guarded handlers restored where necessary.</returns>
     internal static ApplicationModel RetainGuardedHandlers(ApplicationModel analyzed, ApplicationModel admitted)
     {
-        var guarded = analyzed.Slices.SelectMany(slice => slice.Commands.Where(command => command.HasNoFactBehavior)
+        var guarded = analyzed.Slices.SelectMany(slice => slice.Commands.Where(command => command.HasNoFactBehavior && command.Authoring is { Reads.Count: > 0 })
             .Select(command => (Slice: slice, Command: command))).ToLookup(entry => CommandOrigin(entry.Slice, entry.Command), entry => entry.Command);
         return admitted with
         {

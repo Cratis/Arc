@@ -44,10 +44,7 @@ internal static class GuardedReturn
         var returned = guard.Statement is BlockSyntax { Statements: [ReturnStatementSyntax error] } ? error : guard.Statement as ReturnStatementSyntax;
 
         return IsSupportedCondition(guard.Condition, model) && returned?.Expression is InvocationExpressionSyntax factory &&
-            FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call &&
-            Argument(call) is { } message && model.GetConstantValue(message) is { HasValue: true, Value: string } &&
-            model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Error" } method &&
-            method.ContainingType.Is(ValidationResult) && method.ContainingAssembly.Name == "Cratis.Arc.Core";
+            FactoryArgument(handler, factory, model, "FromT1") is InvocationExpressionSyntax call && IsConstantError(call, model);
     }
 
     // Stage uses a null pattern for absence. An overloaded equality could make a null comparison reject for other reasons.
@@ -60,9 +57,16 @@ internal static class GuardedReturn
 
     static ExpressionSyntax? FactoryArgument(IMethodSymbol handler, InvocationExpressionSyntax call, SemanticModel model, string name) =>
         model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true } method && method.Name == name &&
-        method.ContainingType is { TypeArguments: [_, var error] } union && union.OriginalDefinition.Is("OneOf.OneOf`2") &&
-        method.ContainingAssembly.Name == "OneOf" && error.Is(ValidationResult) && error.ContainingAssembly.Name == "Cratis.Arc.Core" &&
-        SymbolEqualityComparer.Default.Equals(union, handler.ReturnType) ? Argument(call) : null;
+        IsValidationUnion(method.ContainingType) && SymbolEqualityComparer.Default.Equals(method.ContainingType, handler.ReturnType) ? Argument(call) : null;
+
+    static bool IsValidationUnion(INamedTypeSymbol union) => union.Is("OneOf.OneOf`2") && union.ContainingAssembly.Name == "OneOf" &&
+        union.TypeArguments is [_, var error] && IsValidationResult(error);
+
+    static bool IsConstantError(InvocationExpressionSyntax call, SemanticModel model) =>
+        model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Error" } method && IsValidationResult(method.ContainingType) &&
+        Argument(call) is { } message && model.GetConstantValue(message) is { HasValue: true, Value: string };
+
+    static bool IsValidationResult(ITypeSymbol type) => type.Is(ValidationResult) && type.ContainingAssembly.Name == "Cratis.Arc.Core";
 
     static ExpressionSyntax? Argument(InvocationExpressionSyntax call) =>
         call.ArgumentList.Arguments is [{ NameColon: null, RefKindKeyword.RawKind: 0, Expression: var argument }] ? argument : null;
