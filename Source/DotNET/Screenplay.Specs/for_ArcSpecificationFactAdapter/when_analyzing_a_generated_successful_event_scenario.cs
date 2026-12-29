@@ -107,7 +107,7 @@ public class when_analyzing_a_generated_successful_event_scenario : Specificatio
     [Fact] void should_preserve_the_exact_event_value_source_ranges() => _contribution.Facts.OfType<SpecificationValueFact>().Where(_ => _.Definition.Key.Step.Index == 1).OrderBy(_ => _.Definition.Key.Path.Single(), StringComparer.Ordinal).Select(Range).ShouldEqual([(20, 34, 20, 46), (21, 36, 21, 38)]);
     [Fact] void should_resolve_one_atomic_scenario() => _graph.Specifications.Count.ShouldEqual(1);
     [Fact] void should_attach_the_scenario_to_the_exact_slice() => _graph.Specifications.Single().Placement.Slice.ShouldEqual("RegisterProject");
-    [Fact] void should_preserve_the_scenario_name() => _graph.Specifications.Single().Definition.Name.ShouldEqual("when_registering_when_registering");
+    [Fact] void should_preserve_the_scenario_name() => _graph.Specifications.Single().Definition.Name.ShouldEqual("registering");
     [Fact] void should_lower_without_diagnostics() => _lowering.Diagnostics.ShouldBeEmpty();
     [Fact] void should_lower_the_exact_command_values() => Lowered().When!.Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42d]);
     [Fact] void should_lower_the_exact_event_values() => Lowered().ThenEvents.Single().Values.OrderBy(_ => _.Property, StringComparer.Ordinal).Select(_ => ((Cratis.Screenplay.Syntax.LiteralExpressionSyntax)_.Source).Value).ShouldEqual(["Screenplay", 42d]);
