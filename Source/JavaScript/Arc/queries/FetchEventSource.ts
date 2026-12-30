@@ -42,9 +42,14 @@ export class FetchEventSource {
 
     private async read(headers: Record<string, string>, body: string): Promise<void> {
         try {
+            // Header names are case-insensitive: set them on Headers, so a caller's `content-type` is replaced rather than sent twice,
+            // which a server reads as `application/json, application/json` and refuses.
+            const requestHeaders = new Headers(headers);
+            requestHeaders.set('Accept', 'text/event-stream');
+            requestHeaders.set('Content-Type', 'application/json');
             const response = await fetch(this.url, {
                 method: 'POST',
-                headers: { ...headers, 'Accept': 'text/event-stream', 'Content-Type': 'application/json' },
+                headers: requestHeaders,
                 body,
                 cache: 'no-store',
                 credentials: 'same-origin',

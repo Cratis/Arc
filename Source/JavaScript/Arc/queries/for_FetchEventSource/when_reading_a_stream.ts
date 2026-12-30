@@ -25,7 +25,8 @@ describe('when reading a stream', () => {
     }
 
     async function open(): Promise<FetchEventSource> {
-        const source = new FetchEventSource('http://localhost/.cratis/queries/sse', { 'Tenant-ID': 'ours' }, '{"subscriptions":[]}');
+        // The hub hands over header names in lower case, as Headers gives them.
+        const source = new FetchEventSource('http://localhost/.cratis/queries/sse', { 'tenant-id': 'ours', 'content-type': 'application/json', 'accept': 'application/json' }, '{"subscriptions":[]}');
         source.onopen = () => opened = true;
         source.onmessage = data => messages.push(data);
         source.onerror = status => errors.push(status);
@@ -54,8 +55,9 @@ describe('when reading a stream', () => {
         });
 
         it('should post the body', () => fetchStub.firstCall.args[1].body.should.equal('{"subscriptions":[]}'));
-        it('should send its headers', () => fetchStub.firstCall.args[1].headers['Tenant-ID'].should.equal('ours'));
-        it('should ask for an event stream', () => fetchStub.firstCall.args[1].headers.Accept.should.equal('text/event-stream'));
+        it('should send its headers', () => fetchStub.firstCall.args[1].headers.get('Tenant-ID').should.equal('ours'));
+        it('should ask for an event stream, once', () => fetchStub.firstCall.args[1].headers.get('Accept').should.equal('text/event-stream'));
+        it('should send one JSON content type', () => fetchStub.firstCall.args[1].headers.get('Content-Type').should.equal('application/json'));
         it('should say it opened', () => opened.should.be.true);
         it('should raise each event once, even when it spans chunks', () => messages.should.deep.equal(['{"type":0}', '{"type":1}', 'first\nsecond']));
         it('should raise an error without a status when the stream ends', () => errors.should.deep.equal([undefined]));
