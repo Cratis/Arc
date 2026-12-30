@@ -41,6 +41,7 @@ describe('when creating with hub mode and SSE transport', given(a_descriptor, co
     it('should return a MultiplexedObservableQueryConnection', () => connection.should.be.instanceOf(MultiplexedObservableQueryConnection));
     it('should open one stream', () => fetchStub.calledOnce.should.be.true);
     it('should open it with a POST', () => fetchStub.firstCall.args[1].method.should.equal('POST'));
+    it('should send one JSON content type, which the server takes', () => (fetchStub.firstCall.args[1].headers as Headers).get('Content-Type')!.should.equal('application/json'));
     it('should target the SSE demultiplexer endpoint', () => (fetchStub.firstCall.args[0] as string).should.include(SSE_HUB_ROUTE));
     it('should carry the query in the body', () => JSON.parse(fetchStub.firstCall.args[1].body).subscriptions[0].request.queryName.should.equal(context.descriptor.queryName));
     it('should not include the per-query route', () => (fetchStub.firstCall.args[0] as string).should.not.include('/api/test/item-42'));
