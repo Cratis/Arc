@@ -111,6 +111,7 @@ public class with_rendered_query_outcomes : for_ScreenplayGenerator.given.a_gene
         Result.Diagnostics.Where(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification).ShouldBeEmpty();
         var scenarios = BoundScenarios().ToArray();
         scenarios.Length.ShouldEqual(6);
+        SpecificationNames().ShouldContainOnly("InvalidKey", "InvalidThenQuery", "InvalidFilter", "InvalidFilterBare", "ValidMissing", "OptionalOmitted");
         var filterRejections = scenarios.Where(scenario => !scenario.ThenQueries.Single().Filters.IsEmpty).ToArray();
         filterRejections.Length.ShouldEqual(2);
         filterRejections.Select(scenario => scenario.ThenErrors.Single().Message).ToHashSet(StringComparer.Ordinal)
@@ -118,6 +119,20 @@ public class with_rendered_query_outcomes : for_ScreenplayGenerator.given.a_gene
         filterRejections.All(scenario => scenario.ThenQueries.Single().Filters.Single().Value.Equals(SemanticValue.Text("AB"))).ShouldBeTrue();
         scenarios.Count(scenario => scenario.ThenErrors.IsEmpty).ShouldEqual(2);
         scenarios.All(scenario => scenario.ThenQueries.Single().Results.IsEmpty).ShouldBeTrue();
+    }
+
+    [Fact]
+    void should_keep_the_rendered_ending_when_the_name_without_it_is_taken()
+    {
+        Generate(
+            _options,
+            [
+                .. Sources(Scenario(KeyQuery, InvalidKey, Rejected, "invalid_key")),
+                ("Library/Billing/Invoices/Lookup/when_invalid_key_is_queried.cs", Scenario(KeyQuery, InvalidKey, Rejected, "invalid_key_is_queried"))
+            ]);
+
+        AssertDocument();
+        SpecificationNames().ShouldContainOnly("InvalidKey", "InvalidKeyIsQueried");
     }
 
     [Fact]
@@ -133,6 +148,8 @@ public class with_rendered_query_outcomes : for_ScreenplayGenerator.given.a_gene
         BoundScenarios().ShouldBeEmpty();
         Result.Diagnostics.ShouldContain(diagnostic => diagnostic.Code == ScreenplayDiagnosticCodes.UnreadableSpecification);
     }
+
+    IEnumerable<string> SpecificationNames() => Result.Model.Slices.SelectMany(slice => slice.Specifications).Select(specification => specification.Name);
 
     SpecificationQueryModel Read()
     {

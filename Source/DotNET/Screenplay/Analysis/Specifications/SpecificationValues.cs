@@ -291,13 +291,19 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
             return (numeric.Read(expression, localProperty.Type), false);
         }
 
-        if (ConstantRefusal(expression, property, localProperty, context) is { } refusal)
+        var stated = localProperty is null ? expression : HoistedFixtureValue.Of(expression, localProperty.Type, context.SemanticModel);
+        if (stated != expression && !PreservesConversion(stated, property, context))
+        {
+            return (null, true);
+        }
+
+        if (ConstantRefusal(stated, property, localProperty, context) is { } refusal)
         {
             context.Draft.CannotRead(refusal);
             return (null, true);
         }
 
-        return ReadSourceLiteral(expression, property, localProperty, context);
+        return ReadSourceLiteral(expression, stated, property, localProperty, context);
     }
 
     LiteralSource? ReadQueryLiteral(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context) =>
@@ -305,7 +311,7 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
             ? _sources.ReadQueryLiteral(expression, context.SemanticModel, localProperty.Type, sourceProperty.Type)
             : null;
 
-    (LiteralSource? Literal, bool Refused) ReadSourceLiteral(ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
+    (LiteralSource? Literal, bool Refused) ReadSourceLiteral(ExpressionSyntax use, ExpressionSyntax expression, string property, IPropertySymbol? localProperty, SpecificationValueContext context)
     {
         string? reason = null;
         var literal = localProperty is not null
@@ -325,10 +331,23 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
                 return ReadUuidLiteral(expression, localProperty, context);
             }
 
-            literal = ReadRenderedCommandLiteral(expression, localProperty, context);
+            literal = ReadRenderedCommandLiteral(use, localProperty, context) ?? ReadExactLiteral(expression, localProperty, context);
         }
 
         return (literal, false);
+    }
+
+    /// <summary>
+    /// Reads a direct concept construction or framework parse call of anything but a UUID, which has its own rules.
+    /// </summary>
+    /// <param name="expression">The expression stating the value.</param>
+    /// <param name="localProperty">The property being filled in.</param>
+    /// <param name="context">What the value is read against.</param>
+    /// <returns>The literal, or null when the expression is neither.</returns>
+    LiteralSource? ReadExactLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
+    {
+        var type = HoistedFixtureValue.Required(localProperty.Type);
+        return UuidComparisonOperands.IsUuid(type) ? null : _sources.ReadQueryLiteral(expression, context.SemanticModel, type, type);
     }
 
     (LiteralSource? Literal, bool Refused) ReadUuidLiteral(ExpressionSyntax expression, IPropertySymbol localProperty, SpecificationValueContext context)
@@ -337,7 +356,7 @@ public class SpecificationValues(ScreenplayDiagnostics diagnostics, GeneratedIde
         var (uuid, isProtected) = SpecificationUuidValues.Read(expression, localProperty, context.SemanticModel, semanticModels);
         if (uuid is null)
         {
-            return (null, false);
+            return (ReadExactLiteral(expression, localProperty, context), false);
         }
 
         if (SpecificationMarkedValues.RefusesUuid(isProtected, semanticModels))

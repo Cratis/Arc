@@ -30,11 +30,23 @@ static class SpecificationEventCollectionValues
     internal static PropertyMappingModel? Read(ExpressionSyntax expression, ITypeSymbol eventType, IParameterSymbol parameter, SemanticModel model, out string? reason, SemanticModels? models = null)
     {
         reason = null;
+        if (ReadPresent(expression, eventType, parameter, model) is { } present)
+        {
+            return ReadCall(present.Call, present.Property, empty: false, model, out reason, models);
+        }
+
         var empty = expression is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression };
         var call = empty ? Unwrap(((PrefixUnaryExpressionSyntax)expression).Operand) : expression;
-        if (call is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } invocation ||
-            PropertyOf(Unwrap(member.Expression), eventType, parameter, model) is not { } property ||
-            CollectionElements.ElementOf(property.Type) is not { } elementType ||
+        return call is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } invocation &&
+            PropertyOf(Unwrap(member.Expression), eventType, parameter, model) is { } property
+                ? ReadCall(invocation, property, empty, model, out reason, models)
+                : null;
+    }
+
+    static PropertyMappingModel? ReadCall(InvocationExpressionSyntax invocation, IPropertySymbol property, bool empty, SemanticModel model, out string? reason, SemanticModels? models)
+    {
+        reason = null;
+        if (CollectionElements.ElementOf(property.Type) is not { } elementType ||
             !IsEnumerableCall(invocation, model, elementType, empty ? "Any" : "SequenceEqual", empty ? 0 : 1))
         {
             return null;
@@ -49,10 +61,39 @@ static class SpecificationEventCollectionValues
 
         var literal = empty
             ? new LiteralSource(Array.Empty<object?>())
-            : SpecificationCollections.Read(invocation.ArgumentList.Arguments[0].Expression, model, property, _sources, out reason, models);
+            : SpecificationCollections.Read(HoistedFixtureValue.Of(invocation.ArgumentList.Arguments[0].Expression, property.Type, model), model, property, _sources, out reason, models);
 
         return literal is null ? null : new(property.Name, literal);
     }
+
+    /// <summary>
+    /// Reads the comparison of an optional collection that is first matched as present.
+    /// </summary>
+    /// <param name="expression">The predicate conjunct.</param>
+    /// <param name="eventType">The expected event type.</param>
+    /// <param name="parameter">The predicate's event parameter.</param>
+    /// <param name="model">The semantic model resolving the predicate.</param>
+    /// <returns>The property and the comparison of its matched value, or null for any other conjunct.</returns>
+    static (IPropertySymbol Property, InvocationExpressionSyntax Call)? ReadPresent(ExpressionSyntax expression, ITypeSymbol eventType, IParameterSymbol parameter, SemanticModel model) =>
+        expression is BinaryExpressionSyntax
+        {
+            RawKind: (int)SyntaxKind.LogicalAndExpression,
+            Left: IsPatternExpressionSyntax
+            {
+                Pattern: RecursivePatternSyntax
+                {
+                    Type: null,
+                    PositionalPatternClause: null,
+                    PropertyPatternClause.Subpatterns.Count: 0,
+                    Designation: SingleVariableDesignationSyntax matched
+                }
+            } presence,
+            Right: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } } call
+        } &&
+        PropertyOf(Unwrap(presence.Expression), eventType, parameter, model) is { } property &&
+        SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(receiver).Symbol, model.GetDeclaredSymbol(matched))
+            ? (property, call)
+            : null;
 
     static IPropertySymbol? PropertyOf(ExpressionSyntax expression, ITypeSymbol eventType, IParameterSymbol parameter, SemanticModel model) =>
         expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver } member &&

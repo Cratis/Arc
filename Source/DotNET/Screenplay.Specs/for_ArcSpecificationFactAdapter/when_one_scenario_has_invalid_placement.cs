@@ -105,7 +105,7 @@ public class when_one_scenario_has_invalid_placement : Specification
     }
 
     [Fact] void should_report_only_the_invalid_target_placement() => _contribution.Diagnostics.Single().Code.ShouldEqual(DotNetSourceStructureDiagnosticCodes.ConflictingStructure);
-    [Fact] void should_keep_the_independently_valid_scenario() => _contribution.Facts.OfType<SpecificationScenarioFact>().Single().Definition.Name.ShouldEqual("when_rejecting_registration_when_rejecting_registration");
+    [Fact] void should_keep_the_independently_valid_scenario() => _contribution.Facts.OfType<SpecificationScenarioFact>().Single().Definition.Name.ShouldEqual("RejectingRegistration");
     [Fact] void should_publish_only_the_valid_scenario_steps() => _contribution.Facts.OfType<SpecificationStepFact>().Count().ShouldEqual(2);
     [Fact] void should_publish_only_the_valid_scenario_value() => _contribution.Facts.OfType<SpecificationValueFact>().Count().ShouldEqual(1);
     [Fact] void should_publish_only_the_valid_target_placement() => _contribution.Facts.OfType<ArtifactPlacementFact>().Single().Placement.Slice.ShouldEqual("RegisterProject");

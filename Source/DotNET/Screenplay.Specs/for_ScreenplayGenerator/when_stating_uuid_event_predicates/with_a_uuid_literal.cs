@@ -22,4 +22,11 @@ public class with_a_uuid_literal : a_uuid_event_predicate
         GenerateExpectation(predicate, type, fixture: fixture);
         AssertUuidStated(expected);
     }
+
+    [Fact]
+    public void should_state_the_uuid_named_by_a_readonly_field()
+    {
+        GenerateExpectation("@event.Id == Project", fixture: "Project");
+        AssertUuidStated();
+    }
 }

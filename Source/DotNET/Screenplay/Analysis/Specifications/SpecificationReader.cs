@@ -91,7 +91,11 @@ public class SpecificationReader(SemanticModels models, ScreenplayDiagnostics di
         var steps = SpecificationMembers.StepsOf(type);
         var readModel = SpecificationMembers.ReadModelOf(steps);
         var rendered = caseValues is null ? RenderedCommandSpecification.Describe(type, models) : null;
-        name = rendered?.Name ?? name;
+        if (caseValues is null && RenderedSpecificationName.IsPlacedDirectly(type, name))
+        {
+            name = rendered?.Name ?? RenderedSpecificationName.Of(type) ?? name;
+        }
+
         var draft = new SpecificationDraft { EventSources = new(models, _held), CaseValues = caseValues, RenderedCommand = rendered };
         var stated = new ScreenplayDiagnostics();
 

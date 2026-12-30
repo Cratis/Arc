@@ -2,7 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Arc.Screenplay.Analysis.Commands;
-using Cratis.Arc.Screenplay.Emission.Naming;
 using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
@@ -50,7 +49,7 @@ internal sealed partial class RenderedCommandSpecification(
     /// <returns>The exact rendered shape, or null.</returns>
     internal static RenderedCommandSpecification? Describe(INamedTypeSymbol type, SemanticModels models)
     {
-        if (GeneratedName(type) is not { } generatedName ||
+        if (RenderedSpecificationName.Of(type) is not { } generatedName ||
             !type.BaseType.Is(WellKnownTypeNames.Specification) ||
             type.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).ToList() is not [TypeDeclarationSyntax declaration] ||
             models.For(declaration.SyntaxTree) is not { } model ||
@@ -176,27 +175,6 @@ internal sealed partial class RenderedCommandSpecification(
             ? new(name, [second], command, scenario.ContainingType)
             : null;
     }
-
-    static string? GeneratedName(INamedTypeSymbol type)
-    {
-        var words = type.Name.Split('_');
-        if (type.ContainingType is not null || type.ContainingNamespace.Name != type.Name ||
-            words.Length < 2 || words[0] != "when" ||
-            words.Skip(1).Any(word => word.Length == 0 || word.Any(character => character is < 'a' or > 'z')))
-        {
-            return null;
-        }
-
-        var name = new ScreenplayNaming().ToDeclarationName(string.Join('_', words.Skip(1)));
-        var slice = type.ContainingNamespace.ContainingNamespace;
-        return TypesBelow(slice).Any(candidate => !SymbolEqualityComparer.Default.Equals(candidate, type) &&
-            new ScreenplayNaming().ToDeclarationName(SpecificationPlacement.NameOf(candidate, slice.ToDisplayString())) == name)
-                ? null
-                : name;
-    }
-
-    static IEnumerable<INamedTypeSymbol> TypesBelow(INamespaceSymbol space) =>
-        space.GetTypeMembers().Concat(space.GetNamespaceMembers().SelectMany(TypesBelow));
 
     static IFieldSymbol? ScenarioField(INamedTypeSymbol type, Compilation compilation) =>
         type.GetMembers().OfType<IFieldSymbol>().Where(field =>

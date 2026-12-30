@@ -15,7 +15,7 @@ internal static class MarkedScenarioSources
     internal const string UppercaseUuid = "F5A0C7EF-2E5F-4C4D-8D25-62B477B75F4E";
     internal const string Parse = $"Guid.Parse(\"{UppercaseUuid}\")";
     internal const string Name = "WhenRegisteringAndTheEventMatches";
-    internal const string QueryName = "WhenProjectByIdIsQueried";
+    internal const string QueryName = "ProjectById";
     internal const string EventAssertion = "_scenario.EventSequence.ShouldHaveAppendedEvent<ProjectRegistered>(\"project\", @event => @event.Value == VALUE)";
 
     internal static (string Path, string Text)[] Command(

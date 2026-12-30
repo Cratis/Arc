@@ -1,11 +1,13 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Arc.Screenplay.Analysis.Commands;
 using Cratis.Arc.Screenplay.Model;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 
@@ -15,6 +17,7 @@ namespace Cratis.Arc.Screenplay.Analysis.Specifications;
 static class SpecificationEventPredicateValues
 {
     const string PredicateParameter = "predicate";
+    static readonly MappingSourceReader _sources = new(new());
 
     /// <summary>
     /// Reads every exact event value stated by an optional predicate.
@@ -97,12 +100,6 @@ static class SpecificationEventPredicateValues
         SemanticModels? models)
     {
         expression = Unwrap(expression);
-        if (expression is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression } conjunction)
-        {
-            return TryRead(conjunction.Left, eventType, parameter, semanticModel, draft, values, properties, unstatable, models) &&
-                   TryRead(conjunction.Right, eventType, parameter, semanticModel, draft, values, properties, unstatable, models);
-        }
-
         if (SpecificationEventCollectionValues.Read(expression, eventType, parameter, semanticModel, out var collectionReason, models) is { } collection)
         {
             if (!properties.Add(collection.Property))
@@ -118,6 +115,12 @@ static class SpecificationEventPredicateValues
         {
             unstatable.Add(collectionReason);
             return false;
+        }
+
+        if (expression is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression } conjunction)
+        {
+            return TryRead(conjunction.Left, eventType, parameter, semanticModel, draft, values, properties, unstatable, models) &&
+                   TryRead(conjunction.Right, eventType, parameter, semanticModel, draft, values, properties, unstatable, models);
         }
 
         if (expression is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression } equality)
@@ -169,7 +172,14 @@ static class SpecificationEventPredicateValues
             return true;
         }
 
-        var constant = semanticModel.GetConstantValue(valueExpression);
+        var stated = HoistedFixtureValue.Of(valueExpression, property.Type, semanticModel);
+        if (stated != valueExpression && !ValuePreservingConversions.Preserves(stated, semanticModel, models, trustFrameworkMetadata: true))
+        {
+            unstatable.Add($"'{eventType.Name}.{property.Name}' through a user-defined conversion that cannot be proven to forward its backing value unchanged");
+            return false;
+        }
+
+        var constant = semanticModel.GetConstantValue(stated);
         if (!constant.HasValue && draft.RenderedCommand?.EnumInitializer(valueExpression, property.Type, semanticModel) is { } enumValue)
         {
             constant = semanticModel.GetConstantValue(enumValue);
@@ -177,7 +187,10 @@ static class SpecificationEventPredicateValues
 
         if (!constant.HasValue)
         {
-            return TryReadUuid(equality, memberOperand, valueOperand, property, semanticModel, values, properties, unstatable, models);
+            var operand = stated == valueExpression ? valueOperand : stated;
+            return UuidComparisonOperands.IsUuid(property.Type)
+                ? TryReadUuid(equality, memberOperand, operand, valueExpression.GetLocation(), property, semanticModel, values, properties, unstatable, models)
+                : TryReadExact(equality, memberOperand, operand, valueExpression.GetLocation(), property, semanticModel, values, properties, models);
         }
 
         if (!StatableValues.TryState(property.Type, constant.Value, out var value))
@@ -203,10 +216,52 @@ static class SpecificationEventPredicateValues
         return true;
     }
 
+    static bool TryReadExact(
+        BinaryExpressionSyntax equality,
+        ExpressionSyntax member,
+        ExpressionSyntax value,
+        Location source,
+        IPropertySymbol property,
+        SemanticModel model,
+        List<(PropertyMappingModel Value, Location Source)> values,
+        HashSet<string> properties,
+        SemanticModels? models)
+    {
+        models ??= new SemanticModels([model.Compilation]);
+        var type = HoistedFixtureValue.Required(property.Type);
+        if (_sources.ReadQueryLiteral(Unwrap(value), model, type, type) is not { Value: not null } literal ||
+            !ComparesExactly(equality, member, type, model, models) ||
+            !properties.Add(property.Name))
+        {
+            return false;
+        }
+
+        values.Add((new(property.Name, literal), source));
+        return true;
+    }
+
+    /// <summary>
+    /// Proves the comparison is the equality of the type itself, and not one the application wrote.
+    /// </summary>
+    /// <param name="equality">The bound comparison.</param>
+    /// <param name="member">The event-property operand.</param>
+    /// <param name="type">The type of a present value.</param>
+    /// <param name="model">The model binding the comparison.</param>
+    /// <param name="models">The models of every analyzed project.</param>
+    /// <returns>True when the comparison compares the values.</returns>
+    static bool ComparesExactly(BinaryExpressionSyntax equality, ExpressionSyntax member, ITypeSymbol type, SemanticModel model, SemanticModels models) =>
+        model.GetOperation(equality) is IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals, OperatorMethod: { Parameters: [var left, var right] } method } &&
+        SymbolEqualityComparer.Default.Equals(method.ContainingType, type) &&
+        SymbolEqualityComparer.Default.Equals(left.Type, type) &&
+        SymbolEqualityComparer.Default.Equals(right.Type, type) &&
+        ValuePreservingConversions.Preserves(member, model, models, trustFrameworkMetadata: true) &&
+        type is INamedTypeSymbol named && !SpecificationUuidEquality.HasAuthoredEquality(named, models);
+
     static bool TryReadUuid(
         BinaryExpressionSyntax equality,
         ExpressionSyntax member,
         ExpressionSyntax value,
+        Location source,
         IPropertySymbol property,
         SemanticModel model,
         List<(PropertyMappingModel Value, Location Source)> values,
@@ -214,11 +269,6 @@ static class SpecificationEventPredicateValues
         List<string> unstatable,
         SemanticModels? models)
     {
-        if (!UuidComparisonOperands.IsUuid(property.Type))
-        {
-            return false;
-        }
-
         models ??= new SemanticModels([model.Compilation]);
         var (uuid, isProtected) = SpecificationUuidValues.Read(value, property, model, models);
         if (uuid is null)
@@ -243,7 +293,7 @@ static class SpecificationEventPredicateValues
             return false;
         }
 
-        values.Add((new(property.Name, new LiteralSource(uuid)), Unwrap(value).GetLocation()));
+        values.Add((new(property.Name, new LiteralSource(uuid)), source));
         return true;
     }
 

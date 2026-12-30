@@ -12,7 +12,6 @@ public class with_a_value_that_is_not_a_literal : a_uuid_event_predicate
     [InlineData("@event.Id == Guid.NewGuid()", "Guid", "")]
     [InlineData("@event.Id == Guid.Parse(\"not-a-uuid\")", "Guid", "")]
     [InlineData("@event.Id == default(Guid)", "Guid", "")]
-    [InlineData("@event.Id == Project", "Guid", "")]
     [InlineData("@event.Id == ProjectId.NotSet", "ProjectId", "public record ProjectId(Guid Value) : ConceptAs<Guid>(Value) { public static ProjectId NotSet { get; } = new(Guid.Empty); }")]
     public void should_leave_the_scenario_out(string predicate, string type, string declarations)
     {
