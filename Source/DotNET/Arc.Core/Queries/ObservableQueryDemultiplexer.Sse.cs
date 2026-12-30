@@ -13,6 +13,11 @@ namespace Cratis.Arc.Queries;
 
 public partial class ObservableQueryDemultiplexer
 {
+    /// <summary>
+    /// The most subscriptions one stream opened by a POST may carry. A browser tab has far fewer live queries.
+    /// </summary>
+    internal const int MaximumStreamSubscriptions = 512;
+
     const int MaximumInitialSubscriptionBytes = 4 * 1024;
 
     /// <inheritdoc/>
@@ -22,10 +27,19 @@ public partial class ObservableQueryDemultiplexer
 
         logger.SseClientConnected(connectionId);
 
+        // A POST opens the stream with its subscriptions in the body. They live where the stream lives, so nothing depends on which replica a
+        // later request reaches. It is always on: a JSON POST is preflighted across origins, unlike the GET below.
+        var opensWithBody = string.Equals(context.Method, "POST", StringComparison.OrdinalIgnoreCase);
         var singleRequestSubscribe = arcOptions.Value.Query.SingleRequestSubscribe;
         var hasInitialSubscription = context.Query.TryGetValue("subscribe", out var encoded);
-        if (hasInitialSubscription && !AllowsInitialSubscription(context, singleRequestSubscribe))
+        if (!opensWithBody && hasInitialSubscription && !AllowsInitialSubscription(context, singleRequestSubscribe))
         {
+            return;
+        }
+
+        if (opensWithBody && !IsJsonRequest(context))
+        {
+            context.SetStatusCode(415);
             return;
         }
 
@@ -35,14 +49,26 @@ public partial class ObservableQueryDemultiplexer
             return;
         }
 
-        ObservableQuerySSESubscribeRequest? subscription = null;
-        if (hasInitialSubscription)
+        IReadOnlyList<ObservableQuerySSESubscribeRequest> subscriptions = [];
+        if (opensWithBody)
         {
-            subscription = ReadInitialSseSubscription(context, connectionId, encoded);
+            var carried = await ReadSseStreamBody(context, connectionId);
+            if (carried is null)
+            {
+                return;
+            }
+
+            subscriptions = carried;
+        }
+        else if (hasInitialSubscription)
+        {
+            var subscription = ReadInitialSseSubscription(context, connectionId, encoded);
             if (subscription is null)
             {
                 return;
             }
+
+            subscriptions = [subscription];
         }
 
         context.SetSseResponseHeaders();
@@ -66,13 +92,12 @@ public partial class ObservableQueryDemultiplexer
             // Send the Connected message so the client knows its connection ID for POST requests, and the
             // keep-alive interval it should expect messages on.
             var connected = ObservableQueryHubMessage.CreateConnected(connectionId, arcOptions.Value.Query.KeepAliveInterval, state.SupportsUnavailable);
-            connected.SupportsSingleRequestSubscribe = singleRequestSubscribe;
+            connected.SupportsSingleRequestSubscribe = singleRequestSubscribe || opensWithBody;
             var sent = await SendSseMessage(state, connected, linkedCts.Token);
 
-            if (sent && subscription is not null)
+            if (sent && subscriptions.Count > 0)
             {
-                using var receipt = OperationContextScope.Begin(context.RequestServices);
-                await SubscribeSse(context, state, subscription, closeOnRejectedCredential: true);
+                await SubscribeCarried(context, state, subscriptions);
             }
 
             // Block until the client disconnects or the server shuts down.
@@ -174,6 +199,17 @@ public partial class ObservableQueryDemultiplexer
         && body.Request is not null
         && ObservableQuerySubscriptionRevision.IsValid(body.Revision);
 
+    static bool IsJsonRequest(IHttpRequestContext context) =>
+        context.Headers.TryGetValue("Content-Type", out var contentType) &&
+        contentType.Split(';')[0].Trim().Equals("application/json", StringComparison.OrdinalIgnoreCase);
+
+    static IReadOnlyList<InitialSseSubscription?> Carried(SseStreamBody? stream) => stream switch
+    {
+        { Subscriptions: { } many } => many,
+        { QueryId: { } queryId } => [new InitialSseSubscription(queryId, stream.Request!, stream.Revision)],
+        _ => []
+    };
+
     /// <summary>
     /// Cancels a <see cref="CancellationTokenSource"/> while tolerating it already having been disposed as the
     /// connection ended — cancelling a disposed source would otherwise throw <see cref="ObjectDisposedException"/>.
@@ -273,6 +309,72 @@ public partial class ObservableQueryDemultiplexer
 
         context.SetStatusCode(400);
         return null;
+    }
+
+    /// <summary>
+    /// Reads the subscriptions a POST opens its stream with: <c>{ "subscriptions": [ { queryId, request, revision } ] }</c>, or one subscription
+    /// as the body itself, which clients of 25.94.0 and 25.94.1 send.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <param name="connectionId">The identifier the stream is given.</param>
+    /// <returns>The subscriptions, or null when the request was refused and its status set.</returns>
+    async Task<IReadOnlyList<ObservableQuerySSESubscribeRequest>?> ReadSseStreamBody(IHttpRequestContext context, string connectionId)
+    {
+        try
+        {
+            var stream = await context.ReadBodyAsJson(typeof(SseStreamBody), context.RequestAborted) as SseStreamBody;
+            var carried = Carried(stream);
+            if (carried.Count > MaximumStreamSubscriptions)
+            {
+                context.SetStatusCode(413);
+                return null;
+            }
+
+            var subscriptions = carried
+                .Where(initial => initial is not null && !string.IsNullOrEmpty(initial.Request?.QueryName))
+                .Select(initial => new ObservableQuerySSESubscribeRequest(connectionId, initial!.QueryId, initial.Request, initial.Revision))
+                .Where(IsValidSubscribeRequest)
+                .ToArray();
+            var everyOneValid = subscriptions.Length > 0 && subscriptions.Length == carried.Count;
+            if (everyOneValid && subscriptions.DistinctBy(subscription => subscription.QueryId, StringComparer.Ordinal).Count() == subscriptions.Length)
+            {
+                return subscriptions;
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            // Invalid input is rejected without logging the payload or deserialization exception.
+        }
+        catch (Exception exception) when (
+            context.RequestAborted.IsCancellationRequested &&
+            exception is OperationCanceledException or IOException)
+        {
+            return null;
+        }
+
+        context.SetStatusCode(400);
+        return null;
+    }
+
+    /// <summary>
+    /// Starts every subscription a stream was opened with, side by side as on a WebSocket. A stream whose every subscription was refused
+    /// its credential is closed, since nothing on it would ever be answered.
+    /// </summary>
+    /// <param name="context">The request that opened the stream.</param>
+    /// <param name="state">The stream.</param>
+    /// <param name="subscriptions">The subscriptions.</param>
+    /// <returns>Awaitable task.</returns>
+    async Task SubscribeCarried(IHttpRequestContext context, SSEConnectionState state, IReadOnlyList<ObservableQuerySSESubscribeRequest> subscriptions)
+    {
+        var refused = await Task.WhenAll(subscriptions.Select(async subscription =>
+        {
+            using var receipt = OperationContextScope.Begin(context.RequestServices);
+            return await SubscribeSse(context, state, subscription);
+        }));
+        if (refused.All(wasRefused => wasRefused))
+        {
+            await CancelQuietly(state.CancellationTokenSource);
+        }
     }
 
     async Task<bool> HasRejectedSseCredential(IHttpRequestContext context, ObservableQuerySubscriptionRequest request)
@@ -482,6 +584,20 @@ public partial class ObservableQueryDemultiplexer
     /// <param name="Revision">The optional subscription revision.</param>
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
     internal sealed record InitialSseSubscription(string QueryId, ObservableQuerySubscriptionRequest Request, long? Revision = null);
+
+    /// <summary>
+    /// The body of a POST that opens a stream: the subscriptions it carries, or a single subscription as the body itself.
+    /// </summary>
+    /// <param name="Subscriptions">The subscriptions the stream carries.</param>
+    /// <param name="QueryId">The query identifier of a single subscription.</param>
+    /// <param name="Request">The query request of a single subscription.</param>
+    /// <param name="Revision">The revision of a single subscription.</param>
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+    internal sealed record SseStreamBody(
+        IReadOnlyList<InitialSseSubscription?>? Subscriptions = null,
+        string? QueryId = null,
+        ObservableQuerySubscriptionRequest? Request = null,
+        long? Revision = null);
 
     sealed record SSEConnectionState(
         IHttpRequestContext Context,

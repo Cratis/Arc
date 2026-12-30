@@ -107,8 +107,10 @@ describe('when creating SSE hub subscriptions with single-request negotiation', 
         expect(fetch).not.toHaveBeenCalled();
     });
 
-    it('should keep pooling and the legacy control POSTs when disabled', () => {
+    it('should keep pooling and the legacy control POSTs when disabled with an event source factory', () => {
         Globals.querySingleRequestSubscribe = false;
+        // Without a factory the tab's stream carries its own subscriptions; a factory can only send a GET, so it keeps the control POSTs.
+        Globals.eventSourceFactory = url => new EventSource(url);
         const first = subscribe();
         const second = subscribe();
         expect(sources).toHaveLength(1);

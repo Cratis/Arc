@@ -14,7 +14,7 @@ namespace Cratis.Arc.Queries;
 /// Three fixed endpoints are provided under <c>/.cratis/queries</c>:
 /// <list type="bullet">
 ///   <item><description><c>/.cratis/queries/ws</c> — WebSocket; bidirectional subscribe/unsubscribe.</description></item>
-///   <item><description><c>/.cratis/queries/sse</c> — Server-Sent Events; multiplexed stream identified by a server-assigned connection ID.</description></item>
+///   <item><description><c>/.cratis/queries/sse</c> — Server-Sent Events; a GET opens a multiplexed stream identified by a server-assigned connection ID, and a POST opens a stream for the subscriptions in its JSON body.</description></item>
 ///   <item><description><c>/.cratis/queries/sse/subscribe</c> and <c>/.cratis/queries/sse/unsubscribe</c> — POST endpoints for managing SSE subscriptions.</description></item>
 /// </list>
 /// </para>
@@ -45,6 +45,8 @@ public interface IObservableQueryDemultiplexer
     /// Establishes a persistent SSE stream. The server sends a <see cref="ObservableQueryHubMessageType.Connected"/>
     /// message containing the connection identifier. The client then uses the POST endpoints to subscribe/unsubscribe
     /// using this identifier. The stream carries all subscription results and keep-alive pings.
+    /// A POST carries its subscriptions in its JSON body instead, and the stream it opens carries those subscriptions only,
+    /// so it never depends on which instance a later request reaches.
     /// </remarks>
     /// <param name="context">The <see cref="IHttpRequestContext"/> for the request.</param>
     /// <returns>A <see cref="Task"/> that completes when the client disconnects.</returns>

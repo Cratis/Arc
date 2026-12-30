@@ -33,6 +33,8 @@ describe(
 
             Globals.queryDirectMode = false;
             Globals.queryTransportMethod = QueryTransportMethod.ServerSentEvents;
+            // These specs follow the shared stream with subscribe POSTs, which an event source factory keeps.
+            Globals.eventSourceFactory = url => new EventSource(url);
 
             context.query.setOrigin('https://example.com');
             callback = sinon.stub();
@@ -99,6 +101,7 @@ describe(
         afterEach(() => {
             Globals.queryDirectMode = originalQueryDirectMode;
             Globals.queryTransportMethod = originalTransportMethod;
+            Globals.eventSourceFactory = undefined;
             if (subscription) {
                 subscription.unsubscribe();
             }

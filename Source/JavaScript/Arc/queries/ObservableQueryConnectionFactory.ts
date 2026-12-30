@@ -16,6 +16,8 @@ import { ObservableQueryConnection } from './ObservableQueryConnection.js';
 import { QueryTransportMethod } from './QueryTransportMethod.js';
 import { ServerSentEventQueryConnection, SSE_HUB_ROUTE } from './ServerSentEventQueryConnection.js';
 import { ServerSentEventHubConnection } from './ServerSentEventHubConnection.js';
+import type { IObservableQueryHubConnection } from './IObservableQueryHubConnection.js';
+import { ServerSentEventStreamHub } from './ServerSentEventStreamHub.js';
 import { WebSocketHubConnection } from './WebSocketHubConnection.js';
 import { MultiplexedObservableQueryConnection, ObservableQueryMultiplexer, WS_HUB_ROUTE, getOrCreateMultiplexer } from './ObservableQueryMultiplexer.js';
 
@@ -179,7 +181,7 @@ function dedicatedSseMultiplexer(
             )).length === 0;
         },
     };
-    return new ObservableQueryMultiplexer(1, () => createSseHub(descriptor, localized, language, options),
+    return new ObservableQueryMultiplexer(1, () => createSharedSseHub(descriptor, localized, language, options),
         undefined, descriptor.requestDefaults?.observableQuery?.observableQueryTransferMode);
 }
 
@@ -211,7 +213,26 @@ function connectionCount(isSSE: boolean, requestedCount: number): number {
     return MAX_SAFE_SSE_CONNECTIONS;
 }
 
+/**
+ * Creates the SSE hub of a tab: one stream that carries its own subscriptions, so it works on any server behind a load balancer. A server
+ * that cannot take them gets the shared stream with subscribe requests, and so does an application that reads streams through its own
+ * event source factory, which can only send a GET.
+ */
 function createSseHub(
+    descriptor: QueryConnectionDescriptor,
+    localized: boolean,
+    language?: string,
+    options = descriptor.requestDefaults?.observableQuery,
+): IObservableQueryHubConnection {
+    const shared = () => createSharedSseHub(descriptor, localized, language, options);
+    if ((options ?? Globals).eventSourceFactory) return shared();
+
+    const sseRoute = joinPaths(descriptor.apiBasePath, SSE_HUB_ROUTE);
+    const sseUrl = UrlHelpers.createUrlFrom(descriptor.origin, descriptor.apiBasePath, sseRoute);
+    return new ServerSentEventStreamHub(withStreamLanguage(sseUrl, localized, language).toString(), descriptor.microservice, shared);
+}
+
+function createSharedSseHub(
     descriptor: QueryConnectionDescriptor,
     localized: boolean,
     language?: string,

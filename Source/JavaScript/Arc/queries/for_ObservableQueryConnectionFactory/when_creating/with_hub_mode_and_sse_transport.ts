@@ -9,61 +9,39 @@ import { createObservableQueryConnection } from '../../ObservableQueryConnection
 import { SSE_HUB_ROUTE } from '../../ServerSentEventQueryConnection.js';
 import { MultiplexedObservableQueryConnection, resetSharedMultiplexer } from '../../ObservableQueryMultiplexer.js';
 import { IObservableQueryConnection } from '../../IObservableQueryConnection.js';
+import { GATHER_MS } from '../../ServerSentEventStreamHub.js';
 
 import * as sinon from 'sinon';
 
 describe('when creating with hub mode and SSE transport', given(a_descriptor, context => {
     let connection: IObservableQueryConnection<unknown>;
-    let capturedUrl: string;
+    let fetchStub: sinon.SinonStub;
+    let clock: sinon.SinonFakeTimers;
 
     beforeEach(() => {
+        clock = sinon.useFakeTimers();
         Globals.queryDirectMode = false;
         Globals.queryTransportMethod = QueryTransportMethod.ServerSentEvents;
-
-        const FakeEventSourceConstructor = function (this: EventSource, url: string) {
-            capturedUrl = url;
-            Object.assign(this, {
-                onopen: null,
-                onerror: null,
-                onmessage: null,
-                close: sinon.stub(),
-                addEventListener: sinon.stub(),
-                removeEventListener: sinon.stub(),
-                readyState: 0,
-            });
-        };
-        (globalThis as Record<string, unknown>)['EventSource'] = FakeEventSourceConstructor;
-
-        // Also stub fetch for the POST subscribe/unsubscribe calls
-        (globalThis as Record<string, unknown>)['fetch'] = sinon.stub().resolves({ ok: true } as Response);
+        fetchStub = sinon.stub().returns(new Promise(() => {}));
+        (globalThis as Record<string, unknown>)['fetch'] = fetchStub;
 
         connection = createObservableQueryConnection(context.descriptor);
+        (connection as MultiplexedObservableQueryConnection<unknown>).connect(sinon.stub());
+        clock.tick(GATHER_MS);
     });
 
     afterEach(() => {
         Globals.queryDirectMode = context.originalDirectMode;
         Globals.queryTransportMethod = context.originalTransportMethod;
-        delete (globalThis as Record<string, unknown>)['EventSource'];
         delete (globalThis as Record<string, unknown>)['fetch'];
         resetSharedMultiplexer();
+        clock.restore();
     });
 
-    it('should return a MultiplexedObservableQueryConnection', () => {
-        connection.should.be.instanceOf(MultiplexedObservableQueryConnection);
-    });
-
-    it('should target the SSE demultiplexer endpoint when connecting', () => {
-        (connection as MultiplexedObservableQueryConnection<unknown>).connect(sinon.stub());
-        capturedUrl.should.include(SSE_HUB_ROUTE);
-    });
-
-    it('should not include query name in URL', () => {
-        (connection as MultiplexedObservableQueryConnection<unknown>).connect(sinon.stub());
-        capturedUrl.should.not.include('query=');
-    });
-
-    it('should not include the per-query route', () => {
-        (connection as MultiplexedObservableQueryConnection<unknown>).connect(sinon.stub());
-        capturedUrl.should.not.include('/api/test/item-42');
-    });
+    it('should return a MultiplexedObservableQueryConnection', () => connection.should.be.instanceOf(MultiplexedObservableQueryConnection));
+    it('should open one stream', () => fetchStub.calledOnce.should.be.true);
+    it('should open it with a POST', () => fetchStub.firstCall.args[1].method.should.equal('POST'));
+    it('should target the SSE demultiplexer endpoint', () => (fetchStub.firstCall.args[0] as string).should.include(SSE_HUB_ROUTE));
+    it('should carry the query in the body', () => JSON.parse(fetchStub.firstCall.args[1].body).subscriptions[0].request.queryName.should.equal(context.descriptor.queryName));
+    it('should not include the per-query route', () => (fetchStub.firstCall.args[0] as string).should.not.include('/api/test/item-42'));
 }));

@@ -14,6 +14,8 @@ Cratis Arc offers two C# HTTP hosts: ASP.NET Core through `Cratis.Arc`, or a lig
 
 For an ASP.NET Core application, start with the [standalone getting-started path](./getting-started/index.md). If you choose the lightweight host, follow the [Arc.Core getting-started guide](./core/getting-started.md) instead. Use the complete startup example for your chosen host: the builders and extension methods are host-specific.
 
+Whichever host you choose, plan for several instances behind a load balancer from the start, and keep request handling free of state that only one instance holds. [Running several instances](./running-several-instances.md) explains what Arc does for you and what to use when state must live in the process.
+
 ```mermaid
 flowchart TB
     ASP[Cratis.Arc ASP.NET Core integration] -->|depends on| Core[Arc.Core application model]

@@ -30,6 +30,7 @@ export * from './ObservableQueryConnectionFactory.js';
 export * from './ObservableQueryConnectionPool.js';
 export * from './ServerSentEventQueryConnection.js';
 export * from './ServerSentEventHubConnection.js';
+export * from './ServerSentEventStreamHub.js';
 export * from './WebSocketHubConnection.js';
 export * from './ObservableQueryMultiplexer.js';
 export * from './ObservableQuerySubscription.js';
