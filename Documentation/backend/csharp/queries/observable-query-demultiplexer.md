@@ -80,6 +80,33 @@ A client `Ping` receives a `Pong` with its timestamp. Connection shutdown dispos
 
 ## SSE transport
 
+### Stream that carries its subscriptions
+
+`POST /.cratis/queries/sse` with `Content-Type: application/json` opens a stream for the subscriptions in its body. Each has the fields of the subscribe body below without `connectionId`:
+
+```json
+{
+  "subscriptions": [
+    {
+      "queryId": "accounts-list",
+      "revision": 1,
+      "request": { "queryName": "Banking.Accounts.DebitAccount.ObserveAccounts", "arguments": { "minimumBalance": "0" } }
+    },
+    {
+      "queryId": "customers",
+      "revision": 2,
+      "request": { "queryName": "Banking.Customers.ObserveCustomers" }
+    }
+  ]
+}
+```
+
+The subscriptions live where the stream lives. No later request has to reach the same instance, so a deployment with several instances behind a load balancer needs no affinity. To change the set, the client opens a new stream with the whole set and closes the old one once the new one sent `Connected`; closing a stream ends its subscriptions. The TypeScript client does this for every tab by default.
+
+The stream starts its subscriptions side by side, as a WebSocket does, and tags every frame with the `queryId` and `revision` it was asked for. A denied query gets an `Unauthorized` frame and the others carry on; the stream closes when every subscription on it was refused its credential. A single subscription as the body itself, as clients of 25.94.0 and 25.94.1 send, is taken too.
+
+It is always on, because a JSON POST is preflighted by browsers across origins. A body that is not JSON is refused with 415; an empty list, a missing query name, an invalid revision or two subscriptions with one `queryId` with 400; more than 512 subscriptions with 413. All before the stream opens. The request carries its own headers (tenant, `Accept-Language`, authorization), and the arguments travel in the body, so they are neither size-limited nor written to access logs as part of a URL. A server from before this endpoint answers 404 or 405, and the TypeScript client then uses the shared stream below.
+
 ### Shared stream with control POSTs
 
 1. Open `GET /.cratis/queries/sse` and keep it open.

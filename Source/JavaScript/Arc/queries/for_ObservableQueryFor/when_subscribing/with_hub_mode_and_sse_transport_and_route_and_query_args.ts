@@ -29,6 +29,8 @@ describe('when subscribing with hub mode and SSE transport and route and query a
 
         Globals.queryDirectMode = false;
         Globals.queryTransportMethod = QueryTransportMethod.ServerSentEvents;
+        // The request is built the same for every SSE stream; these specs read it from the shared stream's subscribe POST.
+        Globals.eventSourceFactory = url => new EventSource(url);
 
         context.queryWithRouteAndQueryArgs.setOrigin('https://example.com');
         callback = sinon.stub();
@@ -72,6 +74,7 @@ describe('when subscribing with hub mode and SSE transport and route and query a
     afterEach(() => {
         Globals.queryDirectMode = originalQueryDirectMode;
         Globals.queryTransportMethod = originalTransportMethod;
+        Globals.eventSourceFactory = undefined;
         if (subscription) {
             subscription.unsubscribe();
         }

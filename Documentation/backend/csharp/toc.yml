@@ -6,6 +6,8 @@
   href: getting-started/toc.yml
 - name: Hosting overview
   href: overview.md
+- name: Running several instances
+  href: running-several-instances.md
 - name: Arc.Core
   href: core/toc.yml
 - name: ASP.NET Core
