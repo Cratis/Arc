@@ -39,7 +39,7 @@ describe('when connecting with query arguments', () => {
         );
         connection.connect(
             (result: QueryResult<string[]>) => receivedData.push(result),
-            { category: 'books' }
+            { category: 'books', date: new Date('2026-12-31T15:00:00+01:00') }
         );
     });
 
@@ -49,6 +49,7 @@ describe('when connecting with query arguments', () => {
     });
 
     it('should append query arguments to the URL', () => fakeEventSource.url.should.contain('category=books'));
+    it('should send a date argument as ISO 8601', () => new URL(fakeEventSource.url).searchParams.get('date')!.should.equal('2026-12-31T14:00:00.000Z'));
 
     describe('when a message arrives', () => {
         const result = { data: ['a', 'b'], isSuccess: true, isAuthorized: true, isValid: true, hasExceptions: false, hasData: true, validationResults: [], exceptionMessages: [], exceptionStackTrace: '', paging: { page: 0, size: 0, totalItems: 0, totalPages: 0 } };

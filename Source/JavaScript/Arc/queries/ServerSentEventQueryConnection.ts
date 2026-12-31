@@ -3,6 +3,7 @@
 
 import { Globals } from '../Globals.js';
 import type { ObservableQueryRequestOptions } from '../RequestDefaults.js';
+import { UrlHelpers } from '../UrlHelpers.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
 import { ConnectionProof } from './ConnectionProof.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
@@ -69,17 +70,7 @@ export class ServerSentEventQueryConnection<TDataType> implements IObservableQue
             return;
         }
 
-        let url = this._url.toString();
-        if (queryArguments) {
-            const separator = url.includes('?') ? '&' : '?';
-            const query = Object.entries(queryArguments)
-                .filter(([, value]) => value !== undefined && value !== null)
-                .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
-                .join('&');
-            if (query) {
-                url = `${url}${separator}${query}`;
-            }
-        }
+        const url = UrlHelpers.appendObservableQueryArguments(this._url.toString(), queryArguments);
 
         this.retireCurrent();
         // Closing the previous stream can run application code that disconnects.
