@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 import { Globals } from '../Globals.js';
+import { UrlHelpers } from '../UrlHelpers.js';
 import { AbandonedConnection } from './AbandonedConnection.js';
 import { ConnectionProof } from './ConnectionProof.js';
 import { IObservableQueryConnection } from './IObservableQueryConnection.js';
@@ -81,16 +82,7 @@ export class ObservableQueryConnection<TDataType> implements IObservableQueryCon
 
     /** @inheritdoc */
     connect(dataReceived: DataReceived<TDataType>, queryArguments?: object) {
-        let url = this._url;
-        if (queryArguments) {
-            if (url.indexOf('?') < 0) {
-                url = `${url}?`;
-            } else {
-                url = `${url}&`;
-            }
-            const query = Object.keys(queryArguments).map(key => `${key}=${queryArguments[key]}`).join('&');
-            url = `${url}${query}`;
-        }
+        const url = UrlHelpers.appendObservableQueryArguments(this._url, queryArguments);
 
         const connectSocket = () => {
             const socket = new WebSocket(url);
