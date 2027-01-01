@@ -261,6 +261,9 @@ public partial class ObservableQueryDemultiplexer(
         var lifetime = new StreamingQuerySubscription(token, logger.SubscriptionCleanupFailed);
         var backlogCapacity = arcOptions.Value.Query.MaxQueuedEmissionsPerSubscription;
         var backlog = new EmissionBacklog(backlogCapacity);
+        var admissionLock = new Lock();
+        var admissionClosed = false;
+        TaskCompletionSource? emissionsDrained = null;
         AddOwnedResources(lifetime, emissionGate, interceptionScope);
 
         var subscriptionToken = lifetime.Token;
@@ -271,7 +274,7 @@ public partial class ObservableQueryDemultiplexer(
 
             // Rx observers are Action<T> delegates, so async void is the only way to await inside them; exceptions are handled in the callbacks.
 #pragma warning disable MA0147
-            lifetime.SetProducer(subject.Subscribe(OnEmission, OnSubscriptionError, OnSubscriptionCompleted));
+            lifetime.SetProducer(subject.Subscribe(OnEmission, OnSubscriptionEnded, () => OnSubscriptionEnded(null)));
 #pragma warning restore MA0147
         }
         catch
@@ -297,10 +300,14 @@ public partial class ObservableQueryDemultiplexer(
                 return;
             }
 
-            if (!backlog.TryAdmit())
+            if (!TryAdmitEmission(out var overflowed))
             {
                 lifetime.Exit();
-                TerminateOnBacklogOverflow();
+                if (overflowed)
+                {
+                    TerminateOnBacklogOverflow();
+                }
+
                 return;
             }
 
@@ -335,8 +342,56 @@ public partial class ObservableQueryDemultiplexer(
                     emissionGate.Release();
                 }
 
-                backlog.Release();
+                lock (admissionLock)
+                {
+                    backlog.Release();
+                    if (backlog.Pending == 0)
+                    {
+                        emissionsDrained?.TrySetResult();
+                    }
+                }
+
                 lifetime.Exit();
+            }
+        }
+
+        bool TryAdmitEmission(out bool overflowed)
+        {
+            lock (admissionLock)
+            {
+                if (admissionClosed)
+                {
+                    overflowed = false;
+                    return false;
+                }
+
+                // Overflow owns termination once it wins admission, even if the subject ends concurrently.
+                overflowed = !backlog.TryAdmit();
+                admissionClosed = overflowed;
+                return !overflowed;
+            }
+        }
+
+        bool TryCloseAdmission(out Task pending)
+        {
+            lock (admissionLock)
+            {
+                if (admissionClosed)
+                {
+                    pending = Task.CompletedTask;
+                    return false;
+                }
+
+                admissionClosed = true;
+
+                // Count every admitted callback, including those not yet waiting on the emission gate.
+                if (backlog.Pending > 0)
+                {
+                    emissionsDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+
+                pending = emissionsDrained?.Task ?? Task.CompletedTask;
+                return true;
             }
         }
 
@@ -344,11 +399,6 @@ public partial class ObservableQueryDemultiplexer(
         // Delivering the terminal notice must not hold the producer or delay teardown of this subscription.
         void TerminateOnBacklogOverflow()
         {
-            if (!backlog.TryMarkOverflowed())
-            {
-                return;
-            }
-
             logger.EmissionBacklogExceeded(queryId, backlogCapacity);
             lifetime.Dispose();
             _ = NotifyOverflow();
@@ -425,27 +475,39 @@ public partial class ObservableQueryDemultiplexer(
             }
         }
 
-        async void OnSubscriptionError(Exception error)
+        async void OnSubscriptionEnded(Exception? error)
         {
             if (!lifetime.TryEnter())
             {
                 return;
             }
 
-            var previousContext = httpRequestContextAccessor.Current;
             try
             {
-                using var emissionIdentity = ObservableEmissionIdentity.Begin(
-                    context, interceptionScope.ServiceProvider, identity.Principal ?? VerifiedCallerPrincipal.PrincipalFor(context), identity.AuthorizedTenant, accessor: httpRequestContextAccessor);
-                if (subscriptionToken.IsCancellationRequested)
+                if (!TryCloseAdmission(out var pending))
                 {
                     return;
                 }
 
-                logger.SubscriptionError(queryId, error);
-                if (await ReportErrorQuietly(subscription, error, subscriptionToken))
+                await pending.WaitAsync(subscriptionToken);
+                if (state.IsTerminated || subscriptionToken.IsCancellationRequested)
                 {
-                    logger.EmissionAfterDisconnect(queryId);
+                    return;
+                }
+
+                try
+                {
+                    if (error is not null)
+                    {
+                        await ReportSubscriptionError(error);
+                    }
+                }
+                finally
+                {
+                    if (!subscriptionToken.IsCancellationRequested)
+                    {
+                        onCompleted();
+                    }
                 }
             }
             catch (Exception callbackError) when (IsDisconnect(callbackError, subscriptionToken))
@@ -458,32 +520,19 @@ public partial class ObservableQueryDemultiplexer(
             }
             finally
             {
-                httpRequestContextAccessor.Current = previousContext;
-                try
-                {
-                    onCompleted();
-                }
-                finally
-                {
-                    lifetime.Exit();
-                }
+                lifetime.Exit();
             }
         }
 
-        void OnSubscriptionCompleted()
+        async Task ReportSubscriptionError(Exception error)
         {
-            if (!lifetime.TryEnter())
+            using var emissionIdentity = ObservableEmissionIdentity.Begin(
+                context, interceptionScope.ServiceProvider, identity.Principal ?? VerifiedCallerPrincipal.PrincipalFor(context), identity.AuthorizedTenant, accessor: httpRequestContextAccessor);
+            subscriptionToken.ThrowIfCancellationRequested();
+            logger.SubscriptionError(queryId, error);
+            if (await ReportErrorQuietly(subscription, error, subscriptionToken))
             {
-                return;
-            }
-
-            try
-            {
-                onCompleted();
-            }
-            finally
-            {
-                lifetime.Exit();
+                logger.EmissionAfterDisconnect(queryId);
             }
         }
     }
