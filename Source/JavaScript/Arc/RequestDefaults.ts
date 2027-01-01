@@ -14,6 +14,8 @@ export interface ObservableQueryRequestOptions {
     readonly queryDirectMode: boolean;
     /** Overrides the global opt-in to single-request hub SSE subscriptions for this client. */
     readonly querySingleRequestSubscribe?: boolean;
+    /** Overrides the global opt-in to a hub SSE stream that carries its own subscriptions for this client. */
+    readonly queryStreamCarriesSubscriptions?: boolean;
     readonly observableQueryTransferMode: ObservableQueryTransferMode;
     readonly eventSourceFactory?: EventSourceFactory;
 }

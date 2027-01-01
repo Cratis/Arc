@@ -51,6 +51,19 @@ const SUBSCRIBE_MAX_RETRIES = 3;
 /** Base delay between subscribe retries; multiplied by the attempt number. */
 const SUBSCRIBE_RETRY_DELAY_MS = 200;
 
+/** Whether this page has been told that a subscribe request did not reach the instance that holds its stream. */
+let warnedAboutAffinity = false;
+
+function warnAboutAffinityOnce(): void {
+    if (warnedAboutAffinity) return;
+    warnedAboutAffinity = true;
+    console.warn(
+        '[Arc] A live query subscribe request was answered with 404: it did not reach the server instance that holds this tab\'s ' +
+        'stream. With several instances, configure the load balancer to keep a browser on one instance (session affinity), ' +
+        'or set queryStreamCarriesSubscriptions. Arc retries and reconnects in the meantime.'
+    );
+}
+
 interface SubscribeTarget {
     queryId: string;
     subscription: ActiveSubscription;
@@ -662,6 +675,7 @@ export class ServerSentEventHubConnection implements IObservableQueryHubConnecti
                 ...detail,
             );
         } else if (attempt < SUBSCRIBE_MAX_RETRIES) {
+            if (status === 404) warnAboutAffinityOnce();
             this.scheduleSubscribeRetry(target);
         } else {
             const tail = error === undefined ? [status, attempt + 1] : [attempt + 1, error];

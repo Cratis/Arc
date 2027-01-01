@@ -214,9 +214,9 @@ function connectionCount(isSSE: boolean, requestedCount: number): number {
 }
 
 /**
- * Creates the SSE hub of a tab: one stream that carries its own subscriptions, so it works on any server behind a load balancer. A server
- * that cannot take them gets the shared stream with subscribe requests, and so does an application that reads streams through its own
- * event source factory, which can only send a GET.
+ * Creates the SSE hub of a tab: one shared stream that queries are added to and removed from with subscribe requests, the way they
+ * are on a WebSocket. Those requests must reach the instance that holds the stream, so several instances need a load balancer that
+ * keeps a browser on one of them. An application that cannot have that opts in to a stream that carries its own subscriptions.
  */
 function createSseHub(
     descriptor: QueryConnectionDescriptor,
@@ -225,7 +225,9 @@ function createSseHub(
     options = descriptor.requestDefaults?.observableQuery,
 ): IObservableQueryHubConnection {
     const shared = () => createSharedSseHub(descriptor, localized, language, options);
-    if ((options ?? Globals).eventSourceFactory) return shared();
+    const carriesSubscriptions = (options ?? Globals).queryStreamCarriesSubscriptions ?? Globals.queryStreamCarriesSubscriptions;
+    // An event source factory can only send a GET, so it cannot open a stream with its subscriptions.
+    if (!carriesSubscriptions || (options ?? Globals).eventSourceFactory) return shared();
 
     const sseRoute = joinPaths(descriptor.apiBasePath, SSE_HUB_ROUTE);
     const sseUrl = UrlHelpers.createUrlFrom(descriptor.origin, descriptor.apiBasePath, sseRoute);

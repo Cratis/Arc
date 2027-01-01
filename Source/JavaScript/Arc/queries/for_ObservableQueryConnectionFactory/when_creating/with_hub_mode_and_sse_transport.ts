@@ -1,48 +1,97 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-import { a_descriptor } from '../given/a_descriptor.js';
-import { given } from '../../../given.js';
+import { it } from 'vitest';
 import { Globals } from '../../../Globals.js';
-import { QueryTransportMethod } from '../../QueryTransportMethod.js';
+import { given } from '../../../given.js';
 import { createObservableQueryConnection } from '../../ObservableQueryConnectionFactory.js';
-import { SSE_HUB_ROUTE } from '../../ServerSentEventQueryConnection.js';
-import { MultiplexedObservableQueryConnection, resetSharedMultiplexer } from '../../ObservableQueryMultiplexer.js';
-import { IObservableQueryConnection } from '../../IObservableQueryConnection.js';
-import { GATHER_MS } from '../../ServerSentEventStreamHub.js';
+import { resetSharedMultiplexer } from '../../ObservableQueryMultiplexer.js';
+import { QueryTransportMethod } from '../../QueryTransportMethod.js';
+import { HubMessageType } from '../../WebSocketHubConnection.js';
+import { a_descriptor } from '../given/a_descriptor.js';
 
-import * as sinon from 'sinon';
+class FakeEventSource {
+    static readonly CLOSED = 2;
+    static readonly OPEN = 1;
+    onmessage?: (event: { data: string }) => void;
+    onerror?: () => void;
+    readyState = FakeEventSource.OPEN;
+    readonly close = vi.fn(() => { this.readyState = FakeEventSource.CLOSED; });
+
+    constructor(readonly url: string) { }
+
+    connected(connectionId: string): void {
+        this.onmessage?.({ data: JSON.stringify({ type: HubMessageType.Connected, payload: connectionId, keepAliveIntervalMs: 0, supportsSubscriptionRevisions: true }) });
+    }
+}
 
 describe('when creating with hub mode and SSE transport', given(a_descriptor, context => {
-    let connection: IObservableQueryConnection<unknown>;
-    let fetchStub: sinon.SinonStub;
-    let clock: sinon.SinonFakeTimers;
+    let sources: FakeEventSource[];
+    let restoreGlobals: () => void;
+    const neverAnswers = () => new Promise<Response>(() => { });
+    const fetch = vi.fn<typeof globalThis.fetch>();
+
+    const posts = (path: string) => fetch.mock.calls.filter(([url, init]) => new URL(String(url)).pathname === path && init?.method === 'POST');
+    const subscribe = (args: object) => createObservableQueryConnection({ ...context.descriptor }).connect(vi.fn(), args);
 
     beforeEach(() => {
-        clock = sinon.useFakeTimers();
-        Globals.queryDirectMode = false;
+        sources = [];
+        const { queryStreamCarriesSubscriptions, eventSourceFactory, queryConnectionCount } = Globals;
+        restoreGlobals = () => Object.assign(Globals, {
+            queryStreamCarriesSubscriptions, eventSourceFactory, queryConnectionCount,
+            queryDirectMode: context.originalDirectMode, queryTransportMethod: context.originalTransportMethod,
+        });
         Globals.queryTransportMethod = QueryTransportMethod.ServerSentEvents;
-        fetchStub = sinon.stub().returns(new Promise(() => {}));
-        (globalThis as Record<string, unknown>)['fetch'] = fetchStub;
-
-        connection = createObservableQueryConnection(context.descriptor);
-        (connection as MultiplexedObservableQueryConnection<unknown>).connect(sinon.stub());
-        clock.tick(GATHER_MS);
+        Globals.queryDirectMode = false;
+        Globals.queryConnectionCount = 1;
+        Globals.eventSourceFactory = undefined;
+        fetch.mockReset();
+        fetch.mockImplementation((url, init) => init?.method === 'POST' && new URL(String(url)).pathname === '/.cratis/queries/sse'
+            ? neverAnswers()
+            : Promise.resolve({ ok: true } as Response));
+        vi.stubGlobal('fetch', fetch);
+        vi.stubGlobal('EventSource', Object.assign(function (url: string) {
+            const source = new FakeEventSource(url);
+            sources.push(source);
+            return source;
+        }, FakeEventSource));
+        vi.useFakeTimers();
     });
 
     afterEach(() => {
-        Globals.queryDirectMode = context.originalDirectMode;
-        Globals.queryTransportMethod = context.originalTransportMethod;
-        delete (globalThis as Record<string, unknown>)['fetch'];
         resetSharedMultiplexer();
-        clock.restore();
+        restoreGlobals();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 
-    it('should return a MultiplexedObservableQueryConnection', () => connection.should.be.instanceOf(MultiplexedObservableQueryConnection));
-    it('should open one stream', () => fetchStub.calledOnce.should.be.true);
-    it('should open it with a POST', () => fetchStub.firstCall.args[1].method.should.equal('POST'));
-    it('should send one JSON content type, which the server takes', () => (fetchStub.firstCall.args[1].headers as Headers).get('Content-Type')!.should.equal('application/json'));
-    it('should target the SSE demultiplexer endpoint', () => (fetchStub.firstCall.args[0] as string).should.include(SSE_HUB_ROUTE));
-    it('should carry the query in the body', () => JSON.parse(fetchStub.firstCall.args[1].body).subscriptions[0].request.queryName.should.equal(context.descriptor.queryName));
-    it('should not include the per-query route', () => (fetchStub.firstCall.args[0] as string).should.not.include('/api/test/item-42'));
+    describe('and nothing else is chosen', () => {
+        beforeEach(() => {
+            Globals.queryStreamCarriesSubscriptions = false;
+            subscribe({ name: 'first' });
+            sources[0].connected('the-tunnel');
+            subscribe({ name: 'second' });
+            vi.advanceTimersByTime(1000);
+        });
+
+        it('should keep one stream for the tab', () => expect(sources).toHaveLength(1));
+        it('should add each query to it with a subscribe request', () => expect(posts('/.cratis/queries/sse/subscribe')).toHaveLength(2));
+        it('should name the tunnel in every subscribe request', () =>
+            expect(posts('/.cratis/queries/sse/subscribe').map(([, init]) => JSON.parse(String(init!.body)).connectionId)).toEqual(['the-tunnel', 'the-tunnel']));
+        it('should not open a stream that carries subscriptions', () => expect(posts('/.cratis/queries/sse')).toHaveLength(0));
+    });
+
+    describe('and the stream is asked to carry its subscriptions', () => {
+        beforeEach(() => {
+            Globals.queryStreamCarriesSubscriptions = true;
+            subscribe({ name: 'first' });
+            vi.advanceTimersByTime(1000);
+            subscribe({ name: 'second' });
+            vi.advanceTimersByTime(1000);
+        });
+
+        it('should open a stream with the whole set each time the set changes', () =>
+            expect(posts('/.cratis/queries/sse').map(([, init]) => JSON.parse(String(init!.body)).subscriptions.length)).toEqual([1, 2]));
+        it('should send no subscribe requests', () => expect(posts('/.cratis/queries/sse/subscribe')).toHaveLength(0));
+    });
 }));

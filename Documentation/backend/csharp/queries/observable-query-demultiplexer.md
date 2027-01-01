@@ -101,7 +101,7 @@ A client `Ping` receives a `Pong` with its timestamp. Connection shutdown dispos
 }
 ```
 
-The subscriptions live where the stream lives. No later request has to reach the same instance, so a deployment with several instances behind a load balancer needs no affinity. To change the set, the client opens a new stream with the whole set and closes the old one once the new one sent `Connected`; closing a stream ends its subscriptions. The TypeScript client does this for every tab by default.
+The subscriptions live where the stream lives. No later request has to reach the same instance, so a deployment with several instances behind a load balancer needs no affinity. To change the set, the client opens a new stream with the whole set and closes the old one once the new one sent `Connected`; closing a stream ends its subscriptions. The TypeScript client does this when `queryStreamCarriesSubscriptions` is set; by default it keeps one shared stream and sends subscribe requests, which needs [session affinity](../running-several-instances.md#live-queries-over-server-sent-events) with several instances.
 
 The stream starts its subscriptions side by side, as a WebSocket does, and tags every frame with the `queryId` and `revision` it was asked for. A denied query gets an `Unauthorized` frame and the others carry on; the stream closes when every subscription on it was refused its credential. A single subscription as the body itself, as clients of 25.94.0 and 25.94.1 send, is taken too.
 
