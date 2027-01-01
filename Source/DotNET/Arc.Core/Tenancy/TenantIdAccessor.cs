@@ -141,7 +141,7 @@ public class TenantIdAccessor : ITenantIdAccessor, ITenantScope
     {
         var tenantId = resolver.Resolve();
         var candidate = string.IsNullOrEmpty(tenantId) ? TenantId.NotSet : new TenantId(tenantId);
-        verified = (usePrincipal ? _verification?.Verify(candidate, principal) : _verification?.Verify(candidate)) == true;
+        verified = (usePrincipal ? _verification?.Verify(candidate, principal, resolver) : _verification?.Verify(candidate, resolver)) == true;
         return candidate;
     }
 

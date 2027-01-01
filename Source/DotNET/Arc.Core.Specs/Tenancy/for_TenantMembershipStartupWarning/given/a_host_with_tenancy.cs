@@ -12,12 +12,14 @@ public class a_host_with_tenancy : Specification
     protected ILogger _logger;
     protected TenantResolverType _resolver = TenantResolverType.Header;
     protected bool _ingress;
+    protected bool _requireMembership;
     protected bool _membership;
     protected bool _customResolver;
     protected bool _membershipFactoryThrows;
     protected bool _resolverFactoryThrows;
     protected Exception _exception;
     protected IHost _host;
+    protected int Errors => _logger.ReceivedCalls().Count(call => call.GetMethodInfo().Name == "Log" && call.GetArguments()[0] is LogLevel.Error);
     protected int Warnings => _logger.ReceivedCalls().Count(call => call.GetMethodInfo().Name == "Log" && call.GetArguments()[0] is LogLevel.Warning);
 
     void Establish()
@@ -35,6 +37,7 @@ public class a_host_with_tenancy : Specification
                 options.Tenancy.ResolverType = _resolver;
                 options.Tenancy.BaseDomain = "example.com";
                 options.Tenancy.IngressValidatesTenant = _ingress;
+                options.Tenancy.RequireTenantMembership = _requireMembership;
             })
             .ConfigureServices(services =>
             {
