@@ -82,6 +82,10 @@ Use `queryTransportMethod`, `queryDirectMode`, and `queryConnectionCount` to con
 
 For transport semantics, hub behavior, SSE limits, and pooling details, see [Observable Query Multiplexing](./observable-query-multiplexing.md).
 
+### Opt in to an SSE stream that carries its subscriptions
+
+Set `Globals.queryStreamCarriesSubscriptions = true` before rendering when several server instances run behind a load balancer that cannot keep a browser on one instance. The setting defaults to `false`: the tab's shared stream takes subscribe and unsubscribe requests, which needs session affinity with several instances. Clients configured through `RequestDefaults` can set `observableQuery.queryStreamCarriesSubscriptions` for that client. This is not an `<Arc>` prop. See [SSE stream that carries its subscriptions](observable-query-multiplexing.md#sse-stream-that-carries-its-subscriptions) for what it costs.
+
 ### Opt in to single-request SSE
 
 Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in to one SSE hub stream per subscription. The setting defaults to `false`. It applies only to SSE with `queryDirectMode` off. Clients configured through `RequestDefaults` can set `observableQuery.querySingleRequestSubscribe` to override the global setting for that client. This is not an `<Arc>` prop.

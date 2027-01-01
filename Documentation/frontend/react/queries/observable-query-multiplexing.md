@@ -16,7 +16,7 @@ Choose SSE (Server-Sent Events) or WebSocket with `queryTransportMethod`, then c
 
 | `queryTransportMethod` | `queryDirectMode` | Connection and subscription path |
 | --- | --- | --- |
-| `ServerSentEvents` | `false` | One stream per tab from `/.cratis/queries/sse`, opened by a POST that carries the tab's subscriptions |
+| `ServerSentEvents` | `false` | Shared stream per tab from `/.cratis/queries/sse`; subscribe/unsubscribe through POSTs that name the stream |
 | `WebSocket` | `false` | Shared WebSocket hub at `/.cratis/queries/ws`; subscribe/unsubscribe through socket messages |
 | `ServerSentEvents` | `true` | EventSource to each query's own URL |
 | `WebSocket` | `true` | WebSocket to each query's own URL |
@@ -26,7 +26,27 @@ Paths above are relative to the configured origin/API base path. `<Arc>` default
 
 ### SSE hub connection
 
-A browser tab keeps one stream for its live queries, and the stream carries them. The client opens it with a POST whose body lists every live query of the tab, and the server keeps those subscriptions with the stream:
+A browser tab keeps one stream for its live queries (or `queryConnectionCount` of them) and adds queries to it and removes them from it, the way it does on a WebSocket. The browser opens the stream with a GET. The hub returns a connection ID, which the client sends in separate subscribe and unsubscribe POSTs. Adding `?query=Name` to the streaming GET does not subscribe a query:
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Hub
+    Browser->>Hub: GET /.cratis/queries/sse
+    Hub-->>Browser: connected message with connection ID
+    Browser->>Hub: POST /.cratis/queries/sse/subscribe
+    Note over Browser,Hub: Connection ID, subscription ID, query name and arguments
+    Hub-->>Browser: SSE result messages tagged with subscription ID
+    Browser->>Hub: POST /.cratis/queries/sse/unsubscribe
+```
+
+The control POSTs must reach the server instance that holds the stream. With one instance that is always so. With several, configure the load balancer to keep a browser on one instance; see [Running several instances](../../../backend/csharp/running-several-instances.md#live-queries-over-server-sent-events). A subscribe POST that reaches another instance is answered with 404. The client warns once in the console, retries three times and then reconnects.
+
+If you are inspecting requests or implementing a host, continue with the [hub protocol reference](../../../backend/csharp/queries/observable-query-demultiplexer.md) for payloads and server authorization.
+
+### SSE stream that carries its subscriptions
+
+Set `Globals.queryStreamCarriesSubscriptions = true` before rendering when several instances run behind a load balancer that cannot keep a browser on one of them. The client then opens the stream with a POST whose body lists every live query of the tab, and the server keeps those subscriptions with the stream:
 
 ```mermaid
 sequenceDiagram
@@ -41,33 +61,17 @@ sequenceDiagram
     Note over Browser: the first stream is closed
 ```
 
-No request depends on which server answered an earlier one, so live queries work behind any load balancer, with any number of replicas, without instance affinity and without anything to configure. When the queries of the tab change, the client gathers the changes for a moment (50 ms), opens a new stream with the whole set, and closes the old stream once the new one is connected. The old stream keeps delivering until then, so no update is lost. A screen that opens several queries at once opens one stream.
+No request depends on which server answered an earlier one. When the queries of the tab change, the client gathers the changes for a moment (50 ms), opens a new stream with the whole set, and closes the old stream once the new one is connected. The old stream keeps delivering until then, so no update is lost.
+
+Every change to the set subscribes every live query of the tab again, and the server runs each of them again. A screen that opens its queries at once opens one stream; a screen that opens them in several steps opens a stream per step. Prefer the shared stream with affinity, or WebSockets, for such screens.
 
 Queries whose headers differ, for example a query for another tenant, get a stream of their own. The stream carries the request's own headers (`httpHeadersCallback`, tenant, `Accept-Language`), and its arguments do not appear in URLs or access logs.
 
-A server from before 25.95 answers the POST with 404 or 405. The client then uses the shared stream with subscribe POSTs, described next, and remembers that for the server. An application that sets `eventSourceFactory` uses that path as well, because an event source can only send a GET.
-
-If you are inspecting requests or implementing a host, continue with the [hub protocol reference](../../../backend/csharp/queries/observable-query-demultiplexer.md) for payloads and server authorization.
-
-### Shared SSE stream with subscribe POSTs
-
-The browser opens the SSE stream with a GET. The hub returns a connection ID, which the client uses in separate subscription control POSTs. Adding `?query=Name` to the streaming GET does not subscribe a query. The control POSTs must reach the server that holds the stream, so with several replicas this path needs instance affinity:
-
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant Hub
-    Browser->>Hub: GET /.cratis/queries/sse
-    Hub-->>Browser: connected message with connection ID
-    Browser->>Hub: POST /.cratis/queries/sse/subscribe
-    Note over Browser,Hub: Connection ID, subscription ID, query name and arguments
-    Hub-->>Browser: SSE result messages tagged with subscription ID
-    Browser->>Hub: POST /.cratis/queries/sse/unsubscribe
-```
+A server from before 25.95 answers the POST with 404 or 405. The client then uses the shared stream and remembers that for the server. An application that sets `eventSourceFactory` uses the shared stream as well, because an event source can only send a GET.
 
 ### Single-request SSE subscriptions
 
-This mode applies only with an `eventSourceFactory`, which can only open streams with a GET; without one, the tab's stream already carries its subscriptions. Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in for hub SSE. It is off by default and does not apply to direct mode, WebSocket, or polling. With it enabled, each subscription gets its own EventSource instead of sharing the `queryConnectionCount` pool. The opening GET carries the subscription; close its stream to unsubscribe. Reconnects resend the subscription. If an older server does not advertise support, Arc subscribes by POST on that same stream. Arc also uses the legacy POST path if the encoded parameter would exceed 4 KiB. Fallback control POSTs still require instance affinity in a multi-replica deployment.
+Set `Globals.querySingleRequestSubscribe = true` before rendering to opt in for hub SSE. It is off by default and does not apply to direct mode, WebSocket, or polling. With it enabled, each subscription gets its own EventSource instead of sharing the `queryConnectionCount` pool. The opening GET carries the subscription; close its stream to unsubscribe. Reconnects resend the subscription. If an older server does not advertise support, Arc subscribes by POST on that same stream. Arc also uses the legacy POST path if the encoded parameter would exceed 4 KiB. Fallback control POSTs still require instance affinity in a multi-replica deployment.
 
 Use this mode for multi-replica deployments over HTTP/2 that need an event source factory. HTTP/1.1 browsers typically allow only six connections per origin; local HTTP Kestrel or a proxy without browser-facing HTTP/2 may exhaust those slots and block other requests. Keep the shared SSE pool or use WebSockets in that case.
 

@@ -64,6 +64,12 @@ export interface IGlobals {
     /** Opt in to opening a hub SSE stream per subscription. Defaults to false. */
     querySingleRequestSubscribe?: boolean;
     /**
+     * Opt in to a hub SSE stream that carries its own subscriptions, for several instances behind a load balancer that
+     * cannot keep a browser on one instance. The client then opens a new stream with every live query of the tab
+     * whenever the set changes, instead of adding to and removing from the open stream. Defaults to false.
+     */
+    queryStreamCarriesSubscriptions?: boolean;
+    /**
      * Controls how observable query updates are transferred and exposed.
      * {@link ObservableQueryTransferMode.Delta} (default) computes per-update deltas;
      * {@link ObservableQueryTransferMode.Full} delivers the whole collection on every update.
@@ -122,6 +128,7 @@ export const Globals: IGlobals = {
     queryConnectionCount: 1,
     queryDirectMode: false,
     querySingleRequestSubscribe: false,
+    queryStreamCarriesSubscriptions: false,
     observableQueryTransferMode: ObservableQueryTransferMode.Delta,
     httpHeadersCallback: () => ({}),
     queryCacheRetentionMs: 30_000,
