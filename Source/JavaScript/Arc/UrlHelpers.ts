@@ -28,11 +28,39 @@ function isPlainObject(value: unknown): boolean {
  * @param {unknown} value The argument value.
  * @returns {string} The serialized value.
  */
-export function formatObjectQueryValue(value: unknown): string {
+function formatObjectQueryValue(value: unknown): string {
     return isPlainObject(value) ? JSON.stringify(value) : String(value);
 }
 
+/**
+ * Formats an observable query argument without changing the comma-delimited collection format.
+ * @param value The argument value.
+ * @returns The serialized value.
+ */
+export function formatObservableQueryValue(value: unknown): string {
+    if (Array.isArray(value)) {
+        return value.map(item => item instanceof Date || Array.isArray(item) ? formatObservableQueryValue(item) : item).join(',');
+    }
+    return formatHttpQueryValue(value);
+}
+
 export class UrlHelpers {
+    /**
+     * Appends the observable query arguments to a direct connection URL.
+     * @param url The connection URL.
+     * @param args The query arguments, excluding route parameters.
+     * @returns The URL with the encoded arguments.
+     */
+    static appendObservableQueryArguments(url: string, args?: object): string {
+        if (!args) return url;
+
+        const query = Object.entries(args)
+            .filter(([, value]) => value !== undefined && value !== null)
+            .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(formatObservableQueryValue(value))}`)
+            .join('&');
+        return query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url;
+    }
+
     /**
      * Creates a URL from the given origin, API base path, and route.
      * @param origin The origin of the request. If not provided, it defaults to the current document's origin.

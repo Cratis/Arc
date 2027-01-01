@@ -39,9 +39,11 @@ builder.AddCratisArc(options =>
 
 ## Membership and trusted ingress
 
-Register an application-owned [`ITenantMembership`](membership.md) when Arc must verify that the effective caller may use a request-selected tenant. There is no default implementation. Without a hook, header, query and subdomain resolution behaves as before and logs one startup warning. Claim, fixed, development and custom resolvers do not produce this warning.
+Register an application-owned [`ITenantMembership`](membership.md) when Arc must verify that the effective caller may use a request-selected tenant. There is no default implementation. By default, without a hook or a declared validating ingress, the built-in header, query and subdomain resolvers log one startup warning and keep their existing behavior.
 
-Set `Cratis:Arc:Tenancy:IngressValidatesTenant` to `true` only when a trusted ingress actually enforces caller-to-tenant membership and direct backend bypass is prevented. Cratis AuthProxy's optional tenant verification checks existence, not caller membership; deploying behind it alone does not satisfy this condition. The setting is an explicit trusted operator assertion, not topology autodetection. Its default remains `false`, and it only suppresses the startup diagnostic; it does not validate requests, change resolution or bypass a registered hook. The warning is not automatic protection. See [tenant membership](membership.md) for registration, backend isolation assumptions, synchronous execution and default-tenant handling.
+Set `Cratis:Arc:Tenancy:RequireTenantMembership` to `true` to refuse request-selected tenants unless a hook is registered or a validating ingress is declared. This setting defaults to `false`. When enabled, the host logs an error instead of a warning if neither is configured for a request-selected resolver, including custom resolvers. The host still starts.
+
+Set `Cratis:Arc:Tenancy:IngressValidatesTenant` to `true` only when a trusted ingress confirms caller-to-tenant membership on every path into the application and callers cannot reach the backend around it. Cratis AuthProxy's optional tenant-existence check does not establish caller membership; deploying behind it alone does not satisfy this condition. Otherwise, register an `ITenantMembership`. The ingress setting defaults to `false`; when set, it suppresses the startup diagnostic and satisfies `RequireTenantMembership` when no hook is registered. It does not validate requests, change resolution or bypass a registered hook. See [tenant membership](membership.md).
 
 ## Resolver-specific settings
 

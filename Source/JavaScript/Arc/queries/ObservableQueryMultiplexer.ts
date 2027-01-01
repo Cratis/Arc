@@ -8,7 +8,7 @@ import { SubscriptionRequest } from './WebSocketHubConnection.js';
 import type { GetHttpHeaders } from '../GetHttpHeaders.js';
 import { Globals, type ObservableQueryTransferMode } from '../Globals.js';
 import { MultiplexerConnectionState } from './ObservableQueryDiagnosticsSnapshot.js';
-import { formatObjectQueryValue } from '../UrlHelpers.js';
+import { formatObservableQueryValue } from '../UrlHelpers.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -137,7 +137,7 @@ export class ObservableQueryMultiplexer {
         for (const [key, value] of Object.entries(a)) {
             if (pagingAndSortingKeys.has(key)) continue;
             if (value === undefined || value === null) continue;
-            remaining[key] = formatObjectQueryValue(value);
+            remaining[key] = formatObservableQueryValue(value);
             hasRemaining = true;
         }
 

@@ -14,10 +14,22 @@ public class TenancyOptions
     public TenantResolverType ResolverType { get; set; } = TenantResolverType.Header;
 
     /// <summary>
-    /// Gets or sets whether an ingress such as Cratis AuthProxy verifies the tenant before requests reach the app.
-    /// Only suppresses the startup warning; it does not change request handling.
+    /// Gets or sets whether a trusted ingress verifies caller-to-tenant membership before requests reach the app.
     /// </summary>
+    /// <remarks>
+    /// Suppresses the startup diagnostic and satisfies <see cref="RequireTenantMembership"/> when no check is registered.
+    /// Set this only if the ingress confirms membership on every path into the application and direct access around
+    /// it is prevented. Otherwise, register an <see cref="ITenantMembership"/>. A registered check still runs.
+    /// </remarks>
     public bool IngressValidatesTenant { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a tenant selected by an HTTP request requires a registered membership check.
+    /// </summary>
+    /// <remarks>
+    /// Off by default. <see cref="IngressValidatesTenant"/> satisfies this requirement when no check is registered.
+    /// </remarks>
+    public bool RequireTenantMembership { get; set; }
 
     /// <summary>
     /// Gets or sets whether header-based tenancy requires a host that preserves duplicate HTTP header values.

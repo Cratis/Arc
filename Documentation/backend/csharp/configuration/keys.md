@@ -117,7 +117,8 @@ Options groups start with the defaults listed below. `Localization` is unset unl
 | `Tenancy:ClaimType` | `tenant_id` | Claim for the `Claim` resolver. |
 | `Tenancy:FixedTenantId` | `development` | Tenant for `Fixed` and `Development`. Prefer this name. |
 | `Tenancy:DevelopmentTenantId` | `development` | Alias of `FixedTenantId`; both properties read and write the same value. |
-| `Tenancy:IngressValidatesTenant` | `false` | Assert that a trusted ingress validates caller-to-tenant membership. It only silences a startup diagnostic. See [Tenancy configuration](../tenancy/configuration.md). |
+| `Tenancy:IngressValidatesTenant` | `false` | Assert that an ingress checks caller-to-tenant membership on every path and cannot be bypassed. Suppresses the startup diagnostic and satisfies `RequireTenantMembership` when no hook is registered. See [Tenancy configuration](../tenancy/configuration.md). |
+| `Tenancy:RequireTenantMembership` | `false` | Refuse request-selected tenants unless a membership hook is registered or a validating ingress is declared. See [Tenancy configuration](../tenancy/configuration.md). |
 | `Tenancy:StrictValidatorMembership` | `false` | Recommended `true` for new applications. |
 | `Tenancy:RequireDuplicateHeaderPreservation` | `false` | Refuse HttpListener startup with a resolver that reads the tenant header. See [Tenant resolvers](../tenancy/resolvers.md). |
 | `OnBehalfOf:Enabled` | `false` | Accept signed acting-on-behalf-of assertions. |
