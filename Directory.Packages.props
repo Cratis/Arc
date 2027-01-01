@@ -24,10 +24,10 @@
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" Condition="'$(MSBuildProjectName)' == 'Arc.Specs'" />
     <PackageVersion Update="Microsoft.Bcl.Cryptography" Version="11.0.1" Condition="'$(MSBuildProjectName)' == 'Arc.Specs' AND '$(TargetFramework)' == 'net11.0'" />
     <!-- Cratis -->
-    <PackageVersion Include="Cratis.Chronicle" Version="19.283.0" />
-    <PackageVersion Include="Cratis.Chronicle.AspNetCore" Version="19.283.0" />
-    <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.283.0" />
-    <PackageVersion Include="Cratis.Fundamentals" Version="7.39.2" />
+    <PackageVersion Include="Cratis.Chronicle" Version="19.286.1" />
+    <PackageVersion Include="Cratis.Chronicle.AspNetCore" Version="19.286.1" />
+    <PackageVersion Include="Cratis.Chronicle.Testing" Version="19.286.1" />
+    <PackageVersion Include="Cratis.Fundamentals" Version="7.42.0" />
     <PackageVersion Include="Cratis.Metrics.Roslyn" Version="7.39.2" />
     <PackageVersion Include="Cratis.Screenplay" Version="7.33.0" />
     <!-- Cratis.Screenplay.Generation.DotNet 0.40.0 and later require Microsoft.CodeAnalysis.CSharp 5.13.0. The global 5.9.0 floor
@@ -73,14 +73,14 @@
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
     <!-- Third Party -->
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
-    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.2" />
     <PackageVersion Include="Neo4j.Driver" Version="6.5.1" />
     <PackageVersion Include="OneOf" Version="3.0.271" />
     <!-- 0.50.4 is the newest version listed on nuget.org. 1.0.0 exists in the flat container but is
          unlisted, so it is invisible to search and to anyone auditing the dependency - and because
          NuGet still orders it above 0.50.4, depending on it forces every consumer that also pulls a
          package targeting the listed line into an NU1605 downgrade error. -->
-    <PackageVersion Include="SharpCompress" Version="0.50.11" />
+    <PackageVersion Include="SharpCompress" Version="0.50.12" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Held at 2.4.3: Cratis.Observability.SourceGenerators bundles Handlebars 2.4.3, and 2.5.0 raises an MSB3277 assembly conflict in the projects that consume both. -->
     <PackageVersion Include="handlebars.net" Version="2.4.3" />
