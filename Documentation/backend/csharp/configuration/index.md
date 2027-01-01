@@ -68,6 +68,7 @@ builder.AddCratisArc(options =>
 | `Tenancy.ClaimType` | `string` | `tenant_id` | The claim used when `ResolverType` is `Claim`. |
 | `Tenancy.FixedTenantId` | `string` | `development` | The tenant every request resolves to when `ResolverType` is `Fixed` or `Development`. |
 | `Tenancy.DevelopmentTenantId` | `string` | `development` | The same value under its original name — reading or writing either key sets both. Supply only one; if both are present the binder's property order decides. |
+| `Tenancy.RequireTenantMembership` | `bool` | `false` | Require a registered membership hook or a declared validating ingress before using a request-selected tenant. See [tenant membership](../tenancy/membership.md). |
 | `Tenancy.StrictValidatorMembership` | `bool` | `false` | Reject the operation as unauthorized when any validator throws a tenant membership denial, instead of returning a validation error that a raised allowed severity can drop. Reads through `GetTenant()` are always strict. Recommended for new applications. See [membership denials in validators](../tenancy/membership.md#membership-denials-in-validators). |
 | `Calendar.TimeZone` | `string` | `UTC` | The IANA id of the application time zone, such as `Europe/Oslo`. Unknown, Windows-only and non-zero fixed-offset ids stop the host at startup; Arc never falls back to UTC. See [Application calendar](../application-calendar.md). |
 | `Localization` | `LocalizationOptions?` | `null` | Opt into [request UI-culture negotiation](../asp-net-core/localization.md) while keeping the formatting culture fixed. |

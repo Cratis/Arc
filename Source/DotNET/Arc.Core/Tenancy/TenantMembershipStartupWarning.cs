@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Cratis.Arc.Tenancy;
 
 /// <summary>
-/// Warns once at startup when request-selected tenancy has no application membership check.
+/// Reports at startup when request-selected tenancy has no application membership check.
 /// </summary>
 /// <param name="services">The application's services.</param>
 /// <param name="options">The Arc options.</param>
@@ -26,15 +26,17 @@ internal sealed class TenantMembershipStartupWarning(
     {
         try
         {
-            if (options.Value.Tenancy.IngressValidatesTenant)
+            var tenancy = options.Value.Tenancy;
+            if (tenancy.IngressValidatesTenant)
             {
                 return;
             }
 
-            var resolver = services.GetRequiredService<ITenantIdResolver>();
-            if (resolver.GetType() != typeof(HeaderTenantIdResolver) &&
-                resolver.GetType() != typeof(QueryTenantIdResolver) &&
-                resolver.GetType() != typeof(SubdomainTenantIdResolver))
+            var resolver = services.GetRequiredService<ITenantIdResolver>().GetType();
+            var selectsRequestTenant = tenancy.RequireTenantMembership
+                ? TenantMembershipVerification.SelectsRequestTenant(resolver)
+                : resolver == typeof(HeaderTenantIdResolver) || resolver == typeof(QueryTenantIdResolver) || resolver == typeof(SubdomainTenantIdResolver);
+            if (!selectsRequestTenant)
             {
                 return;
             }
@@ -44,7 +46,7 @@ internal sealed class TenantMembershipStartupWarning(
             {
                 if (!isService.IsService(typeof(ITenantMembership)))
                 {
-                    logger.MembershipNotConfigured(resolver.GetType().Name);
+                    LogMissingMembership(resolver.Name, tenancy.RequireTenantMembership);
                 }
             }
             else
@@ -52,7 +54,7 @@ internal sealed class TenantMembershipStartupWarning(
                 await using var scope = services.CreateAsyncScope();
                 if (!scope.ServiceProvider.GetServices<ITenantMembership>().Any())
                 {
-                    logger.MembershipNotConfigured(resolver.GetType().Name);
+                    LogMissingMembership(resolver.Name, tenancy.RequireTenantMembership);
                 }
             }
         }
@@ -64,4 +66,16 @@ internal sealed class TenantMembershipStartupWarning(
 
     /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    void LogMissingMembership(string resolver, bool required)
+    {
+        if (required)
+        {
+            logger.MembershipRequiredButNotConfigured(resolver);
+        }
+        else
+        {
+            logger.MembershipNotConfigured(resolver);
+        }
+    }
 }
