@@ -493,7 +493,7 @@ public partial class ObservableQueryDemultiplexer
             await CancelQuietly(cts);
         }
         catch (Exception ex) when (
-            operationToken.IsCancellationRequested &&
+            (operationToken.IsCancellationRequested || state.CancellationToken.IsCancellationRequested) &&
             ex is OperationCanceledException or ObjectDisposedException)
         {
             // Normal shutdown or subscription cancellation — nothing to report.
@@ -506,7 +506,7 @@ public partial class ObservableQueryDemultiplexer
         {
             if (writeLockHeld)
             {
-                ReleaseWriteLock(writeLock, operationToken);
+                ReleaseWriteLock(writeLock, state.CancellationToken);
             }
         }
 
@@ -529,8 +529,11 @@ public partial class ObservableQueryDemultiplexer
         }
 
         var json = JsonSerializer.Serialize(message, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
-        await state.Context.Write($"data: {json}\n\n", operationToken);
+        var frame = $"data: {json}\n\n";
+
+        // Once the frame starts, only the connection can cancel it: a partial frame breaks the shared stream.
         operationToken.ThrowIfCancellationRequested();
+        await state.Context.Write(frame, state.CancellationToken);
         state.KeepAliveTracker.RecordMessageSent();
         return (true, ObservableQueryFrameOutcome.Passed);
     }

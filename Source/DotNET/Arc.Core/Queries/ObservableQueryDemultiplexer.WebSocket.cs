@@ -34,9 +34,8 @@ public partial class ObservableQueryDemultiplexer
             hostApplicationLifetime.ApplicationStopping);
 
         var keepAliveTracker = new KeepAliveTracker();
-        var connection = new WebSocketConnection(webSocket, subscriptions, context, connectionId, keepAliveTracker, writeLock)
+        var connection = new WebSocketConnection(webSocket, subscriptions, context, connectionId, keepAliveTracker, writeLock, linkedCts)
         {
-            Cancellation = linkedCts,
             SupportsUnavailable = SupportsUnavailable(context)
         };
         var keepAliveTask = Task.CompletedTask;
@@ -370,7 +369,7 @@ public partial class ObservableQueryDemultiplexer
         WebSocketConnection connection,
         ObservableQueryHubMessage message,
         Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
-        CancellationToken token)
+        CancellationToken operationToken)
     {
         var webSocket = connection.WebSocket;
         var writeLock = connection.WriteLock;
@@ -383,13 +382,13 @@ public partial class ObservableQueryDemultiplexer
                 return (false, ObservableQueryFrameOutcome.Passed);
             }
 
-            await writeLock.WaitAsync(token);
+            await writeLock.WaitAsync(operationToken);
             lockHeld = true;
 
-            return await WriteWebSocketMessage(connection, message, check, token);
+            return await WriteWebSocketMessage(connection, message, check, operationToken);
         }
         catch (Exception ex) when (
-            token.IsCancellationRequested &&
+            (operationToken.IsCancellationRequested || connection.CancellationToken.IsCancellationRequested) &&
             ex is OperationCanceledException or ObjectDisposedException)
         {
             // Normal shutdown or subscription cancellation.
@@ -402,7 +401,7 @@ public partial class ObservableQueryDemultiplexer
         {
             if (lockHeld)
             {
-                ReleaseWriteLock(writeLock, token);
+                ReleaseWriteLock(writeLock, connection.CancellationToken);
             }
         }
 
@@ -413,7 +412,7 @@ public partial class ObservableQueryDemultiplexer
         WebSocketConnection connection,
         ObservableQueryHubMessage message,
         Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>? check,
-        CancellationToken token)
+        CancellationToken operationToken)
     {
         var webSocket = connection.WebSocket;
         if (webSocket.State != WebSocketState.Open)
@@ -423,7 +422,7 @@ public partial class ObservableQueryDemultiplexer
 
         if (check is not null)
         {
-            var outcome = await CheckFrame(check, token);
+            var outcome = await CheckFrame(check, operationToken);
             if (!outcome.CanWrite)
             {
                 return (false, outcome);
@@ -431,8 +430,10 @@ public partial class ObservableQueryDemultiplexer
         }
 
         var json = JsonSerializer.SerializeToUtf8Bytes(message, arcOptions.Value.JsonSerializerOptions.ResolveTypeInfo<ObservableQueryHubMessage>());
-        await webSocket.Send(new ArraySegment<byte>(json), System.Net.WebSockets.WebSocketMessageType.Text, true, token);
-        token.ThrowIfCancellationRequested();
+
+        // Cancelling an in-flight send aborts the socket, not just this subscription.
+        operationToken.ThrowIfCancellationRequested();
+        await webSocket.Send(new ArraySegment<byte>(json), System.Net.WebSockets.WebSocketMessageType.Text, true, connection.CancellationToken);
         connection.KeepAliveTracker.RecordMessageSent();
         return (true, ObservableQueryFrameOutcome.Passed);
     }
@@ -449,12 +450,13 @@ public partial class ObservableQueryDemultiplexer
         IHttpRequestContext Context,
         string ConnectionId,
         KeepAliveTracker KeepAliveTracker,
-        SemaphoreSlim WriteLock)
+        SemaphoreSlim WriteLock,
+        CancellationTokenSource Cancellation)
     {
         readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> _inFlight = new();
 
-        /// <summary>Gets the lifetime of this connection.</summary>
-        public required CancellationTokenSource Cancellation { get; init; }
+        /// <summary>Gets the token cancelled when this connection ends.</summary>
+        public CancellationToken CancellationToken { get; } = Cancellation.Token;
 
         /// <summary>Gets whether the opening request opted in to unavailable notifications.</summary>
         public required bool SupportsUnavailable { get; init; }

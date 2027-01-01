@@ -286,10 +286,20 @@ public partial class ObservableQueryDemultiplexer
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(session.ConnectionCancellation.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var error = ObservableQueryHubMessage.CreateError(session.QueryId, message, session.Operation.Revision);
-        if (!await session.Send(error, deadline.Token))
+        try
         {
-            await CancelQuietly(session.ConnectionCancellation);
+            if (await session.Send(error, deadline.Token).WaitAsync(deadline.Token))
+            {
+                return;
+            }
         }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            // The notice timed out waiting for the lock or writing to the connection.
+        }
+
+        // An in-flight write observes the connection token, so a stalled client must be disconnected here.
+        await CancelQuietly(session.ConnectionCancellation);
     }
 
     async Task RefuseRejectedCredential(SubscriptionSession session, string id, CancellationToken operationToken)
