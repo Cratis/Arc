@@ -447,7 +447,12 @@ public partial class ObservableQueryDemultiplexer
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken),
                 SendChecked = (message, check, operationToken) => SendSseFrame(state, message, check, operationToken)
             };
-            return await EstablishSubscription(session, context);
+
+            // The query runs with the stream's services, not the subscribe request's. A subscribe request ends as soon as it
+            // is answered and its services are disposed with it, while the query's dependencies live as long as the
+            // subscription and are used again every time the query reads. The stream's request lasts as long as the
+            // connection, which is what a WebSocket subscription and a subscription the stream carries already run with.
+            return await EstablishSubscription(session, state.Context);
         }
         finally
         {

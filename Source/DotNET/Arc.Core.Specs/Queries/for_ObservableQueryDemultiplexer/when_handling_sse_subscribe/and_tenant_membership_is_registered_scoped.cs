@@ -18,6 +18,9 @@ public class and_tenant_membership_is_registered_scoped : given.a_scoped_subscri
     void Establish()
     {
         _queryIds = [FirstQueryId, SecondQueryId];
+
+        // The stream is opened without a tenant; only the subscriptions resolve the scoped membership.
+        _streamServices = Substitute.For<IServiceProvider>();
         _performResult = _ =>
         {
             _guardedServiceProvider.GetRequiredService<TenantMembershipVerification>().Verify("tenant");

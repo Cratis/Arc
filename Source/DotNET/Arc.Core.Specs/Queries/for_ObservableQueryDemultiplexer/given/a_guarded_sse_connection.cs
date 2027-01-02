@@ -18,6 +18,11 @@ public class a_guarded_sse_connection : a_guarded_connection
     protected ConcurrentDictionary<string, int> _subscribeStatusCodes;
 
     protected CancellationTokenSource _connectionCancellation;
+
+    /// <summary>
+    /// The services of the request that opened the stream, when a spec needs them to differ from the admission services.
+    /// </summary>
+    protected IServiceProvider? _streamServices;
     protected string _connectionId;
 
     /// <summary>
@@ -34,7 +39,9 @@ public class a_guarded_sse_connection : a_guarded_connection
 
         _connectionContext = Substitute.For<IHttpRequestContext>();
         _connectionContext.RequestAborted.Returns(_connectionCancellation.Token);
-        _connectionContext.RequestServices.Returns(Substitute.For<IServiceProvider>());
+
+        // A query subscribed with a control POST runs with the stream's services: the POST's are disposed when it is answered.
+        _connectionContext.RequestServices.Returns(_ => _streamServices ?? _admissionServices);
 
         // The GET that opens the stream is authenticated exactly as the control POSTs that follow it are, and the
         // demultiplexer only accepts a control request from the caller that opened the connection.
