@@ -201,7 +201,8 @@ public partial class ObservableQueryDemultiplexer
                     session.QueryId,
                     session.Request,
                     session.Scope,
-                    session.RejectedCredentialCheck),
+                    session.RejectedCredentialCheck,
+                    session.OutlivesAdmissionRequest),
                 new SubscriptionCallbacks(
                     (result, operationToken) => DeliverResult(session, result, operationToken),
                     (result, operationToken) => DeliverResult(session, result, operationToken, isPush: true),
@@ -392,8 +393,13 @@ public partial class ObservableQueryDemultiplexer
 
     async Task<IDisposable?> CreateSubscriptionCore(SubscriptionTarget target, SubscriptionCallbacks callbacks, CancellationToken token)
     {
-        var (context, requestContext, principal, queryId, request, _, credentialCheck) = target;
+        var (context, requestContext, principal, queryId, request, _, credentialCheck, outlivesAdmissionRequest) = target;
+
+        // The query's dependencies live as long as the subscription and are used again every time the query reads. When the
+        // admission request is answered before that (a subscribe POST on a shared stream), its services are disposed with it,
+        // so the query is performed through the subscription's own scope, which the stream owns until it has drained.
         var queryServiceProvider = requestContext.RequestServices;
+        var performServices = outlivesAdmissionRequest ? context.RequestServices : queryServiceProvider;
         var query = new SubscriptionQuery(
             new FullyQualifiedQueryName(request.QueryName),
             BuildQueryArguments(request.Arguments),
@@ -423,14 +429,14 @@ public partial class ObservableQueryDemultiplexer
         QueryResult queryResult;
         if (queryPipeline is QueryPipeline builtInPipeline)
         {
-            queryResult = await builtInPipeline.PerformHosted(query.Name, query.Arguments, query.Paging, query.Sorting, queryServiceProvider, token);
+            queryResult = await builtInPipeline.PerformHosted(query.Name, query.Arguments, query.Paging, query.Sorting, performServices, token);
         }
         else
         {
             EnsureAuthorizationDoesNotRequireAsynchronousEvaluation(query.Name, queryServiceProvider);
 
             using var forwardedReceipt = OperationContextScope.ForwardTransportReceipt();
-            queryResult = await queryPipeline.Perform(query.Name, query.Arguments, query.Paging, query.Sorting, queryServiceProvider, token);
+            queryResult = await queryPipeline.Perform(query.Name, query.Arguments, query.Paging, query.Sorting, performServices, token);
         }
 
         var ownedScope = queryResult.OwnedScope;
@@ -750,7 +756,8 @@ public partial class ObservableQueryDemultiplexer
         string QueryId,
         ObservableQuerySubscriptionRequest Request,
         ObservableQuerySubscriptionServiceScope? Scope,
-        Task<bool>? RejectedCredentialCheck);
+        Task<bool>? RejectedCredentialCheck,
+        bool OutlivesAdmissionRequest = false);
 
     readonly record struct SubscriptionQuery(
         FullyQualifiedQueryName Name,
@@ -773,6 +780,7 @@ public partial class ObservableQueryDemultiplexer
         public required Func<ObservableQueryHubMessage, Func<CancellationToken, Task<ObservableQueryEmissionVerdict>>, CancellationToken, Task<(bool Sent, ObservableQueryFrameOutcome Outcome)>> SendChecked { get; init; }
         public required bool SupportsUnavailable { get; init; }
         public Task<bool>? RejectedCredentialCheck { get; init; }
+        public bool OutlivesAdmissionRequest { get; init; }
         public Func<Task>? CloseOnRejectedCredential { get; init; }
         public bool WasUnauthorized { get; set; }
         public ObservableQueryTelemetry? Telemetry { get; set; }

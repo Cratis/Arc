@@ -444,6 +444,7 @@ public partial class ObservableQueryDemultiplexer
                 RejectedCredentialCheck = credentialCheck,
                 SupportsUnavailable = state.SupportsUnavailable,
                 Scope = scope,
+                OutlivesAdmissionRequest = !ReferenceEquals(context, state.Context),
                 Send = (message, operationToken) => SendSseMessage(state, message, operationToken),
                 SendChecked = (message, check, operationToken) => SendSseFrame(state, message, check, operationToken)
             };
